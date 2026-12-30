@@ -9,6 +9,7 @@ use crate::{
     complete::identifier,
     document::Node,
     edit::{collection_path, literal, quote},
+    others,
 };
 
 /// Something in a database that can be changed by itself.
@@ -45,6 +46,7 @@ impl Item {
                 ObjectKind::Table(TableKind::View | TableKind::MaterializedView) => "View",
                 ObjectKind::Routine { kind: RoutineKind::Function, .. } => "Function",
                 ObjectKind::Routine { kind: RoutineKind::Procedure, .. } => "Procedure",
+                ObjectKind::Other { kind, .. } => kind.label(),
             },
             Item::Part { kind, .. } => match kind {
                 PartKind::Column => "Column",
@@ -72,6 +74,7 @@ fn keyword(engine: Engine, kind: &ObjectKind) -> &'static str {
         ObjectKind::Table(_) => "TABLE",
         ObjectKind::Routine { kind: RoutineKind::Function, .. } => "FUNCTION",
         ObjectKind::Routine { kind: RoutineKind::Procedure, .. } => "PROCEDURE",
+        ObjectKind::Other { kind, .. } => kind.keyword(),
     }
 }
 
@@ -97,6 +100,9 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
             format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old))
         }
         (_, Item::Schema(_)) => return None,
+        (_, Item::Object(object @ DbObject { kind: ObjectKind::Other { kind, table }, .. })) => {
+            return others::rename(engine, object, *kind, table, name);
+        }
         (Engine::SqlServer, item) => return mssql_rename(item, name),
 
         (Engine::Postgres | Engine::Cockroach, Item::Object(object)) => {
@@ -106,7 +112,7 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
             ObjectKind::Table(TableKind::MaterializedView | TableKind::ForeignTable) => return None,
             // This is for views too.
             ObjectKind::Table(_) => format!("ALTER TABLE {} RENAME TO {to}", signature(engine, object)),
-            ObjectKind::Routine { .. } => {
+            _ => {
                 format!("ALTER {} {} RENAME TO {to}", keyword(engine, &object.kind), signature(engine, object))
             }
         },
@@ -150,6 +156,7 @@ pub fn keeps_name_in_text(engine: Engine, item: &Item) -> Option<&DbObject> {
         Item::Object(object) if engine == Engine::SqlServer => match object.kind {
             ObjectKind::Table(kind) => kind.is_view().then_some(object),
             ObjectKind::Routine { .. } => Some(object),
+            ObjectKind::Other { .. } => None,
         },
         _ => None,
     }
@@ -175,7 +182,7 @@ pub fn rename_with_text(object: &DbObject, name: &str, text: &ModuleText) -> Vec
     [sp_rename(&old, name, "OBJECT"), tsql::as_alter(&renamed)].into_iter().chain(indexes).collect()
 }
 
-fn sp_rename(old: &str, new: &str, what: &str) -> String {
+pub(crate) fn sp_rename(old: &str, new: &str, what: &str) -> String {
     let [old, new, what] = [old, new, what].map(mssql_text);
     format!("EXEC sp_rename {old}, {new}, {what}")
 }
@@ -275,6 +282,9 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     let sql = match item {
         Item::Schema(_) if engine == Engine::Sqlite => return None,
         Item::Schema(name) => format!("DROP SCHEMA {}", identifier(engine, name)),
+        Item::Object(object @ DbObject { kind: ObjectKind::Other { kind, table }, .. }) => {
+            others::drop(engine, object, *kind, table)
+        }
         Item::Object(object) => format!("DROP {} {}", keyword(engine, &object.kind), signature(engine, object)),
         Item::Part { table, name, kind } => {
             let alter = format!("ALTER TABLE {} DROP", signature(engine, table));
@@ -318,6 +328,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
 pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, cascade: bool) -> Option<Vec<String>> {
     let rank = |item: &Item| match item {
         Item::Part { .. } => 0,
+        Item::Object(DbObject { kind: ObjectKind::Other { kind, .. }, .. }) if kind.belongs_to_table() => 0,
         Item::Object(DbObject { kind: ObjectKind::Table(TableKind::View), .. }) => 1,
         Item::Object(DbObject { kind: ObjectKind::Table(TableKind::MaterializedView), .. }) => 2,
         Item::Object(DbObject { kind: ObjectKind::Table(_), .. }) => 3,
@@ -344,8 +355,11 @@ pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, casca
         let item = left.remove(next).0;
         let mut sql = drop(engine, item, cascade)?;
         // Redshift drops one routine at a time, and has no `IF EXISTS` for them.
-        let is_alone = engine == Engine::Redshift
-            && matches!(item, Item::Object(DbObject { kind: ObjectKind::Routine { .. }, .. }));
+        let is_alone = match item {
+            Item::Object(DbObject { kind: ObjectKind::Other { kind, .. }, .. }) => kind.belongs_to_table(),
+            Item::Object(DbObject { kind: ObjectKind::Routine { .. }, .. }) => engine == Engine::Redshift,
+            _ => false,
+        };
         let takes_several = engine.is_postgres_like() && !is_alone;
         if let (true, Item::Object(object), Some(last)) = (takes_several, item, statements.last_mut()) {
             let start = format!("DROP {} ", keyword(engine, &object.kind));

@@ -347,6 +347,9 @@ impl Session {
             Securable::Object(object) => {
                 let (schema, name) = (text_of(&object.schema), text_of(&object.name));
                 match &object.kind {
+                    ObjectKind::Other { .. } => {
+                        return Err(DbError::query("Only tables, views and routines have permissions here"));
+                    }
                     ObjectKind::Table(_) => (
                         'r',
                         tables(format!("nspname = {schema} AND relname = {name}")),
@@ -479,6 +482,9 @@ impl Session {
                 let (schema, name) = (text_of(&object.schema), text_of(&object.name));
                 let path = change::signature(engine, object);
                 match &object.kind {
+                    ObjectKind::Other { .. } => {
+                        return Err(DbError::query("Only tables, views and routines have permissions here"));
+                    }
                     ObjectKind::Table(_) => (
                         &COCKROACH_TABLE,
                         format!("TABLE {path}"),
@@ -764,6 +770,9 @@ impl Session {
             let (schema, name) = (text_of(&object.schema), text_of(&object.name));
             let path = change::signature(engine, object);
             (grants.place, grants.privileges) = match object.kind {
+                ObjectKind::Other { .. } => {
+                    return Err(DbError::query("Only tables, views and routines have permissions here"));
+                }
                 ObjectKind::Table(_) => {
                     let filter = format!("TABLE_SCHEMA = {schema} AND TABLE_NAME = {name}");
                     own = self.mysql_rights("TABLE_PRIVILEGES", &filter, "''").await?;

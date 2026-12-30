@@ -1,12 +1,12 @@
 //! The databases, their collections, and what the documents in those look like.
 
-use std::collections::BTreeSet;
-
 use bson::{Bson, Document, doc};
 use futures_util::{StreamExt as _, stream};
 
 use super::{Connection, is_internal, types};
-use crate::{Catalog, ColumnInfo, DbError, Index, Result, Schema, Table, TableKind, edit::collection_path, shell};
+use crate::{
+    Catalog, ColumnInfo, DbError, Index, Result, Schema, Table, TableKind, Wanted, edit::collection_path, shell,
+};
 
 /// How many documents of a collection are looked at. Nothing says which fields the others have.
 const SAMPLE: i32 = 100;
@@ -38,8 +38,7 @@ impl Collection {
 }
 
 impl Connection {
-    /// `more` are databases that are left out unless somebody asks for them.
-    pub async fn introspect(&mut self, more: &BTreeSet<String>) -> Result<Catalog> {
+    pub async fn introspect(&mut self, wanted: &Wanted) -> Result<Catalog> {
         let all = match self.databases().await {
             Ok(databases) => databases,
             // To read a database, nobody has to know what else there is.
@@ -52,8 +51,12 @@ impl Connection {
         let (mut databases, others): (Vec<_>, Vec<_>) = all.into_iter().partition(is_own);
         // One without a collection is not in the list yet.
         databases.extend(only.filter(|_| databases.is_empty()));
-        let (wanted, left_out): (Vec<_>, Vec<_>) = others.into_iter().partition(|name| more.contains(name));
-        databases.extend(wanted);
+        let own = databases.into_iter().map(|name| (name, true));
+        let all = own.chain(others.into_iter().map(|name| (name, false)));
+        let (loaded, left_out): (Vec<_>, Vec<_>) = all.partition(|(name, is_own)| wanted.has(name, *is_own));
+        let [databases, mut left_out] =
+            [loaded, left_out].map(|all| all.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
+        left_out.sort_unstable();
         let mut places = Vec::new();
         for database in &databases {
             let collections = self.collections(database).await?;
@@ -78,8 +81,7 @@ impl Connection {
         }
         tables.sort_by_key(|(index, ..)| *index);
 
-        let mut schemas: Vec<Schema> =
-            databases.into_iter().map(|name| Schema { name, tables: Vec::new(), routines: Vec::new() }).collect();
+        let mut schemas: Vec<Schema> = databases.into_iter().map(|name| Schema { name, ..Schema::default() }).collect();
         for (_, database, table) in tables {
             if let Some(schema) = schemas.iter_mut().find(|schema| schema.name == database) {
                 schema.tables.push(table);

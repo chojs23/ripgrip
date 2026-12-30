@@ -1,12 +1,12 @@
 //! Finds out what fits into a table.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use super::{Facts, MOST_ROWS, Model, Pool, is_text, read_day, rules::rules, scale_of, scaled};
 use crate::{
     Catalog, ColumnInfo, DbError, DbObject, Engine, ErrorKind, ForeignKey, ObjectKind, Result, Session, Table,
     TableKind, Value,
-    catalog::text,
+    catalog::{Wanted, text},
     choices::{first, labels_in},
     copy::Family,
     edit::{qualified, quote},
@@ -27,7 +27,7 @@ impl Session {
     /// Finds out what fits into a table, from its structure, its first rows and the tables that it refers to.
     pub async fn learn(&mut self, schema: &str, table: &str) -> Result<Model> {
         let engine = self.engine();
-        let catalog = self.introspect_with(&BTreeSet::from([schema.to_owned()])).await?;
+        let catalog = self.introspect_with(&Wanted::with(schema)).await?;
         let own = find(&catalog, schema, table);
         let (schema, table) = own.ok_or_else(|| DbError::query(format!("The table {table} does not exist")))?;
         let name = qualified(engine, schema, &table.name);

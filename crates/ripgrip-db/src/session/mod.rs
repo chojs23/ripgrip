@@ -20,7 +20,6 @@ mod summary;
 mod traces;
 
 use std::{
-    collections::BTreeSet,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -44,7 +43,7 @@ pub use traces::may_change_schema;
 use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
     Secret, Value, Window,
-    catalog::{self, Assembler, CatalogQueries, Scope, text},
+    catalog::{self, Assembler, CatalogQueries, Scope, Wanted, text},
     change,
     channels::Heard,
     cluster, design,
@@ -56,7 +55,7 @@ use crate::{
     key_folders::Folder,
     key_memory::KeyMemory,
     keys::{Browse, KeyFacts, KeyKind},
-    plan,
+    others, plan,
     proxy::ProxyLogin,
     rebuild,
     records::Records,
@@ -1426,11 +1425,10 @@ impl Session {
     }
 
     pub async fn introspect(&mut self) -> Result<Catalog> {
-        self.introspect_with(&BTreeSet::new()).await
+        self.introspect_with(&Wanted::default()).await
     }
 
-    /// Also loads these schemas of [`Catalog::left_out`].
-    pub async fn introspect_with(&mut self, more: &BTreeSet<String>) -> Result<Catalog> {
+    pub async fn introspect_with(&mut self, wanted: &Wanted) -> Result<Catalog> {
         match &mut self.driver {
             // It has no tables of its own. See [`joined::catalog`].
             Driver::Joined(_) => return Ok(Catalog::default()),
@@ -1443,7 +1441,7 @@ impl Session {
                 return catalog;
             }
             Driver::MongoDb(c) => {
-                let (started, catalog) = (Instant::now(), c.introspect(more).await);
+                let (started, catalog) = (Instant::now(), c.introspect(wanted).await);
                 if let Some(log) = &self.log {
                     log.add("// listCollections, listIndexes", started, catalog.as_ref().map(|_| Answer::Done));
                 }
@@ -1452,9 +1450,10 @@ impl Session {
             _ => {}
         }
         let database = self.database.clone();
-        let scope = Scope { engine: self.engine, database: &database, more };
+        let scope = Scope { engine: self.engine, database: &database, wanted };
         let schemas = self.rows(&CatalogQueries::new(&scope, &[]).schemas).await?;
-        let names: Vec<String> = schemas.iter().map(|row| text(row, 0)).collect();
+        let names = schemas.iter().map(|row| text(row, 0));
+        let names: Vec<String> = names.filter(|name| wanted.only.as_ref().is_none_or(|only| only == name)).collect();
         let queries = CatalogQueries::new(&scope, &names);
 
         let mut assembler = Assembler::default();
@@ -1492,6 +1491,13 @@ impl Session {
         }
         if let Some(routines) = &queries.routines {
             assembler.routines(&self.rows(routines).await?);
+        }
+        for query in others::queries(&scope, &names, is_mariadb) {
+            // The tree is still good without them.
+            match self.rows(&query).await {
+                Ok(rows) => assembler.others(&rows),
+                Err(error) => log::debug!("other objects: {}", error.message),
+            }
         }
         let databases = match &queries.databases {
             Some(databases) => self.rows(databases).await?,

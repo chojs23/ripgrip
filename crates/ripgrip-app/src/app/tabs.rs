@@ -618,20 +618,23 @@ impl MainWindow {
     }
 
     pub(super) fn follow_rename(&self, source: Uuid, item: &Item, name: &str, cx: &mut Context<Self>) {
+        let not_a_table = |kind: &ObjectKind| (!matches!(kind, ObjectKind::Table(_))).then(|| kind.clone());
         // Where an object is now, if this has moved it.
-        let moved = |schema: &str, object: &str, routine: Option<&ObjectKind>| match item {
+        let moved = |schema: &str, object: &str, kind: Option<ObjectKind>| match item {
             Item::Schema(old) if old == schema => Some((name.to_owned(), object.to_owned())),
             Item::Object(old) if (&*old.schema, &*old.name) == (schema, object) => {
                 // Others with the same name keep it.
-                let is_it = Some(&old.kind).filter(|kind| matches!(kind, ObjectKind::Routine { .. })) == routine;
-                is_it.then(|| (schema.to_owned(), name.to_owned()))
+                (not_a_table(&old.kind) == kind).then(|| (schema.to_owned(), name.to_owned()))
             }
             _ => None,
         };
         let move_object = |object: &mut DbObject| {
-            let routine = Some(&object.kind).filter(|kind| matches!(kind, ObjectKind::Routine { .. }));
-            if let Some(moved) = moved(&object.schema, &object.name, routine) {
+            if let Some(moved) = moved(&object.schema, &object.name, not_a_table(&object.kind)) {
                 (object.schema, object.name) = moved;
+            } else if let ObjectKind::Other { table, .. } = &mut object.kind
+                && let Some((_, moved)) = moved(&object.schema, table, None)
+            {
+                *table = moved;
             }
         };
         for tab in self.tabs_of(source, cx) {
@@ -666,7 +669,13 @@ impl MainWindow {
                     let is_table = matches!(gone.kind, ObjectKind::Table(_));
                     is_table && (&gone.schema, &gone.name) == (schema, table)
                 }
-                (Item::Object(gone), TabContent::Ddl(object)) => gone == object,
+                (Item::Object(gone), TabContent::Ddl(object)) => {
+                    let table = match &object.kind {
+                        ObjectKind::Other { table, .. } if matches!(gone.kind, ObjectKind::Table(_)) => Some(table),
+                        _ => None,
+                    };
+                    gone == object || table.is_some_and(|table| (&gone.schema, &gone.name) == (&object.schema, table))
+                }
                 _ => false,
             };
             is_gone && tab.source(cx).id == source

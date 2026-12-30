@@ -5,14 +5,14 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DbError, Engine, ErrorKind, Result, Value, redshift, table_notes::VirtualKeys};
+use crate::{DbError, Engine, ErrorKind, Other, Result, Value, others, redshift, table_notes::VirtualKeys};
 
 /// The structure of a database, loaded once per connection and on refresh.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
     pub schemas: Vec<Schema>,
-    /// The names of those that are only loaded for somebody who asks for them: the schemas of the server itself, and
-    /// in MySQL also those next to the one that the data source names.
+    /// The names of those that are only loaded for somebody who asks for them: the schemas of the server itself, in
+    /// MySQL also those next to the one that the data source names, and [`Wanted::hidden`].
     pub left_out: Vec<String>,
     /// The schema that unqualified names resolve to.
     pub default_schema: Option<String>,
@@ -32,6 +32,7 @@ pub struct Schema {
     pub name: String,
     pub tables: Vec<Table>,
     pub routines: Vec<Routine>,
+    pub others: Vec<Other>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,7 +266,52 @@ impl RoutineKind {
     }
 }
 
+/// Which schemas [`Session::introspect_with`](crate::Session::introspect_with) loads.
+#[derive(Debug, Clone, Default)]
+pub struct Wanted {
+    /// Those that are left out unless somebody asks for them.
+    pub more: BTreeSet<String>,
+    /// Those that would be loaded otherwise.
+    pub hidden: BTreeSet<String>,
+    /// Nothing but this one.
+    pub only: Option<String>,
+}
+
+impl Wanted {
+    pub fn with(more: &str) -> Self {
+        Self { more: BTreeSet::from([more.to_owned()]), ..Self::default() }
+    }
+
+    pub fn only(schema: &str) -> Self {
+        Self { only: Some(schema.to_owned()), ..Self::default() }
+    }
+
+    /// `is_own` for one that is usually loaded.
+    pub(crate) fn has(&self, name: &str, is_own: bool) -> bool {
+        match &self.only {
+            Some(only) => only == name,
+            None => (is_own || self.more.contains(name)) && !self.hidden.contains(name),
+        }
+    }
+}
+
 impl Catalog {
+    /// Takes over a schema that has just been loaded alone. It can also be gone.
+    pub fn replace_schema(&mut self, name: &str, mut loaded: Catalog) {
+        let new = loaded.schemas.iter().position(|schema| schema.name == name).map(|at| loaded.schemas.swap_remove(at));
+        self.left_out.retain(|other| other != name);
+        let old = self.schemas.iter().position(|schema| schema.name == name);
+        match (old, new) {
+            (Some(old), Some(new)) => self.schemas[old] = new,
+            (Some(old), None) => _ = self.schemas.remove(old),
+            (None, Some(new)) => {
+                let place = self.schemas.iter().position(|other| other.name > new.name);
+                self.schemas.insert(place.unwrap_or(self.schemas.len()), new);
+            }
+            (None, None) => {}
+        }
+    }
+
     pub fn schema(&self, name: &str) -> Option<&Schema> {
         named(&self.schemas, |schema| &schema.name, name)
     }
@@ -378,18 +424,49 @@ pub(crate) struct Scope<'a> {
     pub engine: Engine,
     /// Narrows MySQL down to one schema.
     pub database: &'a str,
-    /// Those that are left out unless somebody asks for them.
-    pub more: &'a BTreeSet<String>,
+    pub wanted: &'a Wanted,
 }
 
 impl Scope<'_> {
-    /// The condition for all that are loaded, from the one for those that always are.
-    pub fn visible(&self, own: &str, name: &str) -> String {
-        if self.more.is_empty() {
-            return own.to_owned();
+    /// The condition for those that are usually loaded, in a query that calls their name `name`. For SQL Server, the
+    /// schema has to be `s` there.
+    fn own(&self, name: &str) -> String {
+        match self.engine {
+            Engine::Mysql if self.database.is_empty() => {
+                format!("{name} NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')")
+            }
+            Engine::Mysql => format!("{name} = {}", self.literal(self.database)),
+            Engine::SqlServer => "(s.schema_id = 1 OR s.schema_id BETWEEN 5 AND 16383)".into(),
+            // It has one more schema of its own.
+            Engine::Cockroach => format!("{name} !~ '^pg_' AND {name} NOT IN ('information_schema', 'crdb_internal')"),
+            _ => format!("{name} !~ '^pg_' AND {name} <> 'information_schema'"),
         }
-        let names = self.more.iter().map(|name| crate::edit::literal(self.engine, &Value::Text(name.clone())));
-        format!("({own} OR {name} IN ({}))", names.collect::<Vec<_>>().join(", "))
+    }
+
+    pub fn is_loaded(&self, name: &str) -> String {
+        self.visible(&self.own(name), name)
+    }
+
+    /// The condition for all that are loaded, from the one for those that usually are.
+    pub fn visible(&self, own: &str, name: &str) -> String {
+        let Wanted { more, hidden, only } = self.wanted;
+        if let Some(only) = only {
+            return format!("{name} = {}", self.literal(only));
+        }
+        let list =
+            |names: &BTreeSet<String>| names.iter().map(|name| self.literal(name)).collect::<Vec<_>>().join(", ");
+        let mut visible = own.to_owned();
+        if !more.is_empty() {
+            visible = format!("({visible} OR {name} IN ({}))", list(more));
+        }
+        if !hidden.is_empty() {
+            visible += &format!(" AND {name} NOT IN ({})", list(hidden));
+        }
+        visible
+    }
+
+    fn literal(&self, text: &str) -> String {
+        crate::edit::literal(self.engine, &Value::Text(text.to_owned()))
     }
 
     /// Lists the schemas, first those that are always loaded.
@@ -580,8 +657,19 @@ impl Assembler {
         }
     }
 
+    pub fn others(&mut self, rows: &[Row]) {
+        for row in rows {
+            if let Some(schema) = self.schemas.iter_mut().find(|s| s.name == text(row, 0)) {
+                schema.others.extend(others::read(row));
+            }
+        }
+    }
+
     pub fn finish(self, default_schema: Option<String>, databases: &[Row]) -> Result<Catalog> {
-        let Self { schemas, left_out, .. } = self;
+        let Self { mut schemas, left_out, .. } = self;
+        for schema in &mut schemas {
+            schema.others.sort_by(|a, b| (a.kind, &a.name, &a.table).cmp(&(b.kind, &b.name, &b.table)));
+        }
         if schemas.is_empty() && left_out.is_empty() {
             return Err(DbError::new(ErrorKind::Query, "No schemas are visible to this user"));
         }
@@ -631,16 +719,11 @@ pub(crate) const POSTGRES_SCHEMAS: &str =
     "pg_namespace n WHERE n.nspname !~ '^pg_(toast|temp)' AND has_schema_privilege(n.oid, 'USAGE')";
 
 fn postgres(scope: &Scope<'_>) -> CatalogQueries {
-    const OWN: &str = "n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'";
-    // CockroachDB adds a column to a table without a primary key, and to some indexes. It has two more
-    // schemas of its own.
-    let (own, shown) = match scope.engine {
-        Engine::Cockroach => (format!("{OWN} AND n.nspname <> 'crdb_internal'"), " AND a.attishidden IS NOT TRUE"),
-        _ => (OWN.to_owned(), ""),
-    };
-    let visible = scope.visible(&own, "n.nspname");
+    // CockroachDB adds a column to a table without a primary key, and to some indexes.
+    let shown = if scope.engine == Engine::Cockroach { " AND a.attishidden IS NOT TRUE" } else { "" };
+    let visible = scope.is_loaded("n.nspname");
     CatalogQueries {
-        schemas: scope.schemas(&own, "n.nspname", POSTGRES_SCHEMAS),
+        schemas: scope.schemas(&scope.own("n.nspname"), "n.nspname", POSTGRES_SCHEMAS),
         default_schema: "SELECT current_schema()".into(),
         tables: format!(
             "SELECT n.nspname, c.relname,
@@ -761,22 +844,14 @@ pub(crate) const MARIADB_CHECKS: &str = "SELECT CONSTRAINT_SCHEMA, TABLE_NAME, C
     FROM information_schema.CHECK_CONSTRAINTS WHERE LEVEL = 'Column'";
 
 fn mysql(scope: &Scope<'_>) -> CatalogQueries {
-    let own = |column: &str| {
-        if scope.database.is_empty() {
-            format!("{column} NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')")
-        } else {
-            format!("{column} = {}", crate::edit::literal(Engine::Mysql, &Value::Text(scope.database.into())))
-        }
-    };
-    let visible = |column: &str| scope.visible(&own(column), column);
-    let in_schema = visible("TABLE_SCHEMA");
+    let in_schema = scope.is_loaded("TABLE_SCHEMA");
     CatalogQueries {
-        schemas: scope.schemas(&own("SCHEMA_NAME"), "SCHEMA_NAME", "information_schema.SCHEMATA"),
+        schemas: scope.schemas(&scope.own("SCHEMA_NAME"), "SCHEMA_NAME", "information_schema.SCHEMATA"),
         default_schema: "SELECT DATABASE()".into(),
         tables: format!(
             "SELECT TABLE_SCHEMA, TABLE_NAME, IF(TABLE_TYPE LIKE '%VIEW', 'view', 'table'),
                     IF(TABLE_TYPE LIKE '%VIEW', '', TABLE_COMMENT)
-             FROM information_schema.TABLES WHERE {in_schema} ORDER BY 1, 2"
+             FROM information_schema.TABLES WHERE TABLE_TYPE <> 'SEQUENCE' AND {in_schema} ORDER BY 1, 2"
         ),
         columns: format!(
             "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IF(IS_NULLABLE = 'NO', 1, 0),
@@ -815,7 +890,7 @@ fn mysql(scope: &Scope<'_>) -> CatalogQueries {
                        AND p.ROUTINE_TYPE = r.ROUTINE_TYPE AND p.ORDINAL_POSITION > 0),
                     IF(r.ROUTINE_TYPE = 'PROCEDURE', 1, 0)
              FROM information_schema.ROUTINES r WHERE {} ORDER BY 1, 2",
-            visible("r.ROUTINE_SCHEMA")
+            scope.is_loaded("r.ROUTINE_SCHEMA")
         )),
         databases: None,
     }
@@ -845,10 +920,14 @@ pub(crate) fn mssql_plain(definition: &str) -> String {
 }
 
 fn mssql(scope: &Scope<'_>) -> CatalogQueries {
-    const OWN: &str = "(s.schema_id = 1 OR s.schema_id BETWEEN 5 AND 16383)";
-    let visible = scope.visible(&format!("o.is_ms_shipped = 0 AND {OWN}"), "s.name");
-    // These also have what the server itself brings along, which are thousands of objects.
-    let all = if scope.more.is_empty() { "" } else { "all_" };
+    // The views of the server also have what it brings along itself, which are thousands of objects.
+    let Wanted { more, only, .. } = scope.wanted;
+    let has_shipped = !more.is_empty() || only.as_ref().is_some_and(|only| is_of_server(scope.engine, only));
+    let all = if has_shipped { "all_" } else { "" };
+    let visible = match has_shipped {
+        true => scope.visible(&format!("(o.is_ms_shipped = 0 AND {})", scope.own("s.name")), "s.name"),
+        false => format!("o.is_ms_shipped = 0 AND {}", scope.is_loaded("s.name")),
+    };
     let comment = |minor: &str| {
         format!(
             "(SELECT TOP 1 CAST(e.value AS nvarchar(3750)) FROM sys.extended_properties e
@@ -857,7 +936,7 @@ fn mssql(scope: &Scope<'_>) -> CatalogQueries {
     };
     CatalogQueries {
         // The fixed roles have schemas too, and nobody uses those.
-        schemas: scope.schemas(OWN, "s.name", "sys.schemas s WHERE s.schema_id < 16384"),
+        schemas: scope.schemas(&scope.own("s.name"), "s.name", "sys.schemas s WHERE s.schema_id < 16384"),
         default_schema: "SELECT SCHEMA_NAME()".into(),
         tables: format!(
             "SELECT s.name, o.name, CASE WHEN o.type = 'V' THEN 'view' ELSE 'table' END, {}

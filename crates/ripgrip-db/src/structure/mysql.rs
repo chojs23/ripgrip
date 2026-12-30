@@ -94,6 +94,12 @@ fn default_of(clause: &str) -> Option<String> {
     tokens.next().map(|token| clause[token.range()].to_owned())
 }
 
+/// The names and the clauses of the checks that a table has for itself.
+pub(crate) fn mysql_checks(table: &str, sql: &str) -> Vec<(String, String)> {
+    let parts = self::table(table.to_owned(), &without_versions(sql)).parts.into_iter();
+    parts.filter(|part| part.kind == PartKind::Check).map(|part| (part.name, part.sql)).collect()
+}
+
 /// Foreign keys are taken out, as the other table may not be there yet.
 pub(super) fn table(name: String, sql: &str) -> Object {
     let Some((clauses, options)) = take_apart(sql, DIALECT) else {

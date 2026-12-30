@@ -14,8 +14,8 @@ use std::{
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
     Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, KeyRules, Language, LineBreak, ObjectKind, OnChange,
-    Outcome, Reader, ResultSet, RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind,
-    TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
+    OtherKind, Outcome, Reader, ResultSet, RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store, Submitted,
+    TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Wanted, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -280,8 +280,8 @@ async fn loads_the_schemas_of_the_server_for_who_asks(server: Server) {
     assert!(names(&catalog).contains(&fixture.schema));
     assert!(of_server.iter().all(|name| catalog.left_out.iter().any(|other| other == name)), "{:?}", catalog.left_out);
 
-    let more = of_server.iter().map(|name| (*name).to_owned()).collect();
-    let catalog = session.introspect_with(&more).await.unwrap();
+    let more: BTreeSet<String> = of_server.iter().map(|name| (*name).to_owned()).collect();
+    let catalog = session.introspect_with(&Wanted { more: more.clone(), ..Wanted::default() }).await.unwrap();
     let all = names(&catalog);
     // The schemas of other tests come and go.
     let (own, last) = all.split_at(all.len() - more.len());
@@ -1715,6 +1715,120 @@ async fn creates_and_changes_a_table(server: Server) {
 
     // Then there is nothing left to do.
     assert!(Design::of(&fixture.schema, &new).alter(engine, &new).is_err());
+}
+
+/// The definition of each one makes the same one again.
+async fn lists_triggers_and_other_objects(server: Server) {
+    use OtherKind::*;
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    let (statements, expected): (&[&str], &[(OtherKind, &str, &str)]) = match server {
+        Server::Sqlite => (
+            &["CREATE TRIGGER late AFTER INSERT ON orders BEGIN UPDATE orders SET total = 0; END"],
+            &[(Trigger, "late", "orders")],
+        ),
+        Server::Postgres => (
+            &[
+                "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$",
+                "CREATE TRIGGER late BEFORE INSERT OR UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION stamp()",
+                "ALTER TABLE orders DISABLE TRIGGER late",
+                "COMMENT ON TRIGGER late ON orders IS 'It''s 5 % late'",
+                "ALTER TABLE orders ADD CONSTRAINT \"Real id\" CHECK (id > 0)",
+                "CREATE RULE calm AS ON DELETE TO orders DO INSTEAD NOTHING",
+                "CREATE POLICY own ON orders AS RESTRICTIVE FOR UPDATE USING (id > 0) WITH CHECK (id > 1)",
+                "CREATE SEQUENCE numbers AS smallint INCREMENT 5",
+                "CREATE TYPE mood AS ENUM ('sad', 'it''s ok')",
+                "CREATE TYPE \"Place\" AS (street text, number integer)",
+                "CREATE DOMAIN code AS varchar(5) CHECK (VALUE <> '')",
+                "CREATE TYPE span AS RANGE (SUBTYPE = float8, SUBTYPE_DIFF = float8mi)",
+                "DROP EXTENSION IF EXISTS tcn",
+                "CREATE EXTENSION tcn",
+            ],
+            &[
+                (Check, "Real id", "orders"),
+                (Trigger, "late", "orders"),
+                (Rule, "calm", "orders"),
+                (Policy, "own", "orders"),
+                (Sequence, "numbers", ""),
+                (Type, "Place", ""),
+                (Type, "code", ""),
+                (Type, "mood", ""),
+                (Type, "span", ""),
+                (Extension, "tcn", ""),
+            ],
+        ),
+        Server::Cockroach => (
+            &[
+                "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$",
+                "CREATE TRIGGER late BEFORE INSERT ON orders FOR EACH ROW EXECUTE FUNCTION stamp()",
+                "ALTER TABLE orders ADD CONSTRAINT real_id CHECK (id > 0)",
+                "CREATE SEQUENCE numbers INCREMENT 5",
+                "CREATE TYPE mood AS ENUM ('sad', 'ok')",
+            ],
+            &[(Check, "real_id", "orders"), (Trigger, "late", "orders"), (Sequence, "numbers", ""), (Type, "mood", "")],
+        ),
+        Server::Mysql | Server::Mariadb => (
+            &[
+                "CREATE TRIGGER late BEFORE INSERT ON orders FOR EACH ROW SET NEW.id = NEW.id",
+                "CREATE EVENT nightly ON SCHEDULE EVERY 1 DAY DISABLE DO DELETE FROM orders WHERE id < 0",
+                "ALTER TABLE orders ADD CONSTRAINT real_id CHECK (total > 0)",
+            ],
+            &[(Check, "real_id", "orders"), (Trigger, "late", "orders"), (Event, "nightly", "")],
+        ),
+        Server::Mssql => (
+            &[
+                "CREATE TRIGGER late ON orders AFTER INSERT, UPDATE AS SET NOCOUNT ON",
+                "DISABLE TRIGGER late ON orders",
+                "ALTER TABLE orders ADD CONSTRAINT real_id CHECK (id > 0)",
+                "CREATE SEQUENCE numbers AS int INCREMENT BY 5",
+                "CREATE TYPE code FROM varchar(5) NOT NULL",
+                "CREATE TYPE ids AS TABLE (id int NOT NULL PRIMARY KEY, note nvarchar(20) DEFAULT '-', CHECK (id > 0))",
+                "CREATE SYNONYM purchases FOR dbo.orders",
+            ],
+            &[
+                (Check, "real_id", "orders"),
+                (Trigger, "late", "orders"),
+                (Sequence, "numbers", ""),
+                (Type, "code", ""),
+                (Type, "ids", ""),
+                (Synonym, "purchases", ""),
+            ],
+        ),
+    };
+    for sql in statements {
+        run(&mut session, sql).await;
+    }
+    if server == Server::Mariadb {
+        run(&mut session, "CREATE SEQUENCE numbers INCREMENT BY 5").await;
+    }
+    let mut expected = expected.to_vec();
+    expected.extend((server == Server::Mariadb).then_some((Sequence, "numbers", "")));
+    expected.sort_unstable();
+
+    let only = Wanted::only(&fixture.schema);
+    let before = session.introspect_with(&only).await.unwrap();
+    let schema = before.schema(&fixture.schema).unwrap();
+    assert_eq!(before.schemas.len(), 1);
+    let found: Vec<_> = schema.others.iter().map(|other| (other.kind, &*other.name, &*other.table)).collect();
+    assert_eq!(found, expected);
+    assert!(schema.tables.iter().all(|table| table.name != "numbers"));
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("object.sql");
+    let script = Script { path: path.clone(), schema: Some(fixture.schema.clone()), keep_going: false };
+    for other in &schema.others {
+        let object = other.object(&fixture.schema);
+        let sql = session.ddl(&object).await.unwrap();
+        let drop = change::drop(engine, &Item::Object(object.clone()), false).unwrap();
+        run(&mut session, &drop).await;
+        assert!(session.ddl(&object).await.is_err() || engine == Engine::Mysql, "{drop}");
+        std::fs::write(&path, &sql).unwrap();
+        session.run_script(&script, |_| true).await.unwrap_or_else(|error| panic!("{sql}: {error}"));
+        assert_eq!(session.ddl(&object).await.unwrap(), sql);
+    }
+    let after = session.introspect_with(&only).await.unwrap();
+    assert_eq!(after.schema(&fixture.schema).unwrap().others, schema.others);
 }
 
 async fn changes_the_rules_of_a_table(server: Server) {
@@ -3764,6 +3878,7 @@ for_each_engine!(
     summarizes_the_values_of_a_column,
     offers_what_can_stand_in_a_column,
     creates_and_changes_a_table,
+    lists_triggers_and_other_objects,
     changes_the_rules_of_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,

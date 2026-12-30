@@ -289,6 +289,7 @@ impl Explorer {
             Spot::Schema(name) => vec![root, database, schema(name)],
             Spot::Object(DbObject { schema: name, name: object, kind }) => {
                 let schema = schema(name);
+                let mut path = Vec::new();
                 let (folder, node) = match kind {
                     ObjectKind::Table(kind) => {
                         let folder = schema.with(if kind.is_view() { Folder::Views } else { Folder::Tables });
@@ -298,8 +299,19 @@ impl Explorer {
                         let folder = schema.with(Folder::Routines);
                         (folder, folder.routine(*kind, object, arguments))
                     }
+                    ObjectKind::Other { kind, table } => {
+                        let known = self.workspace.read(cx).table(source.id, name, table);
+                        let is_view = known.is_some_and(|table| table.kind.is_view());
+                        let tables = schema.with(if is_view { Folder::Views } else { Folder::Tables });
+                        let owner = tables.with(table);
+                        path.extend(kind.belongs_to_table().then_some([tables, owner]).into_iter().flatten());
+                        let folder = path.last().unwrap_or(&schema).with(Folder::Others(*kind));
+                        (folder, folder.with(object))
+                    }
                 };
-                vec![root, database, schema, folder, node]
+                path.splice(0..0, [root, database, schema]);
+                path.extend([folder, node]);
+                path
             }
         };
         let is_known = self.workspace.read(cx).catalog(source.id).is_some();
@@ -372,6 +384,7 @@ impl Explorer {
             colors: palette(cx),
             is_dark: cx.theme().is_dark(),
             source: Uuid::nil(),
+            kinds: &[],
             base: 0,
         };
         tree.sources("", workspace);

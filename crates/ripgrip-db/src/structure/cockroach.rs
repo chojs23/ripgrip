@@ -95,7 +95,7 @@ impl Session {
         Ok(statements)
     }
 
-    pub(super) async fn created(&mut self, what: &str) -> Result<Option<String>> {
+    pub(crate) async fn created(&mut self, what: &str) -> Result<Option<String>> {
         Ok(self.rows(&format!("SHOW CREATE {what}")).await?.first().map(|row| text(row, 1)))
     }
 

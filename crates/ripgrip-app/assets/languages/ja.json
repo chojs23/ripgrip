@@ -1644,7 +1644,17 @@
     "Key Name {number}": "キー名 {number}",
     "Time of the Check {number}": "検査のタイミング {number}",
     "Primary Key Name": "主キー名",
-    "Index": "インデックス"
+    "Index": "インデックス",
+    "checks": "チェック制約",
+    "triggers": "トリガー",
+    "rules": "ルール",
+    "policies": "ポリシー",
+    "sequences": "シーケンス",
+    "types": "型",
+    "synonyms": "シノニム",
+    "events": "イベント",
+    "extensions": "拡張機能",
+    "disabled": "無効"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2238,6 +2248,14 @@
     "The table {table} does not exist": "テーブル「{table}」は存在しません",
     "Disconnected": "切断しました",
     "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} には初めて接続します。サーバーの鍵のフィンガープリント: {fingerprint}",
-    "Write the condition of the check": "チェック制約の条件を入力してください"
+    "Write the condition of the check": "チェック制約の条件を入力してください",
+    "Check": "チェック制約",
+    "Trigger": "トリガー",
+    "Rule": "ルール",
+    "Policy": "ポリシー",
+    "Type": "型",
+    "Synonym": "シノニム",
+    "Event": "イベント",
+    "Extension": "拡張機能"
   }
 }

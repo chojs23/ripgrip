@@ -36,7 +36,7 @@ fn table(name: &str, columns: usize, parents: &[&str]) -> Table {
 }
 
 fn catalog(tables: Vec<Table>) -> Catalog {
-    let schema = Schema { name: "shop".into(), tables, routines: Vec::new() };
+    let schema = Schema { name: "shop".into(), tables, ..Schema::default() };
     Catalog { schemas: vec![schema], ..Catalog::default() }
 }
 

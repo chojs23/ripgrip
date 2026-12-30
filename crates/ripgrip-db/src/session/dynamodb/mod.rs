@@ -307,7 +307,7 @@ impl Connection {
             .await?
             .into_iter()
             .map(|(name, found)| table(&name, &found.unwrap_or_else(|_| TableDescription::builder().build())));
-        let schema = Schema { name: self.region.clone(), tables: tables.collect(), routines: Vec::new() };
+        let schema = Schema { name: self.region.clone(), tables: tables.collect(), ..Schema::default() };
         Ok(Catalog { default_schema: Some(schema.name.clone()), schemas: vec![schema], ..Catalog::default() })
     }
 

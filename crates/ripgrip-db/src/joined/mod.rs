@@ -82,7 +82,7 @@ pub fn catalog<'a>(known: impl Iterator<Item = (&'a DataSource, Option<&'a Catal
             for key in keys {
                 key.target_schema = name_of(source, catalog, &key.target_schema);
             }
-            Schema { name: name_of(source, catalog, &schema.name), tables, routines: Vec::new() }
+            Schema { name: name_of(source, catalog, &schema.name), tables, ..Schema::default() }
         }));
     }
     Catalog { schemas, ..Catalog::default() }

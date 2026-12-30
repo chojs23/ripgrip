@@ -1644,7 +1644,17 @@
     "Key Name {number}": "키 이름 {number}",
     "Time of the Check {number}": "검사 시점 {number}",
     "Primary Key Name": "기본 키 이름",
-    "Index": "인덱스"
+    "Index": "인덱스",
+    "checks": "체크",
+    "triggers": "트리거",
+    "rules": "규칙",
+    "policies": "정책",
+    "sequences": "시퀀스",
+    "types": "타입",
+    "synonyms": "동의어",
+    "events": "이벤트",
+    "extensions": "확장",
+    "disabled": "꺼짐"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2238,6 +2248,14 @@
     "The table {table} does not exist": "{table} 테이블이 없습니다",
     "Disconnected": "연결을 끊었습니다",
     "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} 서버는 처음 연결합니다. 서버 키의 지문: {fingerprint}",
-    "Write the condition of the check": "체크의 조건을 입력하세요"
+    "Write the condition of the check": "체크의 조건을 입력하세요",
+    "Check": "체크",
+    "Trigger": "트리거",
+    "Rule": "규칙",
+    "Policy": "정책",
+    "Type": "타입",
+    "Synonym": "동의어",
+    "Event": "이벤트",
+    "Extension": "확장"
   }
 }

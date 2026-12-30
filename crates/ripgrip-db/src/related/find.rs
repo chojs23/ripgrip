@@ -1,12 +1,12 @@
 //! Gathers the rows.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::{ChosenRows, Place, Reference, Related, RelatedTable, Row};
 use crate::{
     Catalog, Collector, ColumnInfo, DbError, Engine, ErrorKind, ForeignKey, ResultSet, Session, Table, TableKind,
     Value, VirtualKeys, Window,
-    catalog::text,
+    catalog::{Wanted, text},
     dump::settings_to_read,
     edit::{literal, qualified, quote, sides_of_key},
     error::Result,
@@ -51,7 +51,7 @@ impl Session {
         mut progress: impl FnMut(usize) -> bool + Send,
     ) -> Result<Related> {
         let engine = self.engine();
-        let mut catalog = self.introspect_with(&BTreeSet::from([chosen.target.schema.clone()])).await?;
+        let mut catalog = self.introspect_with(&Wanted::with(&chosen.target.schema)).await?;
         catalog.set_virtual_keys(virtual_keys);
         let (mut start, mut inherited) = ((chosen.target.schema.clone(), chosen.target.table.clone()), HashSet::new());
         if engine == Engine::Postgres {

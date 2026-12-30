@@ -95,6 +95,25 @@ fn several_lines_are_selected_and_dropped_together() {
 }
 
 #[test]
+fn a_trigger_is_below_its_table() {
+    let trigger = "CREATE TRIGGER late AFTER INSERT ON orders BEGIN DELETE FROM orders WHERE id < 0; END";
+    let mut app = Driver::open_files(&[("shop", &format!("CREATE TABLE orders (id INT); {trigger};"))]);
+    app.open_tree_item("shop");
+    app.click_role(Role::TreeItem, "orders");
+    app.key("right");
+    app.open_tree_item("triggers");
+    app.open_tree_item("late");
+    app.until_role(Role::Tab, "late DDL");
+    app.click_role(Role::MultilineTextInput, "SQL");
+    assert_eq!(app.copy_all(), format!("{trigger};\n"));
+    app.choose_in_menu(Role::TreeItem, "late", "Drop…");
+    app.until_label("Drop Trigger late");
+    app.click("Drop");
+    app.until_label("late dropped");
+    assert_eq!(app.scalar("SELECT count(*) FROM sqlite_master"), "1");
+}
+
+#[test]
 fn a_name_is_copied_with_its_schema() {
     let mut app = Driver::open_files(&[("shop", "CREATE TABLE \"two words\" (id INT)")]);
     app.open_tree_item("shop");

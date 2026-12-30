@@ -278,7 +278,9 @@ fn rights_menu(
         Target::Source if engine == Engine::Mysql => Some(Securable::Server),
         Target::Database if engine.has_databases() => Some(Securable::Database(node.label.to_string())),
         Target::Schema(schema) => Some(Securable::Schema(schema.clone())),
-        Target::Object(object) => Some(Securable::Object(object.clone())),
+        Target::Object(object) if !matches!(object.kind, ObjectKind::Other { .. }) => {
+            Some(Securable::Object(object.clone()))
+        }
         _ => None,
     };
     let has_roles = engine.has_users() && matches!(node.target, Target::Source | Target::Database);

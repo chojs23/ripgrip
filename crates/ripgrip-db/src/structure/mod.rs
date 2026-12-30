@@ -10,15 +10,19 @@ mod mysql;
 mod postgres;
 mod sqlite;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 pub use details::Details;
 pub(crate) use details::read_check;
+pub(crate) use mysql::mysql_checks;
 
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
 use crate::{
-    DbError, Engine, Result, Schema, Session, catalog::text, change::path, complete::identifier,
+    DbError, Engine, Result, Schema, Session,
+    catalog::{Wanted, text},
+    change::path,
+    complete::identifier,
     session::not_relational,
 };
 
@@ -93,6 +97,12 @@ pub enum Place {
     Added,
     /// `sql` is a statement of its own.
     Apart,
+}
+
+impl Structure {
+    pub(crate) fn empty(engine: Engine) -> Self {
+        Self { engine, schema: Schema::default(), objects: Vec::new(), left_out: Vec::new() }
+    }
 }
 
 impl Kind {
@@ -199,7 +209,7 @@ impl Session {
         if let Some(enter) = enter(self.engine(), schema) {
             self.exec(&enter).await?;
         }
-        let catalog = self.introspect_with(&BTreeSet::from([schema.to_owned()])).await?;
+        let catalog = self.introspect_with(&Wanted::only(schema)).await?;
         let known = catalog.schemas.into_iter().find(|known| known.name == schema);
         let schema = known.ok_or_else(|| DbError::query(format!("The schema {schema} does not exist")))?;
         let mut structure = Structure { engine: self.engine(), schema, objects: Vec::new(), left_out: Vec::new() };

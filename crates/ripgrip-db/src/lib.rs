@@ -79,6 +79,7 @@ pub mod map;
 mod markup;
 mod mcp;
 pub mod navigate;
+mod others;
 mod panels;
 mod plan;
 pub mod portable;
@@ -124,7 +125,7 @@ pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
 pub use catalog::{
     Catalog, Check, ColumnInfo, Deferral, ForeignKey, Index, IndexDetails, KeyRules, OnChange, Routine, RoutineKind,
-    Schema, Table, TableKind,
+    Schema, Table, TableKind, Wanted,
 };
 pub use csv_style::CsvStyle;
 pub use ddl::{DbObject, ObjectKind, as_script};
@@ -134,6 +135,7 @@ pub use handover::takes_files;
 pub use history::HistoryEntry;
 pub use log_file::LogFile;
 pub use mcp::McpAccess;
+pub use others::{Other, OtherKind};
 pub use panels::{Panel, PanelLayout, Side};
 pub use plan::{Actual, Plan, Step};
 pub use proxy::{Proxy, ProxyKind, ProxyLogin};

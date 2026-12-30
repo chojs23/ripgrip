@@ -143,6 +143,7 @@ impl Session {
             ObjectKind::Routine { kind: RoutineKind::Function, arguments } => {
                 return self.redshift_function(object, arguments).await;
             }
+            ObjectKind::Other { .. } => return Ok(Vec::new()),
         };
         let lines: Vec<String> = self.rows(&command).await?.iter().map(|row| text(row, 0)).collect();
         let mut statements: Vec<String> = Some(lines.join("\n"))

@@ -1644,7 +1644,17 @@
     "Key Name {number}": "Name des Schlüssels {number}",
     "Time of the Check {number}": "Zeitpunkt der Prüfung {number}",
     "Primary Key Name": "Name des Primärschlüssels",
-    "Index": "Index"
+    "Index": "Index",
+    "checks": "Prüfregeln",
+    "triggers": "Trigger",
+    "rules": "Regeln",
+    "policies": "Richtlinien",
+    "sequences": "Sequenzen",
+    "types": "Typen",
+    "synonyms": "Synonyme",
+    "events": "Ereignisse",
+    "extensions": "Erweiterungen",
+    "disabled": "deaktiviert"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2238,6 +2248,14 @@
     "The table {table} does not exist": "Es gibt keine Tabelle {table}",
     "Disconnected": "Getrennt",
     "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} ist noch nicht bekannt. Fingerabdruck des Schlüssels: {fingerprint}",
-    "Write the condition of the check": "Geben Sie die Bedingung der Prüfregel ein"
+    "Write the condition of the check": "Geben Sie die Bedingung der Prüfregel ein",
+    "Check": "Prüfregel",
+    "Trigger": "Trigger",
+    "Rule": "Regel",
+    "Policy": "Richtlinie",
+    "Type": "Typ",
+    "Synonym": "Synonym",
+    "Event": "Ereignis",
+    "Extension": "Erweiterung"
   }
 }

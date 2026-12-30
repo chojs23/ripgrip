@@ -3,14 +3,11 @@
 //! The tests need `docker compose up -d --wait` and run with
 //! `cargo test -p ripgrip-db -- --include-ignored`.
 
-use std::{
-    collections::BTreeSet,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use ripgrip_db::{
     Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet,
-    Session, Submitted, TableKind, TlsMode, Tunnels, Value, Window, change,
+    Session, Submitted, TableKind, TlsMode, Tunnels, Value, Wanted, Window, change,
     complete::complete,
     condition::{both, conditions},
     documents::{Content, DocumentImport, Empty, Field, json_documents},
@@ -245,7 +242,7 @@ async fn loads_the_databases_of_the_server_for_who_asks() {
     let catalog = session.introspect().await.unwrap();
     assert!(catalog.schema("asked").is_some());
     assert!(["admin", "config", "local"].iter().all(|name| catalog.left_out.iter().any(|other| other == name)));
-    let catalog = session.introspect_with(&BTreeSet::from(["local".to_owned()])).await.unwrap();
+    let catalog = session.introspect_with(&Wanted::with("local")).await.unwrap();
     assert!(catalog.table(Some("local"), "startup_log").is_some_and(|(_, table)| table.columns.len() > 1));
     assert!(catalog.left_out.iter().all(|name| name != "local"));
 }

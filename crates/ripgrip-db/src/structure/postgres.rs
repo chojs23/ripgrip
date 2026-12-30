@@ -58,8 +58,6 @@ impl Session {
         let left_out = format!(
             "SELECT format('aggregate %s', p.proname) FROM pg_proc p WHERE p.prokind = 'a' AND {own_routine}
              UNION ALL
-             SELECT format('range type %s', t.typname) FROM pg_type t WHERE t.typtype = 'r' AND {own_type}
-             UNION ALL
              SELECT format('rule %s on %s', r.rulename, c.relname)
              FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class WHERE r.rulename <> '_RETURN' AND {own_class}
              UNION ALL
@@ -77,7 +75,7 @@ impl Session {
         Ok(())
     }
 
-    pub(super) async fn postgres_types(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
+    pub(crate) async fn postgres_types(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
         let types = format!(
             "SELECT t.typname, CASE t.typtype
                  WHEN 'e' THEN format('CREATE TYPE %I AS ENUM (%s)', t.typname, (
@@ -86,6 +84,13 @@ impl Session {
                  WHEN 'c' THEN format('CREATE TYPE %I AS (%s)', t.typname, (
                      SELECT string_agg(format('%I %s', attname, format_type(atttypid, atttypmod)), ', ' ORDER BY attnum)
                      FROM pg_attribute WHERE attrelid = t.typrelid AND attnum > 0 AND NOT attisdropped))
+                 WHEN 'r' THEN format('CREATE TYPE %I AS RANGE (SUBTYPE = %s%s%s)', t.typname, (
+                     SELECT format_type(rngsubtype, NULL) FROM pg_range WHERE rngtypid = t.oid), (
+                     SELECT format(', COLLATION = %s.%I', l.collnamespace::regnamespace, l.collname)
+                     FROM pg_range g JOIN pg_collation l ON l.oid = g.rngcollation JOIN pg_type b ON b.oid = g.rngsubtype
+                     WHERE g.rngtypid = t.oid AND l.oid <> b.typcollation), (
+                     SELECT format(', SUBTYPE_DIFF = %s', rngsubdiff) FROM pg_range
+                     WHERE rngtypid = t.oid AND rngsubdiff::oid <> 0))
                  ELSE format('CREATE DOMAIN %I AS %s', t.typname, format_type(t.typbasetype, t.typtypmod))
                      || COALESCE((
                          SELECT format(' COLLATE %s.%I', l.collnamespace::regnamespace, l.collname)
@@ -98,7 +103,7 @@ impl Session {
                          FROM pg_constraint k WHERE k.contypid = t.oid AND k.contype = 'c'), '')
                  END
              FROM pg_type t LEFT JOIN pg_class r ON r.oid = t.typrelid
-             WHERE (t.typtype IN ('e', 'd') OR t.typtype = 'c' AND r.relkind = 'c') AND {own} ORDER BY 1"
+             WHERE (t.typtype IN ('e', 'd', 'r') OR t.typtype = 'c' AND r.relkind = 'c') AND {own} ORDER BY 1"
         );
         let types = self.rows(&types).await?;
         structure.objects.extend(types.iter().map(|row| Object::new(Kind::Type, text(row, 0), text(row, 1))));
@@ -106,7 +111,7 @@ impl Session {
     }
 
     /// Those of identity columns belong to their table.
-    pub(super) async fn postgres_sequences(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
+    pub(crate) async fn postgres_sequences(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
         let sequences = format!(
             "SELECT c.relname, quote_ident(c.relname),
                     format('AS %s INCREMENT BY %s MINVALUE %s MAXVALUE %s START WITH %s CACHE %s %s',

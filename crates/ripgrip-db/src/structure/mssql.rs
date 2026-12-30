@@ -42,6 +42,12 @@ pub(super) fn states(schema: &str, table: Option<&str>) -> String {
     )
 }
 
+/// The condition for everything in a schema, or only for what has this name.
+fn own(alias: &str, schema: &str, wanted: Option<&str>) -> String {
+    let of_name = wanted.map(|name| format!(" AND {alias}.name = {}", quoted(name))).unwrap_or_default();
+    format!("{alias}.schema_id = SCHEMA_ID({}){of_name}", quoted(schema))
+}
+
 /// What can have a name of its own, or one that the server made up.
 fn constraint(kind: PartKind, row: &Row, is_made_up: bool, rule: String, place: Place) -> Part {
     let name = text(row, 0);
@@ -100,55 +106,8 @@ impl Session {
     pub(super) async fn mssql_structure(&mut self, structure: &mut Structure) -> Result<()> {
         let schema = structure.schema.name.clone();
         let of_schema = format!("schema_id = SCHEMA_ID({})", quoted(&schema));
-
-        let types = format!(
-            "SELECT t.name, t.is_table_type, t.is_nullable, {type_name}
-             FROM sys.types t JOIN sys.types b ON b.user_type_id = t.system_type_id
-             WHERE t.is_user_defined = 1 AND t.{of_schema} ORDER BY t.name",
-            // Its own length stands in the new type, and its name in the one below.
-            type_name = MSSQL_TYPE.replace("c.", "t.").replace("t.name", "b.name").replace("t.is_user", "b.is_user")
-        );
-        for row in self.rows(&types).await? {
-            let name = text(&row, 0);
-            if is(&row, 1) {
-                structure.left_out.push(format!("table type {name}"));
-                continue;
-            }
-            let rule = if is(&row, 2) { "" } else { " NOT NULL" };
-            let sql = format!("CREATE TYPE {} FROM {}{rule}", path(ENGINE, &schema, &name), text(&row, 3));
-            structure.objects.push(Object::new(Kind::Type, name, sql));
-        }
-
-        let sequences = format!(
-            "SELECT s.name, TYPE_NAME(s.system_type_id), CAST(s.start_value AS nvarchar(50)),
-                    CAST(s.increment AS nvarchar(50)), CAST(s.minimum_value AS nvarchar(50)),
-                    CAST(s.maximum_value AS nvarchar(50)), s.is_cycling,
-                    COALESCE(CAST(l.last AS decimal(38, 0)) + CAST(s.increment AS decimal(38, 0)),
-                             CAST(s.current_value AS decimal(38, 0)))
-             FROM sys.sequences s
-             -- Before 2017, the server did not tell whether the current number is taken. This finds the column
-             -- of `q` if there is one, and that of `o` otherwise.
-             CROSS APPLY (SELECT s.current_value AS last_used_value) o
-             CROSS APPLY (SELECT (SELECT last_used_value FROM sys.sequences q WHERE q.object_id = s.object_id)) l (last)
-             WHERE s.{of_schema} ORDER BY s.name"
-        );
-        for row in self.rows(&sequences).await? {
-            let name = text(&row, 0);
-            let cycle = if is(&row, 6) { " CYCLE" } else { "" };
-            let path = path(ENGINE, &schema, &name);
-            let sql = format!(
-                "CREATE SEQUENCE {path} AS {} START WITH {} INCREMENT BY {} MINVALUE {} MAXVALUE {}{cycle}",
-                text(&row, 1),
-                text(&row, 2),
-                text(&row, 3),
-                text(&row, 4),
-                text(&row, 5)
-            );
-            let counter = format!("ALTER SEQUENCE {path} RESTART WITH {}", text(&row, 7));
-            let parts = vec![Part::new(PartKind::Counter, "", counter, Place::Apart)];
-            structure.objects.push(Object { parts, ..Object::new(Kind::Sequence, name, sql) });
-        }
-
+        self.mssql_types(&schema, None, structure).await?;
+        self.mssql_sequences(&schema, None, structure).await?;
         structure.objects.extend(self.mssql_tables(&schema, None).await?);
         let modules = format!(
             "SELECT o.name, RTRIM(o.type), m.definition FROM sys.objects o
@@ -181,6 +140,107 @@ impl Session {
         );
         structure.left_out.extend(self.rows(&others).await?.iter().map(|row| text(row, 0)));
         Ok(())
+    }
+
+    /// All user-defined types of a schema, or only the wanted one.
+    pub(crate) async fn mssql_types(
+        &mut self,
+        schema: &str,
+        wanted: Option<&str>,
+        structure: &mut Structure,
+    ) -> Result<()> {
+        let own = own("t", schema, wanted);
+        let types = format!(
+            "SELECT t.name, t.is_table_type, t.is_nullable, {type_name}
+             FROM sys.types t LEFT JOIN sys.types b ON b.user_type_id = t.system_type_id
+             WHERE t.is_user_defined = 1 AND {own} ORDER BY t.name",
+            // Its own length stands in the new type, and its name in the one below.
+            type_name = MSSQL_TYPE.replace("c.", "t.").replace("t.name", "b.name").replace("t.is_user", "b.is_user")
+        );
+        for row in self.rows(&types).await? {
+            let name = text(&row, 0);
+            if is(&row, 1) {
+                match wanted {
+                    Some(_) => structure.objects.push(self.mssql_table_type(schema, name).await?),
+                    None => structure.left_out.push(format!("table type {name}")),
+                }
+                continue;
+            }
+            let rule = if is(&row, 2) { "" } else { " NOT NULL" };
+            let sql = format!("CREATE TYPE {} FROM {}{rule}", path(ENGINE, schema, &name), text(&row, 3));
+            structure.objects.push(Object::new(Kind::Type, name, sql));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn mssql_sequences(
+        &mut self,
+        schema: &str,
+        wanted: Option<&str>,
+        structure: &mut Structure,
+    ) -> Result<()> {
+        let own = own("s", schema, wanted);
+        let sequences = format!(
+            "SELECT s.name, TYPE_NAME(s.system_type_id), CAST(s.start_value AS nvarchar(50)),
+                    CAST(s.increment AS nvarchar(50)), CAST(s.minimum_value AS nvarchar(50)),
+                    CAST(s.maximum_value AS nvarchar(50)), s.is_cycling,
+                    COALESCE(CAST(l.last AS decimal(38, 0)) + CAST(s.increment AS decimal(38, 0)),
+                             CAST(s.current_value AS decimal(38, 0)))
+             FROM sys.sequences s
+             -- Before 2017, the server did not tell whether the current number is taken. This finds the column
+             -- of `q` if there is one, and that of `o` otherwise.
+             CROSS APPLY (SELECT s.current_value AS last_used_value) o
+             CROSS APPLY (SELECT (SELECT last_used_value FROM sys.sequences q WHERE q.object_id = s.object_id)) l (last)
+             WHERE {own} ORDER BY s.name"
+        );
+        for row in self.rows(&sequences).await? {
+            let name = text(&row, 0);
+            let cycle = if is(&row, 6) { " CYCLE" } else { "" };
+            let path = path(ENGINE, schema, &name);
+            let sql = format!(
+                "CREATE SEQUENCE {path} AS {} START WITH {} INCREMENT BY {} MINVALUE {} MAXVALUE {}{cycle}",
+                text(&row, 1),
+                text(&row, 2),
+                text(&row, 3),
+                text(&row, 4),
+                text(&row, 5)
+            );
+            let counter = format!("ALTER SEQUENCE {path} RESTART WITH {}", text(&row, 7));
+            let parts = vec![Part::new(PartKind::Counter, "", counter, Place::Apart)];
+            structure.objects.push(Object { parts, ..Object::new(Kind::Sequence, name, sql) });
+        }
+        Ok(())
+    }
+
+    /// Parameters of this type take whole tables.
+    async fn mssql_table_type(&mut self, schema: &str, name: String) -> Result<Object> {
+        let id = format!(
+            "(SELECT type_table_object_id FROM sys.table_types WHERE name = {} AND schema_id = SCHEMA_ID({}))",
+            quoted(&name),
+            quoted(schema)
+        );
+        let columns = format!(
+            "SELECT QUOTENAME(c.name) + CASE WHEN c.is_computed = 1 THEN ' AS ' + k.definition ELSE ' ' + {MSSQL_TYPE}
+                    + CASE WHEN c.is_identity = 1 THEN ' IDENTITY' ELSE '' END
+                    + CASE WHEN c.is_nullable = 1 THEN ' NULL' ELSE ' NOT NULL' END
+                    + COALESCE(' DEFAULT ' + d.definition, '') END
+             FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+             LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+             LEFT JOIN sys.computed_columns k ON k.object_id = c.object_id AND k.column_id = c.column_id
+             WHERE c.object_id = {id} ORDER BY c.column_id"
+        );
+        let keys = format!(
+            "SELECT CASE WHEN i.is_primary_key = 1 THEN 'PRIMARY KEY ' ELSE 'UNIQUE ' END + i.type_desc COLLATE DATABASE_DEFAULT
+                    + ' (' + {} + ')'
+             FROM sys.indexes i WHERE i.object_id = {id} AND (i.is_primary_key = 1 OR i.is_unique_constraint = 1)
+             UNION ALL SELECT 'CHECK ' + definition FROM sys.check_constraints WHERE parent_object_id = {id}",
+            names_of("x.is_included_column = 0", "x.key_ordinal", true)
+        );
+        let mut lines = self.rows(&columns).await?;
+        lines.extend(self.rows(&keys).await?);
+        let lines: Vec<String> = lines.iter().map(|row| format!("    {}", text(row, 0))).collect();
+        let sql = format!("CREATE TYPE {} AS TABLE (\n{}\n)", path(ENGINE, schema, &name), lines.join(",\n"));
+        Ok(Object::new(Kind::Type, name, sql))
     }
 
     /// The rules that hide values from most users, as SQL after the schema, the table and the column. A change

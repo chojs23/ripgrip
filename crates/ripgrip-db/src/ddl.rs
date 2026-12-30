@@ -4,7 +4,7 @@ use ripgrip_sql::{TokenKind, tokenize};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DbError, Engine, Result, RoutineKind, Session, TableKind, Value,
+    DbError, Engine, OtherKind, Result, RoutineKind, Session, TableKind, Value,
     catalog::{optional, text},
     change::ModuleText,
     complete::identifier,
@@ -27,6 +27,11 @@ pub enum ObjectKind {
         /// As in the catalog. Routines can share a name and differ only in these.
         arguments: String,
     },
+    Other {
+        kind: OtherKind,
+        /// The table that it belongs to. Triggers of two tables can share a name.
+        table: String,
+    },
 }
 
 impl Session {
@@ -39,6 +44,7 @@ impl Session {
             return self.definition(object).await;
         }
         let statements = match (self.engine(), &object.kind) {
+            (_, ObjectKind::Other { kind, table }) => self.other_object(object, *kind, table).await?,
             (Engine::Postgres, ObjectKind::Table(kind)) => self.postgres_table(object, *kind).await?,
             (Engine::Cockroach, ObjectKind::Table(kind)) => self.cockroach_relation(object, *kind).await?,
             (Engine::Postgres | Engine::Cockroach, ObjectKind::Routine { arguments, .. }) => {
@@ -55,7 +61,7 @@ impl Session {
         }
         let left_out = match &object.kind {
             ObjectKind::Table(_) => self.states(&object.schema, Some(&object.name)).await?,
-            ObjectKind::Routine { .. } => Vec::new(),
+            ObjectKind::Routine { .. } | ObjectKind::Other { .. } => Vec::new(),
         };
         // A name can hold a line break. What follows it must not turn into SQL.
         let notes = left_out.iter().map(|left| format!("-- Left out: {}\n", left.replace(['\n', '\r'], " ")));
@@ -216,6 +222,7 @@ impl Session {
             ObjectKind::Table(_) => ("TABLE", 1),
             ObjectKind::Routine { kind: RoutineKind::Function, .. } => ("FUNCTION", 2),
             ObjectKind::Routine { kind: RoutineKind::Procedure, .. } => ("PROCEDURE", 2),
+            ObjectKind::Other { .. } => return Ok(Vec::new()),
         };
         let created = self.rows(&format!("SHOW CREATE {what} {name}")).await?;
         let mut statements = Vec::new();

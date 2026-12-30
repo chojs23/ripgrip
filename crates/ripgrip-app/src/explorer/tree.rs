@@ -9,8 +9,8 @@ use std::{
 
 use gpui_kit::{Hsla, SharedString, assets::IconName, component::Icon};
 use ripgrip_db::{
-    ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, RoutineKind, Schema, Table,
-    TableKind,
+    ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, Other, OtherKind,
+    RoutineKind, Schema, Table, TableKind,
     change::{Item, PartKind},
     find::fuzzy,
     source_folders::{self, Entry, Line, folder_name},
@@ -40,6 +40,7 @@ pub(super) enum Folder {
     Columns,
     ForeignKeys,
     Indexes,
+    Others(OtherKind),
 }
 
 impl Folder {
@@ -52,6 +53,15 @@ impl Folder {
             Self::Columns => tr!("columns"),
             Self::ForeignKeys => tr!("foreign keys"),
             Self::Indexes => tr!("indexes"),
+            Self::Others(OtherKind::Check) => tr!("checks"),
+            Self::Others(OtherKind::Trigger) => tr!("triggers"),
+            Self::Others(OtherKind::Rule) => tr!("rules"),
+            Self::Others(OtherKind::Policy) => tr!("policies"),
+            Self::Others(OtherKind::Sequence) => tr!("sequences"),
+            Self::Others(OtherKind::Type) => tr!("types"),
+            Self::Others(OtherKind::Synonym) => tr!("synonyms"),
+            Self::Others(OtherKind::Event) => tr!("events"),
+            Self::Others(OtherKind::Extension) => tr!("extensions"),
         }
     }
 }
@@ -174,6 +184,9 @@ impl Target {
             {
                 Some(Action::EditTable { source, schema: table.schema.clone(), table: Some(table.name.clone()) })
             }
+            Target::Object(DbObject { schema, kind: ObjectKind::Other { kind: OtherKind::Check, table }, .. }) => {
+                Some(Action::EditTable { source, schema: schema.clone(), table: Some(table.clone()) })
+            }
             _ => None,
         }
     }
@@ -194,6 +207,8 @@ pub(super) struct Tree<'a> {
     pub(super) colors: Rc<Palette>,
     pub(super) is_dark: bool,
     pub(super) source: Uuid,
+    /// What the server of the data source has besides tables, views and routines.
+    pub(super) kinds: &'static [OtherKind],
     /// How deep the data source is in folders.
     pub(super) base: usize,
 }
@@ -242,6 +257,8 @@ impl Tree<'_> {
             Folder::Consoles => true,
             Folder::Tables | Folder::Views | Folder::Routines => self.look.object_folders,
             Folder::Columns | Folder::ForeignKeys | Folder::Indexes => self.look.part_folders,
+            Folder::Others(kind) if kind.belongs_to_table() => self.look.part_folders,
+            Folder::Others(_) => self.look.object_folders,
         };
         if !is_there {
             return Some((id, depth));
@@ -378,6 +395,10 @@ impl Tree<'_> {
         if !source.engine.has_tables() {
             return self.key_databases(source, state);
         }
+        self.kinds = match source.joins {
+            true => &[],
+            false => OtherKind::of(source.engine, workspace.is_mariadb(source.id)),
+        };
         if let Some(catalog) = &state.catalog {
             match catalog.databases.first() {
                 Some(name) if workspace.shows_database(source.id, name) => {
@@ -483,6 +504,26 @@ impl Tree<'_> {
                 }
             }
         }
+        for kind in self.kinds.iter().filter(|kind| !kind.belongs_to_table()) {
+            let others =
+                schema.others.iter().filter(|other| other.kind == *kind && self.matches(&other.name)).collect();
+            self.others(id, depth + 1, &schema.name, *kind, others);
+        }
+    }
+
+    fn others(&mut self, parent: NodeId, depth: usize, schema: &str, kind: OtherKind, others: Vec<&Other>) {
+        let folder = Folder::Others(kind);
+        let Some((folder, depth)) = self.folder(parent, depth, folder, others.len(), Target::Folder) else { return };
+        let has_details = self.look.details;
+        for other in others {
+            let object = other.object(schema);
+            let (icon, tint) = object_icon(&object.kind, &self.colors);
+            let node = self.push(folder.with(&other.name), depth, icon, tint, &other.name, Target::Object(object));
+            let state = other.is_disabled.then_some(tr!("disabled"));
+            let details = Some(&*other.detail).filter(|detail| has_details && !detail.is_empty());
+            // A condition can have several lines.
+            node.detail = details.into_iter().chain(state).collect::<Vec<_>>().join("  ").replace('\n', " ");
+        }
     }
 
     fn table(&mut self, folder: NodeId, depth: usize, schema: &Schema, table: &Table) {
@@ -538,6 +579,11 @@ impl Tree<'_> {
                 }
             }
         }
+        for kind in self.kinds.iter().filter(|kind| kind.belongs_to_table()) {
+            let others =
+                schema.others.iter().filter(|other| other.kind == *kind && other.table == table.name).collect();
+            self.others(id, depth + 1, &schema.name, *kind, others);
+        }
         self.filter = filter;
     }
 }
@@ -548,6 +594,17 @@ pub fn object_icon(kind: &ObjectKind, colors: &Palette) -> (IconName, Hsla) {
         ObjectKind::Table(TableKind::ForeignTable) => (IconName::Link, colors.link),
         ObjectKind::Table(TableKind::View | TableKind::MaterializedView) => (IconName::Eye, colors.property),
         ObjectKind::Routine { .. } => (IconName::SquareFunction, colors.danger),
+        ObjectKind::Other { kind, .. } => match kind {
+            OtherKind::Check => (IconName::CircleCheck, colors.text_muted),
+            OtherKind::Trigger => (IconName::Zap, colors.warning),
+            OtherKind::Rule => (IconName::Replace, colors.text_muted),
+            OtherKind::Policy => (IconName::Shield, colors.text_muted),
+            OtherKind::Sequence => (IconName::ListOrdered, colors.link),
+            OtherKind::Type => (IconName::Type, colors.property),
+            OtherKind::Synonym => (IconName::CornerUpRight, colors.link),
+            OtherKind::Event => (IconName::CalendarClock, colors.warning),
+            OtherKind::Extension => (IconName::Puzzle, colors.text_muted),
+        },
     }
 }
 
@@ -681,13 +738,13 @@ pub(super) fn removal(nodes: &[Node]) -> Option<Action> {
     }
 }
 
-/// A table opens with its rows, and a routine with its code.
+/// A table opens with its rows, and everything else with its code.
 pub fn open_object(source: Uuid, object: &DbObject) -> Action {
     match object.kind {
         ObjectKind::Table(_) => {
             let (schema, table) = (object.schema.clone(), object.name.clone());
             Action::OpenTable { source, schema, table, filter: None }
         }
-        ObjectKind::Routine { .. } => Action::ShowDdl { source, object: object.clone(), column: None },
+        _ => Action::ShowDdl { source, object: object.clone(), column: None },
     }
 }

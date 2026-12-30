@@ -40,7 +40,7 @@ fn shop() -> Catalog {
     let total = ColumnInfo { generated: true, ..column("total", "numeric") };
     let orders = vec![id(), column("customer_id", "integer"), column("placed", "date"), total];
     let tables = vec![table("customers", customers, Vec::new()), table("orders", orders, vec![key])];
-    let public = Schema { name: "public".into(), tables, routines: Vec::new() };
+    let public = Schema { name: "public".into(), tables, ..Schema::default() };
     Catalog { schemas: vec![public], default_schema: Some("public".into()), ..Catalog::default() }
 }
 
@@ -950,7 +950,12 @@ fn offers_the_routines_of_a_schema_behind_its_name() {
 #[test]
 fn offers_the_function_of_the_default_schema_first() {
     let mut catalog = stock();
-    let archive = Schema { name: "archive".into(), tables: Vec::new(), routines: catalog.schemas[0].routines.clone() };
+    let archive = Schema {
+        name: "archive".into(),
+        tables: Vec::new(),
+        routines: catalog.schemas[0].routines.clone(),
+        ..Schema::default()
+    };
     catalog.schemas.insert(0, archive);
     let offered = complete(Some(&catalog), &[], Engine::Postgres, "select tax", 10).candidates;
     let inserts: Vec<&str> = offered.iter().map(|candidate| &*candidate.insert).take(2).collect();

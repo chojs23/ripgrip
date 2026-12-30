@@ -18,7 +18,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use ripgrip_db::{DbObject, Engine, ObjectKind, TableKind, find::Search};
+use ripgrip_db::{DbObject, Engine, ObjectKind, OtherKind, TableKind, find::Search};
 use uuid::Uuid;
 
 use crate::{
@@ -289,7 +289,10 @@ impl GoTo {
                         let arguments = routine.arguments.clone();
                         (&routine.name, ObjectKind::Routine { kind: routine.kind, arguments })
                     });
-                    things.extend(tables.chain(routines).map(|(name, kind)| {
+                    // Conditions are parts of their table, like its columns.
+                    let others = schema.others.iter().filter(|other| other.kind != OtherKind::Check);
+                    let others = others.map(|other| (&other.name, other.object(&schema.name).kind));
+                    things.extend(tables.chain(routines).chain(others).map(|(name, kind)| {
                         let (icon, tint) = object_icon(&kind, &colors);
                         let object = DbObject { schema: schema.name.clone(), name: name.clone(), kind };
                         Thing {

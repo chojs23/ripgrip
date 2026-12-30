@@ -89,7 +89,7 @@ pub(super) fn full_names(nodes: &[Node], workspace: &Workspace) -> Option<String
     let names = nodes.iter().map(|node| {
         let engine = workspace.source(node.source)?.engine;
         match &node.target {
-            Target::Object(object) => Some(object_name(None, engine, &object.schema, &object.name)),
+            Target::Object(object) if has_name(node) => Some(object_name(None, engine, &object.schema, &object.name)),
             Target::Part(Item::Part { table, name, kind: PartKind::Column }) if engine.is_relational() => {
                 let table = object_name(None, engine, &table.schema, &table.name);
                 Some(format!("{table}.{}", identifier(engine, name)))
@@ -102,6 +102,9 @@ pub(super) fn full_names(nodes: &[Node], workspace: &Workspace) -> Option<String
 
 /// Whether a statement can name it.
 fn has_name(node: &Node) -> bool {
+    if let Target::Object(DbObject { kind: ObjectKind::Other { kind, .. }, .. }) = &node.target {
+        return !kind.belongs_to_table();
+    }
     matches!(node.target, Target::Object(_) | Target::Part(Item::Part { kind: PartKind::Column, .. }))
 }
 

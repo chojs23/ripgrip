@@ -1644,7 +1644,17 @@
     "Key Name {number}": "键名称 {number}",
     "Time of the Check {number}": "检查时机 {number}",
     "Primary Key Name": "主键名称",
-    "Index": "索引"
+    "Index": "索引",
+    "checks": "检查约束",
+    "triggers": "触发器",
+    "rules": "规则",
+    "policies": "策略",
+    "sequences": "序列",
+    "types": "类型",
+    "synonyms": "同义词",
+    "events": "事件",
+    "extensions": "扩展",
+    "disabled": "已禁用"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2238,6 +2248,14 @@
     "The table {table} does not exist": "表 {table} 不存在",
     "Disconnected": "已断开连接",
     "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH：首次连接 {name}。服务器密钥的指纹：{fingerprint}",
-    "Write the condition of the check": "请输入检查约束的条件"
+    "Write the condition of the check": "请输入检查约束的条件",
+    "Check": "检查约束",
+    "Trigger": "触发器",
+    "Rule": "规则",
+    "Policy": "策略",
+    "Type": "类型",
+    "Synonym": "同义词",
+    "Event": "事件",
+    "Extension": "扩展"
   }
 }

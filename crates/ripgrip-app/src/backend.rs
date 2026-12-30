@@ -25,7 +25,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, LogEntry, LogStep,
     MemorySecrets, Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store,
-    Submitted, Table, Times, Tunnels, VirtualKeys, Window,
+    Submitted, Table, Times, Tunnels, VirtualKeys, Wanted, Window,
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
@@ -254,7 +254,9 @@ impl Backend {
     /// `more` are schemas that are left out unless somebody asks for them.
     pub fn introspect(&self, source: &DataSource, more: BTreeSet<String>) -> Job<Result<Catalog>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.ask(async move { connect(&source, &access).await?.introspect_with(&more).await })
+        self.ask(async move {
+            connect(&source, &access).await?.introspect_with(&Wanted { more, ..Wanted::default() }).await
+        })
     }
 
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
