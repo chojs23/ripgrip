@@ -35,6 +35,8 @@ pub struct Settings {
     pub column_names: bool,
     /// Whether Save also formats the SQL. Consoles that save themselves stay as they are.
     pub format_on_save: bool,
+    /// Whether the editor takes the keys of Vim.
+    pub vim_mode: bool,
     pub editor: EditorLook,
     pub completing: Completing,
     pub run_scope: RunScope,
@@ -301,6 +303,7 @@ impl Default for Settings {
             display: Display::default(),
             column_names: true,
             format_on_save: false,
+            vim_mode: false,
             editor: EditorLook::default(),
             completing: Completing::default(),
             run_scope: RunScope::default(),

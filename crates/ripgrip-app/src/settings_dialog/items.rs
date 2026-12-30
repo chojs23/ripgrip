@@ -108,7 +108,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 38] = [
+const OTHERS: [Item; 39] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -337,6 +337,14 @@ const OTHERS: [Item; 38] = [
                 cx,
             )
         },
+    },
+    Item {
+        id: "vim-mode",
+        page: Page::Editor,
+        group: "Keyboard",
+        label: "Vim mode",
+        words: "vi modal keys emulation",
+        control: |_, label, cx| check(label, settings(cx).vim_mode, |settings, on| settings.vim_mode = on, cx),
     },
     Item {
         id: "run-scope",

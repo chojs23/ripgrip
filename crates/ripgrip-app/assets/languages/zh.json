@@ -1729,7 +1729,13 @@
     "Client secret": "客户端密码",
     "Tenant ID": "租户 ID",
     "Tenant of the server": "服务器的租户",
-    "The secret of the service principal {id}": "服务主体 {id} 的客户端密码"
+    "The secret of the service principal {id}": "服务主体 {id} 的客户端密码",
+    "Keyboard": "键盘",
+    "Vim mode": "Vim 模式",
+    "vi modal keys emulation": "vi 按键 模拟",
+    "“{text}” was not found": "未找到“{text}”",
+    "Unknown command: {line}": "未知命令：{line}",
+    "Invalid pattern: {text}": "无效的模式：{text}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

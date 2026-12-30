@@ -215,7 +215,8 @@ impl ConsoleTab {
             _ => None,
         };
         let editor = cx.new(|cx| {
-            let mut editor = SqlEditor::new(text, source.id, source.engine, workspace, window, cx);
+            let editor = SqlEditor::new(text, source.id, source.engine, workspace, window, cx);
+            let mut editor = editor.with_vim(window, cx);
             editor.set_schema(schema.as_deref(), cx);
             editor.show_outcomes(cx);
             editor
@@ -287,7 +288,8 @@ impl ConsoleTab {
         let (workspace, current) = (self.workspace.clone(), self.editor.clone());
         let schema = self.session.read(cx).schema().map(str::to_owned);
         let editor = cx.new(|cx| {
-            let mut editor = SqlEditor::new(text, source, engine, &workspace, window, cx);
+            let editor = SqlEditor::new(text, source, engine, &workspace, window, cx);
+            let mut editor = editor.with_vim(window, cx);
             editor.set_schema(schema.as_deref(), cx);
             editor.show_outcomes(cx);
             editor.start_like(&current, cx);

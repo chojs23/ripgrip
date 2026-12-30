@@ -57,7 +57,8 @@ impl DdlTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let editor = cx.new(|cx| SqlEditor::viewer(source.id, source.engine, workspace, window, cx));
+        let editor =
+            cx.new(|cx| SqlEditor::viewer(source.id, source.engine, workspace, window, cx).with_vim(window, cx));
         // Other tables are named in here too, and can be followed.
         cx.subscribe(&editor, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
         cx.subscribe(&editor, |tab, editor, _: &Changed, cx| {

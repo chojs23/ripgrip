@@ -39,6 +39,7 @@ mod summary;
 mod table_rules;
 mod tasks;
 mod undo;
+mod vim;
 mod virtual_keys;
 mod virtual_objects;
 mod windows;

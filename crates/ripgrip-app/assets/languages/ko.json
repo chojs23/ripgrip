@@ -1729,7 +1729,13 @@
     "Client secret": "클라이언트 암호",
     "Tenant ID": "테넌트 ID",
     "Tenant of the server": "서버의 테넌트",
-    "The secret of the service principal {id}": "{id} 서비스 주체의 클라이언트 암호"
+    "The secret of the service principal {id}": "{id} 서비스 주체의 클라이언트 암호",
+    "Keyboard": "키보드",
+    "Vim mode": "Vim 모드",
+    "vi modal keys emulation": "vi 키 단축키 에뮬레이션",
+    "“{text}” was not found": "“{text}”을(를) 찾을 수 없습니다",
+    "Unknown command: {line}": "알 수 없는 명령: {line}",
+    "Invalid pattern: {text}": "잘못된 패턴: {text}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

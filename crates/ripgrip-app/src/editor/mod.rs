@@ -22,6 +22,7 @@ mod statements;
 mod stops;
 mod undone;
 mod used;
+mod vim;
 
 use std::{ops::Range, rc::Rc, sync::Arc};
 
@@ -39,7 +40,7 @@ use gpui_kit::{
     relative,
 };
 use ripgrip_db::{
-    Catalog, DataSource, DbObject, EditorLook, Engine, ObjectKind, RunScope,
+    Catalog, DataSource, DbObject, EditorLook, Engine, ObjectKind, RunScope, Settings,
     code::{Usages, extend, neighbour, usages},
     complete::Template,
     navigate::Declaration,
@@ -62,6 +63,7 @@ use self::{
     ran::RanStatements,
     stops::Stops,
     undone::replace_in_step,
+    vim::VimKeys,
 };
 pub use self::{
     below::PlaceId,
@@ -245,6 +247,7 @@ pub struct SqlEditor {
     drop_at: Option<usize>,
     /// What `state` was told last.
     look: Option<EditorLook>,
+    vim: Option<VimKeys>,
     _subscriptions: [Subscription; 4],
 }
 
@@ -367,6 +370,7 @@ impl SqlEditor {
             left_at: None,
             drop_at: None,
             look: None,
+            vim: None,
             _subscriptions: [changed, moved, loaded, set],
         };
         editor.find_problems(cx);
@@ -541,6 +545,10 @@ impl SqlEditor {
         cx: &mut Context<Self>,
     ) {
         let Some(edit) = Edit::between(&self.text(cx), text) else { return };
+        let place = place.map(|place| self.after_undo(place));
+        if place.is_some() {
+            self.split_typing();
+        }
         let left = self.left_at.take().unwrap_or_else(|| self.selected_range(cx));
         if place.is_none() {
             self.left_at = Some(edit.moved(left.start)..edit.moved(left.end));
@@ -605,7 +613,8 @@ impl SqlEditor {
     /// Where the caret is, such as `12:5`, and how much is selected.
     pub fn place(&self, cx: &App) -> String {
         let state = self.state.read(cx);
-        let (caret, selections) = (state.cursor_position(), state.selections());
+        let caret = self.vim_caret().map(|caret| state.text().offset_to_position(caret));
+        let (caret, selections) = (caret.unwrap_or(state.cursor_position()), state.selections());
         let text = format!("{}:{}", caret.line + 1, caret.character + 1);
         if selections.len() > 1 {
             return format!("{text} ({})", counted(selections.len(), "caret"));
@@ -737,14 +746,7 @@ impl SqlEditor {
     /// Without any part, this is about the whole text.
     fn format_parts(&mut self, parts: Vec<Range<usize>>, window: &mut Window, cx: &mut Context<Self>) {
         let (text, dialect) = (self.text(cx), self.dialect());
-        let style = settings::settings(cx).format;
-        let styles = settings::settings(cx).parameters.styles();
-        let hidden = styles.hide(&text, dialect);
-        let format_part = |part: Range<usize>| {
-            let mut edit = format(&hidden.text, part, dialect, style)?;
-            edit.text = hidden.restore(edit.range.clone(), &edit.text);
-            Some(edit)
-        };
+        let format_part = |part| format_part(&text, part, dialect, settings::settings(cx));
         let changed = if parts.is_empty() {
             format_part(0..0).map(|edit| {
                 let Range { start, end } = edit.range;
@@ -880,6 +882,7 @@ impl SqlEditor {
             state.unfold_all(cx);
             state.set_selections(selections, cx);
         });
+        self.type_with_vim(cx);
         if !is_local {
             cx.emit(Action::info(tr!("{name} changes only in this text", name)));
         }
@@ -988,6 +991,7 @@ impl SqlEditor {
     fn go_to_stop(&mut self, place: Option<Range<usize>>, cx: &mut Context<Self>) {
         if let Some(place) = place {
             self.state.update(cx, |state, cx| state.set_selected_range(place, cx));
+            self.type_with_vim(cx);
         }
         self.mark_stops(cx);
     }
@@ -1019,6 +1023,14 @@ impl SqlEditor {
             None => cx.propagate(),
         }
     }
+}
+
+/// An empty part stands for the whole text.
+fn format_part(text: &str, part: Range<usize>, dialect: Dialect, settings: &Settings) -> Option<Edit> {
+    let hidden = settings.parameters.styles().hide(text, dialect);
+    let mut edit = format(&hidden.text, part, dialect, settings.format)?;
+    edit.text = hidden.restore(edit.range.clone(), &edit.text);
+    Some(edit)
 }
 
 /// Shows what can be typed at the caret.
@@ -1220,6 +1232,7 @@ impl Render for SqlEditor {
             .on_drag_move(cx.listener(Self::on_names_over))
             .on_drop(cx.listener(Self::on_names_dropped))
             .children(self.frame(cx))
+            .children(self.vim_block(cx))
             .children(self.times(cx))
             .children(self.drop_mark(cx))
             .children(self.argument_list(window, cx))

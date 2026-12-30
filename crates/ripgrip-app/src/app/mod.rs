@@ -63,7 +63,9 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-pub use commands::{Back, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload, ShowProblems};
+pub use commands::{
+    Back, CloseTab, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload, Save, ShowProblems,
+};
 pub use find_in_files::Subject;
 pub use paths::{files_in_urls, grant_wishes};
 pub use windows::Windows;
@@ -73,12 +75,12 @@ use crate::{
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
-            ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, FindCommand, Forward,
-            GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab,
-            OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, ReopenTab,
-            ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions,
-            SplitAndMoveDown, SplitAndMoveRight, SplitDown, SplitRight, SwitchTab, TurnSplit, UndoChanges, Unsplit,
-            UnsplitAll, Zoom, commands, menus,
+            ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CompareWith, FindCommand, Forward, GoToName, Hide,
+            HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile,
+            OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, ReopenTab,
+            ResultsInEditor, Run, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitAndMoveDown,
+            SplitAndMoveRight, SplitDown, SplitRight, SwitchTab, TurnSplit, UndoChanges, Unsplit, UnsplitAll, Zoom,
+            commands, menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},

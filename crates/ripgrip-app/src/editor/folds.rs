@@ -15,7 +15,7 @@ use super::{
 use crate::action::Action;
 
 /// Going over fewer lines than this needs no way back.
-const NEAR: usize = 5;
+pub(super) const NEAR: usize = 5;
 
 impl SqlEditor {
     /// Finds out what can be folded in a new or changed text.

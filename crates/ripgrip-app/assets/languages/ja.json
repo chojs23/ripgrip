@@ -1729,7 +1729,13 @@
     "Client secret": "クライアントシークレット",
     "Tenant ID": "テナントID",
     "Tenant of the server": "サーバーのテナント",
-    "The secret of the service principal {id}": "サービスプリンシパル「{id}」のクライアントシークレット"
+    "The secret of the service principal {id}": "サービスプリンシパル「{id}」のクライアントシークレット",
+    "Keyboard": "キーボード",
+    "Vim mode": "Vim モード",
+    "vi modal keys emulation": "vi キー エミュレーション",
+    "“{text}” was not found": "「{text}」は見つかりませんでした",
+    "Unknown command: {line}": "不明なコマンド: {line}",
+    "Invalid pattern: {text}": "無効なパターン: {text}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

@@ -434,6 +434,11 @@ impl Vim {
         self.pending = Pending::default();
     }
 
+    /// The next key names a letter, whatever it means otherwise.
+    pub fn wants_letter(&self) -> bool {
+        matches!(self.pending.prefix, Some(Prefix::Find { .. } | Prefix::Replace))
+    }
+
     /// The first keys of a command are there.
     pub fn is_waiting(&self) -> bool {
         let Pending { register, count, operator, prefix, .. } = &self.pending;

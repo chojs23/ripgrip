@@ -1729,7 +1729,13 @@
     "Client secret": "Secreto de cliente",
     "Tenant ID": "ID de inquilino",
     "Tenant of the server": "Inquilino del servidor",
-    "The secret of the service principal {id}": "El secreto de la entidad de servicio {id}"
+    "The secret of the service principal {id}": "El secreto de la entidad de servicio {id}",
+    "Keyboard": "Teclado",
+    "Vim mode": "Modo Vim",
+    "vi modal keys emulation": "vi teclas emulación",
+    "“{text}” was not found": "No se encontró «{text}»",
+    "Unknown command: {line}": "Comando desconocido: {line}",
+    "Invalid pattern: {text}": "Patrón no válido: {text}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

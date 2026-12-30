@@ -119,6 +119,7 @@ impl SqlEditor {
     /// Runs right before the library does it.
     pub(super) fn follow_replay(&mut self, undo: bool, cx: &mut Context<Self>) {
         let from = Moment::of(self.state.read(cx));
+        self.split_typing();
         let editor = cx.entity();
         cx.defer(move |cx| {
             editor.update(cx, |editor, cx| {
@@ -129,6 +130,10 @@ impl SqlEditor {
                 drop(steps);
                 if let Some(selections) = selections {
                     editor.state.update(cx, |state, cx| state.set_selections(selections, cx));
+                }
+                if editor.vim_caret().is_some() {
+                    let selected = editor.after_undo(editor.selected_range(cx));
+                    editor.state.update(cx, |state, cx| state.set_selected_range(selected, cx));
                 }
             });
         });

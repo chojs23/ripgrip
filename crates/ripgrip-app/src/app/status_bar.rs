@@ -65,6 +65,7 @@ impl MainWindow {
             .children(tasks(cx))
             .children(open_transactions(cx))
             .children(mcp_server(cx))
+            .children(self.vim_mode(cx))
             .children(self.column_mode(cx))
             .children(self.caret_place(cx))
             .children(self.text_format(cx))
@@ -110,6 +111,11 @@ impl MainWindow {
         });
         let parts: Vec<_> = parts.collect();
         Some(h_flex().gap(dp(2.)).flex_none().text_size(SMALL_TEXT).text_color(colors.text_muted).children(parts))
+    }
+
+    fn vim_mode(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let mode = self.tabs.active()?.editor(cx)?.read(cx).vim_mode()?;
+        Some(small_text(mode, palette(cx).text_muted).flex_none())
     }
 
     /// Tells why the arrows select a block, and leads out of that.
