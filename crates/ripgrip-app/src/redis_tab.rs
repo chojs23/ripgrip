@@ -650,8 +650,8 @@ impl Pane {
                     Ok(result) if self.page.is_some() => self.loaded(result, notices, cx),
                     Ok(_) => {}
                     Err(error) => {
-                        if let Some(secret) = error.missing_secret() {
-                            cx.emit(Action::AskPassword(self.source.id, secret));
+                        if let Some(question) = Action::question(self.source.id, &error) {
+                            cx.emit(question);
                         }
                         self.error = Some(error.message);
                     }

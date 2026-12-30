@@ -1,4 +1,4 @@
-//! Asks for a password that is missing or wrong.
+//! Asks for what a server wants before it lets the user in.
 
 use gpui_kit::{
     App, Context, Entity, Focusable as _, SharedString, WeakEntity, Window,
@@ -9,10 +9,22 @@ use ripgrip_db::{Credentials, DataSource, Engine, Secret};
 
 use super::{Confirmed, OnConfirm, form::keychain_checkbox};
 use crate::{
-    language::tr,
+    language::{self, tr},
     theme::{TEXT, dp, palette},
-    widgets::{dialog_footer, plain, spoken, text_field},
+    widgets::{Question, ask_unexpectedly, dialog_footer, plain, spoken, text_field},
 };
+
+/// Lets the user compare the fingerprint of an SSH server that `ssh` does not know.
+pub fn ask_about_key(
+    question: &str,
+    window: &mut Window,
+    cx: &mut App,
+    on_yes: impl Fn(&mut Window, &mut App) + 'static,
+) {
+    let message = language::message(question).into_owned();
+    let question = Question { title: tr!("Unknown SSH Server"), message, button: tr!("Connect") };
+    ask_unexpectedly(question, window, cx, on_yes);
+}
 
 /// Asks for a password that is missing or was refused.
 pub struct PasswordPrompt {

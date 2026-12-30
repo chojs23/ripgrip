@@ -12,6 +12,8 @@ pub enum ErrorKind {
     Auth,
     /// The SSH server did, or there is no passphrase for the key.
     SshAuth,
+    /// The user has never been on this SSH server, so nobody has checked its key yet.
+    SshHost,
     /// The server rejected or failed the statement.
     Query,
     /// The user stopped the statement.
@@ -42,6 +44,11 @@ impl DbError {
             ErrorKind::SshAuth => Some(Secret::Ssh),
             _ => None,
         }
+    }
+
+    /// The fingerprint that the user has to accept before the next try. It is the last word of the message.
+    pub fn unknown_key(&self) -> Option<&str> {
+        self.message.split_whitespace().last().filter(|_| self.kind == ErrorKind::SshHost)
     }
 
     /// For a statement that was not even tried, as it counts on something that was lost before it.

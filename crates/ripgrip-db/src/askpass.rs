@@ -1,19 +1,21 @@
-//! Gives the user's SSH password to `ssh`.
+//! Answers the questions of `ssh`: for the user's password, and whether a server that is new to it is the right one.
 //!
-//! `ssh` takes a password only from a terminal, or from a program that it starts for every
+//! `ssh` takes an answer only from a terminal, or from a program that it starts for every
 //! question. That program is this app: `ssh` starts it once more, with the question as the
-//! argument, and [`answer_ssh`] gets the password from the app that is already running.
+//! argument, and [`answer_ssh`] gets the answer from the app that is already running.
 //!
 //! The way in between is a port that only this computer can reach. The other process shows
 //! with a random word that it may ask. The password itself never is in the arguments or the
 //! environment of a process, which other programs can read.
 
 use std::{
+    collections::HashSet,
     env,
     io::{Read as _, Write as _},
     net::{Ipv4Addr, Shutdown, TcpStream},
     path::Path,
     process::ExitCode,
+    sync::{Arc, Mutex},
 };
 
 use tokio::{
@@ -57,36 +59,81 @@ pub enum Purpose {
     KeyFile,
 }
 
+/// What the user has to say to `ssh`.
+pub struct Known {
+    /// It is for one of these names that `ssh` has for the server. A jump host asks too, and must not get the
+    /// password of the server behind it.
+    pub password: Option<(String, Purpose, Vec<String>)>,
+    /// The fingerprints of the keys that the user has accepted.
+    pub keys: HashSet<String>,
+}
+
+/// An SSH server that `ssh` does not know.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewHost {
+    pub name: String,
+    pub fingerprint: String,
+}
+
+impl NewHost {
+    /// Reads a question such as this one, of which every version of `ssh` has its own:
+    ///
+    /// ```text
+    /// The authenticity of host 'example.com (203.0.113.7)' can't be established.
+    /// ED25519 key fingerprint is SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU.
+    /// Are you sure you want to continue connecting (yes/no/[fingerprint])?
+    /// ```
+    fn asked_about(question: &str) -> Option<Self> {
+        let name = question.split_once("authenticity of host '")?.1.split_once("' can't be")?.0;
+        let start = question.find("SHA256:")?;
+        let is_part = |c: char| c.is_ascii_alphanumeric() || "+/:".contains(c);
+        let fingerprint = question[start..].split(|c| !is_part(c)).next()?;
+        Some(Self { name: name.to_owned(), fingerprint: fingerprint.to_owned() })
+    }
+}
+
 /// Answers `ssh` until it is dropped.
 pub struct Answers {
     task: JoinHandle<()>,
     address: String,
+    new_host: Arc<Mutex<Option<NewHost>>>,
 }
 
 impl Answers {
-    /// `hosts` are the names that `ssh` has for the server. A jump host asks too, and must
-    /// not get the password of the server behind it.
-    pub async fn give(password: String, purpose: Purpose, hosts: Vec<String>) -> std::io::Result<Self> {
+    pub async fn give(known: Known) -> std::io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let word = Uuid::new_v4().to_string();
         let address = format!("{} {word}", listener.local_addr()?.port());
+        let new_host = Arc::<Mutex<Option<NewHost>>>::default();
+        let unanswered = new_host.clone();
         let task = tokio::spawn(async move {
-            // Only once, as a wrong password does not get better.
-            let mut password = Some(password);
+            let Known { mut password, keys } = known;
             while let Ok((mut other, _)) = listener.accept().await {
                 let mut request = Vec::new();
                 let asked = (&mut other).take(4096).read_to_end(&mut request).await.is_ok();
                 let request = String::from_utf8_lossy(&request);
                 let question = request.strip_prefix(&word).filter(|_| asked);
-                if question.is_some_and(|question| fits(question.trim(), purpose, &hosts))
-                    && let Some(password) = password.take()
-                {
-                    let _ = other.write_all(password.as_bytes()).await;
+                let answer = question.and_then(|question| match NewHost::asked_about(question) {
+                    Some(host) if keys.contains(&host.fingerprint) => Some("yes".to_owned()),
+                    Some(host) => {
+                        *unanswered.lock().unwrap() = Some(host);
+                        None
+                    }
+                    // Only once, as a wrong password does not get better.
+                    None => password.take_if(|(_, purpose, hosts)| fits(question.trim(), *purpose, hosts)).map(|p| p.0),
+                });
+                if let Some(answer) = answer {
+                    let _ = other.write_all(answer.as_bytes()).await;
                 }
                 let _ = other.shutdown().await;
             }
         });
-        Ok(Self { task, address })
+        Ok(Self { task, address, new_host })
+    }
+
+    /// The server that `ssh` has asked about in vain.
+    pub fn new_host(&self) -> Option<NewHost> {
+        self.new_host.lock().unwrap().clone()
     }
 
     /// What `ssh` needs in its environment. `program` calls [`answer_ssh`].
@@ -113,7 +160,6 @@ impl Drop for Answers {
 /// me@example.com's password:
 /// (me@example.com) Password:
 /// Enter passphrase for key '/home/me/.ssh/id_ed25519':
-/// Are you sure you want to continue connecting (yes/no/[fingerprint])?
 /// ```
 fn fits(question: &str, purpose: Purpose, hosts: &[String]) -> bool {
     let lower = question.to_lowercase();

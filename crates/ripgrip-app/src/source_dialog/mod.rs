@@ -30,7 +30,7 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 use self::form::SourceForm;
-pub use self::password::PasswordPrompt;
+pub use self::password::{PasswordPrompt, ask_about_key};
 use crate::{
     action::Action,
     explorer::{emit_from, new_source_menu},

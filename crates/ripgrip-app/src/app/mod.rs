@@ -113,7 +113,7 @@ use crate::{
     search_list,
     settings::{self, settings},
     settings_dialog::SettingsDialog,
-    source_dialog::{self, Confirmed, OnConfirm, PasswordPrompt, SourcesDialog},
+    source_dialog::{self, Confirmed, OnConfirm, PasswordPrompt, SourcesDialog, ask_about_key},
     statement_list::{self, StatementList},
     table_dialog::TableForm,
     tasks::Tasks,
@@ -269,6 +269,8 @@ pub struct MainWindow {
     /// What had the focus before the dialogs that are open.
     last_focus: Option<WeakFocusHandle>,
     password_prompt: WeakEntity<PasswordPrompt>,
+    /// Lives as long as the question about the key of an SSH server.
+    key_question: std::rc::Weak<()>,
     sources_dialog: WeakEntity<SourcesDialog>,
     quit_question: Option<DialogId>,
     /// The user agreed to lose what is not saved.
@@ -430,6 +432,7 @@ impl MainWindow {
             focus,
             last_focus: None,
             password_prompt: WeakEntity::new_invalid(),
+            key_question: std::rc::Weak::new(),
             sources_dialog: WeakEntity::new_invalid(),
             quit_question: None,
             quitting: false,
@@ -931,6 +934,24 @@ impl MainWindow {
                 {
                     self.password_prompt = PasswordPrompt::open(source, *secret, self.on_confirm(cx), window, cx);
                 }
+            }
+            Action::AskAboutKey { source: id, question, fingerprint } => {
+                // Several tabs can want to go to the same server.
+                if self.key_question.strong_count() > 0 {
+                    return;
+                }
+                let open = Rc::new(());
+                self.key_question = Rc::downgrade(&open);
+                let (id, workspace) = (source(id).map_or(*id, |source| source.root()), self.workspace.clone());
+                let fingerprint = fingerprint.clone();
+                ask_about_key(question, window, cx, move |_, cx| {
+                    // It is open for as long as this can be called.
+                    let _ = &open;
+                    workspace.update(cx, |workspace, cx| {
+                        workspace.backend.accept_key(&fingerprint);
+                        workspace.refresh_all(id, cx);
+                    });
+                });
             }
             Action::Copy(text) => clips::copy(text.clone(), cx),
             Action::HidePanel(panel) => self.show_panel(*panel, false, window, cx),

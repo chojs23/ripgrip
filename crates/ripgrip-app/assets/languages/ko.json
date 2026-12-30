@@ -1625,7 +1625,9 @@
     "Last Page": "마지막 페이지",
     "Other…": "직접 입력…",
     "Copy Full Name": "전체 이름 복사",
-    "Copy Full Names": "전체 이름 복사"
+    "Copy Full Names": "전체 이름 복사",
+    "Unknown SSH Server": "처음 연결하는 SSH 서버",
+    "Connect": "연결"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2217,6 +2219,7 @@
     "{column} needs something like {example}": "{column}에는 {example}처럼 입력하세요",
     "{column} needs a value": "{column}에 넣을 값을 입력하세요",
     "The table {table} does not exist": "{table} 테이블이 없습니다",
-    "Disconnected": "연결을 끊었습니다"
+    "Disconnected": "연결을 끊었습니다",
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} 서버는 처음 연결합니다. 서버 키의 지문: {fingerprint}"
   }
 }

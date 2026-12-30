@@ -89,8 +89,8 @@ impl DdlTab {
                 self.has_text = true;
             }
             Err(error) => {
-                if let Some(secret) = error.missing_secret() {
-                    cx.emit(Action::AskPassword(self.source.id, secret));
+                if let Some(question) = Action::question(self.source.id, &error) {
+                    cx.emit(question);
                 }
                 self.error = Some(error.message);
             }

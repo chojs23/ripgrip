@@ -5,7 +5,7 @@
 //! its own version of those checks.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::OsString,
     net::{Ipv4Addr, TcpListener},
     path::PathBuf,
@@ -23,7 +23,7 @@ use tokio::{
 
 use crate::{
     Credentials, DataSource, DbError, Engine, ErrorKind, ProxyLogin, Result, Secret,
-    askpass::{Answers, Purpose},
+    askpass::{Answers, Known, NewHost, Purpose},
     proxy,
     session::patience::ANSWER_TIME,
     source::expand,
@@ -123,6 +123,8 @@ pub struct Tunnels {
     config_file: Option<PathBuf>,
     askpass: Option<PathBuf>,
     slots: Mutex<HashMap<Route, Arc<Slot>>>,
+    /// The fingerprints of new servers that the user has accepted. `ssh` keeps the keys in its known hosts.
+    accepted: Mutex<HashSet<String>>,
 }
 
 /// The SSH server, and the database server behind it.
@@ -154,6 +156,11 @@ impl Tunnels {
     /// be the running one.
     pub fn with_askpass(self, program: PathBuf) -> Self {
         Self { askpass: Some(program), ..self }
+    }
+
+    /// Lets `ssh` go on with a server that it does not know, if its key has this fingerprint.
+    pub fn accept(&self, fingerprint: &str) {
+        self.accepted.lock().unwrap().insert(fingerprint.to_owned());
     }
 
     /// Opens what it takes to get to the server of a data source. Usually, that is nothing.
@@ -237,14 +244,7 @@ impl Tunnels {
             command.args(["-o", "IdentitiesOnly=yes", "-i", &ssh.key_file]);
         }
         // Lives until the login is done.
-        let _answers = match password {
-            Some(password) => Some(self.answer(&mut command, ssh, password).await?),
-            None => {
-                // Fail instead of asking in a terminal that nobody sees.
-                command.args(["-o", "BatchMode=yes"]);
-                None
-            }
-        };
+        let answers = self.answer(&mut command, ssh, password).await?;
         command.args(self.destination(ssh));
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut process = command.spawn().map_err(|error| ssh.problem(&error.to_string()))?;
@@ -274,6 +274,10 @@ impl Tunnels {
             Ok(_) => {
                 // The output ends when `ssh` does, and so do its messages.
                 let _ = reader.await;
+                if let Some(NewHost { name, fingerprint }) = answers.new_host() {
+                    let message = format!("SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}");
+                    return Err(DbError::new(ErrorKind::SshHost, message));
+                }
                 let message = message.lock().unwrap().clone();
                 Err(ssh.problem(if message.is_empty() { "the program ended without a message" } else { &message }))
             }
@@ -281,16 +285,27 @@ impl Tunnels {
         }
     }
 
-    /// Lets `ssh` ask for the password.
-    async fn answer(&self, command: &mut Command, ssh: &Ssh, password: &str) -> Result<Answers> {
+    /// Lets `ssh` ask for the password, and about a server that it does not know.
+    async fn answer(&self, command: &mut Command, ssh: &Ssh, password: Option<&str>) -> Result<Answers> {
         let program = self.askpass.clone().map_or_else(std::env::current_exe, Ok)?;
         let purpose = if ssh.key_file.is_empty() { Purpose::Server } else { Purpose::KeyFile };
-        let answers = Answers::give(password.to_owned(), purpose, self.names_of(ssh).await).await?;
-        command.envs(answers.environment(&program)).args(["-o", "NumberOfPasswordPrompts=1"]);
-        if purpose == Purpose::Server {
+        let password = match password {
+            Some(password) => Some((password.to_owned(), purpose, self.names_of(ssh).await)),
+            None => None,
+        };
+        command.args(["-o", "NumberOfPasswordPrompts=1"]);
+        match (&password, purpose) {
+            // The server would count an empty one as a failed login.
+            (None, _) => command.args(["-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no"]),
             // A server can close the connection after a few keys that it does not know.
-            command.args(["-o", "PreferredAuthentications=password,keyboard-interactive,publickey"]);
-        }
+            (_, Purpose::Server) => {
+                command.args(["-o", "PreferredAuthentications=password,keyboard-interactive,publickey"])
+            }
+            (_, Purpose::KeyFile) => command,
+        };
+        let keys = self.accepted.lock().unwrap().clone();
+        let answers = Answers::give(Known { password, keys }).await?;
+        command.envs(answers.environment(&program));
         Ok(answers)
     }
 

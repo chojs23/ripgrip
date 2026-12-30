@@ -1347,8 +1347,8 @@ impl ConsoleTab {
             let offset = step.part.start + step.bound.original_offset(position);
             editor.clone().update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
         }
-        if let Some(secret) = error.missing_secret() {
-            cx.emit(Action::AskPassword(self.source.id, secret));
+        if let Some(question) = Action::question(self.source.id, error) {
+            cx.emit(question);
         }
         self.note(LogKind::Error, &error.message);
         if let Some(Run { kind: RunKind::Refresh(view), .. }) = &self.run {

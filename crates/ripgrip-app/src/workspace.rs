@@ -603,8 +603,8 @@ impl Workspace {
                 self.sources_changed();
             }
             Err(error) => {
-                if let Some(secret) = error.missing_secret() {
-                    cx.emit(Action::AskPassword(id, secret));
+                if let Some(question) = Action::question(id, &error) {
+                    cx.emit(question);
                 }
                 state.error = Some(error.message);
             }

@@ -242,8 +242,8 @@ impl UndoTab {
     }
 
     fn failed(&mut self, error: &DbError, result: &str, cx: &mut Context<Self>) {
-        if let Some(secret) = error.missing_secret() {
-            cx.emit(Action::AskPassword(self.source.id, secret));
+        if let Some(question) = Action::question(self.source.id, error) {
+            cx.emit(question);
         }
         self.error = Some(match error.kind {
             ErrorKind::Cancelled => tr!("Stopped. {result}", result).trim_end().to_owned(),

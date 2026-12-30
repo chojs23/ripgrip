@@ -1625,7 +1625,9 @@
     "Last Page": "Letzte Seite",
     "Other…": "Andere…",
     "Copy Full Name": "Vollständigen Namen kopieren",
-    "Copy Full Names": "Vollständige Namen kopieren"
+    "Copy Full Names": "Vollständige Namen kopieren",
+    "Unknown SSH Server": "Unbekannter SSH-Server",
+    "Connect": "Verbinden"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2217,6 +2219,7 @@
     "{column} needs something like {example}": "{column} braucht etwas wie {example}",
     "{column} needs a value": "{column} braucht einen Wert",
     "The table {table} does not exist": "Es gibt keine Tabelle {table}",
-    "Disconnected": "Getrennt"
+    "Disconnected": "Getrennt",
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} ist noch nicht bekannt. Fingerabdruck des Schlüssels: {fingerprint}"
   }
 }

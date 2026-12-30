@@ -552,6 +552,33 @@ pub fn ask(
     ask_showing(title, button, dp(400.), move |_| spoken(message.clone()).text_size(TEXT), window, cx, on_yes)
 }
 
+/// Asks when the user does not expect it. The focus is on Cancel, as the next key can be meant for something else.
+pub fn ask_unexpectedly(
+    question: Question,
+    window: &mut Window,
+    cx: &mut App,
+    on_yes: impl Fn(&mut Window, &mut App) + 'static,
+) {
+    let Question { title, message, button } = question;
+    let (refuse, on_yes) = (cx.focus_handle(), Rc::new(on_yes));
+    let focus = refuse.clone();
+    window.defer(cx, move |window, cx| focus.focus(window, cx));
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let click = on_yes.clone();
+        let cancel = Button::new("cancel").label(tr!("Cancel")).track_focus(&refuse);
+        let cancel = dialog_button(cancel, |window, cx| window.close_dialog(cx));
+        let ok = dialog_button(Button::new("ok").label(button).primary(), move |window, cx| {
+            window.close_dialog(cx);
+            click(window, cx);
+        });
+        plain(dialog, dp(480.), cx)
+            .title(title)
+            .child(spoken(message.clone()).text_size(TEXT))
+            .on_ok(|_, _, _| false)
+            .footer(h_flex().justify_end().gap(dp(8.)).child(cancel).child(ok))
+    });
+}
+
 /// Asks before a dialog closes with work in it.
 pub fn ask_to_discard(window: &mut Window, cx: &mut App) {
     let message = tr!("Your changes are not saved.").into();

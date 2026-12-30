@@ -140,9 +140,9 @@ impl MemoryTab {
                 }
             }
             Err(error) => {
-                if let Some(secret) = error.missing_secret() {
+                if let Some(question) = Action::question(self.source.id, &error) {
                     self.waits_for_password = true;
-                    cx.emit(Action::AskPassword(self.source.id, secret));
+                    cx.emit(question);
                 }
                 self.error = Some(error.message);
             }

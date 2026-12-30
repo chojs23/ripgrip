@@ -387,8 +387,8 @@ impl CompareRowsTab {
     }
 
     fn failed(&mut self, source: Uuid, error: &DbError, result: &str, cx: &mut Context<Self>) {
-        if let Some(secret) = error.missing_secret() {
-            cx.emit(Action::AskPassword(source, secret));
+        if let Some(question) = Action::question(source, error) {
+            cx.emit(question);
         }
         self.error = Some(match error.kind {
             ErrorKind::Cancelled => tr!("Stopped. {result}", result).trim_end().to_owned(),

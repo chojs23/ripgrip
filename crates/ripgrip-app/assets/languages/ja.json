@@ -1625,7 +1625,9 @@
     "Last Page": "最後のページ",
     "Other…": "その他…",
     "Copy Full Name": "完全名をコピー",
-    "Copy Full Names": "完全名をコピー"
+    "Copy Full Names": "完全名をコピー",
+    "Unknown SSH Server": "初めて接続するSSHサーバー",
+    "Connect": "接続"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2217,6 +2219,7 @@
     "{column} needs something like {example}": "{column}には{example}のような値が必要です",
     "{column} needs a value": "{column}には値が必要です",
     "The table {table} does not exist": "テーブル「{table}」は存在しません",
-    "Disconnected": "切断しました"
+    "Disconnected": "切断しました",
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} には初めて接続します。サーバーの鍵のフィンガープリント: {fingerprint}"
   }
 }

@@ -59,8 +59,8 @@ impl MainWindow {
                 self.handle(&Action::info(tr!("DDL of {objects} copied", objects = name)), window, cx);
             }
             Err(error) => {
-                if let Some(secret) = error.missing_secret() {
-                    self.handle(&Action::AskPassword(source, secret), window, cx);
+                if let Some(question) = Action::question(source, &error) {
+                    self.handle(&question, window, cx);
                 }
                 self.show(Err(error), cx);
             }

@@ -155,8 +155,8 @@ impl CompareTab {
                     Ok(structure) => structures.push(structure),
                     Err(error) => {
                         let _ = tab.update_in(cx, |tab, window, cx| {
-                            if let Some(secret) = error.missing_secret() {
-                                cx.emit(Action::AskPassword(source.id, secret));
+                            if let Some(question) = Action::question(source.id, &error) {
+                                cx.emit(question);
                             }
                             tab.error = Some(format!("{}: {}", source.title(), error.message));
                             tab.loading = None;

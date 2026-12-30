@@ -2,9 +2,9 @@ use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::EntityId;
 use ripgrip_db::{
-    Bookmark, Console, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
-    grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows, source_folders::Moved,
-    undo::Change,
+    Bookmark, Console, DbError, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor,
+    change::Item, grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows,
+    source_folders::Moved, undo::Change,
 };
 use uuid::Uuid;
 
@@ -282,6 +282,12 @@ pub enum Action {
         schema: String,
     },
     AskPassword(Uuid, Secret),
+    /// Asks whether the SSH server with this key is the right one. The question has the fingerprint in it.
+    AskAboutKey {
+        source: Uuid,
+        question: String,
+        fingerprint: String,
+    },
     Copy(String),
     HidePanel(Panel),
     /// Something runs in the tab, and the user wants to see what comes of it.
@@ -327,6 +333,16 @@ pub struct Status {
 }
 
 impl Action {
+    /// What the user has to answer before the next try to connect.
+    pub fn question(source: Uuid, error: &DbError) -> Option<Self> {
+        let about_key = error.unknown_key().map(|fingerprint| Self::AskAboutKey {
+            source,
+            question: error.message.clone(),
+            fingerprint: fingerprint.to_owned(),
+        });
+        about_key.or_else(|| Some(Self::AskPassword(source, error.missing_secret()?)))
+    }
+
     pub fn info(text: impl Into<String>) -> Self {
         Action::Status(Status { text: text.into(), is_error: false })
     }

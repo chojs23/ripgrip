@@ -211,9 +211,9 @@ impl DebugTab {
         let subject = match result {
             Ok(subject) => subject,
             Err(error) => {
-                if let Some(secret) = error.missing_secret() {
+                if let Some(question) = Action::question(self.source.id, &error) {
                     self.waits_for_password = true;
-                    cx.emit(Action::AskPassword(self.source.id, secret));
+                    cx.emit(question);
                 }
                 return self.error = Some(error.message);
             }
@@ -497,8 +497,8 @@ impl DebugTab {
         let (kind, text) = match ending.result {
             Err(_) if was_stopped => (LogKind::Info, tr!("Stopped").to_owned()),
             Err(error) => {
-                if let Some(secret) = error.missing_secret() {
-                    cx.emit(Action::AskPassword(self.source.id, secret));
+                if let Some(question) = Action::question(self.source.id, &error) {
+                    cx.emit(question);
                 }
                 (LogKind::Error, error.message)
             }

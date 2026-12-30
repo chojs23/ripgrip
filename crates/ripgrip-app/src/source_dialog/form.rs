@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{Credentials, DataSource, Engine, Result, SourceColor, Ssh, Times, TlsFiles, TlsMode, UrlExtras};
 
-use super::{Confirmed, color_name, row};
+use super::{Confirmed, ask_about_key, color_name, row};
 use crate::{
     backend::{Backend, Tested},
     files::choose_file,
@@ -455,13 +455,24 @@ impl SourceForm {
         });
     }
 
-    fn run_test(&mut self, cx: &mut Context<Self>) {
+    fn run_test(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // The passwords only move with OK. Until then, they are where the saved settings say.
         let source = DataSource { save_password: self.saved.save_password, ..self.settings(cx) };
         let job = self.backend.test(&source, self.passwords(cx));
-        self.test = Test::Running(cx.spawn(async move |form, cx| {
+        self.test = Test::Running(cx.spawn_in(window, async move |form, cx| {
             if let Ok(result) = job.await {
-                let _ = form.update(cx, |form, cx| {
+                let _ = form.update_in(cx, |form, window, cx| {
+                    if let Err(error) = &result
+                        && let Some(fingerprint) = error.unknown_key().map(str::to_owned)
+                    {
+                        let form = cx.weak_entity();
+                        ask_about_key(&error.message, window, cx, move |window, cx| {
+                            let _ = form.update(cx, |form, cx| {
+                                form.backend.accept_key(&fingerprint);
+                                form.run_test(window, cx);
+                            });
+                        });
+                    }
                     form.test = Test::Done(result);
                     cx.notify();
                 });
@@ -806,8 +817,8 @@ impl Render for SourceForm {
         let testing = matches!(self.test, Test::Running(_));
         let form = cx.weak_entity();
         let test = Button::new("test").label(tr!("Test Connection")).disabled(!self.is_complete(cx) || testing);
-        let test = dialog_button(test, move |_, cx| {
-            let _ = form.update(cx, |form, cx| form.run_test(cx));
+        let test = dialog_button(test, move |window, cx| {
+            let _ = form.update(cx, |form, cx| form.run_test(window, cx));
         });
         v_flex()
             .size_full()

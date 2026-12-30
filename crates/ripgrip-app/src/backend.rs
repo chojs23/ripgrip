@@ -365,6 +365,11 @@ impl Backend {
         receiver
     }
 
+    /// The user has checked the fingerprint of an SSH server.
+    pub fn accept_key(&self, fingerprint: &str) {
+        self.access.tunnels.accept(fingerprint);
+    }
+
     /// Whether a tab has a connection to this data source now.
     pub fn is_connected(&self, source: Uuid) -> bool {
         self.access.links.any(source, |running| running.canceller.is_some())
