@@ -53,9 +53,10 @@ impl Connection {
         databases.extend(only.filter(|_| databases.is_empty()));
         let own = databases.into_iter().map(|name| (name, true));
         let all = own.chain(others.into_iter().map(|name| (name, false)));
-        let (loaded, left_out): (Vec<_>, Vec<_>) = all.partition(|(name, is_own)| wanted.has(name, *is_own));
-        let [databases, mut left_out] =
-            [loaded, left_out].map(|all| all.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
+        let (loaded, others): (Vec<_>, Vec<_>) = all.partition(|(name, is_own)| wanted.has(name, *is_own));
+        let (hidden, left_out) = others.into_iter().partition(|(_, is_own)| *is_own);
+        let [databases, hidden, mut left_out] = [loaded, hidden, left_out]
+            .map(|all: Vec<(String, bool)>| all.into_iter().map(|(name, _)| name).collect::<Vec<_>>());
         left_out.sort_unstable();
         let mut places = Vec::new();
         for database in &databases {
@@ -88,7 +89,7 @@ impl Connection {
             }
         }
         schemas.iter_mut().for_each(|schema| schema.tables.sort_by(|a, b| a.name.cmp(&b.name)));
-        Ok(Catalog { default_schema: Some(self.database.clone()), schemas, left_out, ..Catalog::default() })
+        Ok(Catalog { default_schema: Some(self.database.clone()), schemas, left_out, hidden, ..Catalog::default() })
     }
 
     /// Another connection of the same kind, which only connects when it has something to do.

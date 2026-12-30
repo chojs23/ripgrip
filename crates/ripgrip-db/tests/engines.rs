@@ -293,6 +293,16 @@ async fn loads_the_schemas_of_the_server_for_who_asks(server: Server) {
         let empty: Vec<_> = schema.tables.iter().filter(|table| table.columns.is_empty()).map(|t| &t.name).collect();
         assert!(empty.is_empty(), "{}: {empty:?}", schema.name);
     }
+    // A file of SQLite has nothing to hide.
+    if server != Server::Sqlite {
+        let wanted = Wanted { hidden: BTreeSet::from([fixture.schema.clone()]), ..Wanted::default() };
+        let mut catalog = session.introspect_with(&wanted).await.unwrap();
+        assert!(!names(&catalog).contains(&fixture.schema) && catalog.hidden.contains(&fixture.schema));
+        let only = session.introspect_with(&Wanted::only(&fixture.schema)).await.unwrap();
+        assert_eq!(names(&only), [&*fixture.schema]);
+        catalog.replace_schemas(&wanted.hidden, only);
+        assert!(!catalog.hidden.contains(&fixture.schema) && names(&catalog).contains(&fixture.schema));
+    }
     // Nobody can give the tables of the server a key.
     let checkup = session.checkup(&catalog).await.unwrap();
     let findings = checkup.lists.iter().flat_map(|list| list.findings.as_ref().unwrap());

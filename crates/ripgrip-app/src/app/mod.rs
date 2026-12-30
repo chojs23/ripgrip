@@ -26,7 +26,7 @@ mod text_size;
 mod waiting;
 mod windows;
 
-use std::{mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, EntityId, FocusHandle, FontWeight, Menu,
@@ -583,6 +583,10 @@ impl MainWindow {
                     explorer.select_source(*id, window, cx);
                     explorer.focus(window, cx);
                 });
+            }
+            Action::RefreshSchema { source, schema } => {
+                let schemas = BTreeSet::from([schema.clone()]);
+                self.workspace.update(cx, |workspace, cx| workspace.refresh_schemas(*source, schemas, cx));
             }
             Action::Refresh(id) => self.workspace.update(cx, |workspace, cx| workspace.refresh_all(*id, cx)),
             Action::Disconnect(ids) => self.disconnect(ids.clone(), window, cx),

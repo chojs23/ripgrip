@@ -118,10 +118,20 @@ pub(super) struct Node {
     pub(super) open: Option<bool>,
     /// Nil for a folder of data sources.
     pub(super) source: Uuid,
+    /// The one that this is, or is in.
+    pub(super) schema: Option<SharedString>,
     pub(super) target: Target,
 }
 
 impl Node {
+    /// Loads what the line stands for, along with the rest of its schema.
+    pub(super) fn refresh(&self) -> Action {
+        match &self.schema {
+            Some(schema) => Action::RefreshSchema { source: self.source, schema: schema.to_string() },
+            None => Action::Refresh(self.source),
+        }
+    }
+
     /// What stands behind the label. The list needs it to know how wide the line is.
     pub(super) fn more(&self) -> Cow<'_, str> {
         match self.shown {
@@ -207,6 +217,7 @@ pub(super) struct Tree<'a> {
     pub(super) colors: Rc<Palette>,
     pub(super) is_dark: bool,
     pub(super) source: Uuid,
+    pub(super) schema: Option<SharedString>,
     /// What the server of the data source has besides tables, views and routines.
     pub(super) kinds: &'static [OtherKind],
     /// How deep the data source is in folders.
@@ -237,6 +248,7 @@ impl Tree<'_> {
             shown: None,
             open: None,
             source: self.source,
+            schema: self.schema.clone(),
             target,
         });
         self.nodes.last_mut().expect("just added")
@@ -476,7 +488,9 @@ impl Tree<'_> {
             let (tint, target) = (tree.colors.warning, Target::Schema(schema.name.clone()));
             tree.push(id, depth, IconName::Layers, tint, &schema.name, target);
         };
+        self.schema = Some(schema.name.clone().into());
         self.branch(id, &schema.name, line, |tree| tree.inside_schema(id, depth, schema));
+        self.schema = None;
     }
 
     fn inside_schema(&mut self, id: NodeId, depth: usize, schema: &Schema) {

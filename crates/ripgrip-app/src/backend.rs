@@ -9,7 +9,7 @@ mod lend;
 mod reach;
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::HashMap,
     ops::Deref,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
@@ -251,12 +251,9 @@ impl Backend {
         }
     }
 
-    /// `more` are schemas that are left out unless somebody asks for them.
-    pub fn introspect(&self, source: &DataSource, more: BTreeSet<String>) -> Job<Result<Catalog>> {
+    pub fn introspect(&self, source: &DataSource, wanted: Wanted) -> Job<Result<Catalog>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.ask(async move {
-            connect(&source, &access).await?.introspect_with(&Wanted { more, ..Wanted::default() }).await
-        })
+        self.ask(async move { connect(&source, &access).await?.introspect_with(&wanted).await })
     }
 
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {

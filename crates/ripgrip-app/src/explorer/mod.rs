@@ -384,6 +384,7 @@ impl Explorer {
             colors: palette(cx),
             is_dark: cx.theme().is_dark(),
             source: Uuid::nil(),
+            schema: None,
             kinds: &[],
             base: 0,
         };
@@ -560,6 +561,25 @@ impl Explorer {
     // Drawing
     // ------------------------------------------------------------------------
 
+    /// Loads what is selected again. Returns whether there is anything.
+    fn refresh(&self, cx: &mut Context<Self>) -> bool {
+        let chosen = self.chosen();
+        let nodes = chosen.iter().filter(|node| !node.source.is_nil());
+        let mut places: Vec<_> = nodes.map(|node| (node.source, node.schema.clone())).collect();
+        places.sort_unstable();
+        places.dedup();
+        // The whole data source also has its schemas.
+        let whole: Vec<_> = places.iter().filter(|(_, schema)| schema.is_none()).map(|(source, _)| *source).collect();
+        for (source, schema) in &places {
+            match schema {
+                None => cx.emit(Action::Refresh(*source)),
+                Some(_) if whole.contains(source) => {}
+                Some(schema) => cx.emit(Action::RefreshSchema { source: *source, schema: schema.to_string() }),
+            }
+        }
+        !places.is_empty()
+    }
+
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let current = self.current_source();
         let with_source = |icon, label, action: fn(Uuid) -> Action| {
@@ -569,7 +589,13 @@ impl Explorer {
                 }
             }))
         };
-        let refresh = with_source(IconName::RefreshCw, tr!("Refresh"), Action::Refresh);
+        let refresh = icon_button(IconName::RefreshCw, tr!("Refresh"), current.is_some(), cx).on_click(cx.listener(
+            move |explorer, _, _, cx| {
+                if let (false, Some(source)) = (explorer.refresh(cx), current) {
+                    cx.emit(Action::Refresh(source));
+                }
+            },
+        ));
         let console = with_source(IconName::SquareTerminal, tr!("New Query Console"), Action::NewConsole);
         let explorer = cx.weak_entity();
         let add = icon_button(IconName::Plus, tr!("New Data Source or Folder"), true, cx);
@@ -804,13 +830,9 @@ impl Render for Explorer {
                 None => cx.propagate(),
             }))
             .on_action(cx.listener(|explorer, _: &Reload, _, cx| {
-                let mut sources: Vec<_> = explorer.chosen().iter().map(|node| node.source).collect();
-                sources.retain(|source| !source.is_nil());
-                sources.dedup();
-                match sources.is_empty() {
+                if !explorer.refresh(cx) {
                     // The window reloads the tab in front.
-                    true => cx.propagate(),
-                    false => sources.into_iter().for_each(|source| cx.emit(Action::Refresh(source))),
+                    cx.propagate();
                 }
             }))
             .flex_1()

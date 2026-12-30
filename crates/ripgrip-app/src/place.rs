@@ -67,15 +67,19 @@ pub fn place_picker(
 
     let catalog = place.source.and_then(|id| known.catalog(id));
     let schema = catalog.map(|catalog| {
-        let schemas: Vec<String> = catalog.schemas.iter().map(|schema| schema.name.clone()).collect();
+        let loaded = catalog.schemas.iter().map(|schema| &schema.name);
+        let schemas: Vec<String> = loaded.chain(&catalog.hidden).cloned().collect();
         let current = schemas.iter().position(|name| Some(name) == place.schema.as_ref());
-        let (listed, id) = (schemas.clone(), place.source);
+        let (listed, id, workspace) = (schemas.clone(), place.source, workspace.clone());
         let label = move |index: Option<usize>| match index {
             Some(index) => schemas[index].clone().into(),
             None => SharedString::new_static(tr!("Choose a schema")),
         };
         choice(names[1], (0..listed.len()).map(Some), current, label, move |index, window, cx| {
             let schema = index.map(|index| listed[index].clone());
+            if let (Some(id), Some(schema)) = (id, &schema) {
+                workspace.update(cx, |workspace, cx| workspace.need_schema(id, schema, cx));
+            }
             on_choose(Place { source: id, schema }, window, cx);
         })
     });

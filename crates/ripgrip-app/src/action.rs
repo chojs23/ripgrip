@@ -61,6 +61,10 @@ pub enum Action {
     ShowSource(Uuid),
     /// Connects and loads the structure again.
     Refresh(Uuid),
+    RefreshSchema {
+        source: Uuid,
+        schema: String,
+    },
     /// Ends the sessions of these. A tab connects again when it needs to.
     Disconnect(Vec<Uuid>),
     NewConsole(Uuid),

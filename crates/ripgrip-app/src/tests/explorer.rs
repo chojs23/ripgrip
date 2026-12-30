@@ -602,3 +602,37 @@ fn a_console_keeps_its_text_with_another_name() {
         (text == "SELECT 123" && !folder.join("console.sql").exists()).then_some(())
     });
 }
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_schema_is_refreshed_alone() {
+    let mut app = Driver::open_postgres();
+    app.open_tree_item("ripgrip");
+    app.open_tree_item("postgres");
+    app.until_role(Role::TreeItem, "public");
+    app.key("secondary-shift-l");
+    app.until_label("server / postgres");
+    app.type_text("DROP SCHEMA IF EXISTS north, south CASCADE; CREATE SCHEMA north; CREATE SCHEMA south");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.agree_to_run();
+    app.until_role(Role::TreeItem, "south");
+    // The app cannot see in this statement that it changes the structure.
+    let hidden =
+        "DO $$ BEGIN CREATE TABLE north.birds (id int); CREATE TABLE south.fish (id int); END $$; SELECT 1 AS done";
+    app.key("secondary-a");
+    app.type_text(hidden);
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "done");
+    app.choose_in_menu(Role::TreeItem, "north", "Refresh");
+    app.open_tree_item("north");
+    app.until_role(Role::TreeItem, "tables");
+    app.screenshot("schema refreshed");
+    app.open_tree_item("north");
+    app.open_tree_item("south");
+    let items = app.act(|window, _| window.find_all_by_role(Role::TreeItem));
+    assert!(!items.iter().any(|item| item.label() == Some("tables")));
+    app.key("secondary-r");
+    app.until_role(Role::TreeItem, "tables");
+}

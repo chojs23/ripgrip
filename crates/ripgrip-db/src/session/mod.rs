@@ -1452,8 +1452,8 @@ impl Session {
         let database = self.database.clone();
         let scope = Scope { engine: self.engine, database: &database, wanted };
         let schemas = self.rows(&CatalogQueries::new(&scope, &[]).schemas).await?;
-        let names = schemas.iter().map(|row| text(row, 0));
-        let names: Vec<String> = names.filter(|name| wanted.only.as_ref().is_none_or(|only| only == name)).collect();
+        let loaded = schemas.iter().filter(|row| catalog::flag(row, 1));
+        let names: Vec<String> = loaded.map(|row| text(row, 0)).collect();
         let queries = CatalogQueries::new(&scope, &names);
 
         let mut assembler = Assembler::default();

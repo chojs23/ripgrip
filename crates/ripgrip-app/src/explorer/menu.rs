@@ -42,7 +42,7 @@ use crate::{
 fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &mut App) + 'static) -> PopupMenuItem {
     let key: Option<Box<dyn gpui_kit::Action>> = match &action {
         Action::NewConsole(_) => Some(Box::new(NewConsole)),
-        Action::Refresh(_) => Some(Box::new(Reload)),
+        Action::Refresh(_) | Action::RefreshSchema { .. } => Some(Box::new(Reload)),
         Action::Disconnect(_) => Some(Box::new(Key::Disconnect)),
         Action::FindInData { .. } => Some(Box::new(FindInData)),
         Action::OpenTable { .. } | Action::OpenKeys(_) | Action::OpenConsole(_) => Some(Box::new(Key::Open)),
@@ -385,7 +385,7 @@ fn open_menu(
             .item(item(tr!("Refresh"), Action::Refresh(source))),
         Target::Schema(name) => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
-            .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .item(item(tr!("Refresh"), node.refresh()))
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .when(engine.is_relational(), |menu| {
                 let schema = name.clone();
@@ -423,6 +423,7 @@ fn open_menu(
                 .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
                 .map(|menu| ddl_items(menu, std::slice::from_ref(node), engine, &emit))
                 .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+                .item(item(tr!("Refresh"), node.refresh()))
                 .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
                 .when(is_table && engine.is_relational(), |menu| {
                     menu.item(item(
@@ -455,7 +456,7 @@ fn open_menu(
         Target::Message => {
             menu.item(entry_without_key(tr!("Copy"), Action::Copy(node.label.to_string()), emit.clone()))
         }
-        Target::Folder | Target::Tables(_) => menu.item(item(tr!("Refresh"), Action::Refresh(source))),
+        Target::Folder | Target::Tables(_) => menu.item(item(tr!("Refresh"), node.refresh())),
     }
 }
 

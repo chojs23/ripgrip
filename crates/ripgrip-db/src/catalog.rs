@@ -11,9 +11,11 @@ use crate::{DbError, Engine, ErrorKind, Other, Result, Value, others, redshift, 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
     pub schemas: Vec<Schema>,
-    /// The names of those that are only loaded for somebody who asks for them: the schemas of the server itself, in
-    /// MySQL also those next to the one that the data source names, and [`Wanted::hidden`].
+    /// The names of those that are only loaded for somebody who asks for them: the schemas of the server itself, and
+    /// in MySQL also those next to the one that the data source names.
     pub left_out: Vec<String>,
+    /// The names of others that are not loaded, as the user does not want to see them.
+    pub hidden: Vec<String>,
     /// The schema that unqualified names resolve to.
     pub default_schema: Option<String>,
     /// The databases on the server, starting with this one. Empty for engines where one
@@ -273,8 +275,8 @@ pub struct Wanted {
     pub more: BTreeSet<String>,
     /// Those that would be loaded otherwise.
     pub hidden: BTreeSet<String>,
-    /// Nothing but this one.
-    pub only: Option<String>,
+    /// Nothing but these.
+    pub only: Option<BTreeSet<String>>,
 }
 
 impl Wanted {
@@ -283,32 +285,34 @@ impl Wanted {
     }
 
     pub fn only(schema: &str) -> Self {
-        Self { only: Some(schema.to_owned()), ..Self::default() }
+        Self { only: Some(BTreeSet::from([schema.to_owned()])), ..Self::default() }
     }
 
     /// `is_own` for one that is usually loaded.
     pub(crate) fn has(&self, name: &str, is_own: bool) -> bool {
         match &self.only {
-            Some(only) => only == name,
+            Some(only) => only.contains(name),
             None => (is_own || self.more.contains(name)) && !self.hidden.contains(name),
         }
     }
 }
 
 impl Catalog {
-    /// Takes over a schema that has just been loaded alone. It can also be gone.
-    pub fn replace_schema(&mut self, name: &str, mut loaded: Catalog) {
-        let new = loaded.schemas.iter().position(|schema| schema.name == name).map(|at| loaded.schemas.swap_remove(at));
-        self.left_out.retain(|other| other != name);
-        let old = self.schemas.iter().position(|schema| schema.name == name);
-        match (old, new) {
-            (Some(old), Some(new)) => self.schemas[old] = new,
-            (Some(old), None) => _ = self.schemas.remove(old),
-            (None, Some(new)) => {
-                let place = self.schemas.iter().position(|other| other.name > new.name);
-                self.schemas.insert(place.unwrap_or(self.schemas.len()), new);
+    /// Takes over what has been loaded for [`Wanted::only`]. Some of these can be gone.
+    pub fn replace_schemas(&mut self, names: &BTreeSet<String>, loaded: Catalog) {
+        for list in [&mut self.left_out, &mut self.hidden] {
+            list.retain(|name| !names.contains(name));
+        }
+        let has = |schema: &Schema| loaded.schemas.iter().any(|new| new.name == schema.name);
+        self.schemas.retain(|schema| !names.contains(&schema.name) || has(schema));
+        for new in loaded.schemas.into_iter().filter(|schema| names.contains(&schema.name)) {
+            match self.schemas.iter().position(|old| old.name == new.name) {
+                Some(place) => self.schemas[place] = new,
+                None => {
+                    let place = self.schemas.iter().position(|other| other.name > new.name);
+                    self.schemas.insert(place.unwrap_or(self.schemas.len()), new);
+                }
             }
-            (None, None) => {}
         }
     }
 
@@ -318,14 +322,15 @@ impl Catalog {
 
     /// Everything that a session can go into, whether it is loaded or not.
     pub fn schema_names(&self) -> impl Iterator<Item = &String> {
-        self.schemas.iter().map(|schema| &schema.name).chain(&self.left_out)
+        self.schemas.iter().map(|schema| &schema.name).chain(&self.hidden).chain(&self.left_out)
     }
 
-    /// Forgets what is in a schema, until somebody asks for it again.
-    pub fn leave_out(&mut self, name: &str) {
+    /// Forgets what is in a schema, until somebody asks for it again. `is_own` for one that is usually loaded.
+    pub fn leave_out(&mut self, name: &str, is_own: bool) {
         if let Some(index) = self.schemas.iter().position(|schema| schema.name == name) {
-            let place = self.left_out.partition_point(|other| other.as_str() < name);
-            self.left_out.insert(place, self.schemas.remove(index).name);
+            let list = if is_own { &mut self.hidden } else { &mut self.left_out };
+            let place = list.partition_point(|other| other.as_str() < name);
+            list.insert(place, self.schemas.remove(index).name);
         }
     }
 
@@ -400,7 +405,7 @@ fn named<'a, T>(all: &'a [T], name_of: impl Fn(&T) -> &String, name: &str) -> Op
 /// Every engine returns the same columns in the same order, so a single
 /// [`Assembler`] builds the catalog for all of them.
 pub(crate) struct CatalogQueries {
-    /// `name, is_left_out`
+    /// `name, is_loaded, is_own`
     pub schemas: String,
     /// `name`
     pub default_schema: String,
@@ -450,11 +455,11 @@ impl Scope<'_> {
     /// The condition for all that are loaded, from the one for those that usually are.
     pub fn visible(&self, own: &str, name: &str) -> String {
         let Wanted { more, hidden, only } = self.wanted;
-        if let Some(only) = only {
-            return format!("{name} = {}", self.literal(only));
-        }
         let list =
             |names: &BTreeSet<String>| names.iter().map(|name| self.literal(name)).collect::<Vec<_>>().join(", ");
+        if let Some(only) = only {
+            return format!("{name} IN ({})", list(only));
+        }
         let mut visible = own.to_owned();
         if !more.is_empty() {
             visible = format!("({visible} OR {name} IN ({}))", list(more));
@@ -472,7 +477,7 @@ impl Scope<'_> {
     /// Lists the schemas, first those that are always loaded.
     pub fn schemas(&self, own: &str, name: &str, from: &str) -> String {
         format!(
-            "SELECT {name}, CASE WHEN {visible} THEN 0 ELSE 1 END FROM {from}
+            "SELECT {name}, CASE WHEN {visible} THEN 1 ELSE 0 END, CASE WHEN {own} THEN 1 ELSE 0 END FROM {from}
              ORDER BY CASE WHEN {own} THEN 0 WHEN {visible} THEN 1 ELSE 2 END, 1",
             visible = self.visible(own, name)
         )
@@ -500,15 +505,21 @@ pub(crate) type Row = Vec<Value>;
 pub(crate) struct Assembler {
     schemas: Vec<Schema>,
     left_out: Vec<String>,
+    hidden: Vec<String>,
     /// `(schema, table)` to its position, so that assembling stays linear.
     tables: BTreeMap<(String, String), (usize, usize)>,
 }
 
 impl Assembler {
     pub fn schemas(&mut self, rows: &[Row]) {
-        let (left_out, loaded): (Vec<_>, Vec<_>) = rows.iter().partition(|row| flag(row, 1));
-        self.schemas = loaded.into_iter().map(|row| Schema { name: text(row, 0), ..Default::default() }).collect();
-        self.left_out = left_out.into_iter().map(|row| text(row, 0)).collect();
+        for row in rows {
+            let name = text(row, 0);
+            match (flag(row, 1), flag(row, 2)) {
+                (true, _) => self.schemas.push(Schema { name, ..Schema::default() }),
+                (false, true) => self.hidden.push(name),
+                (false, false) => self.left_out.push(name),
+            }
+        }
     }
 
     pub fn tables(&mut self, rows: &[Row]) {
@@ -666,17 +677,18 @@ impl Assembler {
     }
 
     pub fn finish(self, default_schema: Option<String>, databases: &[Row]) -> Result<Catalog> {
-        let Self { mut schemas, left_out, .. } = self;
+        let Self { mut schemas, left_out, hidden, .. } = self;
         for schema in &mut schemas {
             schema.others.sort_by(|a, b| (a.kind, &a.name, &a.table).cmp(&(b.kind, &b.name, &b.table)));
         }
-        if schemas.is_empty() && left_out.is_empty() {
+        if schemas.is_empty() && left_out.is_empty() && hidden.is_empty() {
             return Err(DbError::new(ErrorKind::Query, "No schemas are visible to this user"));
         }
         let of_server = databases.iter().filter(|row| flag(row, 1)).map(|row| text(row, 0));
         Ok(Catalog {
             schemas,
             left_out,
+            hidden,
             default_schema,
             databases: databases.iter().map(|row| text(row, 0)).collect(),
             server_databases: of_server.collect(),
@@ -698,7 +710,7 @@ pub(crate) fn optional(row: &Row, index: usize) -> Option<String> {
     row.get(index).and_then(Value::display).filter(|text| !text.is_empty())
 }
 
-fn flag(row: &Row, index: usize) -> bool {
+pub(crate) fn flag(row: &Row, index: usize) -> bool {
     text(row, index) == "1"
 }
 
@@ -922,7 +934,7 @@ pub(crate) fn mssql_plain(definition: &str) -> String {
 fn mssql(scope: &Scope<'_>) -> CatalogQueries {
     // The views of the server also have what it brings along itself, which are thousands of objects.
     let Wanted { more, only, .. } = scope.wanted;
-    let has_shipped = !more.is_empty() || only.as_ref().is_some_and(|only| is_of_server(scope.engine, only));
+    let has_shipped = !more.is_empty() || only.iter().flatten().any(|name| is_of_server(scope.engine, name));
     let all = if has_shipped { "all_" } else { "" };
     let visible = match has_shipped {
         true => scope.visible(&format!("(o.is_ms_shipped = 0 AND {})", scope.own("s.name")), "s.name"),
@@ -1037,7 +1049,7 @@ fn sqlite(schemas: &[String]) -> CatalogQueries {
     };
     const TABLES: &str = "m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
     CatalogQueries {
-        schemas: "SELECT name FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq".into(),
+        schemas: "SELECT name, 1, 1 FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq".into(),
         default_schema: "SELECT 'main'".into(),
         tables: per_schema(&format!("SELECT {{s}}, m.name, m.type, NULL FROM {{master}} m WHERE {TABLES}"), "1, 2"),
         // `hidden` is 2 or 3 for generated columns and 1 for columns of virtual tables.

@@ -196,6 +196,8 @@ impl Driver {
         self.until_label("OK");
         self.type_text("ripgrip");
         self.key("enter");
+        // Until then, the next dialog would give the focus back to where this one was opened.
+        self.cx.advance_clock(Duration::from_secs(1));
     }
 
     #[track_caller]

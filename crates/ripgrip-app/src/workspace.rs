@@ -10,6 +10,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
     Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, ForeignKey, ObjectKind, Result,
     RowColors, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store, Table, TableNotes, VirtualKeys,
+    Wanted,
     complete::object_name,
     joined,
     portable::{Imported, Portable},
@@ -55,6 +56,10 @@ pub struct SourceState {
     pub row_colors: TableNotes<RowColors>,
     /// Dropping this stops waiting, so a newer refresh replaces an older one.
     loading: Option<(Task<()>, Entity<LongTask>)>,
+    /// Those that are on their way, if the rest stays as it is.
+    loading_only: Option<BTreeSet<String>>,
+    /// What somebody works with, so it is loaded even if the explorer hides it.
+    needed: BTreeSet<String>,
 }
 
 impl SourceState {
@@ -295,7 +300,11 @@ impl Workspace {
                 let is_added = |name: &str| is_in(&self.shown.added, name);
                 let schemas = catalog.schemas.iter().map(|schema| &*schema.name);
                 // One that is loaded now stays where it was, as it can be the first of several that the user ticks.
-                let (mut others, own): (Vec<_>, Vec<_>) = schemas.partition(|name| is_added(name));
+                let (mut others, mut own): (Vec<_>, Vec<_>) = schemas.partition(|name| is_added(name));
+                for name in &catalog.hidden {
+                    let place = own.iter().position(|other| *other > name.as_str());
+                    own.insert(place.unwrap_or(own.len()), name);
+                }
                 others.extend(catalog.left_out.iter().map(String::as_str));
                 others.sort_unstable();
                 let own = own.into_iter().map(|name| (name, !is_in(&self.shown.hidden, name)));
@@ -320,15 +329,20 @@ impl Workspace {
         let Some(state) = self.states.get_mut(&source) else { return Ok(()) };
         let is_loading = state.is_loading();
         let Some(catalog) = &mut state.catalog else { return Ok(()) };
-        let mut has_to_load = false;
+        let mut missing = BTreeSet::new();
         for name in names {
             match (part, show) {
-                (Part::Schemas, true) if catalog.left_out.contains(&name) => has_to_load |= added.insert(name.clone()),
+                (Part::Schemas, true) if catalog.left_out.contains(&name) => {
+                    added.insert(name.clone());
+                    missing.insert(name.clone());
+                }
+                (Part::Schemas, true) if catalog.hidden.contains(&name) => _ = missing.insert(name.clone()),
                 (Part::Databases, true) if catalog.server_databases.contains(&name) => _ = added.insert(name.clone()),
-                (Part::Schemas, false) if added.remove(&name) => {
-                    Arc::make_mut(catalog).leave_out(&name);
-                    // What is on its way still has it.
-                    has_to_load |= is_loading;
+                (Part::Schemas, false) => {
+                    let is_own = !added.remove(&name);
+                    if !is_own || !state.needed.contains(&name) {
+                        Arc::make_mut(catalog).leave_out(&name, is_own);
+                    }
                 }
                 (Part::Databases, false) => _ = added.remove(&name),
                 _ => {}
@@ -340,8 +354,11 @@ impl Workspace {
         }
         cx.notify();
         let saved = self.store.save_shown_schemas(&self.shown);
-        if has_to_load {
+        if part == Part::Schemas && !show && is_loading {
+            // What is on its way still has it.
             self.refresh(source, cx);
+        } else if !missing.is_empty() {
+            self.refresh_schemas(source, missing, cx);
         }
         saved
     }
@@ -527,22 +544,54 @@ impl Workspace {
 
     /// Connects and loads the structure in the background.
     pub fn refresh(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        self.load(id, None, cx);
+    }
+
+    /// Loads some schemas again, which is faster than all of them.
+    pub fn refresh_schemas(&mut self, id: Uuid, mut schemas: BTreeSet<String>, cx: &mut Context<Self>) {
+        let state = self.states.get(&id).filter(|state| state.catalog.is_some());
+        let only = match state.map(|state| (state.is_loading(), &state.loading_only)) {
+            // It would replace a load that has more in it.
+            None | Some((true, None)) => None,
+            Some((_, waiting)) => {
+                schemas.extend(waiting.iter().flatten().cloned());
+                Some(schemas)
+            }
+        };
+        self.load(id, only, cx);
+    }
+
+    /// Loads a schema although the explorer hides it.
+    pub fn need_schema(&mut self, id: Uuid, name: &str, cx: &mut Context<Self>) {
+        let state = self.states.entry(id).or_default();
+        state.needed.insert(name.to_owned());
+        if state.catalog.as_ref().is_some_and(|catalog| catalog.hidden.iter().any(|hidden| hidden == name)) {
+            self.refresh_schemas(id, BTreeSet::from([name.to_owned()]), cx);
+        }
+    }
+
+    fn load(&mut self, id: Uuid, only: Option<BTreeSet<String>>, cx: &mut Context<Self>) {
         let Some(source) = self.source(id) else { return };
         if source.joins {
             self.sources_changed();
             return cx.notify();
         }
-        let added = self.names_in(&self.shown.added, id).cloned().unwrap_or_default();
-        let job = self.backend.introspect(source, added);
+        let names = |names| self.names_in(names, id).cloned().unwrap_or_default();
+        let (more, mut hidden) = (names(&self.shown.added), names(&self.shown.hidden));
+        if let Some(state) = self.states.get(&id) {
+            hidden.retain(|name| !state.needed.contains(name));
+        }
+        let job = self.backend.introspect(source, Wanted { more, hidden, only: only.clone() });
         let row_colors = self.store.notes_of(source).unwrap_or_default();
         let workspace = cx.weak_entity();
         let stop = move |cx: &mut App| {
             let _ = workspace.update(cx, |workspace, cx| workspace.stop_loading(id, cx));
         };
-        let title = tr!("Loading the structure of {name}", name = source.title());
+        let path = std::iter::once(source.title()).chain(only.iter().flatten().cloned()).collect::<Vec<_>>();
+        let title = tr!("Loading the structure of {name}", name = path.join(" / "));
         let task = LongTask::start(title, Origin::App, stop, cx);
         let state = self.states.entry(id).or_default();
-        (state.error, state.row_colors) = (None, row_colors);
+        (state.error, state.row_colors, state.loading_only) = (None, row_colors, only);
         let loading = cx.spawn(async move |workspace, cx| {
             if let Ok(result) = job.await {
                 let _ = workspace.update(cx, |workspace, cx| workspace.loaded(id, result, cx));
@@ -553,7 +602,9 @@ impl Workspace {
     }
 
     fn stop_loading(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        if let Some((_, task)) = self.states.get_mut(&id).and_then(|state| state.loading.take()) {
+        let Some(state) = self.states.get_mut(&id) else { return };
+        state.loading_only = None;
+        if let Some((_, task)) = state.loading.take() {
             LongTask::end(&task, None, cx);
             cx.notify();
         }
@@ -579,6 +630,15 @@ impl Workspace {
     }
 
     fn loaded(&mut self, id: Uuid, mut result: Result<Catalog>, cx: &mut Context<Self>) {
+        if let Some(state) = self.states.get_mut(&id)
+            && let (Some(only), Some(known)) = (state.loading_only.take(), &state.catalog)
+        {
+            result = result.map(|loaded| {
+                let mut catalog = Catalog::clone(known);
+                catalog.replace_schemas(&only, loaded);
+                catalog
+            });
+        }
         if let (Ok(catalog), Some(source)) = (&mut result, self.source(id)) {
             catalog.set_virtual_keys(&self.store.notes_of(source).unwrap_or_default());
         }
@@ -592,7 +652,7 @@ impl Workspace {
                     let others = catalog.databases.iter().skip(1);
                     state.databases = others.map(|name| source.for_database(name)).collect();
                 }
-                let is_mariadb = catalog.is_mariadb;
+                let (is_mariadb, default) = (catalog.is_mariadb, catalog.default_schema.clone());
                 if state.catalog.replace(Arc::new(catalog)).is_none() {
                     cx.emit(FirstLoaded(id));
                 }
@@ -601,6 +661,9 @@ impl Workspace {
                     log::warn!("mariadb.json: {}", error.message);
                 }
                 self.sources_changed();
+                if let Some(default) = default {
+                    self.need_schema(id, &default, cx);
+                }
             }
             Err(error) => {
                 if let Some(question) = Action::question(id, &error) {

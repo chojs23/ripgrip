@@ -274,6 +274,9 @@ impl ConsoleSession {
             cx.notify();
         }
         if let Event::Schema(Ok(schema)) = &event {
+            if let Some(schema) = schema {
+                self.workspace.update(cx, |workspace, cx| workspace.need_schema(self.source.id, schema, cx));
+            }
             let catalog = self.workspace.read(cx).catalog(self.source.id);
             let default = catalog.and_then(|catalog| catalog.default_schema.as_ref());
             self.schema = schema.clone().filter(|schema| Some(schema) != default);
