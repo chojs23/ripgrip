@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::{AnyWindowHandle, App, Context, Entity, EntityId, Global, Subscription, Task, WeakEntity, prelude::*};
-use ripgrip_db::{DataSource, Isolation};
+use ripgrip_db::{Affected, DataSource, Isolation};
 use uuid::Uuid;
 
 use crate::{
@@ -42,8 +42,8 @@ pub struct ConsoleSession {
     /// What names without a schema mean, if that is not the default one of the data source.
     schema: Option<String>,
     transaction: Option<OpenTransaction>,
-    /// A statement changed the structure, so the explorer has to load it again.
-    pub schema_changed: bool,
+    /// What the explorer has to load again.
+    changed: Affected,
     /// Works for one of the users. Until that is done, the others have to wait.
     pub is_busy: bool,
     users: Vec<User>,
@@ -78,7 +78,7 @@ impl ConsoleSession {
             isolation: source.isolation,
             schema: schema.clone(),
             transaction: None,
-            schema_changed: false,
+            changed: Affected::Nothing,
             is_busy: false,
             users: Vec::new(),
             asker: None,
@@ -267,6 +267,13 @@ impl ConsoleSession {
         }
     }
 
+    /// A statement has run.
+    pub fn follow_statement(&mut self, sql: &str, cx: &App) {
+        let catalog = self.workspace.read(cx).catalog(self.source.id);
+        let changed = Affected::by(sql, self.source.engine, catalog, self.schema.as_deref());
+        self.changed.add(changed);
+    }
+
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         if let Event::Transaction { open, .. } = &event {
             if *open != self.in_transaction() {
@@ -275,9 +282,9 @@ impl ConsoleSession {
                 cx.default_global::<Sessions>();
             }
             // Other sessions only see the new structure after the commit.
-            if !open && std::mem::take(&mut self.schema_changed) {
-                let id = self.source.id;
-                self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
+            if !open {
+                let (id, changed) = (self.source.id, std::mem::replace(&mut self.changed, Affected::Nothing));
+                self.workspace.update(cx, |workspace, cx| workspace.follow_change(id, changed, cx));
             }
             cx.notify();
         }

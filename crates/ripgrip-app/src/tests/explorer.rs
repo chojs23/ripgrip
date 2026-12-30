@@ -583,7 +583,7 @@ fn the_menu_of_a_table_shows_the_keys() {
 fn the_key_for_reloading_reads_the_structure_again() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
-    app.click_role(Role::TreeItem, "customers");
+    app.click_role(Role::TreeItem, "tables");
     let file = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
     file.execute_batch("CREATE TABLE refunds (id INTEGER)").unwrap();
     app.key("secondary-r");
@@ -825,4 +825,19 @@ fn a_table_gets_its_columns_when_somebody_needs_them() {
 
     app.open_tree_item("customers");
     assert_eq!(app.copy_cell("city", 0), "Seoul");
+}
+
+#[test]
+fn a_single_table_is_loaded_again() {
+    let mut app = Driver::open_files(&[("shop", "CREATE TABLE orders (id INTEGER)")]);
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    let database = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    database.execute_batch("ALTER TABLE orders ADD COLUMN total REAL").unwrap();
+    app.choose_in_menu(Role::TreeItem, "orders", "Refresh");
+    app.choose_in_menu(Role::TreeItem, "orders", "Modify Table…");
+    app.until("the new column", |window| {
+        let fields = window.find_all_by_role(Role::TextInput);
+        fields.iter().any(|field| field.value() == Some("total")).then_some(())
+    });
 }

@@ -47,6 +47,6 @@ Klicken Sie auf das Augensymbol, um die folgenden Optionen zu ändern:
 ## Struktur aktualisieren
 key: reload
 
-Die Struktur einer Datenbank wird geladen, wenn Sie zum ersten Mal eine Verbindung zu ihr herstellen. Ändern Sie die Struktur in ripgrip, wird auch der Explorer aktualisiert. Wurde die Struktur in einem anderen Programm geändert, klicken Sie in den Explorer und drücken Sie {reload}, um ihn zu aktualisieren. Um ein einzelnes Schema zu aktualisieren, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Aktualisieren** aus.
+Die Struktur einer Datenbank wird geladen, wenn Sie zum ersten Mal eine Verbindung zu ihr herstellen. Ändern Sie die Struktur in ripgrip, wird auch der Explorer aktualisiert. Wurde die Struktur in einem anderen Programm geändert, klicken Sie in den Explorer und drücken Sie {reload}, um ihn zu aktualisieren. Um ein einzelnes Schema oder eine einzelne Tabelle zu aktualisieren, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Aktualisieren** aus.
 
 Wenn neben einem Schema **nur Namen** angezeigt wird, werden die Spalten Tabelle für Tabelle geladen. Um alle zu laden, klicken Sie mit der rechten Maustaste auf das Schema und wählen Sie **Alle Spalten laden** aus.

@@ -9,7 +9,7 @@ use std::{
 
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
-    Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, FileSources, ForeignKey,
+    Affected, Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, FileSources, ForeignKey,
     ObjectKind, Result, RowColors, SavedTab, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store,
     TabContent, Table, TableNotes, Target, VirtualColumn, VirtualKeys, VirtualViews, Wanted,
     change::Item,
@@ -742,6 +742,15 @@ impl Workspace {
             }
         };
         self.load(id, only, cx);
+    }
+
+    /// Loads what a statement or a dialog has changed.
+    pub fn follow_change(&mut self, id: Uuid, changed: Affected, cx: &mut Context<Self>) {
+        match changed {
+            Affected::Nothing => {}
+            Affected::Schemas(schemas) => self.refresh_schemas(id, schemas, cx),
+            Affected::Everything => self.refresh(id, cx),
+        }
     }
 
     /// Loads a schema although the explorer hides it.

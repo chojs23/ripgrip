@@ -16,7 +16,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use ripgrip_db::{DataSource, McpAccess};
+use ripgrip_db::{Affected, DataSource, McpAccess};
 use ripgrip_mcp::clients::{Client, Way};
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -24,7 +24,6 @@ use uuid::Uuid;
 use crate::{
     approval_dialog::ask_for_approval,
     backend::{Backend, ToolEvent, can_be_lent},
-    console::changes_schema,
     language::{self, tr},
     logos::logo,
     settings::{self, settings},
@@ -85,9 +84,9 @@ impl McpServer {
             ToolEvent::HasRun(wish) => {
                 let (id, engine) = (wish.source.id, wish.source.engine);
                 // Nobody looks at a structure that is not loaded.
-                if changes_schema(&wish.sql, engine) && workspace.read(cx).catalog(id).is_some() {
-                    workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
-                }
+                let Some(catalog) = workspace.read(cx).catalog(id) else { return };
+                let changed = Affected::by(&wish.sql, engine, Some(catalog), None);
+                workspace.update(cx, |workspace, cx| workspace.follow_change(id, changed, cx));
             }
         }
     }

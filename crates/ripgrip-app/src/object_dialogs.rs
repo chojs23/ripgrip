@@ -196,7 +196,8 @@ impl RemoveForm {
         removal: Removal,
         source: DataSource,
         workspace: &Entity<Workspace>,
-        on_done: impl Fn(&mut Window, &mut App) + 'static,
+        // Hears whether objects that depend on these went along.
+        on_done: impl Fn(bool, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -219,6 +220,8 @@ impl RemoveForm {
         let look = Look { title, button, width: dp(480.), preview_height: dp(if is_long { 200. } else { 84. }) };
         let catalog = workspace.read(cx).shared_catalog(source.id);
         let form = cx.new(|_| Self { engine: source.engine, catalog, removal, cascade: false });
+        let asked = form.clone();
+        let on_done = move |window: &mut Window, cx: &mut App| on_done(asked.read(cx).cascade, window, cx);
         ChangeDialog::open(look, form, source, workspace, on_done, window, cx);
     }
 }

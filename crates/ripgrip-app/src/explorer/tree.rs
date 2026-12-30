@@ -131,11 +131,18 @@ pub(super) struct Node {
 }
 
 impl Node {
-    /// Loads what the line stands for, along with the rest of its schema.
+    /// Loads what the line stands for. Only tables and views can come without the rest of their schema.
     pub(super) fn refresh(&self) -> Action {
-        match &self.schema {
-            Some(schema) => Action::RefreshSchema { source: self.source, schema: schema.to_string() },
-            None => Action::Refresh(self.source),
+        let source = self.source;
+        match (&self.target, &self.schema) {
+            (Target::Object(table) | Target::Part(Item::Part { table, .. }), _)
+                if matches!(table.kind, ObjectKind::Table(_)) =>
+            {
+                let table = (table.schema.clone(), table.name.clone());
+                Action::RefreshTables { source, tables: BTreeSet::from([table]) }
+            }
+            (_, Some(schema)) => Action::RefreshSchema { source, schema: schema.to_string() },
+            (_, None) => Action::Refresh(source),
         }
     }
 

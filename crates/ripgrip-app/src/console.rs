@@ -27,7 +27,7 @@ use ripgrip_db::{
     TabContent, Target, TextFormat, Window as RowWindow, Written, csv_table::is_csv, may_change, risks::Sizes,
     shell::collection_of,
 };
-use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
+use ripgrip_sql::{Bound, StatementKind, completion_context, statement_kind, title_before};
 use uuid::Uuid;
 
 use crate::{
@@ -1300,9 +1300,7 @@ impl ConsoleTab {
         let took = tr!("in {time} ms", time = elapsed.as_millis());
         match result {
             Ok((results, finish)) => {
-                if changes_schema(&sql, self.source.engine) {
-                    self.session.update(cx, |session, _| session.schema_changed = true);
-                }
+                self.session.update(cx, |session, cx| session.follow_statement(&sql, cx));
                 match finish {
                     Finish::Affected(rows) => {
                         self.note(LogKind::Info, &tr!("{rows} affected {took}", rows = counted(rows, "row"), took))
@@ -1735,18 +1733,4 @@ impl ConsoleTab {
         });
         self.use_session(session, window, cx);
     }
-}
-
-pub fn changes_schema(sql: &str, engine: Engine) -> bool {
-    if engine == Engine::MongoDb {
-        let changes = |name: &str| ["create", "drop", "rename"].iter().any(|start| name.starts_with(start));
-        return mongo::calls(sql).iter().any(|(name, _)| changes(name));
-    }
-    if !engine.is_relational() {
-        return false;
-    }
-    let first = tokenize(sql, engine.dialect()).into_iter().find(|t| !t.is_trivia());
-    first.is_some_and(|t| {
-        ["CREATE", "ALTER", "DROP", "RENAME"].iter().any(|word| word.eq_ignore_ascii_case(&sql[t.range()]))
-    })
 }

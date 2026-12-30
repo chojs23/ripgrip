@@ -22,6 +22,7 @@
 //! - [`svg`]: what the pictures of diagrams and charts share
 //! - [`keys`]: what there is in Redis, which has none of the above
 
+mod affected;
 mod askpass;
 mod aws;
 mod bookmarks;
@@ -135,6 +136,7 @@ mod virtual_objects;
 mod ways;
 mod words;
 
+pub use affected::Affected;
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
 pub use catalog::{

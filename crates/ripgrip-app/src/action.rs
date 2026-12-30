@@ -76,6 +76,12 @@ pub enum Action {
         source: Uuid,
         schema: String,
     },
+    /// Loads what is known of these tables again, and nothing else of their schemas.
+    RefreshTables {
+        source: Uuid,
+        /// With their schemas.
+        tables: BTreeSet<(String, String)>,
+    },
     /// Ends the sessions of these. A tab connects again when it needs to.
     Disconnect(Vec<Uuid>),
     NewConsole(Uuid),

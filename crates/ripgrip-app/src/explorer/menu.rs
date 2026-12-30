@@ -43,7 +43,7 @@ use crate::{
 fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &mut App) + 'static) -> PopupMenuItem {
     let key: Option<Box<dyn gpui_kit::Action>> = match &action {
         Action::NewConsole(_) => Some(Box::new(NewConsole)),
-        Action::Refresh(_) | Action::RefreshSchema { .. } => Some(Box::new(Reload)),
+        Action::Refresh(_) | Action::RefreshSchema { .. } | Action::RefreshTables { .. } => Some(Box::new(Reload)),
         Action::Disconnect(_) => Some(Box::new(Key::Disconnect)),
         Action::FindInData { .. } => Some(Box::new(FindInData)),
         Action::OpenTable { .. } | Action::OpenKeys(_) | Action::OpenConsole(_) | Action::OpenVirtualView { .. } => {
@@ -617,7 +617,11 @@ fn several_menu(
     };
     let are_sources = nodes.iter().all(|node| node.target == Target::Source);
     let all = |action: fn(&Node) -> Option<Action>| nodes.iter().map(action).collect::<Option<Vec<_>>>();
-    let refresh = all(|node| (node.target == Target::Source).then_some(Action::Refresh(node.source)));
+    let refresh = all(|node| match &node.target {
+        Target::Source => Some(Action::Refresh(node.source)),
+        Target::Object(DbObject { kind: ObjectKind::Table(_), .. }) => Some(node.refresh()),
+        _ => None,
+    });
     let disconnect = disconnection(nodes, workspace.read(cx)).filter(|_| are_sources);
     let is_connected = nodes.iter().any(|node| workspace.read(cx).backend.is_connected(node.source));
     let removal = removal(nodes).filter(|action| match action {

@@ -7,7 +7,11 @@ mod selection;
 mod shown;
 mod tree;
 
-use std::{collections::HashSet, ops::Range, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashSet},
+    ops::Range,
+    rc::Rc,
+};
 
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable as _, MouseButton,
@@ -579,21 +583,26 @@ impl Explorer {
 
     /// Loads what is selected again. Returns whether there is anything.
     fn refresh(&self, cx: &mut Context<Self>) -> bool {
-        let chosen = self.chosen();
-        let nodes = chosen.iter().filter(|node| !node.source.is_nil());
-        let mut places: Vec<_> = nodes.map(|node| (node.source, node.schema.clone())).collect();
-        places.sort_unstable();
-        places.dedup();
-        // The whole data source also has its schemas.
-        let whole: Vec<_> = places.iter().filter(|(_, schema)| schema.is_none()).map(|(source, _)| *source).collect();
-        for (source, schema) in &places {
-            match schema {
-                None => cx.emit(Action::Refresh(*source)),
-                Some(_) if whole.contains(source) => {}
-                Some(schema) => cx.emit(Action::RefreshSchema { source: *source, schema: schema.to_string() }),
+        let mut whole = BTreeSet::new();
+        let (mut schemas, mut tables) = (BTreeSet::new(), BTreeMap::<Uuid, BTreeSet<_>>::new());
+        for node in self.chosen().iter().filter(|node| !node.source.is_nil()) {
+            match node.refresh() {
+                Action::RefreshTables { source, tables: more } => tables.entry(source).or_default().extend(more),
+                Action::RefreshSchema { source, schema } => _ = schemas.insert((source, schema)),
+                _ => _ = whole.insert(node.source),
             }
         }
-        !places.is_empty()
+        // The whole data source also has its schemas, and those have their tables.
+        schemas.retain(|(source, _)| !whole.contains(source));
+        tables.retain(|source, _| !whole.contains(source));
+        for (source, tables) in &mut tables {
+            tables.retain(|(schema, _)| !schemas.contains(&(*source, schema.clone())));
+        }
+        let is_any = !whole.is_empty() || !schemas.is_empty() || !tables.is_empty();
+        whole.into_iter().for_each(|source| cx.emit(Action::Refresh(source)));
+        schemas.into_iter().for_each(|(source, schema)| cx.emit(Action::RefreshSchema { source, schema }));
+        tables.into_iter().for_each(|(source, tables)| cx.emit(Action::RefreshTables { source, tables }));
+        is_any
     }
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

@@ -51,8 +51,8 @@ use gpui_kit::{
     px, size,
 };
 use ripgrip_db::{
-    Console, Credentials, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, ListedSource, Look,
-    ObjectKind, Outcome, Panel, PanelLayout, PasswordFile, RunScope, SavedTab, Secret, SecretStore, Settings,
+    Affected, Console, Credentials, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, ListedSource,
+    Look, ObjectKind, Outcome, Panel, PanelLayout, PasswordFile, RunScope, SavedTab, Secret, SecretStore, Settings,
     SourceChange, SourceStep, Store, TabContent, Table, TableKind, WindowState,
     change::{self, Item},
     csv_table::is_csv,
@@ -648,6 +648,9 @@ impl MainWindow {
                 });
             }
             Action::RefreshSchema { source, schema } => self.refresh_schema(*source, schema, cx),
+            Action::RefreshTables { source, tables } => {
+                self.workspace.update(cx, |workspace, cx| workspace.load_tables(*source, tables.clone(), cx));
+            }
             Action::Redefined { source, object, note } => {
                 let status = match note {
                     Some(note) => Status { text: language::message(note).into_owned(), is_error: true },
@@ -919,8 +922,8 @@ impl MainWindow {
             Action::Drop { source: id, items } => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (app, old, id, workspace) = (cx.weak_entity(), items.clone(), *id, self.workspace.clone());
-                let on_done = move |window: &mut Window, cx: &mut App| {
-                    let _ = app.update(cx, |app, cx| app.dropped(id, &old, window, cx));
+                let on_done = move |cascade: bool, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.dropped(id, &old, cascade, window, cx));
                 };
                 RemoveForm::open(Removal::Drop(items.clone()), source, &workspace, on_done, window, cx);
             }
@@ -945,7 +948,7 @@ impl MainWindow {
             Action::Truncate { source: id, tables } => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (app, old, id, workspace) = (cx.weak_entity(), tables.clone(), *id, self.workspace.clone());
-                let on_done = move |window: &mut Window, cx: &mut App| {
+                let on_done = move |_: bool, window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
                         let text = match &old[..] {
                             [table] => tr!("{name} is empty now", name = table.name),
@@ -1125,15 +1128,17 @@ impl MainWindow {
         self.say(Status { text, is_error: false }, cx);
         let kept = self.workspace.update(cx, |workspace, cx| workspace.rename_notes(source, item, name, cx));
         self.show(kept, cx);
-        let object = match item {
-            Item::Object(object) => Some(DbObject { name: name.to_owned(), ..object.clone() }),
-            Item::Part { table, .. } => Some(table.clone()),
-            Item::Schema(_) => None,
+        let objects = match item {
+            // Foreign keys still have the old name.
+            Item::Object(object) => vec![DbObject { name: name.to_owned(), ..object.clone() }, object.clone()],
+            Item::Part { table, .. } => vec![table.clone()],
+            Item::Schema(_) => Vec::new(),
         };
-        self.structure_changed(source, &object.iter().collect::<Vec<_>>(), window, cx);
+        self.structure_changed(source, &objects.iter().collect::<Vec<_>>(), window, cx);
     }
 
-    fn dropped(&mut self, source: Uuid, items: &[Item], window: &mut Window, cx: &mut Context<Self>) {
+    /// With `cascade`, more than these can be gone.
+    fn dropped(&mut self, source: Uuid, items: &[Item], cascade: bool, window: &mut Window, cx: &mut Context<Self>) {
         let gone = items.to_vec();
         self.in_all_windows(window, cx, move |app, window, cx| {
             gone.iter().for_each(|item| app.close_dropped(source, item, window, cx));
@@ -1143,15 +1148,12 @@ impl MainWindow {
             _ => counted(items.len(), "object"),
         };
         self.say(Status { text: tr!("{name} dropped", name), is_error: false }, cx);
-        let mut changed: Vec<&DbObject> = Vec::new();
-        for item in items {
-            if let Item::Part { table, .. } = item
-                && !changed.contains(&table)
-            {
-                changed.push(table);
-            }
-        }
-        self.structure_changed(source, &changed, window, cx);
+        let object = |item| match item {
+            &Item::Schema(_) => None,
+            Item::Object(object) | Item::Part { table: object, .. } => Some(object),
+        };
+        let changed: Option<Vec<&DbObject>> = items.iter().map(object).collect();
+        self.structure_changed(source, &changed.filter(|_| !cascade).unwrap_or_default(), window, cx);
     }
 
     pub fn import_file(
@@ -1543,8 +1545,10 @@ impl MainWindow {
     }
 
     /// Loads the structure again, which table tabs follow, and the SQL of the objects.
+    /// Without objects, this can be anything.
     fn structure_changed(&mut self, source: Uuid, objects: &[&DbObject], window: &mut Window, cx: &mut Context<Self>) {
-        self.workspace.update(cx, |workspace, cx| workspace.refresh(source, cx));
+        let changed = Affected::of(objects, self.workspace.read(cx).catalog(source));
+        self.workspace.update(cx, |workspace, cx| workspace.follow_change(source, changed, cx));
         self.reload_ddl(source, objects.iter().copied().cloned().collect(), window, cx);
     }
 
