@@ -1,36 +1,36 @@
 # Redis
-Les clés sous forme d’arbre, avec leurs valeurs à côté.
 
-## Parcourir les clés
+## Exploration des clés
 
-Double-cliquez sur une base de données dans l’explorateur. Les dossiers viennent des deux-points dans les noms : `user:ada` est dans `user`. Le champ du
-haut accepte un motif comme `user:*`, et la liste à côté un type.
+Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. Les clés sont regroupées d’après les deux-points contenus dans leur
+nom. Par exemple, `user:ada` se trouve dans le dossier `user`. Vous pouvez filtrer les clés par type et avec un motif tel que `user:*`.
 
-![Les clés qui commencent par user, et les champs de l’une d’elles](redis)
+![Les clés qui commencent par user et les champs de l’une d’elles](redis)
 
-ripgrip lit les noms par petites étapes avec `SCAN`, sans bloquer le serveur.
+ripgrip lit les clés par petites étapes avec `SCAN` afin de ne pas bloquer le serveur.
 
-## Modifier les clés
+## Modification des clés
 
-Les boutons au-dessus de la liste créent une clé, changent l’expiration ou suppriment des clés. Le menu contextuel permet aussi d’en renommer ou d’en
-copier une. Une expiration s’écrit `90s`, `15m`, `2h` ou `7d`.
+Les boutons au-dessus de la liste permettent de créer une clé, de modifier son expiration ou de la supprimer. Pour renommer ou copier une clé, faites
+un clic droit dessus. Saisissez l’expiration au format `90s`, `15m`, `2h` ou `7d`.
 
-Les valeurs se modifient [comme des lignes](editing) : champs d’un hash, membres d’un set, entrées d’une liste.
+Vous pouvez modifier les champs d’un hash, les membres d’un set et les entrées d’une liste [comme les lignes d’une table](editing).
 
-: Les textes de plus de 1 MiB ne sont pas modifiables. Les entrées d’un stream peuvent être ajoutées et supprimées, mais pas modifiées.
+: Les chaînes de plus de 1 MiB ne peuvent pas être modifiées. Les entrées d’un stream peuvent être ajoutées et supprimées, mais pas modifiées.
 
 ## Streams et canaux
 
-Un stream affiche la liste de ses groupes de consommateurs. Vous pouvez créer et déplacer des groupes, et acquitter des entrées en attente ou les
-transférer à un autre consommateur.
+Pour un stream, ripgrip affiche également les groupes de consommateurs. Vous pouvez créer des groupes, modifier leur position, et acquitter des
+entrées en attente ou les transférer à un autre consommateur.
 
-**Afficher les canaux**, dans le menu de la source de données, permet d’écouter des canaux et d’y publier des messages.
+Pour écouter des canaux et envoyer des messages, faites un clic droit sur la source de données et choisissez **Afficher les canaux**.
 
-## Ce qui occupe la mémoire
+## Analyse de la mémoire
 where: Clic droit sur une base de données > Analyser la mémoire
 
-Les clés les plus grandes, et la mémoire par motif de nom, par type et par expiration. Sur l’image, une seule clé nommée `jobs` occupe 70 %.
+Cette commande répertorie les clés les plus grandes et affiche la mémoire occupée par motif de nom, par type et par expiration. Sur l’image, la clé
+`jobs` occupe 70 % de la mémoire.
 
 ![La mémoire par motif de nom](redis-memory)
 
-: Les 100 000 premières clés sont mesurées, ce qui donne un bon échantillon. **Lire toutes les clés** mesure le reste.
+: Le résultat est une estimation fondée sur 100 000 clés au maximum. Cliquez sur **Lire toutes les clés** pour inclure les clés restantes.

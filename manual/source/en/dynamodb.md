@@ -1,24 +1,27 @@
 # DynamoDB
-Tables and items, with PartiQL in the console.
 
 ## Connect
 
-Choose the profile of your AWS settings and the region, or enter an access key. For DynamoDB Local, the endpoint is
+Choose an AWS profile and a region, or enter an access key. For DynamoDB Local, enter the endpoint
 `http://localhost:8000`.
 
 ## Items
 
-Items are edited like the rows of a [table](editing). **New Attribute…** adds an attribute, and setting a cell to empty removes it.
+You can edit items like the rows of a [table](editing). Click **New Attribute…** to add an attribute. To remove an attribute,
+clear its cell.
 
-: Up to 100 items are submitted at once. The attributes of the key can't be changed.
+: You can submit up to 100 items at once. Key attributes cannot be changed.
 
 ## Console
+
+The console uses PartiQL.
 
 ```sql
 > SELECT * FROM "orders"
 > WHERE customer = 'ada@example.com';|>
 ```
 
-Without the key of the table or an index in the condition, DynamoDB reads the whole table, and you pay for that.
+If the condition does not include the key of the table or of an index, DynamoDB reads the whole table. AWS charges for all the
+data that is read.
 
-The [status](status) shows the tables with their size, indexes and capacity.
+The size, indexes and capacity of the tables are shown in the [server status](status).

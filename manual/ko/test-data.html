@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>테스트 데이터 – ripgrip 설명서</title>
-<meta name="description" content="테이블의 타입과 제약에 맞는 가짜 행을 채웁니다.">
+<meta name="description" content="테이블 우클릭 › 테스트 데이터 생성">
 <link rel="alternate" hreflang="en" href="../test-data.html">
 <link rel="alternate" hreflang="de" href="../de/test-data.html">
 <link rel="alternate" hreflang="es" href="../es/test-data.html">
@@ -39,25 +39,26 @@
 <input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
 <div id="nav-pages">
-<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>기본</h2><ul><li><a href="start.html">시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
 <h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html" aria-current=page>테스트 데이터</a></li></ul>
 <h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
 <h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
 <h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 패널</a></li><li><a href="search.html">검색</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
 <h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
 <p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>테스트 데이터</h1><p>테이블의 타입과 제약에 맞는 가짜 행을 채웁니다.</p><aside><p>테이블 우클릭 <i>›</i> 테스트 데이터 생성</p></aside>
+<section><h1>테스트 데이터</h1><aside><p>테이블 우클릭 <i>›</i> 테스트 데이터 생성</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
-<picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="컬럼마다 정한 값" loading="lazy"></picture>
-<p>컬럼 이름을 보고 이름, 이메일, 도시, 날짜 중 무엇을 넣을지 정합니다. 틀렸으면 바꾸고, NULL 비율도 정하세요. 사람 이름은 한국어와 영어 중에서 고릅니다.</p>
-<p>외래 키에는 실제로 있는 행의 값을 넣습니다. 그러니 주문보다 고객을 먼저 채우세요. 고유한 컬럼은 겹치지 않게 만듭니다.</p>
-<p class="note">한 번에 1,000,000행까지, 트랜잭션 하나로 넣습니다. 복잡한 <code>CHECK</code>나 트리거가 행을 거부하면 하나도 들어가지 않습니다.</p></section>
+<p>컬럼 타입과 제약 조건에 맞는 행을 자동으로 생성해 테이블에 추가합니다.</p>
+<picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="컬럼별로 생성할 값" loading="lazy"></picture>
+<p>이름, 이메일, 도시, 날짜 등 생성할 값의 종류는 컬럼 이름에 따라 자동으로 선택됩니다. 컬럼마다 값의 종류와 NULL 비율을 변경할 수 있습니다. 사람 이름은 한국어 또는 영어로 생성됩니다.</p>
+<p>외래 키 컬럼에는 참조하는 테이블에 있는 값이 사용되므로, 참조하는 테이블의 데이터를 먼저 생성해야 합니다. 고유 컬럼에는 중복된 값이 생성되지 않습니다.</p>
+<p class="note">한 번에 최대 1,000,000행을 트랜잭션 하나로 추가합니다. <code>CHECK</code> 제약이나 트리거가 행을 거부하면 행이 하나도 추가되지 않습니다.</p></section>
 <footer><a href="import-export.html" rel="prev">가져오기와 내보내기</a><a href="schemas.html" rel="next">테이블과 스키마</a></footer>
 </main>
 </body>

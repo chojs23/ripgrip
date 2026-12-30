@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Planes de ejecución – Manual de ripgrip</title>
-<meta name="description" content="Un plan muestra cómo obtiene el servidor las filas de una consulta y por qué tarda lo que tarda.">
+<meta name="description" content="Ejecutar › Plan de ejecución">
 <link rel="alternate" hreflang="en" href="../plans.html">
 <link rel="alternate" hreflang="de" href="../de/plans.html">
 <link rel="alternate" hreflang="fr" href="../fr/plans.html">
@@ -39,30 +39,30 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html" aria-current=page>Planes de ejecución</a><ul><li><a href="#explain">Ver el plan de una consulta</a></li><li><a href="#measure">Medir una consulta</a></li></ul></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html" aria-current=page>Planes de ejecución</a><ul><li><a href="#explain">Mostrar un plan</a></li><li><a href="#measure">Medir una consulta</a></li></ul></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Planes de ejecución</h1><p>Un plan muestra cómo obtiene el servidor las filas de una consulta y por qué tarda lo que tarda.</p>
+<section><h1>Planes de ejecución</h1>
 </section>
-<section id="explain"><h2>Ver el plan de una consulta</h2><aside><p>Ejecutar <i>›</i> Plan de ejecución</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>El plan de la sentencia donde está el cursor se abre en forma de árbol. La consulta no se ejecuta, así que todos los números son estimaciones.</p>
+<section id="explain"><h2>Mostrar un plan</h2><aside><p>Ejecutar <i>›</i> Plan de ejecución</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
+<p>Este comando muestra en forma de árbol el plan de la sentencia en la que está el cursor. La consulta no se ejecuta, por lo que todos los números son estimaciones.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="El plan de una consulta en SQLite" loading="lazy"></picture>
-<p>Se lee de dentro hacia fuera: las líneas más profundas se ejecutan primero. En la mayoría de los servidores figuran también el costo y el número de filas de cada paso. El paso que se lleva casi todo el tiempo destaca por su proporción.</p></section>
+<p>Los pasos del nivel más profundo se ejecutan primero. En la mayoría de las bases de datos, el árbol muestra también el costo, el número de filas y la proporción del total de cada paso.</p></section>
 <section id="measure"><h2>Medir una consulta</h2>
-<p>En la flecha junto al botón del plan está <b>Ejecutar, medir y deshacer</b>. Ejecuta la sentencia de verdad, muestra las filas y los tiempos reales, y luego hace rollback. También funciona con <code>UPDATE</code> y <code>DELETE</code>.</p>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p class="note">El rollback no recupera los números que ya entregó una secuencia, ni deshace lo que una función hizo fuera de la base de datos.</p></section>
-<footer><a href="editor.html" rel="prev">Editor SQL</a><a href="safe-changes.html" rel="next">Cambios seguros</a></footer>
+<p>Haga clic en la flecha situada junto al botón del plan y elija <b>Ejecutar, medir y deshacer</b>. ripgrip ejecuta la sentencia, mide las filas y los tiempos reales y hace rollback. También se puede usar con <code>UPDATE</code> y <code>DELETE</code>.</p>
+<p class="note">El rollback no devuelve los valores de las secuencias ni deshace lo que una función ha hecho fuera de la base de datos.</p></section>
+<footer><a href="editor.html" rel="prev">Editor SQL</a><a href="safe-changes.html" rel="next">Confirmar y deshacer cambios</a></footer>
 </main>
 </body>
 </html>

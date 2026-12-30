@@ -1,33 +1,35 @@
 # SQL editor
-Completion, checks and shortcuts for writing SQL. All of it knows the tables of your database and the dialect of your server.
 
 ## Completion
 key: editor.complete
 
-Suggestions come while you type. {=enter} or {=tab} takes one. Move with the arrows, or with {=ctrl-n} and {=ctrl-p}.
+The list of suggestions opens as you type. Select a suggestion with the arrow keys or {=ctrl-n} and {=ctrl-p}, and press
+{=enter} or {=tab} to insert it.
 
 ![Suggested joins after JOIN](completion)
 
-Besides names and keywords, you get:
+In addition to names and keywords, the list contains:
 
-- whole joins, from the foreign keys
-- all columns after an alias and a dot
-- a complete row after `INSERT INTO customers`
-- databases after `USE`
+- complete joins based on foreign keys
+- all columns, after an alias and a dot
+- a complete row, after `INSERT INTO customers`
+- database names, after `USE`
 
 ## Templates
 menu: Code > Statement Templates
 
-Type `sel` and take the suggestion for `SELECT * FROM`. {=tab} goes to the next gap.
+A template inserts a piece of SQL when you type its name. For example, `sel` inserts `SELECT * FROM`. Press {=tab} to move
+to the next placeholder.
 
 ![The list of templates](templates)
 
-To make your own, select some SQL and choose **Save as Template…** in the menu **Code**. Gaps are written as `${name}`, and
-`${selected}` is where the selected text goes.
+To create a template, select the SQL and choose **Save as Template…** from the **Code** menu. Write placeholders as `${name}`.
+`${selected}` stands for the selected text.
 
-Some templates work behind a name. They turn `orders.from` into `SELECT * FROM orders`, and `total.between` into a condition.
+Some templates are typed after a name. `orders.from` becomes `SELECT * FROM orders`, and `total.between` becomes a condition
+on `total`.
 
-| Behind | Templates |
+| After | Templates |
 | --- | --- |
 | a table | `from` `cfrom` `afrom` `count` `where` `join` `insert` `update` `delete` |
 | a column | `cast` `coalesce` `isnull` `notnull` `in` `between` `count` |
@@ -35,34 +37,36 @@ Some templates work behind a name. They turn `orders.from` into `SELECT * FROM o
 ## Checks and fixes #checks
 key: editor.changes editor.next-problem
 
-A wavy line marks a problem: a name that doesn't exist, `= NULL`, a `DELETE` without `WHERE` and 35 more. {editor.changes}
-shows what can be done about it. {editor.next-problem} goes to the next one.
+ripgrip underlines problems such as unknown names, `= NULL` and `DELETE` without `WHERE`. There are 38 checks. Press
+{editor.changes} to see the fixes, or {editor.next-problem} to go to the next problem.
 
 ![A wrong name, and the suggestion to change it](editor-fixes)
 
-{editor.changes} also helps where nothing is wrong. It replaces `*` with all columns, moves a subquery to `WITH`, or
-turns a row of `OR` into `IN`.
+{editor.changes} can also replace `*` with all columns, move a subquery to `WITH`, and combine several `OR` conditions into
+`IN`.
 
-You can turn off single checks in **Settings** > **SQL Checks**. The panel **Problems** lists all of them for the open tab.
+You can turn off individual checks in **Settings** > **SQL Checks**. The **Problems** panel lists the problems of the open tab.
 
-## Look up and go to #look-up
+## Information and navigation #look-up
 key: editor.describe editor.definition
 
-Hover over a name, or press {editor.describe}, to see what it is: the columns of a table, the type of a column, the arguments of a
-function. {editor.definition} goes to where it comes from. {editor.data} opens the data of the table.
+Hover over a name or press {editor.describe} to see the columns of a table, the type of a column or the arguments of a
+function. {editor.definition} goes to the definition, and {editor.data} opens the data of the table.
 
-{editor.next-usage} goes to the next place with the same name. {editor.rename} renames an alias, a column or a table everywhere in the
-statement. The database itself is not changed.
+{editor.next-usage} goes to the next occurrence of the name. {editor.rename} renames an alias, column or table in the
+statement. The database is not changed.
 
-## Format
+## Format SQL #format
 menu: Code > Format SQL
 key: editor.format
+
+This formats the selected statements, or the whole text if nothing is selected.
 
 ```sql
 select id,total from orders where status='paid' and total>100
 ```
 
-becomes
+Result:
 
 ```sql
 SELECT id, total
@@ -72,23 +76,23 @@ WHERE status = 'paid' AND total > 100
 
 ![The page SQL Format in the settings](settings-format)
 
-The settings have 19 options, with an example that changes as you try them.
+You can change the format in **Settings** > **SQL Format**. The page has 19 options and an example that shows their effect.
 
-## Edit faster #lines
+## Editing shortcuts #lines
 
 | | |
 | --- | --- |
-| {editor.duplicate} | Duplicate the line or the selection |
+| {editor.duplicate} | Duplicate the line or selection |
 | {editor.delete-line} | Delete the line |
-| {editor.move-line-up} {editor.move-line-down} | Move the line |
-| {editor.comment} | Turn the lines into a comment, or back |
-| {editor.next-occurrence} | Select the next equal word, for several carets at once |
-| {editor.columns} | Select a block of columns |
-| {editor.extend} {editor.shrink} | Select more or less: word, condition, clause, statement |
-| {editor.surround} | Put something around the selection, such as `coalesce( )` or `CASE` |
-| {paste-earlier} | Paste something that you copied earlier |
+| {editor.move-line-up} {editor.move-line-down} | Move the line up or down |
+| {editor.comment} | Comment or uncomment the lines |
+| {editor.next-occurrence} | Add the next occurrence of the word to the selection |
+| {editor.columns} | Column selection |
+| {editor.extend} {editor.shrink} | Extend or shrink the selection |
+| {editor.surround} | Surround the selection, for example with `coalesce( )` or `CASE` |
+| {paste-earlier} | Paste from the clipboard history |
 
 ## Long scripts
 
-{editor.statements} lists all statements of the script. {editor.next-statement} goes to the next one. Click the arrow beside a line to fold it. Lines
-between `-- region` and `-- endregion` fold together.
+{editor.statements} lists the statements of the script, and {editor.next-statement} goes to the next statement. To fold a
+statement, click the arrow beside the line. Lines between `-- region` and `-- endregion` can be folded together.

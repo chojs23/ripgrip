@@ -1,33 +1,32 @@
-# Diagramme, Karten und Übersichten
-Drei Wege, ohne Abfrage zu sehen, was in einer Tabelle steckt.
+# Diagramme, Karten und Spaltenübersicht
 
 ## Diagramm
-where: Knopf mit den Balken, über einer Tabelle oder einem Ergebnis
+where: Balkensymbol über einer Tabelle oder einem Ergebnis
 
-Wählen Sie die Spalten für X und Y. Zeilen mit demselben X werden als Summe, Durchschnitt oder Anzahl zusammengefasst, Datumswerte nach Tag, Woche, Monat oder Jahr. **Aufteilen nach** zeichnet für jeden Wert einer weiteren Spalte eine eigene Linie.
+Wählen Sie die Spalten für X und Y aus. Zeilen mit demselben X-Wert werden als Summe, Durchschnitt oder Anzahl zusammengefasst. Datumsangaben können Sie nach Tag, Woche, Monat oder Jahr gruppieren. Wenn Sie unter **Aufteilen nach** eine Spalte auswählen, enthält das Diagramm für jeden Wert dieser Spalte eine eigene Linie.
 
-![Bestellungen als Linie je Status](chart)
+![Bestellungen mit einer Linie für jeden Status](chart)
 
-Es gibt Balken, Linien und Punkte. Für ein Histogramm wählen Sie bei X **Bereiche (Histogramm)**.
+Die Daten können als Balken, Linien oder Punkte dargestellt werden. Für ein Histogramm wählen Sie bei X **Bereiche (Histogramm)** aus.
 
-Der Knopf rechts speichert das Diagramm als PNG oder SVG oder kopiert es für eine Mail oder ein Dokument.
+Über die Schaltfläche rechts können Sie das Diagramm als PNG oder SVG speichern oder in die Zwischenablage kopieren.
 
-: Das Diagramm zeigt die geladenen Zeilen, nicht die ganze Tabelle. Mehr als 8 Linien gibt es nicht, der Rest wird zu „Andere“. Kopieren geht unter Linux nicht.
+: Das Diagramm zeigt nur die geladenen Zeilen. Es enthält höchstens 8 Linien, und die übrigen Werte werden als „Andere“ zusammengefasst. Unter Linux wird das Kopieren nicht unterstützt.
 
 ## Karte
-where: Knopf mit der Karte, über einer Tabelle oder einem Ergebnis
+where: Kartensymbol über einer Tabelle oder einem Ergebnis
 
-Der Knopf erscheint, wenn eine Tabelle Orte enthält: Geometrien aus PostGIS oder MySQL, GeoJSON, WKT oder zwei Spalten mit Breiten- und Längengrad. Ein Klick auf einen Punkt wählt seine Zeile aus.
+Das Symbol wird angezeigt, wenn die Tabelle eine Spalte mit Ortsangaben enthält. Unterstützt werden Geometrien aus PostGIS und MySQL, GeoJSON, WKT sowie Breiten- und Längengrad in zwei Spalten. Klicken Sie auf einen Punkt, um seine Zeile auszuwählen.
 
 ![Neun Filialen auf der Karte](map)
 
-Die Karte zeigt Küsten, Grenzen und Städte, aber keine Straßen. Sie ist Teil von ripgrip, aus dem Internet wird nichts geladen.
+Die Karte zeigt Küsten, Grenzen und Städte, aber keine Straßen. Eine Internetverbindung ist nicht erforderlich.
 
 ## Spaltenübersicht
 where: Rechtsklick auf einen Spaltennamen > Spaltenübersicht
 
-Wie viele Werte fehlen, wie viele verschieden sind, der kleinste, der größte und die Verteilung. Bei Texten stehen dort die häufigsten Werte. Ein Klick auf einen filtert danach.
+Die Übersicht zeigt die Anzahl der leeren und der verschiedenen Werte, das Minimum und Maximum sowie die Verteilung. Bei Textspalten werden die häufigsten Werte angezeigt. Klicken Sie auf einen Wert, um danach zu filtern.
 
 ![Die Übersicht einer Spalte mit Zahlen](summary)
 
-: Bei einer Tabelle liest der Server bis zu 1.000.000 Zeilen. **Alle Zeilen lesen** liest auch den Rest.
+: Bei einer Tabelle werden bis zu 1.000.000 Zeilen gelesen. Um auch die übrigen Zeilen zu lesen, klicken Sie auf **Alle Zeilen lesen**.

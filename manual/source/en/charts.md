@@ -1,36 +1,36 @@
-# Charts, maps and summaries
-Three ways to see what is in a table without writing a query.
+# Charts, maps and column summary
 
 ## Chart
 where: Button with bars, above a table or result
 
-Choose the columns for X and Y. Rows with the same X are combined by their sum, average or number, and dates by day, week, month or
-year. **Split by** draws a line for each value of another column.
+Choose the columns for X and Y. Rows with the same X value are combined as a sum, average or count. Dates can be grouped by
+day, week, month or year. If you choose a column in **Split by**, the chart shows one line for each of its values.
 
 ![Orders as a line for each status](chart)
 
-There are bars, lines and points. For a histogram, choose **Ranges (histogram)** for X.
+You can choose between bars, lines and points. For a histogram, set X to **Ranges (histogram)**.
 
-The button on the right saves the chart as PNG or SVG, or copies it for a mail or a document.
+With the button on the right, you can save the chart as PNG or SVG, or copy it to the clipboard.
 
-: The chart shows the loaded rows, not the whole table. Up to 8 lines, and the rest becomes “Others”. Copying doesn't work on Linux.
+: The chart shows only the loaded rows. It has up to 8 lines, and the other values are combined as “Others”. Copying is not
+supported on Linux.
 
 ## Map
 where: Button with a map, above a table or result
 
-The button is there if a table has places: geometry of PostGIS or MySQL, GeoJSON, WKT, or two columns with latitude and longitude. Click a point to
-select its row.
+The button is shown if the table has a column with locations. Supported are PostGIS and MySQL geometry, GeoJSON, WKT, and
+latitude and longitude in two columns. Click a point to select its row.
 
 ![Nine stores on the map](map)
 
-The map has coasts, borders and cities, but no streets. It is part of ripgrip, so nothing is loaded from the internet.
+The map shows coastlines, borders and cities, but no streets. It works without an internet connection.
 
 ## Column summary
 where: Right-click a column name > Column Summary
 
-How many values are missing, how many are different, the smallest, the largest, and how they are spread. For texts, there are the
-most frequent values. Click one to filter by it.
+The summary shows the number of empty and distinct values, the minimum and maximum, and the distribution. For text columns, it
+shows the most frequent values. Click a value to filter by it.
 
 ![The summary of a column with numbers](summary)
 
-: For a table, the server reads up to 1,000,000 rows. **Read All Rows** reads the rest.
+: For a table, up to 1,000,000 rows are read. Click **Read All Rows** to read the remaining rows.

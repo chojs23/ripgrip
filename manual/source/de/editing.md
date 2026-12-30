@@ -1,47 +1,50 @@
 # Daten bearbeiten
-Änderungen bleiben im Fenster, bis Sie sie übernehmen. Dann werden alle geschrieben oder keine.
+
+Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie übernehmen.
 
 ![Eine geänderte, eine gelöschte und eine neue Zeile](edit-pending)
 
-Blaue Zellen sind geändert, graue Zeilen werden gelöscht, grüne sind neu.
+Geänderte Zellen sind blau, gelöschte Zeilen grau und neue Zeilen grün markiert.
 
-## Zellen ändern
+## Zellen bearbeiten
 
-Doppelklicken Sie auf eine Zelle, oder drücken Sie {=enter} und tippen Sie. {=tab} geht zur nächsten Zelle. Soll ein Wert in viele Zellen, wählen Sie diese vorher aus.
+Doppelklicken Sie auf eine Zelle, oder wählen Sie sie aus und drücken Sie {=enter}. Mit {=tab} wechseln Sie zur nächsten Zelle. Wenn Sie mehrere Zellen auswählen und einen Wert eingeben, wird er in alle ausgewählten Zellen eingetragen.
 
 | | |
 | --- | --- |
 | {data.null} | Auf NULL setzen |
 | {data.default} | Auf den Standardwert der Spalte setzen |
-| {data.choose} | Aus einer Liste wählen, bei Fremdschlüsseln, Enums und Wahrheitswerten |
-| {data.sql} | SQL statt eines Werts eingeben, zum Beispiel `now()` |
-| {data.clone} | Kopie der Zeile anfügen |
+| {data.choose} | Aus einer Liste auswählen, bei Fremdschlüsseln, Enums und booleschen Werten |
+| {data.sql} | SQL-Ausdruck eingeben, zum Beispiel `now()` |
+| {data.clone} | Zeile duplizieren |
 | {data.delete} | Ausgewählte Zeilen löschen |
 | {=secondary-z} | Letzte Änderung rückgängig machen |
 
-Das Kontextmenü kann außerdem eine UUID erzeugen und eine Zelle aus einer Datei laden oder in eine Datei speichern.
+Über das Kontextmenü können Sie eine UUID erzeugen, den Wert einer Zelle in einer Datei speichern oder ihn aus einer Datei laden.
 
 ## Aus einer Tabellenkalkulation einfügen
 
-Kopieren Sie Zellen in Excel oder einer anderen Tabelle und drücken Sie {=secondary-v}. Sie füllen die Tabelle ab der ausgewählten Zelle, fehlende Zeilen kommen dazu.
+Kopieren Sie Zellen in Excel oder einem anderen Programm und drücken Sie {=secondary-v}. Die Werte werden ab der ausgewählten Zelle eingefügt. Wenn nicht genügend Zeilen vorhanden sind, werden neue hinzugefügt.
 
-## Übernehmen
+## Änderungen übernehmen
 key: run
 
-**Vorschau offener Änderungen** zeigt das SQL. Der grüne Pfeil oder {run} übernimmt alles in einer Transaktion.
+Klicken Sie auf **Vorschau offener Änderungen**, um das SQL zu prüfen. Um die Änderungen zu übernehmen, klicken Sie auf den grünen Pfeil oder drücken Sie {run}. Alle Änderungen werden in einer Transaktion übernommen.
 
-![Die Anweisungen zu den Änderungen oben](edit-preview)
+![Die Anweisungen für die oben gezeigten Änderungen](edit-preview)
 
-Hat inzwischen jemand anderes eine Ihrer Zellen geändert, fragt ripgrip, welcher Wert gelten soll:
+Wenn eine Zelle seit dem Laden auch von einer anderen Person geändert wurde, fragt ripgrip, welcher Wert gespeichert werden soll.
 
 ![Eine Zelle mit zwei neuen Werten](edit-newer)
 
-**Änderungen zurücksetzen** verwirft, was noch nicht übernommen ist.
+**Änderungen zurücksetzen** verwirft alle Änderungen, die Sie noch nicht übernommen haben.
 
-## Was sich nicht bearbeiten lässt
+## Einschränkungen
+
+Folgendes können Sie nicht bearbeiten:
 
 - Views und Ergebnisse, die aus mehreren Tabellen lesen
-- Ergebnisse ohne den Primärschlüssel ihrer Tabelle
-- Berechnete Spalten
+- Ergebnisse ohne den Primärschlüssel der Tabelle
+- berechnete Spalten
 
-Tabellen ohne Primärschlüssel funktionieren, solange ripgrip ihre Zeilen unterscheiden kann.
+Eine Tabelle ohne Primärschlüssel können Sie bearbeiten, wenn ripgrip ihre Zeilen unterscheiden kann.

@@ -1,57 +1,58 @@
 # Datenquellen
-Eine Datenquelle ist eine gespeicherte Verbindung: wo die Datenbank liegt, wer Sie sind und wie vorsichtig ripgrip mit ihr umgehen soll.
+
+Eine Datenquelle ist eine gespeicherte Verbindung zu einer Datenbank.
 
 ![Das Fenster mit allen Datenquellen, Seite „Allgemein“](source-general)
 
-## Datenquelle anlegen
+## Datenquelle hinzufügen
 menu: Datei > Datenquellen
 key: sources
 
-Klicken Sie auf **+** und wählen Sie den Datenbanktyp. Wenn Sie eine URL haben, fügen Sie sie bei **URL** ein, die übrigen Felder füllen sich dann von selbst. JDBC-URLs und `mongodb+srv` gehen auch.
+Klicken Sie auf **+** und wählen Sie den Datenbanktyp aus. Wenn Sie eine Verbindungs-URL haben, fügen Sie sie in das Feld **URL** ein. Die übrigen Felder werden dann automatisch ausgefüllt. JDBC-URLs und `mongodb+srv`-URLs werden ebenfalls unterstützt.
 
-Passwörter liegen im Schlüsselbund des Systems: unter macOS im Schlüsselbund, unter Windows in der Anmeldeinformationsverwaltung, unter Linux in GNOME Keyring oder KWallet. Ohne das Häkchen bei **Passwörter im Schlüsselbund des Systems speichern** fragt ripgrip nach jedem Start neu.
+Passwörter werden im Schlüsselbund des Systems gespeichert. Unter macOS ist das der Schlüsselbund, unter Windows die Anmeldeinformationsverwaltung und unter Linux GNOME Keyring oder KWallet. Wenn Sie **Passwörter im Schlüsselbund des Systems speichern** deaktivieren, müssen Sie das Passwort nach jedem Start erneut eingeben.
 
-Die Farbe markiert alles, was zu dieser Datenquelle gehört. Rot für die Produktion hat sich bewährt.
+Jeder Datenquelle können Sie eine Farbe zuweisen. Damit wird alles gekennzeichnet, was zu der Datenquelle gehört. Sie können beispielsweise Rot für Produktionsdatenbanken verwenden.
 
 ## SSH und TLS
 
-Füllen Sie **SSH-Server** aus, wenn die Datenbank nur über einen anderen Rechner erreichbar ist. ripgrip nimmt dieselben Schlüssel, denselben Agent und dieselben Einstellungen wie Ihr `ssh`-Befehl, auch `~/.ssh/config`. Der Server muss schon als Host bekannt sein. Verbinden Sie sich also einmal im Terminal mit `ssh`.
+Wenn die Datenbank nur über einen anderen Server erreichbar ist, geben Sie diesen unter **SSH-Server** ein. ripgrip verwendet dieselben Schlüssel, denselben Agenten und dieselbe `~/.ssh/config` wie der Befehl `ssh`. Der Server muss in der Liste der bekannten Hosts stehen. Ist das nicht der Fall, stellen Sie einmal im Terminal mit `ssh` eine Verbindung zu ihm her.
 
 ![Die Seite „SSH/TLS“](source-ssh)
 
-SSH-Port und lokaler Port werden automatisch gewählt, wenn die Felder leer bleiben.
+Wenn Sie die Felder für den SSH-Port und den lokalen Port leer lassen, werden die Ports automatisch gewählt.
 
-**TLS** legt fest, wie die Verbindung verschlüsselt und ob das Zertifikat geprüft wird. Ein eigenes CA-Zertifikat, ein Client-Zertifikat und dessen Schlüssel lassen sich angeben. Schlüssel mit Passphrase funktionieren hier nicht.
+Unter **TLS** legen Sie fest, wie die Verbindung verschlüsselt und ob das Zertifikat des Servers geprüft wird. Außerdem können Sie ein CA-Zertifikat, ein Clientzertifikat und einen Clientschlüssel angeben. Schlüssel mit Passphrase werden nicht unterstützt.
 
 ## Optionen
 
-Sie gelten für eine einzelne Datenquelle. Alle können so bleiben, wie sie sind.
+Die Optionen gelten jeweils für eine einzelne Datenquelle.
 
 ![Die Seite „Optionen“](source-options)
 
-| Option | Wirkung |
+| Option | Beschreibung |
 | --- | --- |
-| **Schreibgeschützt** | Lehnt alles ab, was Daten oder Struktur ändert |
-| **Vor Änderungen fragen** | Zeigt jede Änderung und wartet auf Ihre Antwort |
-| **Transaktionen** | Committet jede Anweisung einzeln oder wartet auf Sie |
-| **Zeitlimit für Verbindung** | Wie lange ripgrip auf einen Server wartet, der nicht antwortet |
-| **Zeitlimit** | Stoppt Abfragen, die länger dauern. Für Export und Import gilt es nicht |
-| **Verbindung halten** | Schickt ab und zu eine kleine Abfrage, damit keine Firewall die Verbindung kappt |
-| **Automatisch trennen** | Schließt Verbindungen, die Sie nicht mehr benutzen |
-| **Zeitzone** | Zeigt Zeiten in einer anderen Zone als der des Servers |
-| **Start-SQL** | Läuft zu Beginn jeder Sitzung, zum Beispiel `SET ROLE reader` |
+| **Schreibgeschützt** | Blockiert alle Anweisungen, die Daten oder die Struktur ändern |
+| **Vor Änderungen fragen** | Zeigt jede Änderung an und führt sie erst nach Ihrer Bestätigung aus |
+| **Transaktionen** | Legt fest, ob Anweisungen automatisch oder manuell committet werden |
+| **Zeitlimit für Verbindung** | Legt fest, wie lange auf einen Server gewartet wird, der nicht antwortet |
+| **Zeitlimit** | Stoppt Abfragen, die länger dauern. Gilt nicht für Exporte und Importe |
+| **Verbindung halten** | Sendet in regelmäßigen Abständen eine Abfrage, damit Firewalls die Verbindung nicht trennen |
+| **Automatisch trennen** | Trennt die Verbindung, wenn sie für die eingestellte Zeit nicht verwendet wurde |
+| **Zeitzone** | Legt fest, in welcher Zeitzone Zeiten angezeigt werden |
+| **Start-SQL** | Wird zu Beginn jeder Sitzung ausgeführt, zum Beispiel `SET ROLE reader` |
 
-: Der Schreibschutz bewahrt vor Versehen. Gegen Absicht hilft nur ein Datenbankbenutzer ohne Schreibrechte. Start-SQL wird im Klartext gespeichert, schreiben Sie also kein Passwort hinein.
+: Der Schreibschutz verhindert versehentliche Änderungen. Um Änderungen vollständig auszuschließen, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte. Start-SQL wird unverschlüsselt gespeichert. Geben Sie dort keine Passwörter ein.
 
 ## Mehrere Datenbanken auf einem Server
 
-Bei PostgreSQL, SQL Server und einigen anderen liegen viele Datenbanken auf einem Server. Lassen Sie **Datenbank**, wie es ist, und wählen Sie im Explorer, [welche Sie sehen wollen](explorer#choose-schemas).
+Wenn ein Server mit PostgreSQL oder SQL Server mehrere Datenbanken enthält, benötigen Sie dafür nur eine Datenquelle. Welche Datenbanken angezeigt werden, wählen Sie [im Explorer](explorer#choose-schemas) aus.
 
-## Mehrere Datenquellen in einer Abfrage
+## Mehrere Datenquellen gemeinsam abfragen
 where: + > Mehrere Datenquellen
-for: SQL-Datenbanken, nur zum Lesen
+for: SQL-Datenbanken, nur Lesezugriff
 
-Eine verbundene Datenquelle hat keinen eigenen Server. Mit ihr liest eine Abfrage aus mehreren anderen:
+Eine verbundene Datenquelle liest aus anderen Datenquellen. In einer Abfrage können Sie dadurch Tabellen aus allen diesen Datenquellen verwenden.
 
 ```sql
 > SELECT c.name, l.level
@@ -61,15 +62,17 @@ Eine verbundene Datenquelle hat keinen eigenen Server. Mit ihr liest eine Abfrag
 
 ![Eine verbundene Datenquelle namens „all“ und eine Abfrage über zwei Datenbanken](joined)
 
-Vorn steht der Name der Datenquelle, dann die Tabelle. Hat eine MySQL-Quelle keine Datenbank, schreiben Sie `crm.db.table`.
+Geben Sie vor dem Namen der Tabelle den Namen der Datenquelle an. Wenn für eine MySQL-Datenquelle keine Datenbank festgelegt ist, schreiben Sie `crm.db.table`.
 
-: Bedingungen, die nur eine Tabelle betreffen, prüft deren eigener Server. Je Tabelle werden höchstens 2.000.000 Zeilen geholt. Aus Dezimalzahlen werden dabei Gleitkommazahlen.
+: Bedingungen, die sich nur auf eine Tabelle beziehen, werden auf deren Server ausgewertet. Aus jeder Tabelle werden höchstens 2.000.000 Zeilen geladen. Dezimalzahlen werden in Gleitkommazahlen umgewandelt.
 
 ## Datenbanken in AWS
 where: + > In AWS-Konto suchen
 
-Wählen Sie ein Profil aus Ihrer AWS-Konfiguration und die Regionen. ripgrip listet die Datenbanken von RDS, Aurora, ElastiCache und DynamoDB auf und legt die angekreuzten als Datenquellen an. Passwörter und SSH-Server verrät AWS nicht, die tragen Sie selbst ein.
+Wählen Sie ein AWS-Profil und die Regionen aus, die durchsucht werden sollen. ripgrip listet die gefundenen Datenbanken von RDS, Aurora, ElastiCache und DynamoDB auf und fügt die ausgewählten als Datenquellen hinzu. Passwörter und SSH-Server stellt AWS nicht bereit. Geben Sie diese selbst ein.
 
 ## Ordner und Reihenfolge
 
-Das **+** im Explorer legt auch Ordner an. Ziehen Sie Datenquellen hinein oder nach oben und unten. Um eine Datenquelle weiterzugeben, kopieren Sie sie mit {=secondary-c}. Die andere Person fügt den Text in ihren Explorer ein. Das Passwort ist nicht dabei.
+Mit der Schaltfläche **+** im Explorer können Sie auch Ordner erstellen. Ziehen Sie eine Datenquelle in einen Ordner, oder ziehen Sie sie nach oben oder unten, um die Reihenfolge zu ändern.
+
+Um eine Datenquelle weiterzugeben, wählen Sie sie aus und drücken Sie {=secondary-c}. Die andere Person kann den kopierten Text in ihren Explorer einfügen. Das Passwort ist in dem Text nicht enthalten.

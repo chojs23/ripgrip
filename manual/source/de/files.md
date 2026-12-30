@@ -1,24 +1,23 @@
 # Dateien
-Skripte in Ordnern und frühere Versionen von allem, was Sie schreiben.
 
-## Öffnen und speichern
+## Dateien öffnen und speichern
 menu: Datei > SQL-Datei öffnen
 key: file.open file.save
 
-Ziehen Sie Dateien ins Fenster, oder öffnen Sie sie aus dem Terminal oder dem Dateimanager. Oben rechts wählen Sie die Datenquelle, auf der die Datei läuft.
+Sie können eine Datei in das Fenster ziehen oder sie aus einem Terminal oder Dateimanager öffnen. Die Datenquelle für die Datei wählen Sie oben rechts aus.
 
-Ändert ein anderes Programm eine Datei, lädt ripgrip sie neu. Haben Sie sie auch geändert, fragt es, welche Fassung Sie wollen.
+Wenn ein anderes Programm die Datei ändert, lädt ripgrip sie neu. Haben Sie die Datei ebenfalls geändert, können Sie auswählen, welche Version Sie behalten möchten.
 
-Kodierung und Zeilenenden einer Datei stehen in der Statusleiste. Ein Klick darauf wandelt sie um.
+Die Kodierung und die Zeilenenden werden in der Statusleiste angezeigt. Klicken Sie darauf, um sie zu ändern.
 
 ## Ordner
 menu: Datei > Ordner hinzufügen
 
-Ein hinzugefügter Ordner steht im Panel **Dateien**. Dort können Sie Dateien anlegen, umbenennen und löschen.
+Hinzugefügte Ordner werden im Panel **Dateien** angezeigt. Dort können Sie Dateien erstellen, umbenennen und löschen.
 
 ## Frühere Versionen
 menu: Bearbeiten > Frühere Versionen
 
-ripgrip hebt frühere Versionen von Konsolen und Dateien 30 Tage lang auf, höchstens eine pro Minute. Vergleichen Sie eine davon mit dem aktuellen Text und holen Sie einzelne Zeilen oder alles zurück.
+ripgrip bewahrt frühere Versionen von Konsolen und Dateien 30 Tage lang auf, höchstens eine pro Minute. Sie können eine Version mit dem aktuellen Text vergleichen und einzelne Zeilen oder den ganzen Text wiederherstellen.
 
-Das hilft auch bei einer gelöschten Datei: Legen Sie eine leere mit demselben Namen an.
+Um eine gelöschte Datei wiederherzustellen, erstellen Sie eine leere Datei mit demselben Namen und öffnen Sie deren frühere Versionen.

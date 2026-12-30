@@ -1,40 +1,39 @@
 # Einstellungen
-Aussehen, Verhalten und Tastenkürzel.
 
 ![Die Seite „Darstellung“](settings)
 
-## Eine Einstellung finden
+## Einstellung suchen
 menu: ripgrip > Einstellungen
 key: settings
 
-Tippen Sie ein Wort in das Suchfeld, zum Beispiel „dunkel“ oder „Schrift“.
+Geben Sie in das Suchfeld ein Wort wie „dunkel“ oder „Schrift“ ein.
 
-## Aussehen
+## Darstellung
 
-Hell, dunkel oder wie das System. Für beide Varianten lässt sich jede Farbe ändern, ebenso die Schriften. ripgrip gibt es in sieben Sprachen.
+Sie können ein helles oder ein dunkles Design auswählen oder die Einstellung Ihres Systems verwenden. Die Farben lassen sich für jedes Design ändern, und Sie können die Schriften auswählen. ripgrip ist auf Englisch, Deutsch, Spanisch, Französisch, Koreanisch, Japanisch und Chinesisch verfügbar.
 
 ## Tastenkürzel
 
-Klicken Sie auf ein Tastenkürzel und drücken Sie das neue. Ein Befehl kann mehrere haben. Ist es schon vergeben, weist ripgrip darauf hin.
+Klicken Sie auf ein Tastenkürzel und drücken Sie die neuen Tasten. Ein Befehl kann mehrere Tastenkürzel haben. Wenn die Tasten bereits für einen anderen Befehl verwendet werden, zeigt ripgrip eine Meldung an.
 
 ![Die Seite „Tastenkürzel“](settings-shortcuts)
 
-Oben können Sie auch die Tastenkürzel von DataGrip oder VS Code wählen.
+Sie können auch die Tastenkürzel von DataGrip oder VS Code verwenden. Wählen Sie diese oben auf der Seite aus.
 
-## Datum und Zahlen
+## Datumsangaben und Zahlen
 
-Unter **Daten** legen Sie fest, wie Datumswerte, Zahlen und NULL aussehen. Das ändert nur die Anzeige. Beim Bearbeiten und Kopieren gilt der echte Wert.
+Auf der Seite **Daten** legen Sie fest, wie Datumsangaben, Zahlen und NULL angezeigt werden. Beim Bearbeiten und Kopieren werden die Originalwerte verwendet.
 
 ## Proxy
 
-Unter **Netzwerk** tragen Sie einen SOCKS5- oder HTTP-Proxy für alle Verbindungen ein. Für `localhost` wird er nicht benutzt, und Verbindungen mit SSH richten sich nach Ihrer `~/.ssh/config`.
+Auf der Seite **Netzwerk** können Sie einen SOCKS5- oder HTTP-Proxy für alle Verbindungen festlegen. Für `localhost` wird er nicht verwendet. Bei Verbindungen über SSH gelten die Einstellungen in `~/.ssh/config`.
 
-## Umzug auf einen anderen Rechner
+## Einstellungen exportieren
 menu: Datei > Einstellungen exportieren
 
-Schreibt Einstellungen, Vorlagen, Datenquellen und Konsolen in eine Datei. Passwörter sind nicht dabei.
+Der Befehl speichert Einstellungen, Vorlagen, Datenquellen und Konsolen in einer Datei, die Sie auf einem anderen Computer importieren können. Passwörter sind in der Datei nicht enthalten.
 
-## Wenn etwas schiefgeht
+## Diagnosebericht
 menu: Hilfe > Diagnosebericht speichern
 
-Der Bericht enthält die Versionen von ripgrip und Ihrem System und die letzten Meldungen, aber kein SQL und keine Werte. Er wird nur gespeichert, nicht verschickt.
+Der Bericht enthält die Versionen von ripgrip und Ihrem System sowie die letzten Meldungen. SQL und Werte sind nicht enthalten. Der Bericht wird als Datei gespeichert und nicht gesendet.

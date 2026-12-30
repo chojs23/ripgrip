@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – ripgrip manual</title>
-<meta name="description" content="Keys as a tree, with their values beside them.">
+<meta name="description" content="Double-click a database in the explorer to see its keys. Keys are grouped by the colons in their names, so user:ada is in the folder user. You can filter the keys with a pattern such as user:* and by type.">
 <link rel="alternate" hreflang="de" href="de/redis.html">
 <link rel="alternate" hreflang="es" href="es/redis.html">
 <link rel="alternate" hreflang="fr" href="fr/redis.html">
@@ -39,36 +39,36 @@
 <input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nothing found" hidden></div>
 <div id="nav-pages">
-<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Basics</h2><ul><li><a href="start.html">Getting started</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Confirming and undoing changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and column summary</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
 <h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
 <h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
-<h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html" aria-current=page>Redis</a><ul><li><a href="#browse">Browse keys</a></li><li><a href="#edit">Change keys</a></li><li><a href="#streams">Streams and channels</a></li><li><a href="#memory">What uses the memory</a></li></ul></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html" aria-current=page>Redis</a><ul><li><a href="#browse">Browse keys</a></li><li><a href="#edit">Edit keys</a></li><li><a href="#streams">Streams and channels</a></li><li><a href="#memory">Memory analysis</a></li></ul></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Windows, tabs and panels</a></li><li><a href="search.html">Search</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
 <h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
 <p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Redis</h1><p>Keys as a tree, with their values beside them.</p>
+<section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>Browse keys</h2>
-<p>Double-click a database in the explorer. The folders come from the colons in the names, so <code>user:ada</code> is in <code>user</code>. The field at the top takes a pattern such as <code>user:*</code>, and the list beside it a type.</p>
+<p>Double-click a database in the explorer to see its keys. Keys are grouped by the colons in their names, so <code>user:ada</code> is in the folder <code>user</code>. You can filter the keys with a pattern such as <code>user:*</code> and by type.</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Keys that start with user, and the fields of one" loading="lazy"></picture>
-<p>ripgrip reads the names in small steps with <code>SCAN</code>, so it doesn't block the server.</p></section>
-<section id="edit"><h2>Change keys</h2>
-<p>The buttons above the list make a new key, change the expiry, or delete keys. The context menu can also rename and copy one. An expiry is written as <code>90s</code>, <code>15m</code>, <code>2h</code> or <code>7d</code>.</p>
-<p>Values are edited <a href="editing.html">like rows</a>: fields of a hash, members of a set, entries of a list.</p>
-<p class="note">Texts above 1 MiB can't be edited. Entries of a stream can be added and deleted, but not changed.</p></section>
+<p>ripgrip reads the keys in small steps with <code>SCAN</code>, so the server is not blocked.</p></section>
+<section id="edit"><h2>Edit keys</h2>
+<p>Use the buttons above the list to create a key, change its expiry or delete it. To rename or copy a key, right-click it. Enter the expiry in the format <code>90s</code>, <code>15m</code>, <code>2h</code> or <code>7d</code>.</p>
+<p>You can edit the fields of a hash, the members of a set and the entries of a list <a href="editing.html">like the rows of a table</a>.</p>
+<p class="note">Strings larger than 1 MiB cannot be edited. Stream entries can be added and deleted, but not changed.</p></section>
 <section id="streams"><h2>Streams and channels</h2>
-<p>For a stream, there is a list of its consumer groups. You can create and move groups, and acknowledge pending entries or hand them to another consumer.</p>
-<p><b>Show Channels</b> in the menu of the data source listens to channels and sends messages.</p></section>
-<section id="memory"><h2>What uses the memory</h2><aside><p>Right-click a database <i>›</i> Analyze Memory</p></aside>
-<p>The largest keys, and the memory by name pattern, type and expiry. In the picture, one key named <code>jobs</code> takes 70 percent.</p>
+<p>For a stream, ripgrip also shows the consumer groups. You can create groups, change their position, and acknowledge pending entries or assign them to another consumer.</p>
+<p>To subscribe to channels and send messages, right-click the data source and choose <b>Show Channels</b>.</p></section>
+<section id="memory"><h2>Memory analysis</h2><aside><p>Right-click a database <i>›</i> Analyze Memory</p></aside>
+<p>This lists the largest keys and shows the memory by name pattern, type and expiry. In the picture, the key <code>jobs</code> uses 70% of the memory.</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="The memory by name pattern" loading="lazy"></picture>
-<p class="note">The first 100,000 keys are measured, which is a fair sample. <b>Read All Keys</b> measures the rest.</p></section>
+<p class="note">The result is an estimate based on up to 100,000 keys. Click <b>Read All Keys</b> to include the remaining keys.</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>
 </body>

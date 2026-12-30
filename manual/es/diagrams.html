@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Diagramas – Manual de ripgrip</title>
-<meta name="description" content="Muestra las tablas como cuadros, con líneas para las claves foráneas.">
+<meta name="description" content="Clic derecho en un esquema o una tabla › Mostrar diagrama">
 <link rel="alternate" hreflang="en" href="../diagrams.html">
 <link rel="alternate" hreflang="de" href="../de/diagrams.html">
 <link rel="alternate" hreflang="fr" href="../fr/diagrams.html">
@@ -39,25 +39,26 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html" aria-current=page>Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Diagramas</h1><p>Muestra las tablas como cuadros, con líneas para las claves foráneas.</p><aside><p>Clic derecho en un esquema o una tabla <i>›</i> Mostrar diagrama</p></aside>
+<section><h1>Diagramas</h1><aside><p>Clic derecho en un esquema o una tabla <i>›</i> Mostrar diagrama</p></aside>
+<p>Los diagramas muestran las tablas como cuadros y las claves foráneas como líneas.</p>
 <picture><source srcset="images/diagram-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/diagram.webp" width="660" height="612" alt="Las tablas de una tienda" loading="lazy"></picture>
-<p>De un esquema se ven todas las tablas. De una sola tabla, solo ella y sus vecinas.</p>
-<p>Arrastre un cuadro para moverlo, y el fondo para moverlo todo. El zoom se cambia con <kbd class="mac">⌘</kbd><kbd class="pc">Ctrl</kbd> y la rueda. Un doble clic en un cuadro abre la tabla.</p>
-<p>Los botones de arriba reorganizan los cuadros, dejan solo las claves y guardan el diagrama como SVG.</p>
-<p class="note">Los cuadros movidos vuelven a su sitio al cerrar la pestaña. Las vistas no se muestran.</p></section>
+<p>El diagrama de un esquema muestra todas sus tablas. El diagrama de una tabla muestra la tabla y las tablas vinculadas directamente a ella.</p>
+<p>Arrastre un cuadro para moverlo, o arrastre el fondo para mover todo el diagrama. Para cambiar el zoom, mantenga pulsada la tecla <kbd class="mac">⌘</kbd><kbd class="pc">Ctrl</kbd> y desplácese. Haga doble clic en un cuadro para abrir la tabla.</p>
+<p>Con los botones de la parte superior puede reorganizar los cuadros, mostrar solo las claves y guardar el diagrama como SVG.</p>
+<p class="note">Las posiciones de los cuadros no se conservan al cerrar la pestaña. Las vistas no se muestran.</p></section>
 <footer><a href="compare.html" rel="prev">Comparar</a><a href="permissions.html" rel="next">Usuarios y permisos</a></footer>
 </main>
 </body>

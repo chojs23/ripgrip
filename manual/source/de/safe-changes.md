@@ -1,40 +1,39 @@
-# Sicher ändern
-Was Sie davor schützt, das Falsche zu ändern, und was hilft, wenn es doch passiert ist.
+# Änderungen bestätigen und zurücknehmen
 
-## Schreibschutz und Rückfragen
+## Schreibschutz und Bestätigung
 where: Datenquelle > Optionen
 
-**Schreibgeschützt** lässt nichts durch. **Vor Änderungen fragen** zeigt, was gleich passiert, und {=enter} bestätigt es nicht aus Versehen.
+**Schreibgeschützt** blockiert alle Änderungen. Bei **Vor Änderungen fragen** wird jede Änderung angezeigt und erst ausgeführt, nachdem Sie sie bestätigt haben. Das Drücken von {=enter} gilt nicht als Bestätigung.
 
 ![Die Rückfrage vor einem UPDATE](ask)
 
-Für eine Produktionsdatenbank lohnt sich eins von beiden.
+Wir empfehlen, für Produktionsdatenbanken eine dieser Optionen zu aktivieren.
 
-## Warnung vor riskanten Anweisungen
+## Warnungen vor riskanten Anweisungen
 menu: ripgrip > Einstellungen
 
-Unabhängig von der Datenquelle fragt ripgrip nach bei:
+Vor dem Ausführen der folgenden Anweisungen fragt ripgrip immer nach:
 
-- einem `UPDATE` oder `DELETE` ohne `WHERE`
-- einer Anweisung, bei der Daten verloren gehen, etwa `DROP` oder `TRUNCATE`
-- einer Strukturänderung, die eine große Tabelle für andere sperren würde
+- `UPDATE` und `DELETE` ohne `WHERE`
+- Anweisungen, die Daten löschen, zum Beispiel `DROP` und `TRUNCATE`
+- Strukturänderungen, die eine große Tabelle sperren
 
-![Die Rückfrage, bevor eine Tabelle gelöscht wird](risk)
+![Die Rückfrage vor dem Löschen einer Tabelle](risk)
 
-Hinter dem **?** steht mehr, zum Beispiel, dass `CREATE INDEX CONCURRENTLY` niemanden blockieren würde. Ausschalten lässt sich das in den Einstellungen mit **Vor riskanten Schemaänderungen fragen**.
+Zeigen Sie mit der Maus auf **?**, um Einzelheiten und Alternativen wie `CREATE INDEX CONCURRENTLY` anzuzeigen. Um die Warnungen auszuschalten, deaktivieren Sie in den Einstellungen **Vor riskanten Schemaänderungen fragen**.
 
-: Die Sperren sind für PostgreSQL, MySQL und SQL Server bekannt. Bei den anderen warnt ripgrip nur vor Datenverlust. Eine `.sql`-Datei, die als Ganzes läuft, fragt nicht nach.
+: Warnungen vor Sperren gibt es für PostgreSQL, MySQL und SQL Server. Bei anderen Datenbanken warnt ripgrip nur vor Datenverlust. Wenn Sie eine `.sql`-Datei als Ganzes ausführen, werden keine Warnungen angezeigt.
 
 ## Ausgeführte Änderungen zurücknehmen
 menu: Ausführen > Ausgeführte Änderungen zurücknehmen
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
-Wenn Sie ein `UPDATE` oder `DELETE` ausführen, hebt ripgrip die alten Zeilen 7 Tage lang auf. Wählen Sie die Anweisung aus der Liste, sehen Sie sich die Zeilen an und schreiben Sie sie zurück.
+Wenn Sie eine `UPDATE`- oder `DELETE`-Anweisung ausführen, bewahrt ripgrip die alten Zeilen 7 Tage lang auf. Um die Änderung zurückzunehmen, wählen Sie die Anweisung in der Liste aus, prüfen Sie die Zeilen und stellen Sie sie wieder her.
 
-![Drei Zeilen eines UPDATE, die ihre alte Stadt zurückbekämen](undo)
+![Drei Zeilen eines UPDATE, deren alte Stadt wiederhergestellt würde](undo)
 
-Hat sich eine Zeile seitdem noch einmal geändert, weist ripgrip darauf hin und lässt sie aus, solange Sie sie nicht ankreuzen.
+Zeilen, die danach noch einmal geändert wurden, werden nur wiederhergestellt, wenn Sie die Option dafür aktivieren.
 
-: Das geht mit einzelnen Anweisungen auf Tabellen mit Primärschlüssel, bis 10.000 Zeilen oder 32 MB. Nicht mit `TRUNCATE`, `DROP` und Zeilen, die ein Fremdschlüssel mitlöscht. Werden Zeilen nicht aufgehoben, steht das in der Ausgabe.
+: Zurücknehmen können Sie einzelne Anweisungen für Tabellen mit Primärschlüssel, bis zu 10.000 Zeilen oder 32 MB. Bei `TRUNCATE`, `DROP` und Zeilen, die über einen Fremdschlüssel gelöscht wurden, ist das nicht möglich. Wenn die alten Zeilen nicht aufbewahrt werden konnten, enthält die Ausgabe eine Meldung.
 
-Die alten Zeilen liegen in einer Datei auf Ihrem Rechner, die nur Sie lesen können. **Alte Zeilen zum Zurücknehmen aufbewahren** in den Einstellungen schaltet das ab und löscht sie.
+Die alten Zeilen werden auf Ihrem Computer in einer Datei gespeichert, die nur Sie lesen können. Wenn Sie in den Einstellungen **Alte Zeilen zum Zurücknehmen aufbewahren** deaktivieren, werden die gespeicherten Zeilen gelöscht.

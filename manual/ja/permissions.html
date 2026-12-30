@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ユーザーと権限 – ripgripマニュアル</title>
-<meta name="description" content="誰が何をできるかを確認し、変更します。">
+<meta name="description" content="テーブルまたはスキーマを右クリック › 権限">
 <link rel="alternate" hreflang="en" href="../permissions.html">
 <link rel="alternate" hreflang="de" href="../de/permissions.html">
 <link rel="alternate" hreflang="es" href="../es/permissions.html">
@@ -39,29 +39,29 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
-<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
-<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html" aria-current=page>ユーザーと権限</a><ul><li><a href="#object">オブジェクトの権限</a></li><li><a href="#users">ユーザーとロール</a></li></ul></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html" aria-current=page>ユーザーと権限</a><ul><li><a href="#object">テーブルとスキーマの権限</a></li><li><a href="#users">ユーザーとロール</a></li></ul></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>ユーザーと権限</h1><p>誰が何をできるかを確認し、変更します。</p>
+<section><h1>ユーザーと権限</h1>
 </section>
-<section id="object"><h2>オブジェクトの権限</h2><aside><p>テーブルまたはスキーマを右クリック <i>›</i> 権限</p></aside>
+<section id="object"><h2>テーブルとスキーマの権限</h2><aside><p>テーブルまたはスキーマを右クリック <i>›</i> 権限</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server</p>
-<p>左でユーザーかロールを選び、許可する操作にチェックを付けます。下にSQLが出ます。<b>適用</b>をクリックするまで何も実行されません。</p>
-<picture><source srcset="images/permissions-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/permissions.webp" width="820" height="532" alt="ロールreportingの、ordersに対する権限" loading="lazy"></picture>
-<p>ロールやスキーマ全体に付いた権限、所有者としての権限が効いている場合もあります。その場合は横に表示されます。</p></section>
+<p>左側でユーザーまたはロールを選択し、付与する権限にチェックを付けます。SQLが下部に表示されます。<b>適用</b>をクリックすると、SQLが実行されます。</p>
+<picture><source srcset="images/permissions-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/permissions.webp" width="820" height="532" alt="ordersに対するロールreportingの権限" loading="lazy"></picture>
+<p>ロール、スキーマ、または所有権によって付与されている権限の場合は、付与元が権限の横に表示されます。</p></section>
 <section id="users"><h2>ユーザーとロール</h2><aside><p>データソースを右クリック <i>›</i> ユーザーとロール</p></aside>
-<p>ユーザーの作成、パスワードの変更、ロールへの追加ができます。</p>
-<p class="note">列単位の権限は表示されません。ユーザー名は変更できません。接続に使っているユーザーのパスワードを変更したときは、データソースのパスワードも変更してください。</p></section>
+<p>ユーザーの作成、パスワードの変更、ロールの割り当てができます。</p>
+<p class="note">列単位の権限は表示されません。ユーザー名は変更できません。データソースの接続に使用しているユーザーのパスワードを変更した場合は、データソースのパスワードも変更してください。</p></section>
 <footer><a href="diagrams.html" rel="prev">ER図</a><a href="status.html" rel="next">サーバーの状態</a></footer>
 </main>
 </body>

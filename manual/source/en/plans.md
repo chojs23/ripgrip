@@ -1,23 +1,20 @@
 # Query plans
-A plan shows how the server gets the rows of a query, and why it takes as long as it does.
 
-## Explain a query #explain
+## Show a plan #explain
 menu: Run > Explain Plan
 key: explain
 
-The plan of the statement at the caret opens as a tree. The query itself does not run, so all numbers are estimates.
+This shows the plan of the statement at the caret as a tree. The query is not executed, so all numbers are estimates.
 
 ![The plan of a query in SQLite](plan)
 
-Read it from the inside out: the deepest lines run first. For most servers, there are also the cost and number of rows
-of each step. A step that takes most of the time stands out by its share.
+The steps at the deepest level run first. For most databases, the tree also shows the cost, the number of rows and the share
+of the total for each step.
 
 ## Measure a query #measure
-
-The arrow beside the button for plans has **Run and Measure, Then Undo**. It runs the statement for real, with the actual rows and times, and
-then rolls it back. That also works for `UPDATE` and `DELETE`.
-
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
 
-: Rolling back doesn't return numbers that a sequence has given out, and
-what a function does outside of the database stays done.
+Click the arrow beside the plan button and choose **Run and Measure, Then Undo**. ripgrip runs the statement, measures the
+actual rows and times, and rolls it back. You can also use this for `UPDATE` and `DELETE`.
+
+: A rollback does not return sequence values, and it does not undo what a function has done outside the database.

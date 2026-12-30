@@ -1,5 +1,4 @@
 # Configuración
-Apariencia, comportamiento y atajos.
 
 ![La página Apariencia](settings)
 
@@ -7,36 +6,39 @@ Apariencia, comportamiento y atajos.
 menu: ripgrip > Configuración
 key: settings
 
-Escriba una palabra en el campo de búsqueda, por ejemplo “oscuro” o “fuente”.
+Escriba una palabra, como “oscuro” o “fuente”, en el campo de búsqueda.
 
 ## Apariencia
 
-Claro, oscuro o igual que el sistema. Cada color se puede cambiar por separado en los dos temas, y también las fuentes. ripgrip está disponible en
-español y otros seis idiomas.
+Puede elegir un tema claro, un tema oscuro o el ajuste del sistema. Los colores se pueden cambiar en cada tema, y también se pueden elegir las
+fuentes. ripgrip está disponible en inglés, alemán, español, francés, coreano, japonés y chino.
 
 ## Atajos
 
-Haga clic en un atajo y pulse el nuevo. Un comando puede tener varios. ripgrip avisa si otro comando usa el mismo.
+Haga clic en un atajo y pulse las teclas nuevas. Un comando puede tener varios atajos. Si otro comando ya usa esas teclas, ripgrip muestra un
+mensaje.
 
 ![La página Atajos](settings-shortcuts)
 
-Arriba también se pueden elegir los atajos de DataGrip o VS Code.
+También puede usar los atajos de DataGrip o de VS Code. Se eligen en la parte superior de la página.
 
 ## Fechas y números
 
-En **Datos** se elige cómo se ven las fechas, los números y NULL. Solo cambia la visualización. Al editar y copiar se usa el valor real.
+En la página **Datos** puede elegir cómo se muestran las fechas, los números y NULL. Al editar y copiar se usan los valores originales.
 
 ## Proxy
 
-En **Red** se configura un proxy SOCKS5 o HTTP para todas las conexiones. No se usa para `localhost`, y las conexiones con SSH siguen
-`~/.ssh/config`.
+En la página **Red** puede configurar un proxy SOCKS5 o HTTP para todas las conexiones. No se usa para `localhost`. Las conexiones por SSH usan
+la configuración de `~/.ssh/config`.
 
-## Pasar a otro equipo
+## Exportar la configuración
 menu: Archivo > Exportar configuración
 
-Escribe en un archivo la configuración, las plantillas, los orígenes de datos y las consolas. Las contraseñas no se incluyen.
+Este comando guarda la configuración, las plantillas, los orígenes de datos y las consolas en un archivo que se puede importar en otro equipo.
+El archivo no contiene contraseñas.
 
-## Si algo falla
+## Informe de diagnóstico
 menu: Ayuda > Guardar informe de diagnóstico
 
-El informe contiene las versiones de ripgrip y del sistema y los últimos mensajes, pero nada de SQL ni valores. Solo se guarda, no se envía.
+El informe contiene las versiones de ripgrip y del sistema y los mensajes recientes. No contiene SQL ni valores. Se guarda como archivo y no se
+envía a ningún lugar.

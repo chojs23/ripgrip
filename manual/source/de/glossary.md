@@ -1,56 +1,55 @@
 # Glossar
-Begriffe aus diesem Handbuch und aus ripgrip.
 
 Anweisung #statement
-: Ein vollständiger SQL-Befehl bis zum Semikolon.
+: Ein vollständiger SQL-Befehl, der mit einem Semikolon endet.
 
 Ausführungsplan #plan
-: Die Schritte, mit denen ein Server eine Abfrage beantwortet. Siehe [Ausführungspläne](plans).
+: Die Schritte, in denen der Server eine Abfrage ausführt. Siehe [Ausführungspläne](plans).
 
 Datenquelle #data-source
 : Eine gespeicherte Verbindung zu einer Datenbank. Siehe [Datenquellen](data-sources).
 
 DDL #ddl
-: Das SQL, mit dem eine Tabelle, View oder ein anderes Objekt erstellt wird. Steht für „Data Definition Language“.
+: Data Definition Language. Das SQL, mit dem Tabellen, Views und andere Objekte erstellt werden.
 
 Dialekt #dialect
-: Die Art von SQL, die eine Datenbank spricht. ripgrip richtet sich dabei nach der Datenquelle.
+: Die SQL-Variante, die eine Datenbank verwendet. ripgrip wählt sie anhand des Typs der Datenquelle aus.
 
 Hinzugefügter Ordner #attached-folder
-: Ein Ordner auf Ihrem Rechner, der im Panel [Dateien](files#folders) steht.
+: Ein Ordner auf Ihrem Computer, der im Panel [Dateien](files#folders) angezeigt wird.
 
 Konsole #console
-: Ein SQL-Text, der zu einer Datenquelle gehört und von selbst gespeichert wird. Siehe [Abfragekonsole](console).
+: Ein gespeicherter SQL-Text, der zu einer Datenquelle gehört. Siehe [Abfragekonsole](console).
 
 MCP #mcp
-: Model Context Protocol. Darüber benutzen KI-Werkzeuge andere Programme. Siehe [MCP-Server](mcp).
+: Model Context Protocol. Ein Protokoll, über das KI-Tools auf andere Programme zugreifen. Siehe [MCP-Server](mcp).
 
 Offene Änderungen #pending-changes
-: Änderungen in einer Tabelle, die Sie noch nicht [übernommen](editing#submit) haben.
+: Änderungen an einer Tabelle, die Sie noch nicht [übernommen](editing#submit) haben.
 
 Parameter #parameter
-: Eine Lücke in einer Abfrage, etwa `:name`, nach der ripgrip [beim Ausführen](console#parameters) fragt.
+: Ein Platzhalter in einer Abfrage, zum Beispiel `:name`. Den Wert geben Sie [beim Ausführen der Abfrage](console#parameters) ein.
 
 Schema #schema
-: Eine benannte Gruppe von Tabellen in einer Datenbank. In MySQL sind Schema und Datenbank dasselbe.
+: Eine benannte Gruppe von Tabellen in einer Datenbank. In MySQL ist ein Schema dasselbe wie eine Datenbank.
 
 Sitzung #session
-: Eine einzelne Verbindung zum Server, mit eigenen Einstellungen, temporären Tabellen und eigener Transaktion.
+: Eine Verbindung zum Server mit eigenen Einstellungen, eigenen temporären Tabellen und einer eigenen Transaktion.
 
 Sperre #lock
-: Was eine Sitzung auf einer Tabelle oder Zeile hält, damit andere sie nicht gleichzeitig ändern. Siehe [Sperren](status#locks).
+: Verhindert, dass andere Sitzungen eine Tabelle oder Zeile gleichzeitig ändern. Siehe [Sperren](status#locks).
 
 Transaktion #transaction
-: Mehrere Anweisungen, die zusammen wirksam werden oder gar nicht.
+: Eine Gruppe von Anweisungen, die gemeinsam committet oder zurückgerollt werden.
 
 Übernehmen #submit
-: Alle offenen Änderungen in die Datenbank schreiben.
+: Die offenen Änderungen in der Datenbank speichern.
 
 Verbundene Datenquelle #joined-data-source
-: Eine Datenquelle, die [in einer Abfrage](data-sources#joined) aus mehreren anderen liest.
+: Eine Datenquelle, die in einer Abfrage aus [mehreren anderen Datenquellen](data-sources#joined) liest.
 
 Virtueller Fremdschlüssel #virtual-foreign-key
-: Eine Verknüpfung zwischen zwei Tabellen, die [nur ripgrip kennt](tables#follow).
+: Eine Verknüpfung zwischen zwei Tabellen, die [nur in ripgrip](tables#follow) gespeichert ist.
 
 Vorlage #template
-: Ein Stück SQL mit Lücken, das Sie über [einen kurzen Namen](editor#templates) einfügen.
+: Ein Stück SQL mit Platzhaltern, das Sie über [seinen Namen](editor#templates) einfügen.

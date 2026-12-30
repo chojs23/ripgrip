@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import and export – ripgrip manual</title>
-<meta name="description" content="Between a database and a file, or from one database straight into another.">
+<meta name="description" content="Button with an arrow, above a table or result">
 <link rel="alternate" hreflang="de" href="de/import-export.html">
 <link rel="alternate" hreflang="es" href="es/import-export.html">
 <link rel="alternate" hreflang="fr" href="fr/import-export.html">
@@ -39,45 +39,45 @@
 <input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nothing found" hidden></div>
 <div id="nav-pages">
-<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html" aria-current=page>Import and export</a><ul><li><a href="#export">Export rows</a></li><li><a href="#copy">Copy rows</a></li><li><a href="#import">Import a file</a></li><li><a href="#csv">Your own CSV formats</a></li><li><a href="#copy-table">Copy a table to another database</a></li><li><a href="#dumps">Dumps</a></li><li><a href="#related">Export with related rows</a></li></ul></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Basics</h2><ul><li><a href="start.html">Getting started</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Confirming and undoing changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and column summary</a></li><li><a href="import-export.html" aria-current=page>Import and export</a><ul><li><a href="#export">Export rows</a></li><li><a href="#copy">Copy rows</a></li><li><a href="#import">Import a file</a></li><li><a href="#csv">CSV formats</a></li><li><a href="#copy-table">Copy a table to another database</a></li><li><a href="#dumps">Dumps</a></li><li><a href="#related">Export with related rows</a></li></ul></li><li><a href="test-data.html">Test data</a></li></ul>
 <h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
 <h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
 <h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Windows, tabs and panels</a></li><li><a href="search.html">Search</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
 <h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
 <p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Import and export</h1><p>Between a database and a file, or from one database straight into another.</p>
+<section><h1>Import and export</h1>
 </section>
 <section id="export"><h2>Export rows</h2><aside><p>Button with an arrow, above a table or result</p></aside>
-<p>Choose a format and a file. ripgrip writes all rows of the query, not only the loaded ones. There are CSV, TSV, Excel, JSON, SQL inserts, Markdown, HTML and XML.</p></section>
+<p>Choose a format and a file. All rows of the query are exported, not only the loaded rows. The formats are CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML and XML.</p></section>
 <section id="copy"><h2>Copy rows</h2>
-<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copies the selected cells for a spreadsheet. <b>Copy Rows As</b> in the context menu has the other formats, and <b>Copy for IN</b> makes a list for a condition:</p>
+<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copies the selected cells in a format that you can paste into a spreadsheet. For other formats, right-click and choose <b>Copy Rows As</b>. <b>Copy for IN</b> copies the values as a list for an <code>IN</code> condition:</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Import a file</h2><aside><p>Right-click a table <i>›</i> Import File</p></aside>
-<p>ripgrip reads CSV files and the sheets of Excel and LibreOffice. It matches the columns by name, and you correct what it didn't find. Either all rows are imported or none, and an error names the line.</p>
+<p>You can import CSV files and Excel or LibreOffice sheets. Columns are matched by name, and you can assign the others yourself. If there is an error, no rows are imported, and ripgrip shows the line with the error.</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="A CSV file, with a column of the table for each field" loading="lazy"></picture>
-<p>To make a new table from a file, right-click a schema and choose <b>Import File as New Table</b>. Names and types come from the file.</p></section>
-<section id="csv"><h2>Your own CSV formats</h2><aside><p>File <i>›</i> CSV Formats</p></aside>
-<p>For files with another delimiter, quotes or encoding. The sample below shows what the file will look like.</p>
+<p>To create a new table from a file, right-click a schema and choose <b>Import File as New Table</b>. The column names and types are determined from the file.</p></section>
+<section id="csv"><h2>CSV formats</h2><aside><p>File <i>›</i> CSV Formats</p></aside>
+<p>You can create formats with a different delimiter, quote character or encoding. The example shows the result of the current settings.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="A format with semicolons" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copy a table to another database</h2><aside><p>Right-click a table <i>›</i> Copy Table to</p></aside>
-<p>Works between different kinds of databases as well, for example from PostgreSQL to SQLite. You can also drag the table onto the other data source.</p>
-<p>The columns, primary key and indexes come along. Foreign keys, checks and triggers don't.</p>
-<p>A result can be copied the same way: <b>Table of a Data Source…</b> in its menu for exports.</p></section>
+<p>The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to the other data source.</p>
+<p>Columns, the primary key and indexes are copied. Foreign keys, check constraints and triggers are not copied.</p>
+<p>To copy a query result, open its export menu and choose <b>Table of a Data Source</b>.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Right-click a schema or table <i>›</i> Dump to SQL File</p></aside>
-<p>Writes a <code>.sql</code> file with the structure, the rows, or both. If <code>pg_dump</code> or <code>mysqldump</code> is installed, ripgrip can also use that. <b>Restore a Backup…</b> reads such files back, and <b>Run SQL File…</b> runs any other script.</p></section>
+<p>A dump saves the structure, the rows or both as a <code>.sql</code> file. If <code>pg_dump</code> or <code>mysqldump</code> is installed, you can use it for the dump. To restore a dump, choose <b>Restore a Backup</b>. To run other scripts, choose <b>Run SQL File</b>.</p></section>
 <section id="related"><h2>Export with related rows</h2><aside><p>Right-click a row <i>›</i> Export with Related Rows</p></aside>
-<p>Takes a few rows and everything that belongs to them, for example an order with its customer, its items and their products. That is handy for rebuilding a bug from production on your own computer.</p>
+<p>This exports the selected rows together with the rows that are linked to them by foreign keys. For an order, these are the customer, the order items and the products. You can use it to copy a small part of a production database to a test database.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="One order, with rows of three more tables" loading="lazy"></picture>
-<p>Tables with a pale tick are needed, as other rows refer to them. The rest is up to you. Under <b>Mask Values</b> you choose the columns that get made-up values, such as names and emails.</p>
-<p class="note">For PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server and SQLite. ripgrip only follows foreign keys.</p></section>
-<footer><a href="charts.html" rel="prev">Charts, maps and summaries</a><a href="test-data.html" rel="next">Test data</a></footer>
+<p>Tables with a pale tick are required because other rows refer to them. You can choose the other tables. If you choose columns in <b>Mask Values</b>, their values are replaced with made-up names, emails or other data.</p>
+<p class="note">This works for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server and SQLite. Only foreign keys are followed.</p></section>
+<footer><a href="charts.html" rel="prev">Charts, maps and column summary</a><a href="test-data.html" rel="next">Test data</a></footer>
 </main>
 </body>
 </html>

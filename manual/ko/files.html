@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>파일 – ripgrip 설명서</title>
-<meta name="description" content="폴더에 있는 스크립트, 그리고 지금까지 쓴 내용의 이전 버전.">
+<meta name="description" content="파일 › SQL 파일 열기">
 <link rel="alternate" hreflang="en" href="../files.html">
 <link rel="alternate" hreflang="de" href="../de/files.html">
 <link rel="alternate" hreflang="es" href="../es/files.html">
@@ -39,31 +39,31 @@
 <input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
 <div id="nav-pages">
-<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>기본</h2><ul><li><a href="start.html">시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
 <h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
 <h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
 <h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
 <h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html" aria-current=page>파일</a><ul><li><a href="#open">열기와 저장</a></li><li><a href="#folders">폴더</a></li><li><a href="#versions">이전 버전</a></li></ul></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 패널</a></li><li><a href="search.html">검색</a></li><li><a href="files.html" aria-current=page>파일</a><ul><li><a href="#open">파일 열기와 저장</a></li><li><a href="#folders">폴더</a></li><li><a href="#versions">이전 내용 복원</a></li></ul></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
 <h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
 <p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>파일</h1><p>폴더에 있는 스크립트, 그리고 지금까지 쓴 내용의 이전 버전.</p>
+<section><h1>파일</h1>
 </section>
-<section id="open"><h2>열기와 저장</h2><aside><p>파일 <i>›</i> SQL 파일 열기</p><p><kbd class="mac">⌘O</kbd><kbd class="pc">Ctrl+O</kbd> <kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd></p></aside>
-<p>파일을 창에 끌어다 놓거나, 터미널이나 파일 관리자에서 엽니다. 어느 데이터 소스에서 실행할지는 오른쪽 위에서 고릅니다.</p>
-<p>다른 프로그램이 파일을 바꾸면 다시 불러옵니다. 나도 바꿨다면 어느 쪽을 쓸지 묻습니다.</p>
-<p>상태 표시줄에 인코딩과 줄 끝이 나옵니다. 누르면 바꿀 수 있습니다.</p></section>
+<section id="open"><h2>파일 열기와 저장</h2><aside><p>파일 <i>›</i> SQL 파일 열기</p><p><kbd class="mac">⌘O</kbd><kbd class="pc">Ctrl+O</kbd> <kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd></p></aside>
+<p>파일을 창으로 끌어다 놓거나 터미널, 파일 관리자에서 열 수 있습니다. 파일을 실행할 데이터 소스는 오른쪽 위에서 선택합니다.</p>
+<p>다른 프로그램이 파일을 변경하면 자동으로 다시 불러옵니다. ripgrip에서도 파일을 수정했다면 어느 쪽을 사용할지 선택할 수 있습니다.</p>
+<p>상태 표시줄에 인코딩과 줄바꿈 형식이 표시됩니다. 변경하려면 해당 항목을 누릅니다.</p></section>
 <section id="folders"><h2>폴더</h2><aside><p>파일 <i>›</i> 폴더 붙이기</p></aside>
-<p>붙인 폴더는 <b>파일</b> 패널에 나옵니다. 파일을 만들고, 이름을 바꾸고, 삭제할 수 있습니다.</p></section>
-<section id="versions"><h2>이전 버전</h2><aside><p>편집 <i>›</i> 이전 내용</p></aside>
-<p>콘솔과 파일의 이전 내용을 30일 동안, 1분에 하나까지 남깁니다. 지금 내용과 비교해서 줄 단위로, 또는 전부 되돌립니다.</p>
-<p>삭제한 파일도 살릴 수 있습니다. 같은 이름으로 빈 파일을 만든 다음 여세요.</p></section>
-<footer><a href="search.html" rel="prev">찾기</a><a href="settings.html" rel="next">설정</a></footer>
+<p>추가한 폴더는 <b>파일</b> 패널에 표시됩니다. 패널에서 파일을 만들고, 이름을 바꾸고, 삭제할 수 있습니다.</p></section>
+<section id="versions"><h2>이전 내용 복원</h2><aside><p>편집 <i>›</i> 이전 내용</p></aside>
+<p>콘솔과 파일의 이전 내용은 1분에 최대 하나씩 30일 동안 보관됩니다. 현재 내용과 비교해서 필요한 줄만 복원하거나 전체를 복원할 수 있습니다.</p>
+<p>삭제한 파일을 복원하려면 같은 이름으로 빈 파일을 만든 다음 이전 내용을 엽니다.</p></section>
+<footer><a href="search.html" rel="prev">검색</a><a href="settings.html" rel="next">설정</a></footer>
 </main>
 </body>
 </html>

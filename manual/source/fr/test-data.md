@@ -1,15 +1,17 @@
 # Données de test
-Remplit une table de lignes inventées qui respectent ses types et ses règles.
 
 where: Clic droit sur une table > Générer des données de test
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
+Vous pouvez remplir une table avec des lignes générées qui respectent les types de ses colonnes et ses contraintes.
+
 ![Les valeurs pour chaque colonne d’une table](test-data)
 
-ripgrip devine d’après le nom d’une colonne ce qu’elle doit contenir : noms, e-mails, villes, dates. Corrigez là où il se trompe, et fixez la part de
-valeurs NULL. Les noms peuvent être anglais ou coréens.
+ripgrip choisit le type de valeur d’après le nom de la colonne, par exemple des noms, des adresses e-mail, des villes ou des dates. Vous pouvez
+modifier ce choix pour chaque colonne et définir le pourcentage de valeurs NULL. Les noms peuvent être anglais ou coréens.
 
-Les clés étrangères pointent vers des lignes existantes : remplissez donc les clients avant les commandes. Les colonnes uniques le restent.
+Les clés étrangères utilisent les valeurs de lignes existantes. Remplissez donc d’abord la table référencée. Les valeurs des colonnes uniques ne se
+répètent pas.
 
-: Jusqu’à 1 000 000 de lignes à la fois, en une transaction. Des contraintes `CHECK` complexes et des triggers peuvent refuser les lignes. Aucune n’est
-alors ajoutée.
+: Vous pouvez ajouter jusqu’à 1 000 000 de lignes en une transaction. Si une contrainte `CHECK` ou un trigger refuse une ligne, aucune ligne n’est
+ajoutée.

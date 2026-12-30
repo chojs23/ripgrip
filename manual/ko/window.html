@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>창, 탭, 화면 나누기 – ripgrip 설명서</title>
-<meta name="description" content="작업 화면을 내게 맞게 배치합니다.">
+<title>창, 탭, 패널 – ripgrip 설명서</title>
+<meta name="description" content="⇧⌘] ⇧⌘[ ⌃ Tab">
 <link rel="alternate" hreflang="en" href="../window.html">
 <link rel="alternate" hreflang="de" href="../de/window.html">
 <link rel="alternate" hreflang="es" href="../es/window.html">
@@ -39,38 +39,38 @@
 <input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
 <div id="nav-pages">
-<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>기본</h2><ul><li><a href="start.html">시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
 <h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
 <h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
 <h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
 <h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>앱</h2><ul><li><a href="window.html" aria-current=page>창, 탭, 화면 나누기</a><ul><li><a href="#tabs">탭</a></li><li><a href="#splits">화면 나누기</a></li><li><a href="#windows">창 여러 개</a></li><li><a href="#panels">패널</a></li><li><a href="#focus">넓게 쓰기</a></li></ul></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html" aria-current=page>창, 탭, 패널</a><ul><li><a href="#tabs">탭</a></li><li><a href="#splits">화면 나누기</a></li><li><a href="#windows">새 창에서 탭 열기</a></li><li><a href="#panels">패널</a></li><li><a href="#focus">집중 모드와 확대</a></li></ul></li><li><a href="search.html">검색</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
 <h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
 <p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>창, 탭, 화면 나누기</h1><p>작업 화면을 내게 맞게 배치합니다.</p>
+<section><h1>창, 탭, 패널</h1>
 </section>
 <section id="tabs"><h2>탭</h2><aside><p><kbd class="mac">⇧⌘]</kbd><kbd class="pc">Ctrl+Page Down</kbd> <kbd class="mac">⇧⌘[</kbd><kbd class="pc">Ctrl+Page Up</kbd> <kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd></p></aside>
-<p>탭을 끌면 순서가 바뀝니다. 우클릭해서 고정하면 다른 탭을 닫을 때 남습니다. <kbd class="mac">⇧⌘T</kbd><kbd class="pc">Ctrl+Shift+T</kbd> 키는 마지막으로 닫은 탭을 다시 엽니다.</p>
-<p><kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd> 키로 최근 탭을 오갑니다. 운영체제에서 창을 바꾸는 것과 같습니다.</p>
-<picture><source srcset="images/switcher-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/switcher.webp" width="680" height="190" alt="테이블 세 개를 오가는 목록" loading="lazy"></picture>
-<p>ripgrip을 다시 켜도 탭은 그대로 있습니다.</p></section>
+<p>탭을 끌어서 순서를 바꿀 수 있습니다. 다른 탭을 모두 닫을 때 남겨 둘 탭은 우클릭해서 고정합니다. 마지막으로 닫은 탭을 다시 열려면 <kbd class="mac">⇧⌘T</kbd><kbd class="pc">Ctrl+Shift+T</kbd> 키를 누릅니다.</p>
+<p><kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd> 키를 누르면 최근에 사용한 탭으로 전환할 수 있습니다.</p>
+<picture><source srcset="images/switcher-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/switcher.webp" width="680" height="190" alt="테이블 세 개가 있는 탭 전환 목록" loading="lazy"></picture>
+<p>열려 있던 탭은 ripgrip을 다시 시작하면 복원됩니다.</p></section>
 <section id="splits"><h2>화면 나누기</h2><aside><p>창 <i>›</i> 나누기</p></aside>
-<p>탭을 창 가장자리로 끌면 화면이 나뉩니다. <b>오른쪽으로 나누기</b>는 같은 탭을 양쪽에 보여 줍니다. 긴 스크립트의 처음과 끝을 같이 볼 때 좋습니다.</p>
+<p>탭을 창 가장자리로 끌면 화면이 나뉩니다. <b>오른쪽으로 나누기</b>를 선택하면 같은 탭이 양쪽에 표시됩니다.</p>
 <picture><source srcset="images/split-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/split.webp" width="1212" height="420" alt="콘솔 옆에 연 테이블" loading="lazy"></picture></section>
-<section id="windows"><h2>창 여러 개</h2><aside><p>창 <i>›</i> 새 창에서 탭 열기</p><p><kbd class="mac">⇧F4</kbd><kbd class="pc">Shift+F4</kbd></p></aside>
-<p>탭을 창 밖으로 끌면 새 창이 됩니다. 두 번째 모니터에 띄울 때 쓰세요.</p></section>
+<section id="windows"><h2>새 창에서 탭 열기</h2><aside><p>창 <i>›</i> 새 창에서 탭 열기</p><p><kbd class="mac">⇧F4</kbd><kbd class="pc">Shift+F4</kbd></p></aside>
+<p>탭을 창 밖으로 끌면 새 창에서 열립니다.</p></section>
 <section id="panels"><h2>패널</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd> <kbd class="mac">⌘2</kbd><kbd class="pc">Ctrl+2</kbd> <kbd class="mac">⌘6</kbd><kbd class="pc">Ctrl+6</kbd> <kbd class="mac">⌘7</kbd><kbd class="pc">Ctrl+7</kbd> <kbd class="mac">⌘8</kbd><kbd class="pc">Ctrl+8</kbd></p></aside>
-<p>왼쪽과 오른쪽 가장자리의 버튼으로 패널을 엽니다. <kbd class="mac">⇧⌘F12</kbd><kbd class="pc">Ctrl+Shift+F12</kbd> 키는 모두 숨기고, 다시 누르면 되돌립니다.</p>
-<div class="table"><table><thead><tr><th>패널</th><th>내용</th></tr></thead><tbody><tr><td><b>데이터베이스 탐색기</b></td><td>데이터 소스와 테이블</td></tr><tr><td><b>파일</b></td><td>스크립트가 있는 폴더</td></tr><tr><td><b>북마크</b></td><td>표시해 둔 자리</td></tr><tr><td><b>문제</b></td><td>열린 스크립트의 문제</td></tr><tr><td><b>구조</b></td><td>스크립트의 문장이나 테이블의 컬럼</td></tr><tr><td><b>데이터베이스 출력</b></td><td>출력과 결과</td></tr><tr><td><b>알림</b></td><td>지난 메시지</td></tr></tbody></table></div></section>
-<section id="focus"><h2>넓게 쓰기</h2><aside><p>보기 <i>›</i> 집중 모드</p></aside>
-<p><b>집중 모드</b>는 탭만 남기고 화면을 채웁니다. <b>발표 모드</b>는 글자까지 크게 합니다.</p>
-<p><kbd class="mac">⌃⌥=</kbd><kbd class="pc">Alt+Shift+=</kbd> <kbd class="mac">⌃⌥-</kbd><kbd class="pc">Alt+Shift+-</kbd> 키는 전체 크기를, <kbd class="mac">⌃⇧.</kbd><kbd class="pc">Ctrl+Shift+.</kbd> <kbd class="mac">⌃⇧,</kbd><kbd class="pc">Ctrl+Shift+,</kbd> 키는 SQL과 데이터의 글자 크기만 바꿉니다.</p></section>
-<footer><a href="dynamodb.html" rel="prev">DynamoDB</a><a href="search.html" rel="next">찾기</a></footer>
+<p>창의 왼쪽과 오른쪽 가장자리에 있는 버튼으로 패널을 엽니다. <kbd class="mac">⇧⌘F12</kbd><kbd class="pc">Ctrl+Shift+F12</kbd> 키를 누르면 모든 패널이 숨겨지고, 다시 누르면 표시됩니다.</p>
+<div class="table"><table><thead><tr><th>패널</th><th>내용</th></tr></thead><tbody><tr><td><b>데이터베이스 탐색기</b></td><td>데이터 소스와 테이블</td></tr><tr><td><b>파일</b></td><td>추가한 폴더</td></tr><tr><td><b>북마크</b></td><td>북마크한 줄과 탭</td></tr><tr><td><b>문제</b></td><td>열린 스크립트의 문제</td></tr><tr><td><b>구조</b></td><td>스크립트의 문장 또는 테이블의 컬럼</td></tr><tr><td><b>데이터베이스 출력</b></td><td>출력과 쿼리 결과</td></tr><tr><td><b>알림</b></td><td>지난 메시지</td></tr></tbody></table></div></section>
+<section id="focus"><h2>집중 모드와 확대</h2><aside><p>보기 <i>›</i> 집중 모드</p></aside>
+<p><b>집중 모드</b>에서는 탭만 전체 화면으로 표시됩니다. <b>발표 모드</b>에서는 글자와 버튼도 더 커집니다.</p>
+<p>창 전체의 크기는 <kbd class="mac">⌃⌥=</kbd><kbd class="pc">Alt+Shift+=</kbd> <kbd class="mac">⌃⌥-</kbd><kbd class="pc">Alt+Shift+-</kbd> 키로, SQL과 데이터의 글자 크기는 <kbd class="mac">⌃⇧.</kbd><kbd class="pc">Ctrl+Shift+.</kbd> <kbd class="mac">⌃⇧,</kbd><kbd class="pc">Ctrl+Shift+,</kbd> 키로 조절합니다.</p></section>
+<footer><a href="dynamodb.html" rel="prev">DynamoDB</a><a href="search.html" rel="next">검색</a></footer>
 </main>
 </body>
 </html>

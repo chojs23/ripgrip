@@ -1,29 +1,31 @@
 # Query console
-A console is a text full of SQL that belongs to a data source. It is saved while you type and is there again after a restart.
+
+You write and run SQL in a console. Each console belongs to a data source. The text is saved automatically.
 
 ![A console after three statements, one of them with an error](console-ran)
 
-## Run
+## Run statements #run
 menu: Run > Execute or Submit
 key: run
 
-{run} runs the statement at the caret, or what you have selected. The green frame shows it before you press the key.
+{run} runs the statement at the caret, or the selected text. The statement that will run has a green frame.
 
-Afterwards there is a mark beside each statement that ran, and its time behind it. Hover over the mark of a failed one to
-read the error. Both disappear when you change the statement.
+After the statement has run, its status is shown in front of it and the elapsed time after it. If a statement fails, hover
+over the status icon to read the error. The status and the time disappear when you edit the statement.
 
-Inside a subquery, ripgrip asks which part you mean:
+If the caret is in a subquery, ripgrip asks which part to run.
 
 ![The choice between the subquery and the whole statement](console-choose)
 
-In **Settings** > **SQL Editor** you can set that it always takes the whole statement, the innermost query, everything from the
-caret on, or the whole text.
+To always run the same part, go to **Settings** > **SQL Editor** and choose the whole statement, the innermost query,
+everything from the caret, or the whole text.
 
-The square button beside the green arrow stops a query.
+To stop a query, click the square button beside the green arrow.
 
 ## Results
 
-Each query has its own tab at the bottom, named after its table. A comment above the query gives it a better name:
+The result of each query opens in a tab below the console. The tab is named after the table. To use another name, write a
+comment above the query.
 
 ```sql
 -- Best customers since July
@@ -33,48 +35,51 @@ Each query has its own tab at the bottom, named after its table. A comment above
 > GROUP BY customer_id;|>
 ```
 
-The next run replaces the results. Right-click a tab and choose **Pin Tab** to keep one, or **Open in New Tab** to
-give it a tab of its own. **Compare With…** shows the differences to another result.
+When you run the query again, the result is replaced. To keep a result, right-click its tab and choose **Pin Tab**. **Open in
+New Tab** moves the result to its own tab, and **Compare With…** compares it with another result.
 
-If a query reads from one table and has its primary key, you can [edit](editing) the result.
+If a query reads from one table and the result includes the primary key, you can [edit](editing) the rows.
 
-## Results below their statements #below
+## Results below statements #below
 menu: Run > Results Below Their Statements
 
-This shows up to 10 rows of each result inside the text, like a notebook. The button at the corner moves a result to the panel.
+With this option, up to 10 rows of each result are shown directly below the statement. To show the result in the panel
+instead, click the button in its corner.
 
 ![Two queries, each with its result below it](console-below)
 
 ## Transactions
 
-**Tx: Auto** commits each statement by itself. Switch to **Tx: Manual**, and nothing is final until you click the check mark. The arrow
-beside it rolls everything back. ripgrip reminds you of a transaction that you leave open.
+With **Tx: Auto**, each statement is committed immediately. With **Tx: Manual**, you commit with the check mark button and
+roll back with the arrow button beside it. If you leave a transaction open, ripgrip shows a reminder.
 
 ## Session and schema
 
-The list at the top right sets the schema that names without a prefix belong to. `USE` and `SET search_path` change it, too.
+Select the default schema in the list at the top right. `USE` and `SET search_path` change it too.
 
-A click on the data source lets the console run on another one, or in the session of another console. Two consoles in one session
-share their temporary tables and transactions.
+Click the name of the data source to use the console with another data source or with the session of another console.
+Consoles with the same session share temporary tables and transactions.
 
 ## Parameters
 
-A query with `:name`, `?` or `$1` asks for the values. The next time, your last values are filled in already.
+If a query contains `:name`, `?` or `$1`, ripgrip asks for the values when you run it. The values from the last run are
+filled in.
 
 ![Two parameters, and the query with their values](console-parameters)
 
-Values are quoted as they need to be. Tick **SQL** to put in an expression such as `now()`. For other forms, such as
-`${name}`, add an example in the settings.
+Quotes are added automatically. To enter an expression such as `now()`, tick **SQL**. If you use another format such as
+`${name}`, add an example of it in the settings.
 
 ## History
 menu: Run > Query History
 key: history
 
-Everything you have run on this data source, newest first. {=enter} puts a query into the console.
+The history lists all queries that were run on the data source, with the latest first. Press {=enter} to insert a query into
+the console.
 
 ![Earlier queries, and a preview of the selected one](console-history)
 
 ## Output
 
-The tab **Output** lists every statement with its time, the number of rows, and the messages of the server.
-**SQL Log** in the menu **Run** also has the queries that ripgrip itself sends.
+The **Output** tab lists the executed statements with the elapsed time, the number of rows and the messages of the server. To
+see the queries that ripgrip sends itself, open **SQL Log** in the **Run** menu.

@@ -1,17 +1,17 @@
 # Bases de datos compatibles
-Qué funciona con cada base de datos.
 
-Explorar, consultar, editar, dibujar gráficos y exportar funciona con todas. [MongoDB](mongodb), [Redis](redis) y [DynamoDB](dynamodb) tienen
-página propia. Para las demás:
+La exploración, las consultas, la edición, los gráficos y la exportación funcionan con todas las bases de datos compatibles. La tabla
+muestra qué bases de datos admiten las demás funciones. [MongoDB](mongodb), [Redis](redis) y [DynamoDB](dynamodb) se describen en sus
+propias páginas.
 
 | | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | SQL Server |
 | --- | --- | --- | --- | --- | --- | --- |
 | [Deshacer cambios ejecutados](safe-changes#undo) | sí | sí | | sí | sí | sí |
 | [Planes medidos](plans#measure) | sí | sí | | sí | | sí |
 | [Depurador](debugger) | sí | | | | | |
-| [Modificar tablas en un diálogo](schemas) | sí | sí | en parte | sí | sí | sí |
+| [Modificar tablas en un cuadro de diálogo](schemas) | sí | sí | parcialmente | sí | sí | sí |
 | [Diagramas](diagrams) | sí | sí | sí | sí | sí | sí |
-| [Comparar estructura](compare#structure) | sí | sí | | sí | sí | sí |
+| [Comparar estructuras](compare#structure) | sí | sí | | sí | sí | sí |
 | [Volcados](import-export#dumps) | sí | sí | | sí | sí | sí |
 | [Datos de prueba](test-data) | sí | sí | | sí | sí | sí |
 | [Buscar en los datos](search#in-data) | sí | sí | sí | sí | sí | sí |
@@ -20,16 +20,14 @@ página propia. Para las demás:
 | [Bloqueos](status#locks) | sí | sí | sí | sí | | sí |
 | [Orígenes de datos combinados](data-sources#joined) | sí | sí | sí | sí | sí | sí |
 
-## Versiones
+## Versiones probadas
 
 ripgrip se prueba con PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 y 11.8, SQL Server 2022, MongoDB 8, Redis 5 a 8 y DynamoDB
 Local.
 
-## Redshift
+La compatibilidad con Redshift se basa en la documentación de Redshift. Todavía no se ha probado con un clúster real.
 
-La compatibilidad con Redshift se escribió a partir de su documentación. Aún no se ha probado con un clúster real.
+## Autenticación
 
-## Inicio de sesión
-
-Todas las bases de datos admiten usuario y contraseña, certificado si el servidor lo permite, y SSH. No se admiten los inicios de sesión
-de Windows y Kerberos, Microsoft Entra ni IAM para RDS y Redshift.
+Puede iniciar sesión con usuario y contraseña, o con un certificado si el servidor lo admite. SSH funciona con todas las bases de datos. No se
+admiten los inicios de sesión de Windows y Kerberos, Microsoft Entra ni IAM para RDS y Redshift.

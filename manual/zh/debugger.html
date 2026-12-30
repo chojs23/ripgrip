@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>调试器 – ripgrip 手册</title>
-<meta name="description" content="逐步运行 PL/pgSQL 函数，并查看其中的变量。">
+<meta name="description" content="调试器可以逐行运行 PL/pgSQL 函数、存储过程和触发器，并检查其中的变量。">
 <link rel="alternate" hreflang="en" href="../debugger.html">
 <link rel="alternate" hreflang="de" href="../de/debugger.html">
 <link rel="alternate" hreflang="es" href="../es/debugger.html">
@@ -39,33 +39,33 @@
 <input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
-<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html" aria-current=page>调试器</a><ul><li><a href="#prepare">首次使用之前</a></li><li><a href="#debug">调试例程</a></li></ul></li></ul>
+<h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html" aria-current=page>调试器</a><ul><li><a href="#prepare">前提条件</a></li><li><a href="#debug">调试例程</a></li></ul></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
 <h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
 <p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>调试器</h1><p>逐步运行 PL/pgSQL 函数，并查看其中的变量。</p>
-</section>
-<section id="prepare"><h2>首次使用之前</h2>
+<section><h1>调试器</h1>
+<p>调试器可以逐行运行 PL/pgSQL 函数、存储过程和触发器，并检查其中的变量。</p></section>
+<section id="prepare"><h2>前提条件</h2>
 <p class="for">PostgreSQL</p>
-<p>服务器需要扩展 <code>pldbgapi</code>，创建它通常需要超级用户权限：</p>
+<p>服务器需要安装 <code>pldbgapi</code> 扩展。安装该扩展通常需要超级用户权限。</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
-<p>很多安装包自带这个扩展，但大多数云数据库没有。</p></section>
+<p>大多数 PostgreSQL 安装程序包含此扩展，大多数云数据库不支持此扩展。</p></section>
 <section id="debug"><h2>调试例程</h2><aside><p>右键单击例程 <i>›</i> 调试</p><p><kbd>F9</kbd></p></aside>
-<ol><li>单击行号旁边设置断点。</li><li>检查调用例程的 SQL，并填写参数。对于触发器，写一条会触发它的语句。</li><li>按 <kbd>F9</kbd>。</li></ol>
-<p>运行到第一个断点时停下。下方显示变量和调用堆栈，变量的值可以修改。</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>下一行</td></tr><tr><td><kbd>F7</kbd></td><td>进入这一行调用的例程</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>跳出当前例程</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>运行到光标处</td></tr><tr><td><kbd>F9</kbd></td><td>运行到下一个断点</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>停止</td></tr></tbody></table></div>
-<p>勾选<b>结束时撤销更改</b>后，例程写入的所有内容都会回滚。</p>
-<p class="note">不显示 record 类型的变量。自带 <code>COMMIT</code> 的存储过程不能与撤销一起使用。</p></section>
-<footer><a href="safe-changes.html" rel="prev">避免误操作</a><a href="tables.html" rel="next">表</a></footer>
+<ol><li>单击行号旁边的位置，设置断点。</li><li>检查调用例程的 SQL，并填写参数。对于触发器，请输入会触发该触发器的语句。</li><li>按 <kbd>F9</kbd>。</li></ol>
+<p>例程在第一个断点处暂停，下方显示变量和调用堆栈。变量的值可以更改。</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>转到下一行</td></tr><tr><td><kbd>F7</kbd></td><td>进入被调用的例程</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>跳出例程</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>运行到光标处</td></tr><tr><td><kbd>F9</kbd></td><td>运行到下一个断点</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>停止</td></tr></tbody></table></div>
+<p>如果勾选<b>结束时撤销更改</b>，例程所做的所有更改都会回滚。</p>
+<p class="note">不显示 record 类型的变量。启用撤销选项时，不能运行包含 <code>COMMIT</code> 的存储过程。</p></section>
+<footer><a href="safe-changes.html" rel="prev">确认和撤销更改</a><a href="tables.html" rel="next">表</a></footer>
 </main>
 </body>
 </html>

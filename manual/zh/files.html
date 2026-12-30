@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>文件 – ripgrip 手册</title>
-<meta name="description" content="文件夹中的脚本，以及所写内容的历史版本。">
+<meta name="description" content="文件 › 打开 SQL 文件">
 <link rel="alternate" hreflang="en" href="../files.html">
 <link rel="alternate" hreflang="de" href="../de/files.html">
 <link rel="alternate" hreflang="es" href="../es/files.html">
@@ -39,30 +39,30 @@
 <input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
-<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html" aria-current=page>文件</a><ul><li><a href="#open">打开和保存</a></li><li><a href="#folders">文件夹</a></li><li><a href="#versions">历史版本</a></li></ul></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html" aria-current=page>文件</a><ul><li><a href="#open">打开和保存文件</a></li><li><a href="#folders">文件夹</a></li><li><a href="#versions">历史版本</a></li></ul></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
 <h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
 <p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>文件</h1><p>文件夹中的脚本，以及所写内容的历史版本。</p>
+<section><h1>文件</h1>
 </section>
-<section id="open"><h2>打开和保存</h2><aside><p>文件 <i>›</i> 打开 SQL 文件</p><p><kbd class="mac">⌘O</kbd><kbd class="pc">Ctrl+O</kbd> <kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd></p></aside>
-<p>把文件拖到窗口上，或从终端和文件管理器中打开。在右上角选择文件要在哪个数据源上运行。</p>
-<p>如果其他程序更改了文件，ripgrip 会重新加载。如果在 ripgrip 中也改过，则会询问保留哪个版本。</p>
-<p>状态栏显示文件的编码和换行符，单击即可转换。</p></section>
+<section id="open"><h2>打开和保存文件</h2><aside><p>文件 <i>›</i> 打开 SQL 文件</p><p><kbd class="mac">⌘O</kbd><kbd class="pc">Ctrl+O</kbd> <kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd></p></aside>
+<p>可以将文件拖到窗口中，也可以从终端或文件管理器中打开文件。在右上角为文件选择数据源。</p>
+<p>如果其他程序更改了文件，ripgrip 会重新加载该文件。如果在 ripgrip 中也更改过该文件，则会询问保留哪个版本。</p>
+<p>状态栏显示文件的编码和换行符，单击即可更改。</p></section>
 <section id="folders"><h2>文件夹</h2><aside><p>文件 <i>›</i> 添加文件夹</p></aside>
-<p>添加的文件夹显示在<b>文件列表</b>面板中，可以在那里新建、重命名和删除文件。</p></section>
+<p>添加的文件夹显示在<b>文件列表</b>面板中。在该面板中可以新建、重命名和删除文件。</p></section>
 <section id="versions"><h2>历史版本</h2><aside><p>编辑 <i>›</i> 历史版本</p></aside>
-<p>ripgrip 会将控制台和文件的历史版本保留 30 天，每分钟最多一个。可以把某个版本与当前文本对比，恢复其中几行或全部内容。</p>
-<p>误删的文件也能这样找回：新建一个同名的空文件即可。</p></section>
+<p>ripgrip 会将控制台和文件的历史版本保留 30 天，每分钟最多保留一个版本。可以将历史版本与当前文本对比，并恢复其中的个别行或全部文本。</p>
+<p>如需恢复已删除的文件，请新建一个同名的空文件，然后打开该文件的历史版本。</p></section>
 <footer><a href="search.html" rel="prev">查找</a><a href="settings.html" rel="next">设置</a></footer>
 </main>
 </body>

@@ -1,50 +1,51 @@
-# Fenêtre, onglets et volets
-Comment organiser votre espace de travail.
+# Fenêtres, onglets et panneaux
 
 ## Onglets
 key: tab.next tab.previous switcher
 
-Glissez les onglets pour changer leur ordre. Un clic droit permet d’en épingler un, qui reste alors quand vous fermez les autres. {tab.reopen} rouvre le
-dernier onglet fermé.
+Pour déplacer un onglet, faites-le glisser. Pour qu’un onglet reste ouvert lorsque vous fermez les autres, faites un clic droit dessus et épinglez-le.
+{tab.reopen} rouvre le dernier onglet fermé.
 
-{switcher} passe d’un onglet récent à l’autre, comme le sélecteur d’applications du système.
+{switcher} permet de passer d’un onglet utilisé récemment à un autre.
 
 ![Le sélecteur avec trois tables](switcher)
 
-Les onglets sont de nouveau là au démarrage suivant.
+Les onglets ouverts sont rétablis au démarrage de ripgrip.
 
-## Volets
+## Division de la fenêtre
 menu: Fenêtre > Diviser
 
-Glissez un onglet vers un bord de la fenêtre pour la diviser. **Diviser à droite** montre le même onglet deux fois, par exemple le début et la fin d’un
-long script.
+Pour diviser la fenêtre, faites glisser un onglet vers l’un de ses bords. **Diviser à droite** affiche le même onglet des deux côtés.
 
 ![Une console à côté d’une table](split)
 
-## Plusieurs fenêtres
+## Ouverture d’un onglet dans une nouvelle fenêtre
 menu: Fenêtre > Ouvrir l’onglet dans une nouvelle fenêtre
 key: tab.window
 
-Glissez un onglet hors de la fenêtre pour lui en donner une à lui, par exemple sur un deuxième écran.
+Pour ouvrir un onglet dans une nouvelle fenêtre, faites-le glisser hors de la fenêtre actuelle.
 
 ## Panneaux
 key: explorer bookmarks problems structure output
 
-Les boutons aux bords gauche et droit ouvrent les panneaux. {panels.hide} les masque tous, puis les fait revenir.
+Les boutons situés sur les bords gauche et droit de la fenêtre ouvrent les panneaux. {panels.hide} masque tous les panneaux. Appuyez de nouveau sur ce
+raccourci pour les réafficher.
 
 | Panneau | Contenu |
 | --- | --- |
-| **Bases de données** | Les sources de données et leurs tables |
-| **Fichiers** | Les dossiers avec vos scripts |
-| **Signets** | Les endroits que vous avez marqués |
-| **Problèmes** | Ce qui ne va pas dans le script ouvert |
-| **Structure** | Les instructions du script, ou les colonnes de la table |
-| **Sortie de la base** | La sortie et les résultats |
-| **Notifications** | Les messages précédents |
+| **Bases de données** | Sources de données et tables |
+| **Fichiers** | Dossiers attachés |
+| **Signets** | Lignes et onglets marqués d’un signet |
+| **Problèmes** | Problèmes détectés dans le script ouvert |
+| **Structure** | Instructions du script ou colonnes de la table |
+| **Sortie de la base** | Sortie et résultats des requêtes |
+| **Notifications** | Messages précédents |
 
-## Moins de distractions
+## Mode concentration et zoom
 menu: Affichage > Mode concentration
 
-**Mode concentration** remplit l’écran avec vos onglets et masque le reste. **Mode présentation** agrandit en plus tout le contenu.
+La commande **Mode concentration** affiche uniquement les onglets, en plein écran. La commande **Mode présentation** agrandit en outre tout
+l’affichage.
 
-{zoom.in} et {zoom.out} changent la taille de tout, {text.larger} et {text.smaller} seulement celle du SQL et des données.
+{zoom.in} et {zoom.out} modifient la taille de l’ensemble de la fenêtre. {text.larger} et {text.smaller} ne modifient que la taille du texte SQL et
+des données.

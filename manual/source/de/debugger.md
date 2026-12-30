@@ -1,36 +1,37 @@
 # Debugger
-Führt eine PL/pgSQL-Funktion Schritt für Schritt aus und zeigt ihre Variablen.
 
-## Vor dem ersten Mal
+Mit dem Debugger können Sie Funktionen, Prozeduren und Trigger in PL/pgSQL zeilenweise ausführen und ihre Variablen prüfen.
+
+## Voraussetzungen
 for: PostgreSQL
 
-Der Server braucht die Erweiterung `pldbgapi`, und meist müssen Sie Superuser sein:
+Auf dem Server muss die Erweiterung `pldbgapi` installiert sein. Für die Installation sind in der Regel Superuser-Rechte erforderlich.
 
 ```sql
 CREATE EXTENSION pldbgapi;
 ```
 
-Vielen Installationspaketen liegt sie bei, den meisten Cloud-Datenbanken nicht.
+Die Erweiterung ist in den meisten Installationsprogrammen für PostgreSQL enthalten. Die meisten Cloud-Datenbanken unterstützen sie nicht.
 
-## Eine Routine debuggen
+## Routine debuggen
 where: Rechtsklick auf eine Routine > Debuggen
 key: debug.resume
 
 1. Klicken Sie neben eine Zeilennummer, um einen Haltepunkt zu setzen.
-2. Prüfen Sie das SQL, das die Routine aufruft, und tragen Sie die Argumente ein. Bei einem Trigger schreiben Sie eine Anweisung, die ihn auslöst.
+2. Prüfen Sie das SQL, das die Routine aufruft, und tragen Sie die Argumente ein. Bei einem Trigger geben Sie eine Anweisung ein, die ihn auslöst.
 3. Drücken Sie {debug.resume}.
 
-Am ersten Haltepunkt bleibt die Routine stehen. Darunter sehen Sie die Variablen und die Aufrufliste. Einer Variablen können Sie einen anderen Wert geben.
+Die Routine hält am ersten Haltepunkt an. Unten werden die Variablen und die Aufrufliste angezeigt. Die Werte der Variablen können Sie ändern.
 
 | | |
 | --- | --- |
-| {debug.over} | Nächste Zeile |
-| {debug.into} | Hinein in die Routine, die diese Zeile aufruft |
-| {debug.out} | Wieder heraus |
-| {debug.caret} | Weiter bis zum Cursor |
-| {debug.resume} | Weiter bis zum nächsten Haltepunkt |
-| {debug.stop} | Beenden |
+| {debug.over} | Zur nächsten Zeile wechseln |
+| {debug.into} | In die aufgerufene Routine wechseln |
+| {debug.out} | Routine verlassen |
+| {debug.caret} | Bis zum Cursor ausführen |
+| {debug.resume} | Bis zum nächsten Haltepunkt ausführen |
+| {debug.stop} | Debugging stoppen |
 
-Mit **Änderungen am Ende zurückrollen** wird alles, was die Routine geschrieben hat, wieder zurückgerollt.
+Wenn Sie **Änderungen am Ende zurückrollen** aktivieren, werden alle Änderungen der Routine zurückgerollt.
 
-: Record-Variablen werden nicht angezeigt. Eine Prozedur mit eigenem `COMMIT` läuft nicht, wenn am Ende zurückgerollt werden soll.
+: Record-Variablen werden nicht angezeigt. Prozeduren, die `COMMIT` enthalten, können mit dieser Option nicht ausgeführt werden.

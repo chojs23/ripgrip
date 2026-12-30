@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Finding things – ripgrip manual</title>
-<meta name="description" content="Four searches, depending on what you know.">
+<title>Search – ripgrip manual</title>
+<meta name="description" content="Navigate › Go to">
 <link rel="alternate" hreflang="de" href="de/search.html">
 <link rel="alternate" hreflang="es" href="es/search.html">
 <link rel="alternate" hreflang="fr" href="fr/search.html">
@@ -39,38 +39,38 @@
 <input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nothing found" hidden></div>
 <div id="nav-pages">
-<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Basics</h2><ul><li><a href="start.html">Getting started</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Confirming and undoing changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and column summary</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
 <h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
 <h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
 <h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html" aria-current=page>Finding things</a><ul><li><a href="#go-to">By name</a></li><li><a href="#command">A command</a></li><li><a href="#in-files">In files and consoles</a></li><li><a href="#in-data">In the rows of all tables</a></li><li><a href="#back">Go back</a></li><li><a href="#bookmarks">Bookmarks</a></li></ul></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Windows, tabs and panels</a></li><li><a href="search.html" aria-current=page>Search</a><ul><li><a href="#go-to">Tables, consoles and files</a></li><li><a href="#command">Commands</a></li><li><a href="#in-files">Text in files</a></li><li><a href="#in-data">Values in tables</a></li><li><a href="#back">Go back and forward</a></li><li><a href="#bookmarks">Bookmarks</a></li></ul></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
 <h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
 <p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Finding things</h1><p>Four searches, depending on what you know.</p>
+<section><h1>Search</h1>
 </section>
-<section id="go-to"><h2>By name</h2><aside><p>Navigate <i>›</i> Go to</p><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd></p></aside>
-<p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> finds tables, columns, consoles, recent files, commands and settings. A part of the name is enough.</p>
+<section id="go-to"><h2>Tables, consoles and files</h2><aside><p>Navigate <i>›</i> Go to</p><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd></p></aside>
+<p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> finds tables, columns, consoles, recent files, commands and settings by part of their name.</p>
 <picture><source srcset="images/go-to-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/go-to.webp" width="680" height="190" alt="Tables and columns with cust in their name" loading="lazy"></picture></section>
-<section id="command"><h2>A command</h2><aside><p>Help <i>›</i> Find Command</p><p><kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
-<p>Every command of ripgrip is here, also those without a shortcut or a button.</p></section>
-<section id="in-files"><h2>In files and consoles</h2><aside><p>Edit <i>›</i> Find in Files</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
-<p>Looks through your consoles and the folders in the panel <b>Files</b>, with regular expressions if you like. <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd> replaces. You see all places first, and can leave out single ones.</p></section>
-<section id="in-data"><h2>In the rows of all tables</h2><aside><p>Edit <i>›</i> Find in Data</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
-<p>You have a value and want to know where it is stored.</p>
+<section id="command"><h2>Commands</h2><aside><p>Help <i>›</i> Find Command</p><p><kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
+<p>The list contains all commands of ripgrip, including commands that have no shortcut or button.</p></section>
+<section id="in-files"><h2>Text in files</h2><aside><p>Edit <i>›</i> Find in Files</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
+<p>This searches your consoles and the folders in the <b>Files</b> panel. You can use regular expressions. <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd> opens the same window for replacing. ripgrip lists all matches first, and you can exclude individual matches.</p></section>
+<section id="in-data"><h2>Values in tables</h2><aside><p>Edit <i>›</i> Find in Data</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
+<p>This searches the rows of all tables for a value.</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="Three products with the word lamp" loading="lazy"></picture>
-<p>ripgrip asks each table once. The time and the number of rows per table are limited, so that a large table doesn't hold up the search.</p>
-<p class="note">For SQL databases. Binary columns are left out.</p></section>
-<section id="back"><h2>Go back</h2><aside><p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd></p></aside>
-<p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> returns to where you were before, and <kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd> to your last edit.</p></section>
+<p>ripgrip runs one query for each table. The time and the number of rows per table are limited, so some matches in very large tables may be missing.</p>
+<p class="note">This works only for SQL databases. Binary columns are not searched.</p></section>
+<section id="back"><h2>Go back and forward</h2><aside><p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd></p></aside>
+<p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> returns to the previous position. <kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd> goes to the position of the last edit.</p></section>
 <section id="bookmarks"><h2>Bookmarks</h2><aside><p>Navigate <i>›</i> Toggle Bookmark</p><p><kbd class="mac">F3</kbd><kbd class="pc">Ctrl+F2</kbd></p></aside>
-<p>Marks a line or a tab. The panel <b>Bookmarks</b> lists them, with a note if you add one.</p></section>
-<footer><a href="window.html" rel="prev">Window, tabs and splits</a><a href="files.html" rel="next">Files</a></footer>
+<p>You can bookmark a line or a tab. The bookmarks are listed in the <b>Bookmarks</b> panel, where you can add notes to them.</p></section>
+<footer><a href="window.html" rel="prev">Windows, tabs and panels</a><a href="files.html" rel="next">Files</a></footer>
 </main>
 </body>
 </html>

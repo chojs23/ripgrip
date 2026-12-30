@@ -1,46 +1,46 @@
-# Cambios seguros
-Qué evita cambiar lo que no se debe, y qué ayuda si aun así ocurre.
+# Confirmar y deshacer cambios
 
-## Solo lectura y preguntas
+## Solo lectura y confirmación
 where: Origen de datos > Opciones
 
-**Solo lectura** no deja pasar ningún cambio. **Preguntar antes de cambiar** muestra lo que está a punto de ocurrir, y {=enter} no lo confirma
-por descuido.
+**Solo lectura** bloquea todos los cambios. **Preguntar antes de cambiar** muestra cada cambio y lo ejecuta solo después de la
+confirmación. La tecla {=enter} no ejecuta el cambio.
 
-![La pregunta antes de un UPDATE](ask)
+![La confirmación antes de un UPDATE](ask)
 
-En una base de datos de producción conviene activar una de las dos.
+Se recomienda activar una de estas opciones en las bases de datos de producción.
 
 ## Avisos antes de sentencias peligrosas
 menu: ripgrip > Configuración
 
-En cualquier origen de datos, ripgrip pregunta antes de ejecutar:
+ripgrip pide siempre confirmación antes de ejecutar estas sentencias:
 
-- un `UPDATE` o `DELETE` sin `WHERE`
-- una sentencia que pierde datos, como `DROP` o `TRUNCATE`
-- un cambio de estructura que bloquearía una tabla grande a los demás
+- `UPDATE` y `DELETE` sin `WHERE`
+- sentencias que eliminan datos, como `DROP` y `TRUNCATE`
+- cambios de estructura que bloquean una tabla grande
 
-![La pregunta antes de eliminar una tabla](risk)
+![La confirmación antes de eliminar una tabla](risk)
 
-En **?** hay más detalles, por ejemplo que `CREATE INDEX CONCURRENTLY` no bloquearía a nadie. El aviso se desactiva con
-**Preguntar antes de cambios de esquema peligrosos**, en la configuración.
+Sitúe el puntero sobre **?** para ver los detalles y las alternativas, como `CREATE INDEX CONCURRENTLY`. Para desactivar los avisos,
+desmarque **Preguntar antes de cambios de esquema peligrosos** en la configuración.
 
-: Los bloqueos se conocen en PostgreSQL, MySQL y SQL Server. En las demás bases de datos solo se avisa de la pérdida de datos. Un archivo `.sql` que se
-ejecuta entero no pregunta.
+: Los avisos de bloqueo están disponibles para PostgreSQL, MySQL y SQL Server. En las demás bases de datos, ripgrip solo avisa de la
+pérdida de datos. Al ejecutar un archivo `.sql` completo no se muestran avisos.
 
-## Deshacer un cambio ya ejecutado
+## Deshacer cambios ejecutados
 menu: Ejecutar > Deshacer cambios ejecutados
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
-Al ejecutar un `UPDATE` o `DELETE`, ripgrip guarda las filas anteriores durante 7 días. Elija la sentencia en la lista, revise las filas y
-restáurelas.
+Al ejecutar una sentencia `UPDATE` o `DELETE`, ripgrip conserva las filas anteriores durante 7 días. Elija la sentencia en la lista,
+revise las filas y deshaga el cambio.
 
 ![Tres filas de un UPDATE que recuperarían su ciudad anterior](undo)
 
-Si una fila ha vuelto a cambiar desde entonces, ripgrip lo indica y la deja fuera, salvo que se marque.
+Las filas que se han vuelto a modificar desde entonces no se restauran, a menos que marque la opción correspondiente.
 
-: Funciona con sentencias sueltas en tablas con clave primaria, hasta 10 000 filas o 32 MB. No sirve para `TRUNCATE`, `DROP` ni las filas que
-una clave foránea elimina en cascada. Si las filas no se guardan, la salida lo dice.
+: Se pueden deshacer sentencias individuales en tablas con clave primaria, hasta 10 000 filas o 32 MB. No se pueden deshacer `TRUNCATE`,
+`DROP` ni la eliminación de filas a través de una clave foránea. Si no se han podido conservar las filas anteriores, la salida muestra un
+mensaje.
 
-Las filas anteriores están en un archivo de su equipo que solo usted puede leer. Al desactivar **Guardar filas anteriores para deshacer** en la
-configuración, se dejan de guardar y se eliminan las que hay.
+Las filas anteriores se guardan en un archivo de su equipo que solo usted puede leer. Si desmarca **Guardar filas anteriores para
+deshacer** en la configuración, las filas guardadas se eliminan.

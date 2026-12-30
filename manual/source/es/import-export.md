@@ -1,16 +1,15 @@
 # Importar y exportar
-Entre una base de datos y un archivo, o directamente de una base de datos a otra.
 
 ## Exportar filas
 where: Botón con una flecha, encima de una tabla o un resultado
 
-Elija un formato y un archivo. ripgrip escribe todas las filas de la consulta, no solo las cargadas. Hay CSV, TSV, Excel, JSON, sentencias
-INSERT, Markdown, HTML y XML.
+Elija un formato y un archivo. Se exportan todas las filas de la consulta, no solo las cargadas. Los formatos disponibles son CSV, TSV,
+Excel, JSON, SQL INSERT, Markdown, HTML y XML.
 
 ## Copiar filas
 
-{=secondary-c} copia las celdas seleccionadas para una hoja de cálculo. **Copiar filas como**, en el menú contextual, ofrece los demás formatos, y
-**Copiar para IN** forma una lista para una condición:
+{=secondary-c} copia las celdas seleccionadas en un formato que se puede pegar en una hoja de cálculo. Para usar otro formato, haga clic
+con el botón derecho y elija **Copiar filas como**. **Copiar para IN** copia los valores como lista para una condición `IN`:
 
 ```sql
 ('Seoul', 'Lyon', 'Osaka')
@@ -19,46 +18,49 @@ INSERT, Markdown, HTML y XML.
 ## Importar un archivo
 where: Clic derecho en una tabla > Importar archivo
 
-ripgrip lee archivos CSV y hojas de Excel y LibreOffice. Asigna las columnas por su nombre, y lo que no encuentre se corrige a mano. Se
-importan todas las filas o ninguna, y los errores indican la línea.
+Se pueden importar archivos CSV y hojas de Excel o LibreOffice. Las columnas se asignan por su nombre, y las restantes se pueden asignar
+manualmente. Si se produce un error, no se importa ninguna fila y ripgrip muestra la línea del error.
 
-![Un archivo CSV, con una columna de la tabla para cada campo](import)
+![Un archivo CSV con una columna de la tabla para cada campo](import)
 
-Para crear una tabla nueva a partir de un archivo, haga clic derecho en un esquema y elija **Importar archivo como tabla nueva…**. Los nombres y
-los tipos salen del archivo.
+Para crear una tabla a partir de un archivo, haga clic con el botón derecho en un esquema y elija **Importar archivo como tabla nueva…**. Los
+nombres y los tipos de las columnas se obtienen del archivo.
 
-## Formatos CSV propios
+## Formatos CSV
 menu: Archivo > Formatos CSV
 
-Para archivos con otro delimitador, otras comillas u otra codificación. La muestra de abajo enseña cómo quedará el archivo.
+Puede crear formatos con otro delimitador, otro tipo de comillas u otra codificación. El ejemplo muestra el resultado de la configuración
+actual.
 
 ![Un formato con punto y coma](csv-formats)
 
 ## Copiar una tabla a otra base de datos
 where: Clic derecho en una tabla > Copiar tabla a
 
-Funciona también entre bases de datos de distinto tipo, por ejemplo de PostgreSQL a SQLite. Otra opción es arrastrar la tabla al otro origen de
+Las bases de datos pueden ser de tipos distintos, por ejemplo PostgreSQL y SQLite. También puede arrastrar la tabla al otro origen de
 datos.
 
-Se copian las columnas, la clave primaria y los índices. Las claves foráneas, las restricciones CHECK y los triggers, no.
+Se copian las columnas, la clave primaria y los índices. No se copian las claves foráneas, las restricciones CHECK ni los triggers.
 
-Un resultado se copia de la misma manera: **Tabla de un origen de datos…**, en su menú de exportación.
+Para copiar el resultado de una consulta, abra su menú de exportación y elija **Tabla de un origen de datos…**.
 
 ## Volcados
 where: Clic derecho en un esquema o una tabla > Volcar a archivo SQL
 
-Escribe un archivo `.sql` con la estructura, las filas o ambas cosas. Si `pg_dump` o `mysqldump` están instalados, ripgrip también puede usarlos.
-**Restaurar copia de seguridad…** lee esos archivos, y **Ejecutar archivo SQL…** ejecuta cualquier otro script.
+Un volcado guarda la estructura, las filas o ambas en un archivo `.sql`. Si `pg_dump` o `mysqldump` están instalados, puede usarlos para
+crear el volcado. Para restaurar un volcado, elija **Restaurar copia de seguridad…**. Para ejecutar otros scripts, elija **Ejecutar archivo
+SQL…**.
 
 ## Exportar con filas relacionadas
 where: Clic derecho en una fila > Exportar con filas relacionadas
 
-Toma unas pocas filas y todo lo que va con ellas, por ejemplo un pedido con su cliente, sus artículos y los productos. Es útil para
-reproducir en su equipo un error de producción.
+Este comando exporta las filas seleccionadas junto con las filas vinculadas a ellas mediante claves foráneas. En el caso de un pedido, son
+el cliente, los artículos del pedido y los productos. De este modo se puede copiar una pequeña parte de una base de datos de producción a
+una base de datos de prueba.
 
-![Un pedido, con filas de otras tres tablas](related)
+![Un pedido con filas de otras tres tablas](related)
 
-Las tablas con la marca pálida son necesarias, porque otras filas hacen referencia a ellas. Las demás son opcionales. En **Enmascarar valores**
-se eligen las columnas que reciben valores inventados, como nombres y correos.
+Las tablas con una marca atenuada son necesarias porque otras filas hacen referencia a ellas. Las demás tablas se pueden elegir. Si
+selecciona columnas en **Enmascarar valores**, sus valores se reemplazan por nombres, correos electrónicos u otros datos ficticios.
 
-: Para PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server y SQLite. ripgrip solo sigue claves foráneas.
+: Disponible para PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server y SQLite. Solo se siguen las claves foráneas.

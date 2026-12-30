@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Server status – ripgrip manual</title>
-<meta name="description" content="What the server is doing at the moment, who is connected, and who waits for whom.">
+<meta name="description" content="Right-click a data source › Show Status">
 <link rel="alternate" hreflang="de" href="de/status.html">
 <link rel="alternate" hreflang="es" href="es/status.html">
 <link rel="alternate" hreflang="fr" href="fr/status.html">
@@ -39,30 +39,30 @@
 <input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nothing found" hidden></div>
 <div id="nav-pages">
-<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Basics</h2><ul><li><a href="start.html">Getting started</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Confirming and undoing changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and column summary</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
 <h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
-<h2>Servers</h2><ul><li><a href="status.html" aria-current=page>Server status</a><ul><li><a href="#overview">Overview</a></li><li><a href="#stop">Stop a query</a></li><li><a href="#locks">Locks</a></li></ul></li><li><a href="check.html">Database check</a></li></ul>
+<h2>Servers</h2><ul><li><a href="status.html" aria-current=page>Server status</a><ul><li><a href="#overview">Overview</a></li><li><a href="#stop">Stop a query or session</a></li><li><a href="#locks">Locks</a></li></ul></li><li><a href="check.html">Database check</a></li></ul>
 <h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Windows, tabs and panels</a></li><li><a href="search.html">Search</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
 <h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
 <p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Server status</h1><p>What the server is doing at the moment, who is connected, and who waits for whom.</p>
+<section><h1>Server status</h1>
 </section>
 <section id="overview"><h2>Overview</h2><aside><p>Right-click a data source <i>›</i> Show Status</p></aside>
-<p>The numbers and the list below reload every 5 seconds. The button with the clock turns that off.</p>
+<p>The status is refreshed every 5 seconds. Click the clock button to turn this off.</p>
 <picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="The status of a PostgreSQL server" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Database</th><th>What you see</th></tr></thead><tbody><tr><td>PostgreSQL, MySQL and relatives, SQL Server</td><td>Sessions, locks, slowest statements</td></tr><tr><td>Redis</td><td>Memory, clients, slow commands</td></tr><tr><td>MongoDB</td><td>Running operations</td></tr><tr><td>SQLite</td><td>Size and settings of the file</td></tr><tr><td>DynamoDB</td><td>Tables, indexes and their capacity</td></tr></tbody></table></div></section>
-<section id="stop"><h2>Stop a query</h2>
-<p>Select a session. The first button on the right stops its query, the second one closes the whole connection. ripgrip shows whose session it is and asks first.</p>
-<p class="note">Not on a read-only data source. SQL Server can only close the connection.</p></section>
+<div class="table"><table><thead><tr><th>Database</th><th>Contents</th></tr></thead><tbody><tr><td>PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server</td><td>Sessions, locks, slowest statements</td></tr><tr><td>Redis</td><td>Memory, clients, slow commands</td></tr><tr><td>MongoDB</td><td>Running operations</td></tr><tr><td>SQLite</td><td>File size and settings</td></tr><tr><td>DynamoDB</td><td>Tables, indexes and capacity</td></tr></tbody></table></div></section>
+<section id="stop"><h2>Stop a query or session</h2>
+<p>Select the session. The first button on the right stops the query, and the second button closes the connection. ripgrip shows the session and asks before it stops it.</p>
+<p class="note">This is not possible with a read-only data source. On SQL Server, you can only close the connection.</p></section>
 <section id="locks"><h2>Locks</h2>
-<p>Each line is a session that waits, or that others wait for. In the picture, the second session waits for the first, and the third for the second. So the first is the one to look at.</p>
+<p>The list shows the sessions that wait for a lock and the sessions that hold it. In the picture, the second session waits for the first, and the third session waits for the second.</p>
 <picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Who waits for whom" loading="lazy"></picture></section>
 <footer><a href="permissions.html" rel="prev">Users and permissions</a><a href="check.html" rel="next">Database check</a></footer>
 </main>

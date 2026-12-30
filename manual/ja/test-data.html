@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>テストデータ – ripgripマニュアル</title>
-<meta name="description" content="型と制約に合った架空の行をテーブルに追加します。">
+<meta name="description" content="テーブルを右クリック › テストデータを生成">
 <link rel="alternate" hreflang="en" href="../test-data.html">
 <link rel="alternate" hreflang="de" href="../de/test-data.html">
 <link rel="alternate" hreflang="es" href="../es/test-data.html">
@@ -39,25 +39,26 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
-<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html" aria-current=page>テストデータ</a></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html" aria-current=page>テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>テストデータ</h1><p>型と制約に合った架空の行をテーブルに追加します。</p><aside><p>テーブルを右クリック <i>›</i> テストデータを生成</p></aside>
+<section><h1>テストデータ</h1><aside><p>テーブルを右クリック <i>›</i> テストデータを生成</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
-<picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="テーブルの各列に入れる値" loading="lazy"></picture>
-<p>氏名、メールアドレス、都市、日付など、入れる値は列名から推測します。違っていれば選び直し、NULLの割合も決めます。氏名などの言語は英語か韓国語です。</p>
-<p>外部キーには実在する行が入るので、注文より先に顧客を作ってください。一意の列には重複のない値が入ります。</p>
-<p class="note">一度に最大1,000,000行を、1つのトランザクションで追加します。複雑な<code>CHECK</code>制約やトリガーに拒否されることがあり、その場合は1行も追加されません。</p></section>
+<p>列の型と制約に合った行を生成し、テーブルに追加します。</p>
+<picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="テーブルの各列に設定する値" loading="lazy"></picture>
+<p>名前、メールアドレス、都市、日付などの値の種類は、列名に基づいて選択されます。種類は列ごとに変更でき、NULLの割合も設定できます。名前は、英語または韓国語で生成できます。</p>
+<p>外部キーには既存の行の値が使用されるため、参照先のテーブルに先にデータを追加してください。一意の列では、値は重複しません。</p>
+<p class="note">1つのトランザクションで最大1,000,000行を追加できます。<code>CHECK</code>制約またはトリガーによって拒否された行がある場合は、1行も追加されません。</p></section>
 <footer><a href="import-export.html" rel="prev">インポートとエクスポート</a><a href="schemas.html" rel="next">テーブルとスキーマ</a></footer>
 </main>
 </body>

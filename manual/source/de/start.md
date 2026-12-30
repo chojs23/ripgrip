@@ -1,54 +1,47 @@
 # Erste Schritte
-Vom leeren Fenster zum ersten Ergebnis.
 
 ## Installation
 
 | System | Datei | |
 | --- | --- | --- |
-| macOS | `.dmg` | Öffnen und ripgrip in den Ordner „Programme“ ziehen |
-| Windows | `setup.exe` | Ausführen |
-| Linux | `.deb` oder `.AppImage` | Paket installieren oder das AppImage ausführbar machen und starten |
+| macOS | `.dmg` | Öffnen Sie die Datei und ziehen Sie ripgrip in den Ordner „Programme“ |
+| Windows | `setup.exe` | Führen Sie das Installationsprogramm aus |
+| Linux | `.deb` oder `.AppImage` | Installieren Sie das Paket, oder machen Sie das AppImage ausführbar und starten Sie es |
 
-Mit [rustup](https://rustup.rs) können Sie ripgrip auch selbst bauen:
+Wenn Sie ripgrip selbst kompilieren möchten, installieren Sie [rustup](https://rustup.rs) und führen Sie im Quellcodeordner folgenden Befehl aus:
 
 ```
 cargo run --release
 ```
 
-## Mit einer Datenbank verbinden
+## Verbindung zu einer Datenbank herstellen
 menu: Datei > Datenquellen
 key: sources
 
 1. Klicken Sie auf **Neue Datenquelle**.
-2. Wählen Sie den Datenbanktyp. Tragen Sie Host, Benutzer und Passwort ein, oder fügen Sie eine komplette URL ein.
-3. Klicken Sie auf **Verbindung testen**. Danach steht dort die Version des Servers oder der Grund, warum es nicht geht.
+2. Wählen Sie den Datenbanktyp aus und geben Sie Host, Benutzer und Passwort ein. Sie können auch eine Verbindungs-URL einfügen.
+3. Klicken Sie auf **Verbindung testen**. Wenn die Verbindung funktioniert, wird die Version des Servers angezeigt, andernfalls die Fehlermeldung.
 4. Klicken Sie auf **OK**.
 
-Für eine SQLite-Datei müssen Sie keine Datenquelle anlegen. Ziehen Sie die Datei ins Fenster, oder öffnen Sie sie mit ripgrip.
+Für SQLite-Dateien müssen Sie vorher keine Datenquelle hinzufügen. Ziehen Sie die Datei in das Fenster oder öffnen Sie sie mit ripgrip.
 
-: SSH, TLS und alle anderen Optionen stehen unter [Datenquellen](data-sources).
+: Informationen zu SSH, TLS und den weiteren Optionen finden Sie unter [Datenquellen](data-sources).
 
-## Eine Tabelle ansehen
+## Tabelle öffnen
 
-Klappen Sie links im Explorer die Datenquelle auf und doppelklicken Sie auf eine Tabelle. Ein Klick auf einen Spaltennamen sortiert, ein Klick auf eine Zelle wählt sie aus. Mit einem Doppelklick ändern Sie die Zelle. Geschrieben wird erst, wenn Sie die Änderungen [übernehmen](editing#submit).
+Klappen Sie im Explorer die Datenquelle aus und doppelklicken Sie auf eine Tabelle. Wenn Sie auf einen Spaltennamen klicken, werden die Zeilen nach dieser Spalte sortiert.
 
-## Eine Abfrage ausführen
+Um eine Zelle zu bearbeiten, doppelklicken Sie darauf. Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie [übernehmen](editing#submit).
+
+## Abfrage ausführen
 menu: Ausführen > Ausführen oder übernehmen
 key: run
 
-{console.new} öffnet eine Konsole. Schreiben Sie eine Abfrage und drücken Sie {run}.
+Öffnen Sie mit {console.new} eine Konsole, geben Sie eine Abfrage ein und drücken Sie {run}. Die Anweisung am Cursor wird ausgeführt und das Ergebnis unter der Konsole geöffnet.
 
-```sql
-> SELECT city, count(*)
-> FROM customers
-> GROUP BY city;|>
+![Eine Konsole mit einer Abfrage und dem Ergebnis](overview)
 
-SELECT * FROM orders;
-```
-
-Der grüne Rahmen zeigt, was ausgeführt wird: die Anweisung am Cursor. Das Ergebnis erscheint darunter.
-
-## Alles finden
+## Tabellen und Befehle suchen
 key: go-to commands
 
-{go-to} findet Tabellen, Spalten, Konsolen und Dateien, ein Teil des Namens genügt. {commands} findet Befehle und Einstellungen und zeigt ihre Tastenkürzel.
+Um eine Tabelle, Spalte, Konsole oder Datei zu suchen, drücken Sie {go-to} und geben Sie einen Teil des Namens ein. Befehle und Einstellungen finden Sie mit {commands}.

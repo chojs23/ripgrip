@@ -1,20 +1,21 @@
 # Revisión de la base de datos
-Busca problemas habituales en la estructura, con la sentencia que corrige cada uno.
 
 where: Clic derecho en un origen de datos o una base de datos > Revisar base de datos
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
+La revisión busca problemas frecuentes en los índices y las claves y genera el SQL para corregirlos.
+
 ![Dos claves foráneas sin índice](checkup)
 
-| Lista | Qué falla |
+| Lista | Problema |
 | --- | --- |
-| **Índices que faltan** | Una clave foránea no tiene índice, y los DELETE y los joins leen la tabla entera |
-| **Índices sin usar** | Un índice hace más lenta cada escritura, pero ninguna consulta lo ha usado |
+| **Índices que faltan** | Una clave foránea no tiene índice, por lo que las eliminaciones y los joins leen toda la tabla |
+| **Índices sin usar** | El índice hace más lenta la escritura, pero ninguna consulta lo usa |
 | **Duplicados** | Otro índice empieza con las mismas columnas |
-| **Sin clave primaria** | Nada distingue las filas |
+| **Sin clave primaria** | Las filas de la tabla no se pueden identificar |
 
-Seleccione una línea y haga clic en **Crear índice…** o **Eliminar índice…**. El SQL se ve antes de ejecutarse. Con **No bloquear la escritura**, los
-demás pueden seguir trabajando mientras tanto.
+Seleccione una línea y haga clic en **Crear índice…** o **Eliminar índice…**. ripgrip muestra el SQL antes de ejecutarlo. Si marca **No bloquear
+la escritura**, otros usuarios pueden escribir en la tabla mientras se ejecuta la sentencia.
 
-: El uso de un índice se cuenta desde el último reinicio del servidor, y por separado en cada réplica. Espere un mes normal de trabajo antes de
-eliminar uno.
+: El uso de los índices se cuenta desde el último reinicio del servidor y por separado en cada réplica. Si el servidor se ha reiniciado hace
+poco, un índice necesario puede aparecer en la lista de índices sin usar.

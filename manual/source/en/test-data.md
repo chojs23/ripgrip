@@ -1,14 +1,15 @@
 # Test data
-Fills a table with made-up rows that fit its types and rules.
 
 where: Right-click a table > Generate Test Data
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
+You can fill a table with generated rows that match its column types and constraints.
+
 ![Values for each column of a table](test-data)
 
-ripgrip guesses from the name of a column what belongs there: names, emails, cities, dates. Change the guess where it is wrong, and
-set how many values should be NULL. The names can be English or Korean.
+ripgrip chooses the kind of value from the column name, for example names, emails, cities or dates. You can change it for
+each column and set the percentage of NULL values. Names can be English or Korean.
 
-Foreign keys point to rows that exist, so fill the customers before the orders. Unique columns stay unique.
+Foreign keys use values from existing rows, so fill the referenced table first. Values in unique columns are not repeated.
 
-: Up to 1,000,000 rows at once, in one transaction. Complicated `CHECK` rules and triggers can refuse the rows. Then none are added.
+: You can add up to 1,000,000 rows in one transaction. If a `CHECK` constraint or a trigger rejects a row, no rows are added.

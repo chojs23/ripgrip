@@ -1,56 +1,55 @@
 # 术语表
-本手册和 ripgrip 中使用的词语。
 
 DDL
-: 创建表、视图等对象的 SQL，是数据定义语言（data definition language）的缩写。
+: 数据定义语言（data definition language），即用于创建表、视图和其他对象的 SQL。
 
 MCP
-: Model Context Protocol，AI 工具使用其他程序的方式。见 [MCP 服务器](mcp)。
+: Model Context Protocol，AI 工具用于访问其他程序的协议。请参阅 [MCP 服务器](mcp)。
 
 Schema #schema
-: 数据库中一组有名称的表。在 MySQL 中，Schema 就是数据库。
+: 数据库中表的命名分组。在 MySQL 中，Schema 与数据库相同。
 
 参数 #parameter
-: 查询中的空位，例如 `:name`，[运行时](console#parameters)由 ripgrip 询问具体的值。
+: 查询中的占位符，例如 `:name`。参数值在[运行查询时](console#parameters)输入。
 
 待写入的更改 #pending-changes
-: 在表中做过、但还没有[写入](editing#submit)的更改。
+: 对表所做的、尚未[写入](editing#submit)的更改。
 
 方言 #dialect
-: 某种数据库使用的 SQL。ripgrip 根据数据源来选择。
+: 数据库所使用的 SQL 变体。ripgrip 根据数据源的类型选择方言。
 
 会话 #session
-: 与服务器的一个连接，有自己的设置、临时表和事务。
+: 与服务器的连接，具有自己的设置、临时表和事务。
 
 控制台 #console
-: 属于某个数据源、会自动保存的 SQL 文本。见[查询控制台](console)。
+: 属于某个数据源的已保存 SQL 文本。请参阅[查询控制台](console)。
 
 联合数据源 #joined-data-source
-: 用[一条查询](data-sources#joined)读取其他多个数据源的数据源。
+: 可在一条查询中读取[多个其他数据源](data-sources#joined)的数据源。
 
 模板 #template
-: 带有空位的 SQL 片段，通过[简称](editor#templates)插入。
+: 包含占位符的一段 SQL，通过输入[模板名称](editor#templates)插入。
 
 事务 #transaction
-: 一起生效或一起不生效的多条语句。
+: 一起提交或一起回滚的一组语句。
 
 数据源 #data-source
-: 保存下来的数据库连接。见[数据源](data-sources)。
+: 已保存的数据库连接。请参阅[数据源](data-sources)。
 
 锁 #lock
-: 会话在表或行上持有的标记，防止其他会话同时更改。见[锁](status#locks)。
+: 防止其他会话同时更改表或行的机制。请参阅[锁](status#locks)。
 
 添加的文件夹 #attached-folder
 : 显示在[文件列表](files#folders)面板中的本机文件夹。
 
 写入 #submit
-: 将所有待写入的更改保存到数据库。
+: 将待写入的更改保存到数据库。
 
 虚拟外键 #virtual-foreign-key
-: 两张表之间[只有 ripgrip 知道](tables#follow)的关联。
+: [只保存在 ripgrip 中](tables#follow)的两张表之间的关联。
 
 语句 #statement
-: 一条完整的 SQL 命令，到分号为止。
+: 以分号结尾的一条完整 SQL 命令。
 
 执行计划 #plan
-: 服务器为得到查询结果所执行的步骤。见[执行计划](plans)。
+: 服务器执行查询的步骤。请参阅[执行计划](plans)。

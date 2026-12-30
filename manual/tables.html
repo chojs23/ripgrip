@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tables – ripgrip manual</title>
-<meta name="description" content="Double-click a table in the explorer to see its rows, 500 at a time.">
+<meta name="description" content="Double-click a table in the explorer to open it. Each page shows 500 rows.">
 <link rel="alternate" hreflang="de" href="de/tables.html">
 <link rel="alternate" hreflang="es" href="es/tables.html">
 <link rel="alternate" hreflang="fr" href="fr/tables.html">
@@ -39,49 +39,49 @@
 <input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nothing found" hidden></div>
 <div id="nav-pages">
-<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Data</h2><ul><li><a href="tables.html" aria-current=page>Tables</a><ul><li><a href="#filter">Filter and sort</a></li><li><a href="#pages">Pages</a></li><li><a href="#follow">Follow foreign keys</a></li><li><a href="#panels">Long values and wide rows</a></li><li><a href="#columns">Columns</a></li><li><a href="#colors">Colors</a></li><li><a href="#totals">Totals</a></li><li><a href="#reload">Reload</a></li></ul></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Basics</h2><ul><li><a href="start.html">Getting started</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Confirming and undoing changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html" aria-current=page>Tables</a><ul><li><a href="#filter">Filter and sort</a></li><li><a href="#pages">Pages</a></li><li><a href="#follow">Follow foreign keys</a></li><li><a href="#panels">Value panel and record view</a></li><li><a href="#columns">Columns</a></li><li><a href="#colors">Row colors</a></li><li><a href="#totals">Totals</a></li><li><a href="#reload">Reload</a></li></ul></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and column summary</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
 <h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
 <h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
 <h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Windows, tabs and panels</a></li><li><a href="search.html">Search</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
 <h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
 <p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Tables</h1><p>Double-click a table in the explorer to see its rows, 500 at a time.</p>
-</section>
+<section><h1>Tables</h1>
+<p>Double-click a table in the explorer to open it. Each page shows 500 rows.</p></section>
 <section id="filter"><h2>Filter and sort</h2>
-<p>Type a condition behind <code>WHERE</code>, as you would in SQL. The field suggests columns and functions, and the clock has the last 20 conditions of this table.</p>
+<p>Enter an SQL condition in the <code>WHERE</code> field. ripgrip completes the names of columns and functions. The clock button shows the last 20 conditions for this table.</p>
 <picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="The WHERE field, with suggestions" loading="lazy"></picture>
-<p>Click a column name to sort by it, once more for the other direction, and with <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> held for a second column.</p>
-<p>Two more ways are often faster:</p>
-<ul><li>Right-click a cell and choose <b>Filter by</b> for all rows with the same value.</li><li>Right-click a column name and choose <b>Filter…</b> for a list of its values.</li></ul>
+<p>Click a column name to sort by the column, and click it again to reverse the order. To sort by several columns, hold <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> and click the next column.</p>
+<p>You can also filter with the context menu:</p>
+<ul><li>To show only rows with the same value, right-click a cell and choose <b>Filter by</b>.</li><li>To choose from a list of values, right-click a column name and choose <b>Filter</b>.</li></ul>
 <picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="The values of a column, with the number of rows" loading="lazy"></picture>
-<p>Results of queries have a field for filtering too. It only looks at the loaded rows.</p></section>
+<p>Query results have a filter field too, but it searches only the loaded rows.</p></section>
 <section id="pages"><h2>Pages</h2>
-<p>The arrows at the top left go from page to page. Click the number of rows to count all of them. How many rows a page has is in <b>Settings</b> &gt; <b>Data</b>.</p></section>
+<p>Use the arrows at the top left to change the page. Click the number of rows to count all rows. You can change the number of rows per page in <b>Settings</b> &gt; <b>Data</b>.</p></section>
 <section id="follow"><h2>Follow foreign keys</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p><kbd>F1</kbd> shows the row behind a foreign key without leaving the table. <kbd>F4</kbd> goes there. Both also work the other way, from a customer to the orders.</p>
+<p><kbd>F1</kbd> shows the row that a foreign key refers to below the cell. <kbd>F4</kbd> opens the row in its table. This also works in the other direction, for example from a customer to the orders of the customer.</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="The customer of an order, below the cell" loading="lazy"></picture>
-<p>If the database has no foreign keys, add your own: right-click the table in the explorer and choose <b>Add Virtual Foreign Key</b>. Only ripgrip knows it, and completion and diagrams use it too.</p></section>
-<section id="panels"><h2>Long values and wide rows</h2>
-<p>The two buttons at the top right open a panel beside the table. <b>Show Value Panel</b> has the whole text of a cell, with JSON laid out in lines and pictures as pictures. <b>Show Record</b> has the row from top to bottom.</p>
+<p>If the database has no foreign keys, right-click the table in the explorer and choose <b>Add Virtual Foreign Key</b>. Virtual foreign keys are saved only in ripgrip. Completion and diagrams use them too.</p></section>
+<section id="panels"><h2>Value panel and record view</h2>
+<p>You can open two panels with the buttons at the top right. <b>Show Value Panel</b> shows the full value of the selected cell. JSON is formatted, and images are displayed. <b>Show Record</b> shows the selected row vertically.</p>
 <picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="The record of the second row" loading="lazy"></picture>
-<p><b>Transpose</b> turns the whole table on its side.</p></section>
+<p><b>Transpose</b> swaps the rows and columns of the table.</p></section>
 <section id="columns"><h2>Columns</h2>
-<p>Drag a column name to move it, drag its edge for the width, and double-click the edge to fit. The context menu of the name can pin a column to the left or hide it. ripgrip remembers this for each table.</p></section>
-<section id="colors"><h2>Colors</h2>
-<p>Right-click a cell and choose <b>Row Color</b> to color all rows with this value, for example each status.</p>
+<p>Drag a column name to move the column. Drag its edge to change the width, or double-click the edge to fit the width to the content. To pin or hide a column, right-click its name. These settings are saved for each table.</p></section>
+<section id="colors"><h2>Row colors</h2>
+<p>Right-click a cell and choose <b>Row Color</b> to color all rows with the same value.</p>
 <picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="Orders with a color for each status, and four selected cells" loading="lazy"></picture>
-<p><b>Color Numbers by Size</b> in the menu of the eye makes a heat map of the numbers.</p></section>
+<p>To color numbers by size, click the eye button and choose <b>Color Numbers by Size</b>.</p></section>
 <section id="totals"><h2>Totals</h2>
-<p>Select several cells, and the toolbar shows how many they are, with their sum, average, smallest and largest value.</p></section>
+<p>When you select several cells, the toolbar shows their count, sum, average, minimum and maximum.</p></section>
 <section id="reload"><h2>Reload</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p><b>Refresh Automatically</b> in the menu of the eye does it every few seconds. It waits while you have changes that are not submitted.</p></section>
+<p>To reload the table regularly, click the eye button and choose an interval in <b>Refresh Automatically</b>. The table is not reloaded while it has changes that you have not submitted.</p></section>
 <footer><a href="debugger.html" rel="prev">Debugger</a><a href="editing.html" rel="next">Editing data</a></footer>
 </main>
 </body>

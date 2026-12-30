@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>データベースの診断 – ripgripマニュアル</title>
-<meta name="description" content="構造によくある問題を探し、それぞれを直すSQL文を示します。">
+<meta name="description" content="データソースまたはデータベースを右クリック › データベースを診断">
 <link rel="alternate" hreflang="en" href="../check.html">
 <link rel="alternate" hreflang="de" href="../de/check.html">
 <link rel="alternate" hreflang="es" href="../es/check.html">
@@ -39,25 +39,26 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
-<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html" aria-current=page>データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>データベースの診断</h1><p>構造によくある問題を探し、それぞれを直すSQL文を示します。</p><aside><p>データソースまたはデータベースを右クリック <i>›</i> データベースを診断</p></aside>
+<section><h1>データベースの診断</h1><aside><p>データソースまたはデータベースを右クリック <i>›</i> データベースを診断</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
+<p>インデックスとキーに関するよくある問題を検出し、修正するためのSQLを作成します。</p>
 <picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="インデックスのない2つの外部キー" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>一覧</th><th>問題</th></tr></thead><tbody><tr><td><b>不足しているインデックス</b></td><td>外部キーにインデックスがなく、削除や結合のたびにテーブル全体を読み取る</td></tr><tr><td><b>未使用のインデックス</b></td><td>書き込みのたびに時間がかかるのに、どのクエリにも使われていない</td></tr><tr><td><b>重複</b></td><td>同じ列で始まるインデックスがほかにある</td></tr><tr><td><b>主キーなし</b></td><td>行を区別するものがない</td></tr></tbody></table></div>
-<p>行を選択し、<b>インデックスを作成…</b>か<b>インデックスを削除…</b>をクリックします。SQLは実行前に表示されます。<b>書き込みをブロックしない</b>を選ぶと、作業中もほかの処理が書き込めます。</p>
-<p class="note">インデックスの使用回数は、サーバーの前回の再起動以降の値で、レプリカごとに別々です。削除する前に、通常の運用で1か月ほど様子を見てください。</p></section>
+<div class="table"><table><thead><tr><th>一覧</th><th>問題</th></tr></thead><tbody><tr><td><b>不足しているインデックス</b></td><td>外部キーにインデックスがないため、削除や結合の際にテーブル全体が読み取られます</td></tr><tr><td><b>未使用のインデックス</b></td><td>書き込みが遅くなる原因になりますが、どのクエリでも使用されていません</td></tr><tr><td><b>重複</b></td><td>同じ列で始まるインデックスがほかにあります</td></tr><tr><td><b>主キーなし</b></td><td>テーブルの行を識別できません</td></tr></tbody></table></div>
+<p>一覧から項目を選択し、<b>インデックスを作成…</b>または<b>インデックスを削除…</b>をクリックします。SQLは、実行前に表示されます。<b>書き込みをブロックしない</b>にチェックを付けると、SQL文の実行中も、ほかのユーザーがテーブルに書き込むことができます。</p>
+<p class="note">インデックスの使用回数は、サーバーが最後に再起動されてからの値で、レプリカごとに集計されます。サーバーが最近再起動された場合は、必要なインデックスが未使用として表示されることがあります。</p></section>
 <footer><a href="status.html" rel="prev">サーバーの状態</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
 </main>
 </body>

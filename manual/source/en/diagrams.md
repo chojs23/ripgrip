@@ -1,14 +1,17 @@
 # Diagrams
-Shows tables as boxes, with lines for the foreign keys.
 
 where: Right-click a schema or table > Show Diagram
 
+A diagram shows tables as boxes and foreign keys as lines.
+
 ![The tables of a shop](diagram)
 
-For a schema, you see all tables. For a single table, only itself and its neighbors.
+The diagram of a schema shows all its tables. The diagram of a table shows the table and the tables that are directly linked
+to it.
 
-Drag a box to move it, and the background to move everything. Zoom with {=secondary} and the wheel. Double-click a box to open the table.
+Drag a box to move it, or drag the background to move the whole diagram. To zoom, hold {=secondary} and scroll. Double-click a
+box to open the table.
 
-The buttons at the top arrange the boxes again, show only the keys, and save the diagram as SVG.
+With the buttons at the top, you can arrange the boxes again, show only the keys and save the diagram as SVG.
 
-: Moved boxes go back when you close the tab. Views are not shown.
+: The positions of the boxes are not saved when you close the tab. Views are not shown.

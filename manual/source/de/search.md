@@ -1,45 +1,44 @@
-# Suchen
-Vier Wege, je nachdem, was Sie schon wissen.
+# Suche
 
-## Nach Namen
+## Tabellen, Konsolen und Dateien suchen
 menu: Navigation > Gehe zu
 key: go-to
 
-{go-to} findet Tabellen, Spalten, Konsolen, zuletzt geöffnete Dateien, Befehle und Einstellungen. Ein Teil des Namens genügt.
+Mit {go-to} suchen Sie nach Tabellen, Spalten, Konsolen, zuletzt verwendeten Dateien, Befehlen und Einstellungen. Geben Sie dazu einen Teil des Namens ein.
 
 ![Tabellen und Spalten mit „cust“ im Namen](go-to)
 
-## Einen Befehl
+## Befehle suchen
 menu: Hilfe > Befehl suchen
 key: commands
 
-Hier stehen alle Befehle von ripgrip, auch die ohne Tastenkürzel oder Knopf.
+Die Liste enthält alle Befehle von ripgrip, auch Befehle ohne Tastenkürzel oder Schaltfläche.
 
-## In Dateien und Konsolen
+## Text in Dateien suchen
 menu: Bearbeiten > In Dateien suchen
 key: find-in-files
 
-Durchsucht Ihre Konsolen und die Ordner im Panel **Dateien**, auf Wunsch mit regulären Ausdrücken. {replace-in-files} ersetzt. Vorher sehen Sie alle Stellen und können einzelne auslassen.
+Durchsucht werden Ihre Konsolen und die Ordner im Panel **Dateien**. Sie können reguläre Ausdrücke verwenden. {replace-in-files} öffnet dasselbe Fenster zum Ersetzen. ripgrip listet zuerst alle Treffer auf, und Sie können einzelne Treffer ausschließen.
 
-## In den Zeilen aller Tabellen
+## Werte in Tabellen suchen
 menu: Bearbeiten > In Daten suchen
 key: find-in-data
 
-Sie haben einen Wert und wollen wissen, wo er gespeichert ist.
+Der Befehl sucht in den Zeilen aller Tabellen nach einem Wert.
 
 ![Drei Produkte mit dem Wort „lamp“](find-in-data)
 
-ripgrip fragt jede Tabelle einmal ab. Zeit und Zeilenzahl je Tabelle sind begrenzt, damit eine große Tabelle die Suche nicht aufhält.
+ripgrip führt für jede Tabelle eine Abfrage aus. Die Zeit und die Anzahl der Zeilen pro Tabelle sind begrenzt. Bei sehr großen Tabellen können deshalb Treffer fehlen.
 
-: Für SQL-Datenbanken. Binärspalten bleiben außen vor.
+: Die Suche ist nur für SQL-Datenbanken verfügbar. Binärspalten werden nicht durchsucht.
 
-## Zurück
+## Zurück und vorwärts navigieren
 key: back forward
 
-{back} bringt Sie dorthin zurück, wo Sie vorher waren, {last-edit} zur letzten Bearbeitung.
+{back} springt zur vorherigen Position und {last-edit} zur Position der letzten Änderung.
 
 ## Lesezeichen
 menu: Navigation > Lesezeichen umschalten
 key: bookmark
 
-Markiert eine Zeile oder einen Tab. Das Panel **Lesezeichen** listet alle auf, auf Wunsch mit einer Notiz.
+Sie können für eine Zeile oder einen Tab ein Lesezeichen setzen. Das Panel **Lesezeichen** listet alle Lesezeichen auf. Dort können Sie ihnen auch Notizen hinzufügen.

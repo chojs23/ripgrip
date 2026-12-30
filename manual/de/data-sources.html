@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Datenquellen – ripgrip-Handbuch</title>
-<meta name="description" content="Eine Datenquelle ist eine gespeicherte Verbindung: wo die Datenbank liegt, wer Sie sind und wie vorsichtig ripgrip mit ihr umgehen soll.">
+<meta name="description" content="Eine Datenquelle ist eine gespeicherte Verbindung zu einer Datenbank.">
 <link rel="alternate" hreflang="en" href="../data-sources.html">
 <link rel="alternate" hreflang="es" href="../es/data-sources.html">
 <link rel="alternate" hreflang="fr" href="../fr/data-sources.html">
@@ -39,50 +39,52 @@
 <input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
 <div id="nav-pages">
-<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html" aria-current=page>Datenquellen</a><ul><li><a href="#add-one">Datenquelle anlegen</a></li><li><a href="#ssh">SSH und TLS</a></li><li><a href="#options">Optionen</a></li><li><a href="#several-databases-of-one-server">Mehrere Datenbanken auf einem Server</a></li><li><a href="#joined">Mehrere Datenquellen in einer Abfrage</a></li><li><a href="#aws">Datenbanken in AWS</a></li><li><a href="#folders-and-order">Ordner und Reihenfolge</a></li></ul></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Grundlagen</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html" aria-current=page>Datenquellen</a><ul><li><a href="#add-a-data-source">Datenquelle hinzufügen</a></li><li><a href="#ssh">SSH und TLS</a></li><li><a href="#options">Optionen</a></li><li><a href="#several-databases-on-one-server">Mehrere Datenbanken auf einem Server</a></li><li><a href="#joined">Mehrere Datenquellen gemeinsam abfragen</a></li><li><a href="#aws">Datenbanken in AWS</a></li><li><a href="#folders-and-order">Ordner und Reihenfolge</a></li></ul></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Änderungen bestätigen und zurücknehmen</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Spaltenübersicht</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
 <h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
-<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbankprüfung</a></li></ul>
 <h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Panels</a></li><li><a href="search.html">Suche</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
 <h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
 <p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Datenquellen</h1><p>Eine Datenquelle ist eine gespeicherte Verbindung: wo die Datenbank liegt, wer Sie sind und wie vorsichtig ripgrip mit ihr umgehen soll.</p>
+<section><h1>Datenquellen</h1>
+<p>Eine Datenquelle ist eine gespeicherte Verbindung zu einer Datenbank.</p>
 <picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="Das Fenster mit allen Datenquellen, Seite „Allgemein“" loading="lazy"></picture></section>
-<section id="add-one"><h2>Datenquelle anlegen</h2><aside><p>Datei <i>›</i> Datenquellen</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<p>Klicken Sie auf <b>+</b> und wählen Sie den Datenbanktyp. Wenn Sie eine URL haben, fügen Sie sie bei <b>URL</b> ein, die übrigen Felder füllen sich dann von selbst. JDBC-URLs und <code>mongodb+srv</code> gehen auch.</p>
-<p>Passwörter liegen im Schlüsselbund des Systems: unter macOS im Schlüsselbund, unter Windows in der Anmeldeinformationsverwaltung, unter Linux in GNOME Keyring oder KWallet. Ohne das Häkchen bei <b>Passwörter im Schlüsselbund des Systems speichern</b> fragt ripgrip nach jedem Start neu.</p>
-<p>Die Farbe markiert alles, was zu dieser Datenquelle gehört. Rot für die Produktion hat sich bewährt.</p></section>
+<section id="add-a-data-source"><h2>Datenquelle hinzufügen</h2><aside><p>Datei <i>›</i> Datenquellen</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
+<p>Klicken Sie auf <b>+</b> und wählen Sie den Datenbanktyp aus. Wenn Sie eine Verbindungs-URL haben, fügen Sie sie in das Feld <b>URL</b> ein. Die übrigen Felder werden dann automatisch ausgefüllt. JDBC-URLs und <code>mongodb+srv</code>-URLs werden ebenfalls unterstützt.</p>
+<p>Passwörter werden im Schlüsselbund des Systems gespeichert. Unter macOS ist das der Schlüsselbund, unter Windows die Anmeldeinformationsverwaltung und unter Linux GNOME Keyring oder KWallet. Wenn Sie <b>Passwörter im Schlüsselbund des Systems speichern</b> deaktivieren, müssen Sie das Passwort nach jedem Start erneut eingeben.</p>
+<p>Jeder Datenquelle können Sie eine Farbe zuweisen. Damit wird alles gekennzeichnet, was zu der Datenquelle gehört. Sie können beispielsweise Rot für Produktionsdatenbanken verwenden.</p></section>
 <section id="ssh"><h2>SSH und TLS</h2>
-<p>Füllen Sie <b>SSH-Server</b> aus, wenn die Datenbank nur über einen anderen Rechner erreichbar ist. ripgrip nimmt dieselben Schlüssel, denselben Agent und dieselben Einstellungen wie Ihr <code>ssh</code>-Befehl, auch <code>~/.ssh/config</code>. Der Server muss schon als Host bekannt sein. Verbinden Sie sich also einmal im Terminal mit <code>ssh</code>.</p>
+<p>Wenn die Datenbank nur über einen anderen Server erreichbar ist, geben Sie diesen unter <b>SSH-Server</b> ein. ripgrip verwendet dieselben Schlüssel, denselben Agenten und dieselbe <code>~/.ssh/config</code> wie der Befehl <code>ssh</code>. Der Server muss in der Liste der bekannten Hosts stehen. Ist das nicht der Fall, stellen Sie einmal im Terminal mit <code>ssh</code> eine Verbindung zu ihm her.</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="Die Seite „SSH/TLS“" loading="lazy"></picture>
-<p>SSH-Port und lokaler Port werden automatisch gewählt, wenn die Felder leer bleiben.</p>
-<p><b>TLS</b> legt fest, wie die Verbindung verschlüsselt und ob das Zertifikat geprüft wird. Ein eigenes CA-Zertifikat, ein Client-Zertifikat und dessen Schlüssel lassen sich angeben. Schlüssel mit Passphrase funktionieren hier nicht.</p></section>
+<p>Wenn Sie die Felder für den SSH-Port und den lokalen Port leer lassen, werden die Ports automatisch gewählt.</p>
+<p>Unter <b>TLS</b> legen Sie fest, wie die Verbindung verschlüsselt und ob das Zertifikat des Servers geprüft wird. Außerdem können Sie ein CA-Zertifikat, ein Clientzertifikat und einen Clientschlüssel angeben. Schlüssel mit Passphrase werden nicht unterstützt.</p></section>
 <section id="options"><h2>Optionen</h2>
-<p>Sie gelten für eine einzelne Datenquelle. Alle können so bleiben, wie sie sind.</p>
+<p>Die Optionen gelten jeweils für eine einzelne Datenquelle.</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="Die Seite „Optionen“" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Option</th><th>Wirkung</th></tr></thead><tbody><tr><td><b>Schreibgeschützt</b></td><td>Lehnt alles ab, was Daten oder Struktur ändert</td></tr><tr><td><b>Vor Änderungen fragen</b></td><td>Zeigt jede Änderung und wartet auf Ihre Antwort</td></tr><tr><td><b>Transaktionen</b></td><td>Committet jede Anweisung einzeln oder wartet auf Sie</td></tr><tr><td><b>Zeitlimit für Verbindung</b></td><td>Wie lange ripgrip auf einen Server wartet, der nicht antwortet</td></tr><tr><td><b>Zeitlimit</b></td><td>Stoppt Abfragen, die länger dauern. Für Export und Import gilt es nicht</td></tr><tr><td><b>Verbindung halten</b></td><td>Schickt ab und zu eine kleine Abfrage, damit keine Firewall die Verbindung kappt</td></tr><tr><td><b>Automatisch trennen</b></td><td>Schließt Verbindungen, die Sie nicht mehr benutzen</td></tr><tr><td><b>Zeitzone</b></td><td>Zeigt Zeiten in einer anderen Zone als der des Servers</td></tr><tr><td><b>Start-SQL</b></td><td>Läuft zu Beginn jeder Sitzung, zum Beispiel <code>SET ROLE reader</code></td></tr></tbody></table></div>
-<p class="note">Der Schreibschutz bewahrt vor Versehen. Gegen Absicht hilft nur ein Datenbankbenutzer ohne Schreibrechte. Start-SQL wird im Klartext gespeichert, schreiben Sie also kein Passwort hinein.</p></section>
-<section id="several-databases-of-one-server"><h2>Mehrere Datenbanken auf einem Server</h2>
-<p>Bei PostgreSQL, SQL Server und einigen anderen liegen viele Datenbanken auf einem Server. Lassen Sie <b>Datenbank</b>, wie es ist, und wählen Sie im Explorer, <a href="explorer.html#choose-schemas">welche Sie sehen wollen</a>.</p></section>
-<section id="joined"><h2>Mehrere Datenquellen in einer Abfrage</h2><aside><p>+ <i>›</i> Mehrere Datenquellen</p></aside>
-<p class="for">SQL-Datenbanken, nur zum Lesen</p>
-<p>Eine verbundene Datenquelle hat keinen eigenen Server. Mit ihr liest eine Abfrage aus mehreren anderen:</p>
+<div class="table"><table><thead><tr><th>Option</th><th>Beschreibung</th></tr></thead><tbody><tr><td><b>Schreibgeschützt</b></td><td>Blockiert alle Anweisungen, die Daten oder die Struktur ändern</td></tr><tr><td><b>Vor Änderungen fragen</b></td><td>Zeigt jede Änderung an und führt sie erst nach Ihrer Bestätigung aus</td></tr><tr><td><b>Transaktionen</b></td><td>Legt fest, ob Anweisungen automatisch oder manuell committet werden</td></tr><tr><td><b>Zeitlimit für Verbindung</b></td><td>Legt fest, wie lange auf einen Server gewartet wird, der nicht antwortet</td></tr><tr><td><b>Zeitlimit</b></td><td>Stoppt Abfragen, die länger dauern. Gilt nicht für Exporte und Importe</td></tr><tr><td><b>Verbindung halten</b></td><td>Sendet in regelmäßigen Abständen eine Abfrage, damit Firewalls die Verbindung nicht trennen</td></tr><tr><td><b>Automatisch trennen</b></td><td>Trennt die Verbindung, wenn sie für die eingestellte Zeit nicht verwendet wurde</td></tr><tr><td><b>Zeitzone</b></td><td>Legt fest, in welcher Zeitzone Zeiten angezeigt werden</td></tr><tr><td><b>Start-SQL</b></td><td>Wird zu Beginn jeder Sitzung ausgeführt, zum Beispiel <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<p class="note">Der Schreibschutz verhindert versehentliche Änderungen. Um Änderungen vollständig auszuschließen, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte. Start-SQL wird unverschlüsselt gespeichert. Geben Sie dort keine Passwörter ein.</p></section>
+<section id="several-databases-on-one-server"><h2>Mehrere Datenbanken auf einem Server</h2>
+<p>Wenn ein Server mit PostgreSQL oder SQL Server mehrere Datenbanken enthält, benötigen Sie dafür nur eine Datenquelle. Welche Datenbanken angezeigt werden, wählen Sie <a href="explorer.html#choose-schemas">im Explorer</a> aus.</p></section>
+<section id="joined"><h2>Mehrere Datenquellen gemeinsam abfragen</h2><aside><p>+ <i>›</i> Mehrere Datenquellen</p></aside>
+<p class="for">SQL-Datenbanken, nur Lesezugriff</p>
+<p>Eine verbundene Datenquelle liest aus anderen Datenquellen. In einer Abfrage können Sie dadurch Tabellen aus allen diesen Datenquellen verwenden.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
 <span class="k">FROM</span> shop.customers c
   <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
 <picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="Eine verbundene Datenquelle namens „all“ und eine Abfrage über zwei Datenbanken" loading="lazy"></picture>
-<p>Vorn steht der Name der Datenquelle, dann die Tabelle. Hat eine MySQL-Quelle keine Datenbank, schreiben Sie <code>crm.db.table</code>.</p>
-<p class="note">Bedingungen, die nur eine Tabelle betreffen, prüft deren eigener Server. Je Tabelle werden höchstens 2.000.000 Zeilen geholt. Aus Dezimalzahlen werden dabei Gleitkommazahlen.</p></section>
+<p>Geben Sie vor dem Namen der Tabelle den Namen der Datenquelle an. Wenn für eine MySQL-Datenquelle keine Datenbank festgelegt ist, schreiben Sie <code>crm.db.table</code>.</p>
+<p class="note">Bedingungen, die sich nur auf eine Tabelle beziehen, werden auf deren Server ausgewertet. Aus jeder Tabelle werden höchstens 2.000.000 Zeilen geladen. Dezimalzahlen werden in Gleitkommazahlen umgewandelt.</p></section>
 <section id="aws"><h2>Datenbanken in AWS</h2><aside><p>+ <i>›</i> In AWS-Konto suchen</p></aside>
-<p>Wählen Sie ein Profil aus Ihrer AWS-Konfiguration und die Regionen. ripgrip listet die Datenbanken von RDS, Aurora, ElastiCache und DynamoDB auf und legt die angekreuzten als Datenquellen an. Passwörter und SSH-Server verrät AWS nicht, die tragen Sie selbst ein.</p></section>
+<p>Wählen Sie ein AWS-Profil und die Regionen aus, die durchsucht werden sollen. ripgrip listet die gefundenen Datenbanken von RDS, Aurora, ElastiCache und DynamoDB auf und fügt die ausgewählten als Datenquellen hinzu. Passwörter und SSH-Server stellt AWS nicht bereit. Geben Sie diese selbst ein.</p></section>
 <section id="folders-and-order"><h2>Ordner und Reihenfolge</h2>
-<p>Das <b>+</b> im Explorer legt auch Ordner an. Ziehen Sie Datenquellen hinein oder nach oben und unten. Um eine Datenquelle weiterzugeben, kopieren Sie sie mit <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>. Die andere Person fügt den Text in ihren Explorer ein. Das Passwort ist nicht dabei.</p></section>
+<p>Mit der Schaltfläche <b>+</b> im Explorer können Sie auch Ordner erstellen. Ziehen Sie eine Datenquelle in einen Ordner, oder ziehen Sie sie nach oben oder unten, um die Reihenfolge zu ändern.</p>
+<p>Um eine Datenquelle weiterzugeben, wählen Sie sie aus und drücken Sie <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>. Die andere Person kann den kopierten Text in ihren Explorer einfügen. Das Passwort ist in dem Text nicht enthalten.</p></section>
 <footer><a href="start.html" rel="prev">Erste Schritte</a><a href="explorer.html" rel="next">Datenbank-Explorer</a></footer>
 </main>
 </body>

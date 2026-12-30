@@ -1,20 +1,19 @@
 # MongoDB
-集合的显示方式与表相同，控制台接受 Mongo shell 的调用。
 
 ## 集合
 
-文档上方的两个输入框对应 `find` 和 `sort`，语法也相同。编辑单元格、添加和移除字段，以及写入，都与[表](editing)一样。含有对象或列表的单元格在值面板中打开。
+集合以表的形式显示。在集合上方的两个输入框中输入筛选条件和排序方式，语法与 `find` 和 `sort` 相同。编辑单元格、添加和移除字段以及写入更改的方式与[表](editing)相同。对象和数组在值面板中打开。
 
-![使用了筛选和排序的集合](mongodb)
+![设置了筛选条件和排序方式的集合](mongodb)
 
-: 没有副本集时，MongoDB 不支持事务，更改会逐项保存。
+: MongoDB 只在副本集上支持事务。在其他服务器上，更改会逐项保存。
 
 ## 控制台
 
-一次运行一条调用链，例如 `db.orders.find({status: "new"}).sort({total: -1})`。也可以使用 `show collections`、`use store` 等常用命令。它不是 JavaScript 控制台，没有变量和循环。
+可以运行 `db.orders.find({status: "new"}).sort({total: -1})` 等 Mongo shell 调用，以及 `show collections` 和 `use store` 等命令。不支持 JavaScript 变量和循环。
 
-![一次聚合及其结果](mongodb-console)
+![聚合查询及其结果](mongodb-console)
 
 ## 导入和导出
 
-JSON 文件的格式与 `mongoexport` 相同，因此日期和 ID 的类型不会丢失。
+JSON 文件使用 `mongoexport` 的格式，因此日期和 ID 的类型保持不变。

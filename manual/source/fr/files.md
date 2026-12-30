@@ -1,26 +1,25 @@
 # Fichiers
-Des scripts dans des dossiers, et les versions précédentes de tout ce que vous écrivez.
 
-## Ouvrir et enregistrer
+## Ouverture et enregistrement
 menu: Fichier > Ouvrir un fichier SQL
 key: file.open file.save
 
-Déposez des fichiers sur la fenêtre, ou ouvrez-les depuis le terminal ou le gestionnaire de fichiers. En haut à droite, choisissez la source de données
-sur laquelle le fichier s’exécute.
+Vous pouvez faire glisser un fichier sur la fenêtre, ou l’ouvrir depuis un terminal ou un gestionnaire de fichiers. Choisissez la source de données du
+fichier en haut à droite.
 
-Si un autre programme modifie un fichier, ripgrip le recharge. Si vous l’avez modifié aussi, il demande quelle version garder.
+Si un autre programme modifie le fichier, ripgrip le recharge. Si vous l’avez modifié vous aussi, ripgrip demande quelle version conserver.
 
-La barre d’état montre l’encodage et les fins de ligne d’un fichier. Un clic dessus permet de le convertir.
+L’encodage et les fins de ligne sont affichés dans la barre d’état. Cliquez dessus pour les modifier.
 
 ## Dossiers
 menu: Fichier > Attacher un dossier
 
-Un dossier attaché figure dans le panneau **Fichiers**. Vous pouvez y créer, renommer et supprimer des fichiers.
+Les dossiers attachés sont affichés dans le panneau **Fichiers**. Vous pouvez y créer, renommer et supprimer des fichiers.
 
 ## Versions précédentes
 menu: Modifier > Versions précédentes
 
-ripgrip garde les versions précédentes des consoles et des fichiers pendant 30 jours, au plus une par minute. Comparez-en une avec le texte actuel, et
-reprenez quelques lignes ou l’ensemble.
+ripgrip conserve les versions précédentes des consoles et des fichiers pendant 30 jours, au maximum une par minute. Vous pouvez comparer une version
+au texte actuel et restaurer certaines lignes ou tout le texte.
 
-C’est aussi utile pour un fichier supprimé : créez un fichier vide du même nom.
+Pour restaurer un fichier supprimé, créez un fichier vide portant le même nom et ouvrez ses versions précédentes.

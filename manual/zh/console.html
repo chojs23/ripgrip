@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>查询控制台 – ripgrip 手册</title>
-<meta name="description" content="控制台是属于某个数据源的 SQL 文本。输入时自动保存，重启后仍然在那里。">
+<meta name="description" content="控制台用于编写和运行 SQL。每个控制台属于一个数据源，其中的文本会自动保存。">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="es" href="../es/console.html">
@@ -39,54 +39,55 @@
 <input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
-<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html" aria-current=page>查询控制台</a><ul><li><a href="#run">运行</a></li><li><a href="#results">结果</a></li><li><a href="#below">在语句下方显示结果</a></li><li><a href="#transactions">事务</a></li><li><a href="#session-and-schema">会话和 Schema</a></li><li><a href="#parameters">参数</a></li><li><a href="#history">历史</a></li><li><a href="#output">输出</a></li></ul></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html" aria-current=page>查询控制台</a><ul><li><a href="#run">运行语句</a></li><li><a href="#results">结果</a></li><li><a href="#below">在语句下方显示结果</a></li><li><a href="#transactions">事务</a></li><li><a href="#session-and-schema">会话和 Schema</a></li><li><a href="#parameters">参数</a></li><li><a href="#history">查询历史</a></li><li><a href="#output">输出</a></li></ul></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
 <h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
 <p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>查询控制台</h1><p>控制台是属于某个数据源的 SQL 文本。输入时自动保存，重启后仍然在那里。</p>
-<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="运行了三条语句的控制台，其中一条出错" loading="lazy"></picture></section>
-<section id="run"><h2>运行</h2><aside><p>运行 <i>›</i> 执行或写入</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 运行光标处的语句，或选中的内容。按键之前，绿框已经标出要运行的部分。</p>
-<p>运行后，语句旁边会出现标记，末尾显示用时。鼠标停在失败语句的标记上可以查看错误。修改语句后，标记和用时都会消失。</p>
-<p>光标在子查询中时，ripgrip 会询问要运行哪一部分：</p>
-<picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="选择子查询还是整条语句" loading="lazy"></picture>
-<p>在<b>设置</b> &gt; <b>SQL 编辑器</b>中，可以固定为整条语句、最内层的查询、从光标到末尾，或全部文本。</p>
-<p>绿色箭头旁边的方形按钮用来停止查询。</p></section>
+<section><h1>查询控制台</h1>
+<p>控制台用于编写和运行 SQL。每个控制台属于一个数据源，其中的文本会自动保存。</p>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="运行三条语句后的控制台，其中一条语句出错" loading="lazy"></picture></section>
+<section id="run"><h2>运行语句</h2><aside><p>运行 <i>›</i> 执行或写入</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
+<p>按 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 可运行光标处的语句或选中的文本。将要运行的语句带有绿色边框。</p>
+<p>语句运行后，其前方显示状态，后方显示用时。如果语句运行失败，将鼠标悬停在状态图标上可查看错误信息。编辑语句后，状态和用时不再显示。</p>
+<p>如果光标位于子查询中，ripgrip 会询问要运行哪一部分。</p>
+<picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="选择运行子查询或整条语句" loading="lazy"></picture>
+<p>如需始终运行同一部分，请打开<b>设置</b> &gt; <b>SQL 编辑器</b>，选择整条语句、最内层的查询、从光标到末尾的内容或全部文本。</p>
+<p>如需停止查询，请单击绿色箭头旁边的方形按钮。</p></section>
 <section id="results"><h2>结果</h2>
-<p>每个查询在底部有自己的标签页，以表名命名。在查询上方写一行注释，就能换成更清楚的名称：</p>
+<p>每条查询的结果在控制台下方的标签页中打开，标签页以表名命名。如需使用其他名称，请在查询上方添加注释。</p>
 <pre><code><span class="c">-- 7 月以来的优质客户</span>
 <span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
 <span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
-<p>下次运行会替换这些结果。要保留某个结果，右键单击它的标签页，选择<b>固定标签页</b>；要让它单独占一个标签页，选择<b>在新标签页中打开</b>。<b>与其他内容对比…</b>显示它与另一个结果的差异。</p>
-<p>如果查询只读取一张表并且包含主键，结果可以<a href="editing.html">直接编辑</a>。</p></section>
+<p>再次运行查询时，原有结果会被替换。如需保留结果，请右键单击其标签页并选择<b>固定标签页</b>。选择<b>在新标签页中打开</b>可将结果移到单独的标签页，选择<b>与其他内容对比</b>可将其与另一个结果对比。</p>
+<p>如果查询只读取一张表，并且结果中包含主键，则可以<a href="editing.html">编辑</a>结果中的行。</p></section>
 <section id="below"><h2>在语句下方显示结果</h2><aside><p>运行 <i>›</i> 在语句下方显示结果</p></aside>
-<p>像笔记本一样，在文本中显示每个结果的前 10 行。角上的按钮可以把结果移到面板中。</p>
-<picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="两条查询，结果各自显示在下方" loading="lazy"></picture></section>
+<p>启用此选项后，每个结果的前 10 行会直接显示在语句下方。如需改为在面板中显示结果，请单击结果角上的按钮。</p>
+<picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="两条查询，结果分别显示在各自下方" loading="lazy"></picture></section>
 <section id="transactions"><h2>事务</h2>
-<p><b>事务：自动</b>会逐条提交语句。切换到<b>事务：手动</b>后，单击对勾才会真正提交，旁边的箭头则回滚全部更改。如果有事务一直没有结束，ripgrip 会提醒。</p></section>
+<p>选择<b>事务：自动</b>时，每条语句运行后立即提交。选择<b>事务：手动</b>时，单击对勾按钮提交，单击旁边的箭头按钮回滚。如果有未结束的事务，ripgrip 会显示提醒。</p></section>
 <section id="session-and-schema"><h2>会话和 Schema</h2>
-<p>右上角的列表决定不带前缀的名称属于哪个 Schema。<code>USE</code> 和 <code>SET search_path</code> 也会改变它。</p>
-<p>单击数据源名称，可以让控制台改用另一个数据源，或加入另一个控制台的会话。同一会话中的控制台共用临时表和事务。</p></section>
+<p>在右上角的列表中选择默认 Schema。运行 <code>USE</code> 或 <code>SET search_path</code> 也会更改默认 Schema。</p>
+<p>单击数据源的名称，可以让控制台使用另一个数据源，或使用另一个控制台的会话。使用同一会话的控制台共享临时表和事务。</p></section>
 <section id="parameters"><h2>参数</h2>
-<p>查询中含有 <code>:name</code>、<code>?</code> 或 <code>$1</code> 时，运行前会询问参数值。下次运行时，上次的值已经填好。</p>
-<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="两个参数，以及代入参数值后的查询" loading="lazy"></picture>
-<p>需要引号的值会自动加上引号。要填写 <code>now()</code> 之类的表达式，勾选 <b>SQL</b>。对于 <code>${name}</code> 等其他形式，在设置中添加一个示例即可。</p></section>
-<section id="history"><h2>历史</h2><aside><p>运行 <i>›</i> 查询历史</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>列出在该数据源上运行过的所有内容，最新的在最前面。<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 把选中的查询插入控制台。</p>
-<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="以前的查询，以及选中查询的预览" loading="lazy"></picture></section>
+<p>如果查询包含 <code>:name</code>、<code>?</code> 或 <code>$1</code>，ripgrip 会在运行时询问参数值，并自动填入上次使用的值。</p>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="两个参数，以及填入参数值的查询" loading="lazy"></picture>
+<p>引号会自动添加。如需输入 <code>now()</code> 等表达式，请勾选 <b>SQL</b>。如果使用 <code>${name}</code> 等其他格式，请在设置中添加一个该格式的示例。</p></section>
+<section id="history"><h2>查询历史</h2><aside><p>运行 <i>›</i> 查询历史</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
+<p>查询历史列出在该数据源上运行过的所有查询，最新的查询排在最前面。按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 可将查询插入控制台。</p>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="历史查询，以及所选查询的预览" loading="lazy"></picture></section>
 <section id="output"><h2>输出</h2>
-<p><b>输出</b>标签页列出每条语句及其用时、行数和服务器的消息。<b>运行</b>菜单中的 <b>SQL 日志</b>还包括 ripgrip 自己发送的查询。</p></section>
+<p><b>输出</b>标签页列出已执行的语句及其用时、行数和服务器返回的消息。如需查看 ripgrip 自身发送的查询，请在<b>运行</b>菜单中打开 <b>SQL 日志</b>。</p></section>
 <footer><a href="explorer.html" rel="prev">数据库资源管理器</a><a href="editor.html" rel="next">SQL 编辑器</a></footer>
 </main>
 </body>

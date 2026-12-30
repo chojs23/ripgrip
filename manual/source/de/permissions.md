@@ -1,19 +1,18 @@
 # Benutzer und Berechtigungen
-Sehen und ändern, wer was darf.
 
-## Berechtigungen für ein Objekt
+## Berechtigungen für Tabellen und Schemas
 where: Rechtsklick auf eine Tabelle oder ein Schema > Berechtigungen
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
 
-Wählen Sie links einen Benutzer oder eine Rolle und kreuzen Sie an, was erlaubt ist. Darunter steht das SQL. Vor **Anwenden** passiert nichts.
+Wählen Sie links einen Benutzer oder eine Rolle aus und aktivieren Sie die Berechtigungen, die Sie erteilen möchten. Das SQL wird darunter angezeigt. Klicken Sie auf **Anwenden**, um es auszuführen.
 
 ![Die Berechtigungen der Rolle reporting für orders](permissions)
 
-Eine Berechtigung kann auch von einer Rolle kommen, vom ganzen Schema oder daher, dass jemand Eigentümer ist. Das steht dann daneben.
+Wenn der Benutzer eine Berechtigung durch eine Rolle, durch das Schema oder als Eigentümer hat, wird dies neben der Berechtigung angezeigt.
 
 ## Benutzer und Rollen
 where: Rechtsklick auf eine Datenquelle > Benutzer und Rollen
 
-Hier legen Sie Benutzer an, ändern ihr Passwort und ordnen sie Rollen zu.
+Sie können Benutzer erstellen, Passwörter ändern und Rollen zuweisen.
 
-: Berechtigungen für einzelne Spalten werden nicht angezeigt. Benutzer lassen sich nicht umbenennen. Wenn Sie das Passwort des Benutzers ändern, mit dem Sie sich verbinden, ändern Sie es auch in der Datenquelle.
+: Berechtigungen für einzelne Spalten werden nicht angezeigt, und Benutzer können nicht umbenannt werden. Wenn Sie das Passwort des Benutzers ändern, den die Datenquelle für die Verbindung verwendet, ändern Sie es auch in der Datenquelle.

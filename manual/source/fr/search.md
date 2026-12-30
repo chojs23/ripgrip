@@ -1,46 +1,47 @@
-# Rechercher
-Quatre recherches, selon ce que vous savez déjà.
+# Recherche
 
-## Par nom
+## Tables, consoles et fichiers
 menu: Navigation > Aller à
 key: go-to
 
-{go-to} trouve les tables, colonnes, consoles, fichiers récents, commandes et réglages. Une partie du nom suffit.
+{go-to} permet de trouver une table, une colonne, une console, un fichier récent, une commande ou un réglage à partir d’une partie de son nom.
 
-![Des tables et des colonnes dont le nom contient cust](go-to)
+![Les tables et les colonnes dont le nom contient cust](go-to)
 
-## Une commande
+## Commandes
 menu: Aide > Rechercher une commande
 key: commands
 
-Toutes les commandes de ripgrip y sont, même celles sans raccourci ni bouton.
+La liste contient toutes les commandes de ripgrip, y compris celles qui n’ont pas de raccourci ou de bouton.
 
-## Dans les fichiers et les consoles
+## Texte dans les fichiers
 menu: Modifier > Rechercher dans les fichiers
 key: find-in-files
 
-Parcourt vos consoles et les dossiers du panneau **Fichiers**, au besoin avec des expressions régulières. {replace-in-files} remplace. Vous voyez
-d’abord tous les emplacements et pouvez en exclure.
+Cette commande effectue une recherche dans vos consoles et dans les dossiers du panneau **Fichiers**. Vous pouvez utiliser des expressions régulières.
+{replace-in-files} ouvre la même fenêtre pour le remplacement. ripgrip affiche d’abord toutes les occurrences, et vous pouvez en exclure certaines.
 
-## Dans les lignes de toutes les tables
+## Valeurs dans les tables
 menu: Modifier > Rechercher dans les données
 key: find-in-data
 
-Vous avez une valeur et voulez savoir où elle est stockée.
+Cette commande recherche une valeur dans les lignes de toutes les tables.
 
 ![Trois produits avec le mot lamp](find-in-data)
 
-ripgrip interroge chaque table une fois. Le temps et le nombre de lignes par table sont limités, pour qu’une grande table ne retarde pas la recherche.
+ripgrip exécute une requête par table. La durée et le nombre de lignes par table sont limités. Dans les très grandes tables, certaines occurrences
+peuvent donc manquer.
 
-: Pour les bases de données SQL. Les colonnes binaires sont ignorées.
+: Cette recherche n’est disponible que pour les bases de données SQL. Les colonnes binaires sont ignorées.
 
-## Revenir en arrière
+## Positions précédente et suivante
 key: back forward
 
-{back} revient à l’endroit précédent, et {last-edit} à votre dernière modification.
+{back} revient à la position précédente. {last-edit} revient à l’endroit de la dernière modification.
 
 ## Signets
 menu: Navigation > Basculer le signet
 key: bookmark
 
-Marque une ligne ou un onglet. Le panneau **Signets** les liste, avec une note si vous en ajoutez une.
+Vous pouvez placer un signet sur une ligne ou sur un onglet. Les signets sont répertoriés dans le panneau **Signets**, où vous pouvez leur ajouter des
+notes.

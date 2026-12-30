@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>테이블과 스키마 – ripgrip 설명서</title>
-<meta name="description" content="창에서 구조를 만들고 바꿉니다. 실행하기 전에 SQL이 보입니다.">
+<meta name="description" content="테이블 우클릭 › 테이블 수정">
 <link rel="alternate" hreflang="en" href="../schemas.html">
 <link rel="alternate" hreflang="de" href="../de/schemas.html">
 <link rel="alternate" hreflang="es" href="../es/schemas.html">
@@ -39,32 +39,32 @@
 <input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
 <div id="nav-pages">
-<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>기본</h2><ul><li><a href="start.html">시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
 <h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
-<h2>구조</h2><ul><li><a href="schemas.html" aria-current=page>테이블과 스키마</a><ul><li><a href="#modify">테이블 수정</a></li><li><a href="#drop">이름 바꾸기, 비우기, 삭제</a></li><li><a href="#routines">뷰와 루틴</a></li><li><a href="#locks">큰 테이블을 바꾸기 전에</a></li></ul></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html" aria-current=page>테이블과 스키마</a><ul><li><a href="#modify">테이블 수정</a></li><li><a href="#drop">이름 변경, 비우기, 삭제</a></li><li><a href="#routines">뷰와 루틴</a></li><li><a href="#locks">큰 테이블 변경</a></li></ul></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
 <h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
 <h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 패널</a></li><li><a href="search.html">검색</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
 <h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
 <p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>테이블과 스키마</h1><p>창에서 구조를 만들고 바꿉니다. 실행하기 전에 SQL이 보입니다.</p>
+<section><h1>테이블과 스키마</h1>
 </section>
 <section id="modify"><h2>테이블 수정</h2><aside><p>테이블 우클릭 <i>›</i> 테이블 수정</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>컬럼, 인덱스, 외래 키 탭이 있습니다. 아래 SQL은 지금 테이블과 달라지는 부분입니다. 새로 만들 때는 스키마 메뉴에서 <b>새 테이블</b>을 고르면 같은 창이 열립니다.</p>
-<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="새 컬럼과 그것을 추가하는 문장" loading="lazy"></picture>
-<p>SQLite에서는 바꿀 수 없는 부분이 있습니다. 그럴 때는 새 테이블을 만들어 행을 옮기고 서로 바꿔 넣습니다.</p></section>
-<section id="drop"><h2>이름 바꾸기, 비우기, 삭제</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>여기서도 SQL을 보여 주고, 실행하기 전에 묻습니다. 여러 개를 삭제하려면 먼저 모두 선택하세요. 외래 키에 걸리지 않는 순서로 삭제합니다.</p></section>
+<p>컬럼, 인덱스, 외래 키를 각 탭에서 수정합니다. 실행할 SQL은 아래에 표시됩니다. 새 테이블을 만들려면 스키마를 우클릭하고 <b>새 테이블</b>을 선택합니다. 같은 창이 열립니다.</p>
+<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="새 컬럼과 컬럼을 추가하는 SQL" loading="lazy"></picture>
+<p>SQLite는 기존 테이블에서 변경할 수 없는 항목이 있습니다. 이 경우 새 테이블을 만들고 행을 복사한 다음 기존 테이블과 교체합니다.</p></section>
+<section id="drop"><h2>이름 변경, 비우기, 삭제</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
+<p>실행하기 전에 SQL을 보여 주고 확인을 요청합니다. 여러 개체를 삭제하려면 모두 선택한 다음 삭제합니다. 삭제 순서는 외래 키에 맞춰 자동으로 정해집니다.</p></section>
 <section id="routines"><h2>뷰와 루틴</h2>
-<p><b>콘솔에서 새 뷰 만들기</b>는 뷰를 만드는 문장이 든 콘솔을 엽니다. <b>콘솔에서 호출</b>은 루틴을 호출하는 문장을 써 주고, 실행할 때 인수를 묻습니다.</p>
-<p>뷰나 루틴을 바꾸려면 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 키로 DDL을 열고 <b>DDL을 콘솔로</b>를 고른 다음, 수정해서 실행하세요.</p></section>
-<section id="locks"><h2>큰 테이블을 바꾸기 전에</h2>
-<p>다른 사람을 기다리게 할 변경은 <a href="safe-changes.html#risky">먼저 묻습니다</a>.</p></section>
+<p><b>콘솔에서 새 뷰 만들기</b>를 선택하면 뷰를 만드는 문장이 콘솔에 열립니다. <b>콘솔에서 호출</b>을 선택하면 루틴을 호출하는 문장이 만들어지며, 실행할 때 인수를 입력합니다.</p>
+<p>뷰나 루틴을 수정하려면 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 키로 DDL을 열고 <b>DDL을 콘솔로</b>를 선택한 다음, 문장을 수정해서 실행합니다.</p></section>
+<section id="locks"><h2>큰 테이블 변경</h2>
+<p>다른 사용자의 작업을 막을 수 있는 변경은 실행하기 전에 <a href="safe-changes.html#risky">경고</a>가 표시됩니다.</p></section>
 <footer><a href="test-data.html" rel="prev">테스트 데이터</a><a href="compare.html" rel="next">비교</a></footer>
 </main>
 </body>

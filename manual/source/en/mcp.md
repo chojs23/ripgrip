@@ -1,29 +1,32 @@
 # MCP server
-Lets AI tools such as Claude Code or Cursor look at your databases through ripgrip.
 
-## Turn it on #on
+AI tools such as Claude Code and Cursor can access your databases through the MCP server of ripgrip.
+
+## Turn on the server #on
 menu: File > MCP Server
 
 1. Tick **Enable MCP server**.
-2. Tick the data sources that the tool may use. All others stay invisible to it.
-3. Click **Auto-Configure** beside your tool, and restart it.
+2. Tick the data sources that the tools may use. The tools cannot see the other data sources.
+3. Click **Auto-Configure** beside your tool and restart the tool.
 
 ![The window of the MCP server, with one data source ticked](mcp)
 
-ripgrip knows Claude Code, Codex, Cursor and GitHub Copilot. For another one, **Copy Config** copies the settings for it.
+**Auto-Configure** works with Claude Code, Codex, Cursor and GitHub Copilot. For other tools, click **Copy Config** and paste the
+text into the settings of the tool.
 
-ripgrip has to be running while the tool uses it.
+ripgrip must be running while you use the tool.
 
-## What a tool can do #tools
+## Available functions #tools
 
-It can list data sources and tables, read their structure, run queries and ask for plans. A query returns up to 1,000 rows and stops after 30 seconds.
+The tools can list data sources and tables, read the structure of tables, run queries and show query plans. A query returns up to
+1,000 rows and is stopped after 30 seconds.
 
-Your passwords are never sent. What a query reads goes to the service behind the tool, so think twice about data of customers.
+Passwords are not sent. The rows that a query returns are sent to the provider of the AI tool.
 
-## Let it write #write
+## Allow changes #write
 
-Choose **Read and write** beside a data source. Before each statement, ripgrip shows it to you and waits. {=enter} doesn't confirm it. If you
-don't answer within 40 seconds, it is refused.
+Choose **Read and write** beside the data source. ripgrip shows each statement and runs it after you confirm. Pressing
+{=enter} does not run it. If you do not answer within 40 seconds, the statement is rejected.
 
-: The check goes by the text of a statement and can't see what a function does inside. A database user without write permissions is
-the safest choice.
+: ripgrip checks the text of the statement, so it cannot detect changes that a function makes. To block all changes, use a
+database user without write permission.

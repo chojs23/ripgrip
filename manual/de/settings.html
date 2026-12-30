@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Einstellungen – ripgrip-Handbuch</title>
-<meta name="description" content="Aussehen, Verhalten und Tastenkürzel.">
+<meta name="description" content="⌘,">
 <link rel="alternate" hreflang="en" href="../settings.html">
 <link rel="alternate" hreflang="es" href="../es/settings.html">
 <link rel="alternate" hreflang="fr" href="../fr/settings.html">
@@ -39,37 +39,37 @@
 <input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
 <div id="nav-pages">
-<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Grundlagen</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Änderungen bestätigen und zurücknehmen</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Spaltenübersicht</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
 <h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
-<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbankprüfung</a></li></ul>
 <h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html" aria-current=page>Einstellungen</a><ul><li><a href="#find">Eine Einstellung finden</a></li><li><a href="#look">Aussehen</a></li><li><a href="#shortcuts">Tastenkürzel</a></li><li><a href="#formats">Datum und Zahlen</a></li><li><a href="#proxy">Proxy</a></li><li><a href="#move">Umzug auf einen anderen Rechner</a></li><li><a href="#help">Wenn etwas schiefgeht</a></li></ul></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Panels</a></li><li><a href="search.html">Suche</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html" aria-current=page>Einstellungen</a><ul><li><a href="#find">Einstellung suchen</a></li><li><a href="#look">Darstellung</a></li><li><a href="#shortcuts">Tastenkürzel</a></li><li><a href="#formats">Datumsangaben und Zahlen</a></li><li><a href="#proxy">Proxy</a></li><li><a href="#move">Einstellungen exportieren</a></li><li><a href="#help">Diagnosebericht</a></li></ul></li><li><a href="mcp.html">MCP-Server</a></li></ul>
 <h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
 <p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Einstellungen</h1><p>Aussehen, Verhalten und Tastenkürzel.</p>
+<section><h1>Einstellungen</h1>
 <picture><source srcset="images/settings-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings.webp" width="1000" height="430" alt="Die Seite „Darstellung“" loading="lazy"></picture></section>
-<section id="find"><h2>Eine Einstellung finden</h2><aside><p class="mac">ripgrip <i>›</i> Einstellungen</p><p class="pc">Datei <i>›</i> Einstellungen</p><p><kbd class="mac">⌘,</kbd><kbd class="pc">Ctrl+,</kbd></p></aside>
-<p>Tippen Sie ein Wort in das Suchfeld, zum Beispiel „dunkel“ oder „Schrift“.</p></section>
-<section id="look"><h2>Aussehen</h2>
-<p>Hell, dunkel oder wie das System. Für beide Varianten lässt sich jede Farbe ändern, ebenso die Schriften. ripgrip gibt es in sieben Sprachen.</p></section>
+<section id="find"><h2>Einstellung suchen</h2><aside><p class="mac">ripgrip <i>›</i> Einstellungen</p><p class="pc">Datei <i>›</i> Einstellungen</p><p><kbd class="mac">⌘,</kbd><kbd class="pc">Ctrl+,</kbd></p></aside>
+<p>Geben Sie in das Suchfeld ein Wort wie „dunkel“ oder „Schrift“ ein.</p></section>
+<section id="look"><h2>Darstellung</h2>
+<p>Sie können ein helles oder ein dunkles Design auswählen oder die Einstellung Ihres Systems verwenden. Die Farben lassen sich für jedes Design ändern, und Sie können die Schriften auswählen. ripgrip ist auf Englisch, Deutsch, Spanisch, Französisch, Koreanisch, Japanisch und Chinesisch verfügbar.</p></section>
 <section id="shortcuts"><h2>Tastenkürzel</h2>
-<p>Klicken Sie auf ein Tastenkürzel und drücken Sie das neue. Ein Befehl kann mehrere haben. Ist es schon vergeben, weist ripgrip darauf hin.</p>
+<p>Klicken Sie auf ein Tastenkürzel und drücken Sie die neuen Tasten. Ein Befehl kann mehrere Tastenkürzel haben. Wenn die Tasten bereits für einen anderen Befehl verwendet werden, zeigt ripgrip eine Meldung an.</p>
 <picture><source srcset="images/settings-shortcuts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-shortcuts.webp" width="1000" height="622" alt="Die Seite „Tastenkürzel“" loading="lazy"></picture>
-<p>Oben können Sie auch die Tastenkürzel von DataGrip oder VS Code wählen.</p></section>
-<section id="formats"><h2>Datum und Zahlen</h2>
-<p>Unter <b>Daten</b> legen Sie fest, wie Datumswerte, Zahlen und NULL aussehen. Das ändert nur die Anzeige. Beim Bearbeiten und Kopieren gilt der echte Wert.</p></section>
+<p>Sie können auch die Tastenkürzel von DataGrip oder VS Code verwenden. Wählen Sie diese oben auf der Seite aus.</p></section>
+<section id="formats"><h2>Datumsangaben und Zahlen</h2>
+<p>Auf der Seite <b>Daten</b> legen Sie fest, wie Datumsangaben, Zahlen und NULL angezeigt werden. Beim Bearbeiten und Kopieren werden die Originalwerte verwendet.</p></section>
 <section id="proxy"><h2>Proxy</h2>
-<p>Unter <b>Netzwerk</b> tragen Sie einen SOCKS5- oder HTTP-Proxy für alle Verbindungen ein. Für <code>localhost</code> wird er nicht benutzt, und Verbindungen mit SSH richten sich nach Ihrer <code>~/.ssh/config</code>.</p></section>
-<section id="move"><h2>Umzug auf einen anderen Rechner</h2><aside><p>Datei <i>›</i> Einstellungen exportieren</p></aside>
-<p>Schreibt Einstellungen, Vorlagen, Datenquellen und Konsolen in eine Datei. Passwörter sind nicht dabei.</p></section>
-<section id="help"><h2>Wenn etwas schiefgeht</h2><aside><p>Hilfe <i>›</i> Diagnosebericht speichern</p></aside>
-<p>Der Bericht enthält die Versionen von ripgrip und Ihrem System und die letzten Meldungen, aber kein SQL und keine Werte. Er wird nur gespeichert, nicht verschickt.</p></section>
+<p>Auf der Seite <b>Netzwerk</b> können Sie einen SOCKS5- oder HTTP-Proxy für alle Verbindungen festlegen. Für <code>localhost</code> wird er nicht verwendet. Bei Verbindungen über SSH gelten die Einstellungen in <code>~/.ssh/config</code>.</p></section>
+<section id="move"><h2>Einstellungen exportieren</h2><aside><p>Datei <i>›</i> Einstellungen exportieren</p></aside>
+<p>Der Befehl speichert Einstellungen, Vorlagen, Datenquellen und Konsolen in einer Datei, die Sie auf einem anderen Computer importieren können. Passwörter sind in der Datei nicht enthalten.</p></section>
+<section id="help"><h2>Diagnosebericht</h2><aside><p>Hilfe <i>›</i> Diagnosebericht speichern</p></aside>
+<p>Der Bericht enthält die Versionen von ripgrip und Ihrem System sowie die letzten Meldungen. SQL und Werte sind nicht enthalten. Der Bericht wird als Datei gespeichert und nicht gesendet.</p></section>
 <footer><a href="files.html" rel="prev">Dateien</a><a href="mcp.html" rel="next">MCP-Server</a></footer>
 </main>
 </body>

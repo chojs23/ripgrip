@@ -1,16 +1,17 @@
 # Datos de prueba
-Llena una tabla con filas inventadas que respetan sus tipos y reglas.
 
 where: Clic derecho en una tabla > Generar datos de prueba
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
+Puede llenar una tabla con filas generadas que respetan los tipos y las restricciones de sus columnas.
+
 ![Valores para cada columna de una tabla](test-data)
 
-ripgrip deduce del nombre de cada columna qué va en ella: nombres, correos, ciudades, fechas. Corríjalo donde no acierte, e indique
-cuántos valores deben ser NULL. Los nombres pueden ser ingleses o coreanos.
+ripgrip elige el tipo de contenido según el nombre de la columna, por ejemplo nombres, correos electrónicos, ciudades o fechas. En cada
+columna puede cambiarlo y definir el porcentaje de valores NULL. Los nombres pueden ser ingleses o coreanos.
 
-Las claves foráneas apuntan a filas que existen, así que llene los clientes antes que los pedidos. En las columnas únicas no se
-repite ningún valor.
+Las claves foráneas usan valores de filas existentes, por lo que debe llenar primero la tabla a la que hacen referencia. En las columnas
+únicas no se repiten valores.
 
-: Hasta 1 000 000 de filas a la vez, en una transacción. Las reglas `CHECK` complicadas y los triggers pueden rechazar las filas. En ese caso no
-se agrega ninguna.
+: Se pueden agregar hasta 1 000 000 de filas en una transacción. Si una restricción `CHECK` o un trigger rechaza una fila, no se agrega
+ninguna.

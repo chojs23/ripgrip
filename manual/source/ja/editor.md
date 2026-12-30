@@ -1,63 +1,64 @@
 # SQLエディター
-SQLを書くための入力候補、チェック、ショートカットです。どれもデータベースのテーブルと、サーバーのSQL方言に合わせて動きます。
 
 ## 入力候補
 key: editor.complete
 
-入力中に候補が出ます。{=enter}か{=tab}で確定し、矢印キーか{=ctrl-n}と{=ctrl-p}で移動します。
+入力中に候補の一覧が表示されます。矢印キー、または{=ctrl-n}キーと{=ctrl-p}キーで候補を選択し、{=enter}キーまたは{=tab}キーで挿入します。
 
-![JOINの後に出る結合の候補](completion)
+![JOINの後に表示された結合の候補](completion)
 
-名前とキーワードのほかに、次のものが出ます。
+名前とキーワードのほかに、次の候補が表示されます。
 
-- 外部キーから作った結合条件付きのJOIN
-- 別名とドットの後に、すべての列
-- `INSERT INTO customers`の後に、1行分の値
-- `USE`の後に、データベース
+- 外部キーに基づく結合句の全体
+- 別名とドットの後では、すべての列
+- `INSERT INTO customers`の後では、1行分の値
+- `USE`の後では、データベース名
 
 ## テンプレート
 menu: コード > SQLテンプレート
 
-`sel`と入力して候補を選ぶと、`SELECT * FROM`が入ります。{=tab}で次の入力位置に移動します。
+テンプレートは、名前を入力して挿入する定型のSQLです。たとえば、`sel`と入力すると`SELECT * FROM`が挿入されます。{=tab}キーを押すと、次のプレースホルダーに移動します。
 
 ![テンプレートの一覧](templates)
 
-自分で作るには、SQLを選択して**コード**メニューの**テンプレートとして保存…**を選びます。入力位置は`${name}`と書き、選択したSQLが入る場所は`${selected}`と書きます。
+テンプレートを作成するには、SQLを選択し、**コード**メニューの**テンプレートとして保存…**を選択します。プレースホルダーは`${name}`の形式で記述します。`${selected}`は、選択したテキストに置き換えられます。
 
-名前の後ろに付けて使うテンプレートもあります。`orders.from`は`SELECT * FROM orders`に、`total.between`は条件になります。
+名前の後に続けて入力するテンプレートもあります。`orders.from`は`SELECT * FROM orders`に、`total.between`は`total`の条件に置き換えられます。
 
-| 付ける場所 | テンプレート |
+| 入力する位置 | テンプレート |
 | --- | --- |
-| テーブル | `from` `cfrom` `afrom` `count` `where` `join` `insert` `update` `delete` |
-| 列 | `cast` `coalesce` `isnull` `notnull` `in` `between` `count` |
+| テーブル名の後 | `from` `cfrom` `afrom` `count` `where` `join` `insert` `update` `delete` |
+| 列名の後 | `cast` `coalesce` `isnull` `notnull` `in` `between` `count` |
 
-## チェックと修正
+## SQLのチェックと修正
 key: editor.changes editor.next-problem
 
-問題のある箇所には波線が付きます。存在しない名前、`= NULL`、`WHERE`のない`DELETE`など、チェックは全部で38種類あります。{editor.changes}で修正の候補が出ます。{editor.next-problem}で次の問題に移動します。
+存在しない名前、`= NULL`、`WHERE`のない`DELETE`などの問題には、下線が表示されます。チェック項目は38個です。{editor.changes}キーを押すと修正候補が表示され、{editor.next-problem}キーを押すと次の問題に移動します。
 
-![間違った名前と修正の候補](editor-fixes)
+![間違った名前と修正候補](editor-fixes)
 
-{editor.changes}は、問題がない場所でも使えます。`*`をすべての列に置き換える、サブクエリを`WITH`に移す、並んだ`OR`を`IN`にまとめる、といった書き換えができます。
+{editor.changes}キーでは、`*`をすべての列に置き換える、サブクエリを`WITH`に移動する、複数の`OR`条件を`IN`にまとめる、といった書き換えもできます。
 
-チェックは**設定** > **SQLチェック**で1つずつオフにできます。開いているタブの問題は、**問題**パネルに一覧で出ます。
+チェック項目は、**設定** > **SQLチェック**で個別にオフにできます。開いているタブの問題は、**問題**パネルに一覧表示されます。
 
-## 調べる、移動する
+## 情報の表示と移動
 key: editor.describe editor.definition
 
-名前にマウスを重ねるか{editor.describe}を押すと、テーブルの列、列の型、関数の引数などが表示されます。{editor.definition}で定義へ移動します。{editor.data}でテーブルのデータを開きます。
+名前にマウスポインターを合わせるか、{editor.describe}キーを押すと、テーブルの列、列の型、関数の引数が表示されます。定義に移動するには{editor.definition}キーを、テーブルのデータを開くには{editor.data}キーを押します。
 
-{editor.next-usage}で、同じ名前の次の使用箇所に移動します。{editor.rename}では、別名、列、テーブルの名前をSQL文の中でまとめて変更します。データベースの側は変わりません。
+{editor.next-usage}キーを押すと、同じ名前の次の使用箇所に移動します。{editor.rename}キーを押すと、SQL文に含まれる別名、列、テーブルの名前を変更できます。データベースは変更されません。
 
-## 整形
+## SQLの整形
 menu: コード > SQLを整形
 key: editor.format
+
+選択したSQL文を整形します。何も選択していない場合は、テキスト全体を整形します。
 
 ```sql
 select id,total from orders where status='paid' and total>100
 ```
 
-これが次のようになります。
+整形後のSQLは次のようになります。
 
 ```sql
 SELECT id, total
@@ -67,22 +68,22 @@ WHERE status = 'paid' AND total > 100
 
 ![設定の「SQL整形」ページ](settings-format)
 
-設定項目は19個あります。変更すると、その場で例に反映されます。
+整形の方法は、**設定** > **SQL整形**で変更できます。オプションは19個あり、変更の結果をページ内の例で確認できます。
 
-## すばやく編集する
+## 編集のショートカット
 
 | | |
 | --- | --- |
 | {editor.duplicate} | 行または選択範囲を複製 |
 | {editor.delete-line} | 行を削除 |
-| {editor.move-line-up} {editor.move-line-down} | 行を移動 |
-| {editor.comment} | 行をコメントにする、または元に戻す |
-| {editor.next-occurrence} | 次の同じ語も選択し、複数のカーソルで編集 |
+| {editor.move-line-up} {editor.move-line-down} | 行を上または下に移動 |
+| {editor.comment} | 行をコメント化、またはコメントを解除 |
+| {editor.next-occurrence} | 次にある同じ単語を選択に追加 |
 | {editor.columns} | 矩形選択 |
-| {editor.extend} {editor.shrink} | 選択範囲を語、条件、句、SQL文の単位で広げる、狭める |
+| {editor.extend} {editor.shrink} | 選択範囲を拡大または縮小 |
 | {editor.surround} | 選択範囲を`coalesce( )`や`CASE`などで囲む |
-| {paste-earlier} | 以前コピーしたものを貼り付け |
+| {paste-earlier} | クリップボードの履歴から貼り付け |
 
 ## 長いスクリプト
 
-{editor.statements}で、スクリプトのSQL文を一覧にします。{editor.next-statement}で次のSQL文に移動します。行の横の矢印をクリックすると折りたたみます。`-- region`から`-- endregion`までの行は、まとめて折りたためます。
+{editor.statements}キーを押すと、スクリプト内のSQL文が一覧表示されます。{editor.next-statement}キーを押すと、次のSQL文に移動します。SQL文を折りたたむには、行の横の矢印をクリックします。`-- region`と`-- endregion`の間の行は、まとめて折りたたむことができます。

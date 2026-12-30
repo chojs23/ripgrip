@@ -1,16 +1,17 @@
 # Depurador
-Ejecuta una función PL/pgSQL paso a paso y muestra sus variables.
 
-## Antes de la primera vez
+Con el depurador puede ejecutar funciones, procedimientos y triggers de PL/pgSQL línea por línea y comprobar sus variables.
+
+## Requisitos
 for: PostgreSQL
 
-El servidor necesita la extensión `pldbgapi`, y normalmente hay que ser superusuario:
+El servidor necesita la extensión `pldbgapi`. Para instalarla suelen ser necesarios permisos de superusuario.
 
 ```sql
 CREATE EXTENSION pldbgapi;
 ```
 
-Viene con muchos instaladores, pero no con la mayoría de las bases de datos en la nube.
+La mayoría de los instaladores de PostgreSQL incluyen la extensión. La mayoría de las bases de datos en la nube no la admiten.
 
 ## Depurar una rutina
 where: Clic derecho en una rutina > Depurar
@@ -20,17 +21,18 @@ key: debug.resume
 2. Revise el SQL que llama a la rutina y complete los argumentos. Para un trigger, escriba una sentencia que lo active.
 3. Pulse {debug.resume}.
 
-Se detiene en el primer punto de interrupción. Debajo están las variables y la pila de llamadas, y se puede dar otro valor a una variable.
+La rutina se detiene en el primer punto de interrupción. Debajo se muestran las variables y la pila de llamadas. Los valores de las variables
+se pueden cambiar.
 
 | | |
 | --- | --- |
-| {debug.over} | Línea siguiente |
-| {debug.into} | Entrar en la rutina que llama esta línea |
-| {debug.out} | Volver a salir de ella |
-| {debug.caret} | Seguir hasta el cursor |
-| {debug.resume} | Seguir hasta el próximo punto de interrupción |
+| {debug.over} | Ir a la línea siguiente |
+| {debug.into} | Entrar en la rutina llamada |
+| {debug.out} | Salir de la rutina |
+| {debug.caret} | Ejecutar hasta el cursor |
+| {debug.resume} | Ejecutar hasta el siguiente punto de interrupción |
 | {debug.stop} | Detener |
 
-Con **Deshacer los cambios al terminar** se hace rollback de todo lo que escribió la rutina.
+Si marca **Deshacer los cambios al terminar**, se hace rollback de todos los cambios realizados por la rutina.
 
-: Las variables de tipo record no se muestran. Un procedimiento con su propio `COMMIT` no se puede ejecutar con esa opción.
+: Las variables de tipo record no se muestran. Los procedimientos que contienen `COMMIT` no se pueden ejecutar con la opción de deshacer.

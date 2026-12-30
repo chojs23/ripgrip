@@ -169,8 +169,11 @@ class Page:
         self.manual = manual
         self.name = name
         lines = (SOURCE / f"{manual.language}/{name}.md").read_text().rstrip().split("\n")
-        self.title, self.line = lines[0].removeprefix("# "), lines[1]
+        self.title = lines[0].removeprefix("# ")
         self.sections = [{"title": self.title, "id": "", "lines": []}]
+        # A line that sums up the page below its title says nothing that the page doesn't say itself.
+        if lines[1]:
+            self.problem(f"“{lines[1]}” is directly below the title")
         fenced = False
         for line in lines[2:]:
             fenced ^= line.startswith("```")
@@ -345,9 +348,8 @@ class Page:
             side, body = self.blocks(section["lines"])
             body = re.sub(r"</dl>\s*<dl>", "", body)
             id = section["id"]
-            text, above = (body, self.title) if number else (self.line + " " + body, "")
-            self.manual.enter(self, section["title"], id, text, above, section.get("also", ""))
-            head = f"<h1>{self.inline(self.title)}</h1><p>{self.inline(self.line)}</p>" if not number else f"<h2>{self.inline(section['title'])}</h2>"
+            self.manual.enter(self, section["title"], id, body, self.title if number else "", section.get("also", ""))
+            head = f"<h2>{self.inline(section['title'])}</h2>" if number else f"<h1>{self.inline(self.title)}</h1>"
             head += f'<aside>{side}</aside>' if side else ""
             out.append(f'<section{f" id={chr(34)}{id}{chr(34)}" if id else ""}>{head}\n{body}</section>')
         return "\n".join(out)
@@ -394,7 +396,10 @@ class Manual:
     def contents_list(self):
         out = []
         for title, pages in self.groups:
-            rows = "".join(f'<dt><a href="{page.name}.html">{page.title}</a></dt><dd>{page.inline(page.line)}</dd>' for page in pages)
+            rows = "".join(
+                f'<dt><a href="{page.name}.html">{page.title}</a></dt><dd>'
+                + " ".join(f'<a href="{page.name}.html#{section["id"]}">{section["title"]}</a>' for section in page.sections[1:]) + "</dd>"
+                for page in pages)
             out.append(f'<div class="group"><h2>{title}</h2><dl>{rows}</dl></div>')
         return "\n".join(out)
 
@@ -417,10 +422,12 @@ class Manual:
         for before, page, after in zip([None, *self.pages], self.pages, [*self.pages[1:], None]):
             near = (f'<a href="{before.name}.html" rel="prev">{before.title}</a>' if before else "<span></span>") + (
                 f'<a href="{after.name}.html" rel="next">{after.title}</a>' if after else "")
+            body = page.render()
             values = {
                 **words, "lang": self.language, "up": up, "near": near,
                 "title": html.escape(words["manual"] if page is self.home else f"{page.title} – {words['manual']}"),
-                "description": html.escape(plain(page.inline(page.line))), "navigation": self.navigation(page),
+                "description": html.escape(plain(first[1]) if (first := re.search(r"<p>(.+?)</p>", body, re.DOTALL)) else page.title),
+                "navigation": self.navigation(page),
                 "alternates": "\n".join(
                     f'<link rel="alternate" hreflang="{other}" href="{folder}{page.name}.html">'
                     for other, folder in folders.items() if other != self.language),
@@ -428,7 +435,7 @@ class Manual:
                     f'<li><a href="{folder}{page.name}.html" lang="{other}" hreflang="{other}"'
                     f'{" aria-current=true" if other == self.language else ""}>{WORDS[other]["name"]}</a></li>'
                     for other, folder in folders.items()),
-                "body": page.render(),
+                "body": body,
             }
             made = re.sub(r"\{\{([a-z-]+)\}\}", lambda found: values[found[1]], FRAME)
             seen = re.findall(r' id="([^"]+)"', made)

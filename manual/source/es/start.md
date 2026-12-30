@@ -1,56 +1,50 @@
 # Primeros pasos
-De una ventana vacía al primer resultado.
 
-## Instalar
+## Instalar ripgrip
 
 | Sistema | Archivo | |
 | --- | --- | --- |
-| macOS | `.dmg` | Ábralo y arrastre ripgrip a Aplicaciones |
-| Windows | `setup.exe` | Ejecútelo |
-| Linux | `.deb` o `.AppImage` | Instale el paquete, o dé permiso de ejecución a la AppImage e iníciela |
+| macOS | `.dmg` | Abra el archivo y arrastre ripgrip a la carpeta Aplicaciones |
+| Windows | `setup.exe` | Ejecute el instalador |
+| Linux | `.deb` o `.AppImage` | Instale el paquete, o dé permiso de ejecución al archivo AppImage y ábralo |
 
-Con [rustup](https://rustup.rs) en el equipo, también se puede compilar:
+Para compilar ripgrip a partir del código fuente, instale [rustup](https://rustup.rs) y ejecute este comando en la carpeta del
+código:
 
 ```
 cargo run --release
 ```
 
-## Conectar con una base de datos
+## Conectarse a una base de datos
 menu: Archivo > Orígenes de datos
 key: sources
 
 1. Haga clic en **Nuevo origen de datos**.
-2. Elija el tipo de base de datos. Indique host, usuario y contraseña, o pegue una URL completa.
-3. Haga clic en **Probar conexión**. Aparece la versión del servidor, o la causa del fallo.
+2. Elija el tipo de base de datos y escriba el host, el usuario y la contraseña. También puede pegar una URL de conexión.
+3. Haga clic en **Probar conexión**. ripgrip muestra la versión del servidor o, si la conexión falla, el error.
 4. Haga clic en **Aceptar**.
 
-Un archivo SQLite no necesita origen de datos. Suéltelo en la ventana o ábralo con ripgrip.
+Para abrir un archivo SQLite, arrástrelo a la ventana o ábralo con ripgrip. No es necesario agregar antes un origen de datos.
 
-: SSH, TLS y las demás opciones están en [Orígenes de datos](data-sources).
+: Las opciones de SSH y TLS, entre otras, se describen en [Orígenes de datos](data-sources).
 
-## Ver una tabla
+## Abrir una tabla
 
-Abra el origen de datos en el explorador de la izquierda y haga doble clic en una tabla. Un clic en el nombre de una columna ordena
-las filas, y un clic en una celda la selecciona. Con doble clic se edita. No se escribe nada hasta [enviar los cambios](editing#submit).
+Expanda el origen de datos en el explorador y haga doble clic en una tabla. Para ordenar las filas por una columna, haga clic en el
+nombre de la columna. Para editar una celda, haga doble clic en ella. Los cambios se guardan en la base de datos al
+[enviarlos](editing#submit).
 
 ## Ejecutar una consulta
 menu: Ejecutar > Ejecutar o enviar
 key: run
 
-Abra una consola con {console.new}, escriba una consulta y pulse {run}.
+Pulse {console.new} para abrir una consola, escriba una consulta y pulse {run}. Se ejecuta la sentencia en la que está el cursor, y
+el resultado se abre debajo de la consola.
 
-```sql
-> SELECT city, count(*)
-> FROM customers
-> GROUP BY city;|>
+![Una consola con una consulta y su resultado](overview)
 
-SELECT * FROM orders;
-```
-
-El marco verde indica qué se va a ejecutar: la sentencia donde está el cursor. El resultado se abre debajo.
-
-## Encontrar cualquier cosa
+## Buscar una tabla o un comando
 key: go-to commands
 
-{go-to} busca tablas, columnas, consolas y archivos por una parte del nombre. {commands} busca comandos y ajustes, y muestra sus
-atajos.
+Para buscar una tabla, una columna, una consola o un archivo, pulse {go-to} y escriba una parte del nombre. Para buscar un comando o
+un ajuste, pulse {commands}.

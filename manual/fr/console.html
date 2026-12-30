@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Console de requêtes – Manuel de ripgrip</title>
-<meta name="description" content="Une console est un texte SQL rattaché à une source de données. Elle est enregistrée pendant la saisie et se retrouve après un redémarrage.">
+<meta name="description" content="Une console sert à écrire et à exécuter du SQL. Chaque console est rattachée à une source de données. Le texte est enregistré automatiquement.">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="es" href="../es/console.html">
@@ -39,54 +39,55 @@
 <input id="nav-search" type="search" placeholder="Rechercher" aria-label="Rechercher dans le manuel" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Aucun résultat" hidden></div>
 <div id="nav-pages">
-<h2>Pour commencer</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html" aria-current=page>Console de requêtes</a><ul><li><a href="#run">Exécuter</a></li><li><a href="#results">Résultats</a></li><li><a href="#below">Résultats sous les instructions</a></li><li><a href="#transactions">Transactions</a></li><li><a href="#session-and-schema">Session et schéma</a></li><li><a href="#parameters">Paramètres</a></li><li><a href="#history">Historique</a></li><li><a href="#output">Sortie</a></li></ul></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Modifier sans risque</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
-<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modifier les données</a></li><li><a href="charts.html">Graphiques, cartes et résumés</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
-<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparer</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
-<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification d’une base</a></li></ul>
+<h2>Prise en main</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html" aria-current=page>Console de requêtes</a><ul><li><a href="#run">Exécution des instructions</a></li><li><a href="#results">Résultats</a></li><li><a href="#below">Résultats sous les instructions</a></li><li><a href="#transactions">Transactions</a></li><li><a href="#session-and-schema">Session et schéma</a></li><li><a href="#parameters">Paramètres</a></li><li><a href="#history">Historique</a></li><li><a href="#output">Sortie</a></li></ul></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Confirmation et annulation des modifications</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
+<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modification des données</a></li><li><a href="charts.html">Graphiques, cartes et résumé de colonne</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparaison</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
+<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification de la base de données</a></li></ul>
 <h2>Autres bases de données</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>L’application</h2><ul><li><a href="window.html">Fenêtre, onglets et volets</a></li><li><a href="search.html">Rechercher</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
-<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
+<h2>L’application</h2><ul><li><a href="window.html">Fenêtres, onglets et panneaux</a></li><li><a href="search.html">Recherche</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
+<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases de données prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
 <p class="switch">Raccourcis pour <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Console de requêtes</h1><p>Une console est un texte SQL rattaché à une source de données. Elle est enregistrée pendant la saisie et se retrouve après un redémarrage.</p>
-<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Une console après trois instructions, dont une en erreur" loading="lazy"></picture></section>
-<section id="run"><h2>Exécuter</h2><aside><p>Exécuter <i>›</i> Exécuter ou envoyer</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> exécute l’instruction sous le curseur, ou la sélection. Le cadre vert la montre avant que vous appuyiez.</p>
-<p>Ensuite, chaque instruction exécutée porte une marque dans la marge et sa durée à la fin. Survolez la marque d’une instruction en échec pour lire l’erreur. Marque et durée disparaissent dès que l’instruction change.</p>
-<p>Dans une sous-requête, ripgrip demande quelle partie exécuter :</p>
+<section><h1>Console de requêtes</h1>
+<p>Une console sert à écrire et à exécuter du SQL. Chaque console est rattachée à une source de données. Le texte est enregistré automatiquement.</p>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Une console après l’exécution de trois instructions, dont une en erreur" loading="lazy"></picture></section>
+<section id="run"><h2>Exécution des instructions</h2><aside><p>Exécuter <i>›</i> Exécuter ou envoyer</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
+<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> exécute l’instruction sous le curseur ou le texte sélectionné. L’instruction qui sera exécutée est entourée d’un cadre vert.</p>
+<p>Après l’exécution, l’état de l’instruction s’affiche devant celle-ci et la durée d’exécution à la fin. Si une instruction échoue, survolez l’icône d’état pour lire le message d’erreur. L’état et la durée disparaissent lorsque vous modifiez l’instruction.</p>
+<p>Si le curseur se trouve dans une sous-requête, ripgrip demande quelle partie exécuter.</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="Le choix entre la sous-requête et l’instruction entière" loading="lazy"></picture>
-<p>Dans <b>Réglages</b> &gt; <b>Éditeur SQL</b>, vous pouvez fixer ce choix : l’instruction entière, la requête la plus interne, tout ce qui suit le curseur ou le texte complet.</p>
-<p>Le bouton carré à côté de la flèche verte arrête une requête.</p></section>
+<p>Pour toujours exécuter la même partie, ouvrez <b>Réglages</b> &gt; <b>Éditeur SQL</b> et choisissez l’instruction entière, la requête la plus interne, le texte à partir du curseur ou le texte entier.</p>
+<p>Pour arrêter une requête, cliquez sur le bouton carré à côté de la flèche verte.</p></section>
 <section id="results"><h2>Résultats</h2>
-<p>Chaque requête a son onglet en bas, nommé d’après sa table. Un commentaire au-dessus de la requête lui donne un meilleur nom :</p>
+<p>Le résultat de chaque requête s’ouvre dans un onglet sous la console. L’onglet porte le nom de la table. Pour lui donner un autre nom, écrivez un commentaire au-dessus de la requête.</p>
 <pre><code><span class="c">-- Meilleurs clients depuis juillet</span>
 <span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
 <span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
-<p>L’exécution suivante remplace les résultats. Pour en garder un, faites un clic droit sur l’onglet et choisissez <b>Épingler l’onglet</b>, ou <b>Ouvrir dans un nouvel onglet</b> pour le sortir du panneau. <b>Comparer avec…</b> montre les différences avec un autre résultat.</p>
-<p>Si une requête lit une seule table et contient sa clé primaire, le résultat est <a href="editing.html">modifiable</a>.</p></section>
+<p>Le résultat est remplacé lorsque vous exécutez de nouveau la requête. Pour le conserver, faites un clic droit sur son onglet et choisissez <b>Épingler l’onglet</b>. <b>Ouvrir dans un nouvel onglet</b> déplace le résultat dans un onglet séparé, et <b>Comparer avec…</b> le compare à un autre résultat.</p>
+<p>Si la requête lit une seule table et que le résultat contient la clé primaire, vous pouvez <a href="editing.html">modifier</a> les lignes.</p></section>
 <section id="below"><h2>Résultats sous les instructions</h2><aside><p>Exécuter <i>›</i> Résultats sous leur instruction</p></aside>
-<p>Jusqu’à 10 lignes de chaque résultat s’affichent dans le texte, comme dans un notebook. Le bouton dans le coin envoie un résultat dans le panneau.</p>
+<p>Lorsque cette option est activée, jusqu’à 10 lignes de chaque résultat s’affichent directement sous l’instruction. Pour afficher le résultat dans le panneau, cliquez sur le bouton situé dans son coin.</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="Deux requêtes, chacune avec son résultat en dessous" loading="lazy"></picture></section>
 <section id="transactions"><h2>Transactions</h2>
-<p><b>Tx : auto</b> valide chaque instruction d’office. Avec <b>Tx : manuel</b>, rien n’est définitif avant un clic sur la coche. La flèche à côté annule tout. ripgrip vous rappelle une transaction restée ouverte.</p></section>
+<p>Avec <b>Tx : auto</b>, chaque instruction est validée immédiatement. Avec <b>Tx : manuel</b>, vous validez la transaction avec le bouton en forme de coche et vous l’annulez avec la flèche située à côté. Si une transaction reste ouverte, ripgrip affiche un rappel.</p></section>
 <section id="session-and-schema"><h2>Session et schéma</h2>
-<p>La liste en haut à droite fixe le schéma des noms écrits sans préfixe. <code>USE</code> et <code>SET search_path</code> le changent aussi.</p>
-<p>Un clic sur la source de données permet d’exécuter la console sur une autre source, ou dans la session d’une autre console. Deux consoles dans la même session partagent leurs tables temporaires et leurs transactions.</p></section>
+<p>Sélectionnez le schéma par défaut dans la liste en haut à droite. <code>USE</code> et <code>SET search_path</code> le modifient également.</p>
+<p>Pour utiliser la console avec une autre source de données ou avec la session d’une autre console, cliquez sur le nom de la source de données. Les consoles d’une même session partagent les tables temporaires et les transactions.</p></section>
 <section id="parameters"><h2>Paramètres</h2>
-<p>Une requête avec <code>:name</code>, <code>?</code> ou <code>$1</code> demande les valeurs. La fois suivante, les dernières valeurs sont déjà remplies.</p>
-<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Deux paramètres, et la requête avec leurs valeurs" loading="lazy"></picture>
-<p>Les guillemets nécessaires sont ajoutés. Cochez <b>SQL</b> pour saisir une expression comme <code>now()</code>. Pour d’autres formes, comme <code>${name}</code>, ajoutez un exemple dans les réglages.</p></section>
+<p>Si une requête contient <code>:name</code>, <code>?</code> ou <code>$1</code>, ripgrip demande les valeurs au moment de l’exécution. Les champs contiennent déjà les valeurs de la dernière exécution.</p>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Deux paramètres et la requête avec leurs valeurs" loading="lazy"></picture>
+<p>Les guillemets sont ajoutés automatiquement. Pour saisir une expression telle que <code>now()</code>, cochez <b>SQL</b>. Si vous utilisez une autre notation, telle que <code>${name}</code>, ajoutez-en un exemple dans les réglages.</p></section>
 <section id="history"><h2>Historique</h2><aside><p>Exécuter <i>›</i> Historique des requêtes</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>Tout ce que vous avez exécuté sur cette source de données, le plus récent d’abord. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> insère une requête dans la console.</p>
-<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="D’anciennes requêtes, et un aperçu de celle qui est sélectionnée" loading="lazy"></picture></section>
+<p>L’historique contient toutes les requêtes exécutées sur la source de données, de la plus récente à la plus ancienne. Appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> pour insérer une requête dans la console.</p>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Les requêtes précédentes et un aperçu de la requête sélectionnée" loading="lazy"></picture></section>
 <section id="output"><h2>Sortie</h2>
-<p>L’onglet <b>Sortie</b> liste chaque instruction avec sa durée, le nombre de lignes et les messages du serveur. <b>Journal SQL</b>, dans le menu <b>Exécuter</b>, contient aussi les requêtes que ripgrip envoie lui-même.</p></section>
+<p>L’onglet <b>Sortie</b> répertorie les instructions exécutées avec leur durée, le nombre de lignes et les messages du serveur. Pour afficher les requêtes envoyées par ripgrip lui-même, ouvrez <b>Journal SQL</b> dans le menu <b>Exécuter</b>.</p></section>
 <footer><a href="explorer.html" rel="prev">Explorateur de bases de données</a><a href="editor.html" rel="next">Éditeur SQL</a></footer>
 </main>
 </body>

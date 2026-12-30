@@ -1,44 +1,45 @@
-# Safe changes
-What keeps you from changing the wrong thing, and what helps if it happens anyway.
+# Confirming and undoing changes
 
-## Read-only and questions #ask
+## Read-only and confirmation #ask
 where: Data source > Options
 
-**Read-only** lets nothing through. **Ask before changes** shows what is about to happen, and {=enter} doesn't confirm it by accident.
+**Read-only** blocks all changes. **Ask before changes** shows each change and runs it only after you confirm. Pressing
+{=enter} does not run it.
 
 ![The question before an UPDATE](ask)
 
-For a production database, one of the two is worth it.
+We recommend turning on one of these options for production databases.
 
 ## Warnings before risky statements #risky
 menu: ripgrip > Settings
 
-Whatever the data source, ripgrip asks before it runs:
+ripgrip always asks before it runs these statements:
 
-- an `UPDATE` or `DELETE` without `WHERE`
-- a statement that loses data, such as `DROP` or `TRUNCATE`
-- a change of the structure that would block a large table for others
+- `UPDATE` and `DELETE` without `WHERE`
+- statements that delete data, such as `DROP` and `TRUNCATE`
+- structure changes that lock a large table
 
 ![The question before a table is dropped](risk)
 
-The **?** says more, for example that `CREATE INDEX CONCURRENTLY` would not block anybody.
-You can turn this off with **Ask before risky schema changes** in the settings.
+Hover over **?** to see the details and alternatives such as `CREATE INDEX CONCURRENTLY`. To turn off the warnings, clear **Ask
+before risky schema changes** in the settings.
 
-: The locks are known for PostgreSQL, MySQL and SQL Server. For the others you only get warnings about lost data. A `.sql` file that runs as a whole doesn't ask.
+: Lock warnings are available for PostgreSQL, MySQL and SQL Server. For other databases, ripgrip only warns about data loss.
+There are no warnings when you run a whole `.sql` file.
 
-## Undo a change that already ran #undo
+## Undo executed changes #undo
 menu: Run > Undo Executed Changes
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
-When you run an `UPDATE` or `DELETE`, ripgrip keeps the old rows for 7 days. Choose the statement from the list, look at the
-rows, and put them back.
+When you run an `UPDATE` or `DELETE` statement, ripgrip keeps the old rows for 7 days. Choose the statement in the list, check
+the rows and undo the change.
 
 ![Three rows of an UPDATE that would get their old city back](undo)
 
-If a row has changed again since then, ripgrip tells you and leaves it out, unless you tick it.
+Rows that have changed again since then are not restored unless you tick the option for them.
 
-: This works for single statements on tables with a primary key, up to 10,000 rows or 32 MB. Not for `TRUNCATE`, `DROP` and rows that
-a foreign key deletes along. The output says so when rows are not kept.
+: You can undo single statements on tables with a primary key, up to 10,000 rows or 32 MB. You cannot undo `TRUNCATE`, `DROP`
+and rows that were deleted through a foreign key. If the old rows could not be kept, the output shows a message.
 
-The old rows are in a file on your computer that only you can read. **Keep old rows for undo** in the settings turns this off and
-deletes them.
+The old rows are saved in a file on your computer that only you can read. If you clear **Keep old rows for undo** in the
+settings, the saved rows are deleted.

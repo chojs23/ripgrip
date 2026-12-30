@@ -1,22 +1,22 @@
 # Plans d’exécution
-Un plan montre comment le serveur obtient les lignes d’une requête, et où passe le temps.
 
-## Afficher le plan d’une requête
+## Affichage d’un plan
 menu: Exécuter > Plan d’exécution
 key: explain
 
-Le plan de l’instruction sous le curseur s’ouvre sous forme d’arbre. La requête n’est pas exécutée : tous les nombres sont des estimations.
+Cette commande affiche le plan de l’instruction sous le curseur sous forme d’arborescence. La requête n’est pas exécutée. Toutes les valeurs sont donc
+des estimations.
 
 ![Le plan d’une requête dans SQLite](plan)
 
-Il se lit de l’intérieur vers l’extérieur : les lignes les plus profondes s’exécutent en premier. Pour la plupart des serveurs, chaque étape indique
-aussi son coût et son nombre de lignes. Une étape qui prend l’essentiel du temps se repère à sa part.
+Les étapes du niveau le plus profond sont exécutées en premier. Pour la plupart des bases de données, l’arborescence indique aussi le coût, le nombre
+de lignes et la part du total de chaque étape.
 
-## Mesurer une requête
-
-La flèche à côté du bouton des plans propose **Exécuter et mesurer, puis annuler**. L’instruction est réellement exécutée, avec les lignes et les
-durées réelles, puis annulée. Cela vaut aussi pour `UPDATE` et `DELETE`.
-
+## Mesure d’une requête
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
 
-: L’annulation ne rend pas les numéros déjà attribués par une séquence, et ce qu’une fonction fait en dehors de la base reste fait.
+Cliquez sur la flèche à côté du bouton du plan et choisissez **Exécuter et mesurer, puis annuler**. ripgrip exécute l’instruction, mesure les durées
+et les nombres de lignes réels, puis annule l’instruction. Cette commande peut aussi être utilisée pour `UPDATE` et `DELETE`.
+
+: L’annulation ne restitue pas les valeurs de séquence et n’a aucun effet sur les opérations qu’une fonction a effectuées en dehors de la base de
+données.

@@ -1,48 +1,47 @@
-# Fenster, Tabs und Teilungen
-Wie Sie Ihre Arbeit anordnen.
+# Fenster, Tabs und Panels
 
 ## Tabs
 key: tab.next tab.previous switcher
 
-Tabs verschieben Sie mit der Maus. Im Kontextmenü können Sie einen anheften, dann bleibt er offen, wenn Sie die anderen schließen. {tab.reopen} holt den zuletzt geschlossenen Tab zurück.
+Sie können die Reihenfolge der Tabs ändern, indem Sie einen Tab an eine andere Position ziehen. Damit ein Tab geöffnet bleibt, wenn Sie die anderen schließen, klicken Sie mit der rechten Maustaste darauf und heften Sie ihn an. {tab.reopen} öffnet den zuletzt geschlossenen Tab wieder.
 
-{switcher} wechselt zwischen den letzten Tabs, so wie Ihr System zwischen Programmen wechselt.
+Mit {switcher} wechseln Sie zwischen den zuletzt verwendeten Tabs.
 
-![Der Umschalter mit drei Tabellen](switcher)
+![Liste der zuletzt verwendeten Tabs mit drei Tabellen](switcher)
 
-Beim nächsten Start von ripgrip sind die Tabs wieder da.
+Beim nächsten Start von ripgrip werden die geöffneten Tabs wiederhergestellt.
 
-## Teilungen
+## Fenster teilen
 menu: Fenster > Teilen
 
-Ziehen Sie einen Tab an den Rand des Fensters, um es zu teilen. **Rechts teilen** zeigt denselben Tab zweimal, zum Beispiel Anfang und Ende eines langen Skripts.
+Um das Fenster zu teilen, ziehen Sie einen Tab an den gewünschten Rand des Fensters. **Rechts teilen** zeigt denselben Tab auf beiden Seiten an.
 
 ![Eine Konsole neben einer Tabelle](split)
 
-## Mehrere Fenster
+## Tab in neuem Fenster öffnen
 menu: Fenster > Tab in neuem Fenster öffnen
 key: tab.window
 
-Ziehen Sie einen Tab aus dem Fenster heraus, dann bekommt er ein eigenes, zum Beispiel auf dem zweiten Bildschirm.
+Ziehen Sie einen Tab aus dem Fenster heraus, um ihn in einem neuen Fenster zu öffnen.
 
 ## Panels
 key: explorer bookmarks problems structure output
 
-Die Knöpfe am linken und rechten Rand öffnen die Panels. {panels.hide} blendet alle aus und wieder ein.
+Panels öffnen Sie mit den Schaltflächen am linken und rechten Rand des Fensters. {panels.hide} blendet alle Panels aus. Wenn Sie die Tasten erneut drücken, werden die Panels wieder eingeblendet.
 
 | Panel | Inhalt |
 | --- | --- |
-| **Datenbanken** | Datenquellen und ihre Tabellen |
-| **Dateien** | Ordner mit Ihren Skripten |
-| **Lesezeichen** | Stellen, die Sie markiert haben |
-| **Probleme** | Was im offenen Skript nicht stimmt |
-| **Struktur** | Die Anweisungen des Skripts oder die Spalten der Tabelle |
-| **Datenbankausgabe** | Ausgabe und Ergebnisse |
+| **Datenbanken** | Datenquellen und Tabellen |
+| **Dateien** | Hinzugefügte Ordner |
+| **Lesezeichen** | Zeilen und Tabs mit Lesezeichen |
+| **Probleme** | Probleme im geöffneten Skript |
+| **Struktur** | Anweisungen des Skripts oder Spalten der Tabelle |
+| **Datenbankausgabe** | Ausgabe und Abfrageergebnisse |
 | **Benachrichtigungen** | Frühere Meldungen |
 
-## Weniger Ablenkung
+## Fokusmodus und Zoom
 menu: Ansicht > Fokusmodus
 
-**Fokusmodus** füllt den Bildschirm mit Ihren Tabs und blendet den Rest aus. **Präsentationsmodus** macht außerdem alles größer.
+Im **Fokusmodus** werden nur die Tabs angezeigt, und das Fenster füllt den gesamten Bildschirm aus. Der **Präsentationsmodus** vergrößert zusätzlich die Darstellung.
 
-{zoom.in} und {zoom.out} ändern die Größe von allem, {text.larger} und {text.smaller} nur die von SQL und Daten.
+{zoom.in} und {zoom.out} ändern die Größe des gesamten Fensterinhalts, {text.larger} und {text.smaller} nur die Schriftgröße von SQL und Daten.

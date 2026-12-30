@@ -1,56 +1,55 @@
 # Glossaire
-Les mots qu’emploient ce manuel et ripgrip.
 
 Clé étrangère virtuelle #virtual-foreign-key
-: Un lien entre deux tables que [seul ripgrip connaît](tables#follow).
+: Lien entre deux tables enregistré [uniquement dans ripgrip](tables#follow).
 
 Console
-: Un texte SQL rattaché à une source de données et enregistré automatiquement. Voir [Console de requêtes](console).
+: Texte SQL enregistré et rattaché à une source de données. Voir [Console de requêtes](console).
 
 DDL
-: Le SQL qui crée une table, une vue ou un autre objet. DDL signifie data definition language, langage de définition de données.
+: Data Definition Language, langage de définition de données. SQL qui crée les tables, les vues et les autres objets.
 
 Dialecte #dialect
-: La variante de SQL que parle une base de données. ripgrip la choisit d’après la source de données.
+: Variante de SQL utilisée par une base de données. ripgrip la sélectionne d’après le type de la source de données.
 
 Dossier attaché #attached-folder
-: Un dossier de votre ordinateur affiché dans le panneau [Fichiers](files#folders).
+: Dossier de votre ordinateur affiché dans le panneau [Fichiers](files#folders).
 
-Envoyer #submit
-: Écrire toutes les modifications en attente dans la base de données.
+Envoi #submit
+: Enregistrement des modifications en attente dans la base de données.
 
 Instruction #statement
-: Une commande SQL complète, jusqu’à son point-virgule.
+: Commande SQL complète, terminée par un point-virgule.
 
 MCP
-: Model Context Protocol, le protocole par lequel les outils d’IA utilisent d’autres programmes. Voir [Serveur MCP](mcp).
+: Model Context Protocol. Protocole utilisé par les outils d’IA pour accéder à d’autres programmes. Voir [Serveur MCP](mcp).
 
 Modèle #template
-: Un morceau de SQL avec des emplacements à remplir, inséré par [un nom court](editor#templates).
+: Fragment de SQL avec des emplacements, que vous insérez en saisissant [son nom](editor#templates).
 
 Modifications en attente #pending-changes
-: Les modifications d’une table qui ne sont pas encore [envoyées](editing#submit).
+: Modifications d’une table que vous n’avez pas encore [envoyées](editing#submit).
 
 Paramètre #parameter
-: Un emplacement dans une requête, comme `:name`, dont ripgrip demande la valeur [à l’exécution](console#parameters).
+: Emplacement dans une requête, par exemple `:name`, dont vous saisissez la valeur [au moment de l’exécution](console#parameters).
 
 Plan d’exécution #plan
-: Les étapes que suit un serveur pour répondre à une requête. Voir [Plans d’exécution](plans).
+: Étapes suivies par le serveur pour exécuter une requête. Voir [Plans d’exécution](plans).
 
 Schéma #schema
-: Un groupe de tables qui porte un nom dans une base de données. Dans MySQL, schéma et base de données sont la même chose.
+: Groupe de tables portant un nom dans une base de données. Dans MySQL, un schéma équivaut à une base de données.
 
 Session
-: Une connexion au serveur, avec ses propres réglages, tables temporaires et transaction.
+: Connexion au serveur avec ses propres réglages, tables temporaires et transaction.
 
 Source de données #data-source
-: Une connexion enregistrée à une base de données. Voir [Sources de données](data-sources).
+: Connexion enregistrée à une base de données. Voir [Sources de données](data-sources).
 
 Source jointe #joined-data-source
-: Une source de données qui lit dans plusieurs autres [en une seule requête](data-sources#joined).
+: Source de données qui lit [plusieurs autres sources de données](data-sources#joined) dans une même requête.
 
 Transaction
-: Plusieurs instructions qui prennent effet ensemble ou pas du tout.
+: Groupe d’instructions validées ou annulées ensemble.
 
 Verrou #lock
-: Ce qu’une session pose sur une table ou une ligne pour que d’autres ne la modifient pas en même temps. Voir [Verrous](status#locks).
+: Mécanisme qui empêche d’autres sessions de modifier une table ou une ligne en même temps. Voir [Verrous](status#locks).

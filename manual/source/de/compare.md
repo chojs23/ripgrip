@@ -1,34 +1,33 @@
 # Vergleichen
-Findet die Unterschiede zwischen zwei Schemas, Tabellen, Ergebnissen oder Texten und schreibt das SQL, das sie beseitigt.
 
-## Struktur
+## Struktur vergleichen
 where: Rechtsklick auf ein Schema > Struktur vergleichen
 
-Wählen Sie, welche Seite geändert wird. Jeder Unterschied hat ein Häkchen, und das SQL darunter enthält, was angekreuzt ist. Unterschiede, bei denen Daten gelöscht würden, sind anfangs nicht angekreuzt.
+Wählen Sie aus, welches Schema geändert werden soll. Das SQL darunter enthält die Änderungen für alle ausgewählten Unterschiede. Unterschiede, bei denen Daten gelöscht würden, sind standardmäßig nicht ausgewählt.
 
-![staging würde an shop angeglichen](compare-structure)
+![Das Schema staging würde an shop angepasst](compare-structure)
 
-**Anwenden…** führt es aus, mit **In Konsole öffnen** können Sie es vorher noch ändern.
+Klicken Sie auf **Anwenden**, um das SQL auszuführen, oder auf **In Konsole öffnen**, um es vorher zu bearbeiten.
 
-: Beide Schemas müssen vom gleichen Datenbanktyp sein. Die Reihenfolge der Spalten zählt nicht.
+: Beide Schemas müssen denselben Datenbanktyp haben. Die Reihenfolge der Spalten wird nicht verglichen.
 
-## Daten
+## Daten vergleichen
 where: Rechtsklick auf eine Tabelle > Daten vergleichen
 
-Zeilen werden über den Primärschlüssel zugeordnet. Neue sind grün, gelöschte grau, und geänderte Zellen zeigen beide Werte. Wie beim [Bearbeiten](editing#submit) können Sie das SQL ansehen, bevor Sie es übernehmen.
+Die Zeilen werden anhand des Primärschlüssels zugeordnet. Neue Zeilen sind grün und gelöschte Zeilen grau markiert. Geänderte Zellen zeigen beide Werte. Das SQL können Sie wie [beim Bearbeiten von Daten](editing#submit) in der Vorschau prüfen und übernehmen.
 
 ![Die abweichenden Zeilen mit alten und neuen Werten](compare-data)
 
-Eine Bedingung beschränkt den Vergleich auf die Zeilen, um die es geht. Angezeigt werden bis zu 10.000 Unterschiede.
+Um nur einen Teil der Zeilen zu vergleichen, geben Sie eine Bedingung ein. Es werden bis zu 10.000 Unterschiede angezeigt.
 
-## Ergebnisse
+## Ergebnisse vergleichen
 where: Rechtsklick auf den Tab eines Ergebnisses > Vergleichen mit
 
-Vergleicht die geladenen Zeilen zweier Abfragen, auch aus verschiedenen Datenquellen.
+Der Befehl vergleicht die geladenen Zeilen von zwei Ergebnissen. Die Ergebnisse können aus verschiedenen Datenquellen stammen.
 
-## Texte
+## Texte vergleichen
 menu: Bearbeiten > Vergleichen mit
 
-Vergleicht eine Konsole oder Datei mit einer anderen oder mit der Zwischenablage. Die Pfeile übernehmen einzelne Zeilen.
+Sie können eine Konsole oder Datei mit einer anderen oder mit der Zwischenablage vergleichen. Klicken Sie auf einen Pfeil, um eine Zeile auf die andere Seite zu kopieren.
 
 ![Eine Konsole und die Zwischenablage](compare-texts)

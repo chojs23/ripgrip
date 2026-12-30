@@ -1,56 +1,55 @@
 # Glosario
-Palabras que usan este manual y ripgrip.
 
 Bloqueo #lock
-: Lo que una sesión retiene de una tabla o fila para que otras no la cambien al mismo tiempo. Véase [Bloqueos](status#locks).
+: Mecanismo que impide que otras sesiones modifiquen una tabla o una fila al mismo tiempo. Consulte [Bloqueos](status#locks).
 
 Cambios pendientes #pending-changes
-: Ediciones de una tabla que aún no se han [enviado](editing#submit).
+: Cambios en una tabla que todavía no se han [enviado](editing#submit).
 
 Carpeta agregada #attached-folder
-: Una carpeta del equipo que aparece en el panel [Archivos](files#folders).
+: Carpeta del equipo que se muestra en el panel [Archivos](files#folders).
 
 Clave foránea virtual #virtual-foreign-key
-: Una relación entre dos tablas que [solo conoce ripgrip](tables#follow).
+: Vínculo entre dos tablas que se guarda [solo en ripgrip](tables#follow).
 
 Consola #console
-: Un texto con SQL que pertenece a un origen de datos y se guarda solo. Véase [Consola de consultas](console).
+: Texto guardado con SQL que pertenece a un origen de datos. Consulte [Consola de consultas](console).
 
 DDL
-: El SQL que crea una tabla, una vista u otro objeto. Son las siglas de “data definition language”, lenguaje de definición de datos.
+: Lenguaje de definición de datos (data definition language), es decir, el SQL que crea tablas, vistas y otros objetos.
 
 Dialecto #dialect
-: La variante de SQL que habla una base de datos. ripgrip la elige según el origen de datos.
+: Variante de SQL que usa una base de datos. ripgrip la selecciona según el tipo del origen de datos.
 
 Enviar #submit
-: Escribir en la base de datos todos los cambios pendientes.
+: Guardar los cambios pendientes en la base de datos.
 
 Esquema #schema
-: Un grupo de tablas con nombre dentro de una base de datos. En MySQL, esquema y base de datos son lo mismo.
+: Grupo de tablas con nombre dentro de una base de datos. En MySQL, un esquema es lo mismo que una base de datos.
 
 MCP
-: Model Context Protocol, la forma en que las herramientas de IA usan otros programas. Véase [Servidor MCP](mcp).
+: Model Context Protocol, un protocolo que usan las herramientas de IA para acceder a otros programas. Consulte [Servidor MCP](mcp).
 
 Origen de datos #data-source
-: Una conexión guardada con una base de datos. Véase [Orígenes de datos](data-sources).
+: Conexión guardada con una base de datos. Consulte [Orígenes de datos](data-sources).
 
 Origen de datos combinado #joined-data-source
-: Un origen de datos que lee de otros [en una sola consulta](data-sources#joined).
+: Origen de datos que lee de [varios orígenes de datos](data-sources#joined) en una sola consulta.
 
 Parámetro #parameter
-: Un hueco en una consulta, como `:name`, cuyo valor pide ripgrip [al ejecutarla](console#parameters).
+: Marcador de posición en una consulta, como `:name`. Su valor se escribe [al ejecutar la consulta](console#parameters).
 
 Plan #plan
-: Los pasos que da un servidor para responder a una consulta. Véase [Planes de ejecución](plans).
+: Pasos con los que el servidor ejecuta una consulta. Consulte [Planes de ejecución](plans).
 
 Plantilla #template
-: Un fragmento de SQL con huecos que se inserta con [un nombre corto](editor#templates).
+: Fragmento de SQL con marcadores de posición que se inserta mediante [su nombre](editor#templates).
 
 Sentencia #statement
-: Un comando completo de SQL, hasta su punto y coma.
+: Comando SQL completo que termina en punto y coma.
 
 Sesión #session
-: Una conexión con el servidor, con su propia configuración, tablas temporales y transacción.
+: Conexión con el servidor que tiene su propia configuración, sus tablas temporales y su transacción.
 
 Transacción #transaction
-: Varias sentencias que surten efecto juntas o no surten ninguno.
+: Grupo de sentencias para las que se hace commit o rollback en conjunto.

@@ -1,68 +1,72 @@
 # Tables
-Un double-clic sur une table dans l’explorateur affiche ses lignes, 500 à la fois.
 
-## Filtrer et trier
+Double-cliquez sur une table dans l’explorateur pour l’ouvrir. Chaque page affiche 500 lignes.
 
-Tapez une condition derrière `WHERE`, comme en SQL. Le champ suggère des colonnes et des fonctions, et l’horloge garde les 20 dernières conditions de
-cette table.
+## Filtrage et tri
 
-![Le champ WHERE, avec des suggestions](table-filter)
+Saisissez une condition SQL dans le champ `WHERE`. ripgrip complète les noms des colonnes et des fonctions. Le bouton en forme d’horloge affiche les
+20 dernières conditions utilisées pour cette table.
 
-Un clic sur un nom de colonne trie, un second clic inverse l’ordre. Avec {=shift}, une deuxième colonne s’ajoute au tri.
+![Le champ WHERE avec des suggestions](table-filter)
 
-Deux autres moyens sont souvent plus rapides :
+Cliquez sur le nom d’une colonne pour trier selon cette colonne, et cliquez de nouveau pour inverser l’ordre. Pour trier selon plusieurs colonnes,
+maintenez la touche {=shift} enfoncée et cliquez sur la colonne suivante.
 
-- Un clic droit sur une cellule, puis **Filtrer par**, pour toutes les lignes de même valeur.
-- Un clic droit sur un nom de colonne, puis **Filtrer…**, pour la liste de ses valeurs.
+Vous pouvez aussi filtrer à l’aide du menu contextuel :
 
-![Les valeurs d’une colonne, avec le nombre de lignes](table-values)
+- Pour n’afficher que les lignes qui ont la même valeur, faites un clic droit sur une cellule et choisissez **Filtrer par**.
+- Pour choisir dans une liste de valeurs, faites un clic droit sur le nom d’une colonne et choisissez **Filtrer…**.
 
-Les résultats de requêtes ont aussi un champ de filtre. Il ne cherche que dans les lignes chargées.
+![Les valeurs d’une colonne avec le nombre de lignes](table-values)
+
+Les résultats de requêtes ont également un champ de filtre, mais la recherche se limite aux lignes chargées.
 
 ## Pages
 
-Les flèches en haut à gauche changent de page. Un clic sur le nombre de lignes les compte toutes. Le nombre de lignes par page se règle dans
-**Réglages** > **Données**.
+Les flèches en haut à gauche permettent de changer de page. Cliquez sur le nombre de lignes pour compter toutes les lignes. Vous pouvez modifier le
+nombre de lignes par page dans **Réglages** > **Données**.
 
-## Suivre les clés étrangères
+## Navigation par les clés étrangères
 key: data.follow data.peek
 
-{data.peek} montre la ligne derrière une clé étrangère sans quitter la table. {data.follow} y va. Les deux fonctionnent aussi dans l’autre sens, d’un
-client vers ses commandes.
+{data.peek} affiche sous la cellule la ligne à laquelle une clé étrangère fait référence. {data.follow} ouvre cette ligne dans sa table. Ces
+raccourcis fonctionnent aussi dans l’autre sens, par exemple pour passer d’un client à ses commandes.
 
-![Le client d’une commande, sous la cellule](table-peek)
+![Le client d’une commande, affiché sous la cellule](table-peek)
 
-Si la base n’a pas de clés étrangères, ajoutez les vôtres : clic droit sur la table dans l’explorateur, puis **Ajouter une clé étrangère virtuelle…**.
-Seul ripgrip la connaît. La complétion et les diagrammes s’en servent aussi.
+Si la base de données n’a pas de clés étrangères, faites un clic droit sur la table dans l’explorateur et choisissez **Ajouter une clé étrangère
+virtuelle…**. Les clés étrangères virtuelles sont enregistrées uniquement dans ripgrip. La complétion et les diagrammes les utilisent également.
 
-## Longues valeurs et lignes larges
+## Panneau de valeur et enregistrement
 
-Les deux boutons en haut à droite ouvrent un panneau à côté de la table. **Afficher le panneau de valeur** donne le texte complet d’une cellule, avec le
-JSON mis en forme et les images affichées. **Afficher l’enregistrement** présente la ligne de haut en bas.
+Les boutons en haut à droite ouvrent deux panneaux. **Afficher le panneau de valeur** montre la valeur complète de la cellule sélectionnée. Le JSON
+est mis en forme et les images sont affichées. **Afficher l’enregistrement** présente la ligne sélectionnée verticalement.
 
 ![L’enregistrement de la deuxième ligne](table-record)
 
-**Transposer** échange les lignes et les colonnes de toute la table.
+**Transposer** intervertit les lignes et les colonnes de la table.
 
 ## Colonnes
 
-Glissez un nom de colonne pour la déplacer et son bord pour changer sa largeur. Un double-clic sur le bord ajuste la largeur au contenu. Le menu contextuel du
-nom permet d’épingler une colonne à gauche ou de la masquer. ripgrip retient cette disposition pour chaque table.
+Pour déplacer une colonne, faites glisser son nom. Pour modifier sa largeur, faites glisser son bord, ou double-cliquez sur celui-ci pour adapter la
+largeur au contenu. Pour épingler ou masquer une colonne, faites un clic droit sur son nom. Cette disposition est enregistrée pour chaque table.
 
-## Couleurs
+## Couleur des lignes
 
-Un clic droit sur une cellule, puis **Couleur de la ligne**, colore toutes les lignes de même valeur, par exemple pour chaque statut.
+Faites un clic droit sur une cellule et choisissez **Couleur de la ligne** pour colorer toutes les lignes qui ont la même valeur.
 
-![Des commandes avec une couleur par statut, et quatre cellules sélectionnées](table-colors)
+![Des commandes avec une couleur par statut et quatre cellules sélectionnées](table-colors)
 
-**Colorer les nombres selon leur valeur**, dans le menu de l’œil, transforme les nombres en carte de chaleur.
+Pour que la couleur des nombres dépende de leur grandeur, cliquez sur le bouton en forme d’œil et choisissez **Colorer les nombres selon leur
+valeur**.
 
 ## Totaux
 
-Quand plusieurs cellules sont sélectionnées, la barre d’outils en indique le nombre, la somme, la moyenne, la plus petite et la plus grande valeur.
+Lorsque vous sélectionnez plusieurs cellules, la barre d’outils affiche leur nombre ainsi que la somme, la moyenne, le minimum et le maximum de leurs
+valeurs.
 
-## Recharger
+## Rechargement
 key: reload
 
-**Actualiser automatiquement**, dans le menu de l’œil, le fait toutes les quelques secondes. L’actualisation attend tant qu’il reste des
-modifications à envoyer.
+Pour recharger la table à intervalles réguliers, cliquez sur le bouton en forme d’œil et choisissez un intervalle dans **Actualiser automatiquement**.
+La table n’est pas rechargée tant qu’elle contient des modifications que vous n’avez pas envoyées.

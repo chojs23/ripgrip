@@ -1,26 +1,25 @@
 # Files
-Scripts in folders, and earlier versions of everything you write.
 
 ## Open and save #open
 menu: File > Open SQL File
 key: file.open file.save
 
-Drop files on the window, or open them from the terminal and your file manager. At the top right, choose the data source that the file runs
-on.
+You can drag a file onto the window, or open it from a terminal or file manager. Choose the data source for the file at the
+top right.
 
-If another program changes a file, ripgrip loads it again. If you have changed it too, it asks which version you want.
+If another program changes the file, ripgrip reloads it. If you have changed it as well, ripgrip asks which version to keep.
 
-The status bar shows the encoding and line breaks of a file. Click them to convert it.
+The encoding and line endings are shown in the status bar. Click them to change them.
 
 ## Folders
 menu: File > Attach Folder
 
-An attached folder is in the panel **Files**. You can create, rename and delete files there.
+Attached folders are shown in the **Files** panel. You can create, rename and delete files there.
 
 ## Earlier versions #versions
 menu: Edit > Earlier Versions
 
-ripgrip keeps earlier versions of consoles and files for 30 days, at most one per minute. Compare one with the current text, and
-take back single lines or all of it.
+ripgrip keeps earlier versions of consoles and files for 30 days, up to one per minute. You can compare a version with the
+current text and restore single lines or the whole text.
 
-This also helps with a file that you have deleted: create an empty one with the same name.
+To restore a deleted file, create an empty file with the same name and open its earlier versions.

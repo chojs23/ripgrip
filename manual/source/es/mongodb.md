@@ -1,22 +1,22 @@
 # MongoDB
-Las colecciones se ven como tablas, y la consola acepta las llamadas del shell de Mongo.
 
 ## Colecciones
 
-Los campos encima de los documentos son los de `find` y `sort`, con la misma sintaxis. Se pueden editar celdas, agregar y quitar campos, y enviar los
-cambios como en una [tabla](editing). Una celda con un objeto o una lista se abre en el panel de valor.
+Las colecciones se muestran como tablas. Escriba un filtro y un orden en los dos campos situados encima, con la sintaxis de `find` y `sort`.
+Puede editar celdas, agregar y quitar campos y enviar los cambios como en una [tabla](editing). Los objetos y los arrays se abren en el panel
+de valor.
 
 ![Una colección con un filtro y un orden](mongodb)
 
-: Sin un replica set, MongoDB no tiene transacciones. Los cambios se guardan entonces uno tras otro.
+: MongoDB solo admite transacciones en replica sets. En los demás servidores, los cambios se guardan uno por uno.
 
 ## Consola
 
-Una cadena de llamadas a la vez, como `db.orders.find({status: "new"}).sort({total: -1})`. También `show collections`, `use store` y los demás
-comandos habituales. No es una consola de JavaScript, así que no hay variables ni bucles.
+Puede ejecutar llamadas del shell de Mongo, como `db.orders.find({status: "new"}).sort({total: -1})`, y comandos como `show collections` y
+`use store`. No se admiten variables ni bucles de JavaScript.
 
 ![Una agregación y su resultado](mongodb-console)
 
 ## Importar y exportar
 
-Los archivos JSON se escriben como los de `mongoexport`, así que las fechas y los ids conservan su tipo.
+Los archivos JSON usan el formato de `mongoexport`, por lo que las fechas y los ids conservan su tipo.

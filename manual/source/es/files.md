@@ -1,26 +1,25 @@
 # Archivos
-Scripts en carpetas, y versiones anteriores de todo lo que se escribe.
 
 ## Abrir y guardar
 menu: Archivo > Abrir archivo SQL
 key: file.open file.save
 
-Suelte archivos en la ventana, o ábralos desde el terminal o el gestor de archivos. Arriba a la derecha se elige el origen de datos en el que se
-ejecuta el archivo.
+Puede arrastrar un archivo a la ventana o abrirlo desde la línea de comandos o el administrador de archivos. El origen de datos del archivo
+se elige en la parte superior derecha.
 
-Si otro programa cambia un archivo, ripgrip lo vuelve a cargar. Si también tiene cambios aquí, pregunta qué versión vale.
+Si otro programa modifica el archivo, ripgrip lo recarga. Si usted también lo ha modificado, ripgrip pregunta qué versión desea conservar.
 
-La barra de estado muestra la codificación y los saltos de línea de un archivo. Un clic en ellos permite convertirlo.
+La codificación y los saltos de línea se muestran en la barra de estado. Haga clic en ellos para cambiarlos.
 
 ## Carpetas
 menu: Archivo > Agregar carpeta
 
-Una carpeta agregada aparece en el panel **Archivos**. Allí se pueden crear, renombrar y eliminar archivos.
+Las carpetas agregadas se muestran en el panel **Archivos**. En él puede crear, renombrar y eliminar archivos.
 
 ## Versiones anteriores
 menu: Editar > Versiones anteriores
 
-ripgrip guarda versiones anteriores de consolas y archivos durante 30 días, como máximo una por minuto. Se comparan con el texto actual, y se pueden
-recuperar líneas sueltas o todo.
+ripgrip conserva las versiones anteriores de las consolas y los archivos durante 30 días, con un máximo de una por minuto. Puede comparar una
+versión con el texto actual y restaurar líneas individuales o el texto completo.
 
-Sirve también para un archivo eliminado: cree uno vacío con el mismo nombre.
+Para restaurar un archivo eliminado, cree un archivo vacío con el mismo nombre y abra sus versiones anteriores.

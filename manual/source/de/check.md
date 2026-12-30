@@ -1,18 +1,19 @@
-# Datenbank prüfen
-Sucht nach verbreiteten Problemen in der Struktur und liefert zu jedem die passende Anweisung.
+# Datenbankprüfung
 
 where: Rechtsklick auf eine Datenquelle oder Datenbank > Datenbank prüfen
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
+Die Prüfung findet häufige Probleme mit Indizes und Schlüsseln und erstellt das SQL, mit dem sie behoben werden.
+
 ![Zwei Fremdschlüssel ohne Index](checkup)
 
-| Liste | Was nicht stimmt |
+| Liste | Problem |
 | --- | --- |
-| **Fehlende Indizes** | Zu einem Fremdschlüssel fehlt der Index, beim Löschen und bei Joins wird deshalb die ganze Tabelle gelesen |
-| **Unbenutzte Indizes** | Ein Index kostet bei jedem Schreiben Zeit, aber keine Abfrage hat ihn benutzt |
+| **Fehlende Indizes** | Ein Fremdschlüssel hat keinen Index, sodass beim Löschen und bei Joins die ganze Tabelle gelesen wird |
+| **Unbenutzte Indizes** | Der Index verlangsamt das Schreiben, wird aber von keiner Abfrage verwendet |
 | **Duplikate** | Ein anderer Index beginnt mit denselben Spalten |
-| **Kein Primärschlüssel** | Die Zeilen lassen sich nicht unterscheiden |
+| **Kein Primärschlüssel** | Die Zeilen der Tabelle können nicht eindeutig bestimmt werden |
 
-Wählen Sie eine Zeile aus und klicken Sie auf **Index erstellen…** oder **Index löschen…**. Das SQL sehen Sie, bevor es läuft. Mit **Schreiben nicht blockieren** können andere währenddessen weiterarbeiten.
+Wählen Sie eine Zeile aus und klicken Sie auf **Index erstellen** oder **Index löschen**. ripgrip zeigt das SQL an, bevor es ausgeführt wird. Wenn Sie **Schreiben nicht blockieren** aktivieren, können andere Benutzer während der Ausführung in die Tabelle schreiben.
 
-: Ob ein Index benutzt wird, zählt der Server seit seinem letzten Neustart, und jedes Replikat zählt für sich. Warten Sie einen normalen Monat ab, bevor Sie einen löschen.
+: Die Verwendung der Indizes wird ab dem letzten Neustart des Servers gezählt, und zwar auf jedem Replikat getrennt. Wenn der Server erst vor Kurzem neu gestartet wurde, kann auch ein benötigter Index als unbenutzt aufgeführt sein.

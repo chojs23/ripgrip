@@ -1,20 +1,18 @@
 # Ausführungspläne
-Ein Plan zeigt, wie der Server die Zeilen einer Abfrage zusammensucht und warum das so lange dauert.
 
 ## Plan anzeigen
 menu: Ausführen > Ausführungsplan anzeigen
 key: explain
 
-Der Plan der Anweisung am Cursor erscheint als Baum. Die Abfrage selbst läuft dabei nicht, alle Zahlen sind also Schätzungen.
+Der Plan der Anweisung am Cursor wird als Baum angezeigt. Die Abfrage wird dabei nicht ausgeführt, daher sind alle Zahlen Schätzwerte.
 
 ![Der Plan einer Abfrage in SQLite](plan)
 
-Lesen Sie ihn von innen nach außen: Die am tiefsten eingerückten Zeilen laufen zuerst. Bei den meisten Servern stehen auch Kosten und Zeilenzahl jedes Schritts dabei. Ein Schritt, der den Großteil der Zeit braucht, fällt durch seinen Anteil auf.
+Die Schritte auf der tiefsten Ebene werden zuerst ausgeführt. Bei den meisten Datenbanken enthält der Baum für jeden Schritt auch die Kosten, die Anzahl der Zeilen und den Anteil am Gesamtaufwand.
 
 ## Abfrage messen
-
-Der Pfeil neben dem Knopf für Pläne enthält **Ausführen und messen, dann zurückrollen**. Damit läuft die Anweisung wirklich, mit echten Zeiten und Zeilenzahlen, und wird danach zurückgerollt. Das geht auch mit `UPDATE` und `DELETE`.
-
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
 
-: Nummern, die eine Sequenz vergeben hat, kommen durch das Rollback nicht zurück. Auch was eine Funktion außerhalb der Datenbank tut, bleibt bestehen.
+Klicken Sie auf den Pfeil neben der Schaltfläche für den Ausführungsplan und wählen Sie **Ausführen und messen, dann zurückrollen**. ripgrip führt die Anweisung aus, misst die tatsächlichen Zeilenzahlen und Zeiten und rollt die Anweisung anschließend zurück. Das ist auch bei `UPDATE` und `DELETE` möglich.
+
+: Sequenzwerte werden durch ein Rollback nicht zurückgegeben. Auch Aktionen, die eine Funktion außerhalb der Datenbank ausgeführt hat, werden nicht rückgängig gemacht.

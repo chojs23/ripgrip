@@ -1,49 +1,53 @@
-# Modifier les données
-Les modifications restent dans la fenêtre jusqu’à l’envoi. Elles sont alors toutes écrites, ou aucune.
+# Modification des données
 
-![Une ligne modifiée, une supprimée et une nouvelle](edit-pending)
+Les modifications sont enregistrées dans la base de données lorsque vous les envoyez.
 
-Les cellules bleues sont modifiées, les lignes grises seront supprimées, les vertes sont nouvelles.
+![Une ligne modifiée, une ligne supprimée et une nouvelle ligne](edit-pending)
 
-## Modifier des cellules
+Les cellules modifiées sont affichées en bleu, les lignes supprimées en gris et les nouvelles lignes en vert.
 
-Double-cliquez sur une cellule, ou appuyez sur {=enter} et tapez. {=tab} passe à la cellule suivante. Pour mettre la même valeur dans plusieurs
-cellules, sélectionnez-les d’abord.
+## Modification des cellules
+
+Double-cliquez sur une cellule, ou sélectionnez-la et appuyez sur {=enter}. Appuyez sur {=tab} pour passer à la cellule suivante. Si vous sélectionnez
+plusieurs cellules et saisissez une valeur, celle-ci est appliquée à toutes les cellules sélectionnées.
 
 | | |
 | --- | --- |
 | {data.null} | Mettre à NULL |
-| {data.default} | Mettre la valeur par défaut de la colonne |
-| {data.choose} | Choisir dans une liste, pour les clés étrangères, les enums et les booléens |
-| {data.sql} | Saisir du SQL au lieu d’une valeur, par exemple `now()` |
-| {data.clone} | Ajouter une copie de la ligne |
+| {data.default} | Mettre à la valeur par défaut de la colonne |
+| {data.choose} | Choisir dans une liste, pour les clés étrangères, les énumérations et les booléens |
+| {data.sql} | Saisir une expression SQL telle que `now()` |
+| {data.clone} | Cloner la ligne |
 | {data.delete} | Supprimer les lignes sélectionnées |
 | {=secondary-z} | Annuler la dernière modification |
 
-Le menu contextuel permet aussi de générer un UUID, de charger une cellule depuis un fichier ou de l’y enregistrer.
+Le menu contextuel permet de générer un UUID, d’enregistrer une cellule dans un fichier ou de la charger depuis un fichier.
 
-## Coller depuis un tableur
+## Collage depuis un tableur
 
-Copiez des cellules dans Excel ou une autre table et appuyez sur {=secondary-v}. Elles remplissent la table à partir de la cellule sélectionnée, et les
-lignes qui manquent sont ajoutées.
+Copiez des cellules dans Excel ou dans un autre programme et appuyez sur {=secondary-v}. Les valeurs sont collées à partir de la cellule sélectionnée.
+S’il n’y a pas assez de lignes, de nouvelles lignes sont ajoutées.
 
-## Envoyer
+## Envoi des modifications
 key: run
 
-**Aperçu des modifications en attente** montre le SQL. La flèche verte, ou {run}, envoie tout en une transaction.
+Cliquez sur **Aperçu des modifications en attente** pour vérifier le SQL. Cliquez sur la flèche verte ou appuyez sur {run} pour envoyer les
+modifications. Elles sont toutes envoyées dans une seule transaction.
 
-![Les instructions pour les modifications ci-dessus](edit-preview)
+![Les instructions qui correspondent aux modifications ci-dessus](edit-preview)
 
-Si quelqu’un d’autre a modifié entre-temps une de vos cellules, ripgrip demande quelle valeur garder :
+Si quelqu’un d’autre a modifié la même cellule depuis que vous l’avez chargée, ripgrip demande quelle valeur conserver.
 
 ![Une cellule avec deux nouvelles valeurs](edit-newer)
 
-**Annuler les modifications** abandonne ce qui n’est pas envoyé.
+**Annuler les modifications** abandonne toutes les modifications que vous n’avez pas envoyées.
 
-## Ce qui n’est pas modifiable
+## Limites
 
-- Les vues, et les résultats qui lisent plusieurs tables
-- Les résultats sans la clé primaire de leur table
-- Les colonnes calculées
+Vous ne pouvez pas modifier :
 
-Les tables sans clé primaire se modifient aussi, tant que ripgrip peut distinguer leurs lignes.
+- les vues, ainsi que les résultats issus de plusieurs tables
+- les résultats sans la clé primaire de la table
+- les colonnes calculées
+
+Une table sans clé primaire peut être modifiée si ripgrip est en mesure de distinguer ses lignes.

@@ -1,20 +1,20 @@
 # Usuarios y permisos
-Quién puede hacer qué, y cómo cambiarlo.
 
-## Permisos sobre un objeto
+## Permisos sobre tablas y esquemas
 where: Clic derecho en una tabla o un esquema > Permisos
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
 
-Elija a la izquierda un usuario o rol y marque lo que puede hacer. Debajo está el SQL, y no ocurre nada hasta pulsar **Aplicar**.
+Seleccione un usuario o un rol a la izquierda y marque los permisos que desea conceder. El SQL se muestra debajo. Haga clic en **Aplicar**
+para ejecutarlo.
 
 ![Los permisos del rol reporting sobre orders](permissions)
 
-Un permiso también puede venir de un rol, del esquema entero o de ser el propietario. ripgrip lo indica al lado.
+Cuando un permiso procede de un rol, del esquema o de la propiedad del objeto, se indica junto a él.
 
 ## Usuarios y roles
 where: Clic derecho en un origen de datos > Usuarios y roles
 
-Aquí se crean usuarios, se cambia su contraseña y se les asignan roles.
+Puede crear usuarios, cambiar contraseñas y asignar roles.
 
-: No se muestran los permisos sobre columnas sueltas. Los usuarios no se pueden renombrar. Si cambia la contraseña del usuario con el que se
-conecta, cámbiela también en el origen de datos.
+: Los permisos sobre columnas individuales no se muestran, y los usuarios no se pueden renombrar. Si cambia la contraseña del usuario con el
+que se conecta el origen de datos, cámbiela también en el origen de datos.

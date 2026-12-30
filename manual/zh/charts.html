@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>图表、地图和列统计 – ripgrip 手册</title>
-<meta name="description" content="不写查询，也能了解表中数据的三种方式。">
+<meta name="description" content="表或结果上方的柱形图按钮">
 <link rel="alternate" hreflang="en" href="../charts.html">
 <link rel="alternate" hreflang="de" href="../de/charts.html">
 <link rel="alternate" hreflang="es" href="../es/charts.html">
@@ -39,35 +39,35 @@
 <input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
-<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html" aria-current=page>图表、地图和列统计</a><ul><li><a href="#chart">图表</a></li><li><a href="#map">地图</a></li><li><a href="#column-summary">列统计</a></li></ul></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
 <h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
 <p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>图表、地图和列统计</h1><p>不写查询，也能了解表中数据的三种方式。</p>
+<section><h1>图表、地图和列统计</h1>
 </section>
 <section id="chart"><h2>图表</h2><aside><p>表或结果上方的柱形图按钮</p></aside>
-<p>为 X 和 Y 选择列。X 相同的行合并为总和、平均值或行数，日期可以按天、周、月或年合并。<b>拆分依据</b>为另一列的每个值单独画一条线。</p>
-<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="按状态分别画线的订单" loading="lazy"></picture>
-<p>图表有柱形、折线和散点三种。要画直方图，X 选择<b>区间（直方图）</b>。</p>
-<p>右侧的按钮把图表保存为 PNG 或 SVG，也可以复制后贴到邮件或文档中。</p>
-<p class="note">图表只包含已加载的行，而不是整张表。最多画 8 条线，其余归入“其他”。Linux 上不能复制图表。</p></section>
+<p>选择 X 和 Y 使用的列。X 值相同的行会合并为总和、平均值或计数。日期可以按日、周、月或年分组。如果在<b>拆分依据</b>中选择一列，图表会为该列的每个值显示一条线。</p>
+<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="按状态分别显示的订单折线图" loading="lazy"></picture>
+<p>图表类型有柱形、折线和散点。如需绘制直方图，请将 X 设为<b>区间（直方图）</b>。</p>
+<p>使用右侧的按钮可以将图表保存为 PNG 或 SVG，或复制到剪贴板。</p>
+<p class="note">图表只显示已加载的行。最多显示 8 条线，其他值合并为“其他”。在 Linux 上不能复制图表。</p></section>
 <section id="map"><h2>地图</h2><aside><p>表或结果上方的地图按钮</p></aside>
-<p>表中有位置信息时才有这个按钮：PostGIS 或 MySQL 的几何类型、GeoJSON、WKT，或者分别存放纬度和经度的两列。单击一个点会选中对应的行。</p>
+<p>表中有包含位置信息的列时，会显示此按钮。支持 PostGIS 和 MySQL 的几何类型、GeoJSON、WKT，以及分别保存在两列中的纬度和经度。单击地图上的点可选中对应的行。</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="地图上的九家门店" loading="lazy"></picture>
-<p>地图上有海岸线、国界和城市，没有街道。地图内置在 ripgrip 中，不会从网上加载任何内容。</p></section>
+<p>地图显示海岸线、边界和城市，不显示街道。使用地图不需要互联网连接。</p></section>
 <section id="column-summary"><h2>列统计</h2><aside><p>右键单击列名 <i>›</i> 列统计</p></aside>
-<p>显示有多少空值、多少个不同的值、最小值、最大值以及分布情况。文本列显示最常见的值，单击其中一个即可按它筛选。</p>
-<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="一个数字列的统计" loading="lazy"></picture>
-<p class="note">对于表，服务器最多读取 1,000,000 行。<b>读取所有行</b>会读完其余部分。</p></section>
+<p>列统计显示空值和不同值的数量、最小值、最大值以及值的分布。对于文本列，显示出现次数最多的值。单击某个值可按该值筛选。</p>
+<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="数字列的统计" loading="lazy"></picture>
+<p class="note">对于表，最多读取 1,000,000 行。单击<b>读取所有行</b>可读取其余的行。</p></section>
 <footer><a href="editing.html" rel="prev">编辑数据</a><a href="import-export.html" rel="next">导入和导出</a></footer>
 </main>
 </body>

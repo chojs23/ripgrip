@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MCPサーバー – ripgripマニュアル</title>
-<meta name="description" content="Claude CodeやCursorなどのAIツールが、ripgripを通してデータベースを見られるようにします。">
+<meta name="description" content="Claude CodeやCursorなどのAIツールは、ripgripのMCPサーバーを介してデータベースにアクセスできます。">
 <link rel="alternate" hreflang="en" href="../mcp.html">
 <link rel="alternate" hreflang="de" href="../de/mcp.html">
 <link rel="alternate" hreflang="es" href="../es/mcp.html">
@@ -39,32 +39,32 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
-<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html" aria-current=page>MCPサーバー</a><ul><li><a href="#on">有効にする</a></li><li><a href="#tools">ツールにできること</a></li><li><a href="#write">書き込みを許可する</a></li></ul></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html" aria-current=page>MCPサーバー</a><ul><li><a href="#on">サーバーの有効化</a></li><li><a href="#tools">使用できる機能</a></li><li><a href="#write">変更の許可</a></li></ul></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>MCPサーバー</h1><p>Claude CodeやCursorなどのAIツールが、ripgripを通してデータベースを見られるようにします。</p>
-</section>
-<section id="on"><h2>有効にする</h2><aside><p>ファイル <i>›</i> MCPサーバー</p></aside>
-<ol><li><b>MCPサーバーを有効にする</b>にチェックを付けます。</li><li>ツールに使わせるデータソースにチェックを付けます。ほかのデータソースはツールから見えません。</li><li>使うツールの横の<b>自動設定</b>をクリックし、ツールを再起動します。</li></ol>
-<picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="MCPサーバーのウィンドウ。1つのデータソースにチェック" loading="lazy"></picture>
-<p>自動設定に対応しているのは、Claude Code、Codex、Cursor、GitHub Copilotです。ほかのツールでは、<b>設定をコピー</b>で必要な設定をコピーします。</p>
-<p>ツールを使う間は、ripgripを起動しておく必要があります。</p></section>
-<section id="tools"><h2>ツールにできること</h2>
-<p>データソースとテーブルの一覧、構造の読み取り、クエリの実行、実行計画の取得ができます。クエリが返すのは最大1,000行で、30秒で中止します。</p>
-<p>パスワードは送信されません。クエリで読み取った内容は、ツールの背後にあるサービスに送られます。顧客のデータを読み取らせてよいか、事前に検討してください。</p></section>
-<section id="write"><h2>書き込みを許可する</h2>
-<p>データソースの横で<b>読み取りと書き込み</b>を選びます。SQL文ごとに内容を表示し、許可を待ちます。<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>では許可されません。40秒以内に答えないと拒否されます。</p>
-<p class="note">判定はSQL文のテキストだけで行うので、関数の中で何が起きるかはわかりません。最も安全なのは、書き込み権限のないデータベースユーザーを使うことです。</p></section>
+<section><h1>MCPサーバー</h1>
+<p>Claude CodeやCursorなどのAIツールは、ripgripのMCPサーバーを介してデータベースにアクセスできます。</p></section>
+<section id="on"><h2>サーバーの有効化</h2><aside><p>ファイル <i>›</i> MCPサーバー</p></aside>
+<ol><li><b>MCPサーバーを有効にする</b>にチェックを付けます。</li><li>ツールに使用を許可するデータソースにチェックを付けます。その他のデータソースは、ツールからは見えません。</li><li>使用するツールの横にある<b>自動設定</b>をクリックし、ツールを再起動します。</li></ol>
+<picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="1つのデータソースにチェックを付けたMCPサーバーのウィンドウ" loading="lazy"></picture>
+<p><b>自動設定</b>は、Claude Code、Codex、Cursor、GitHub Copilotに対応しています。その他のツールを使用する場合は、<b>設定をコピー</b>をクリックし、コピーしたテキストをツールの設定に貼り付けます。</p>
+<p>ツールの使用中は、ripgripを起動しておく必要があります。</p></section>
+<section id="tools"><h2>使用できる機能</h2>
+<p>ツールからは、データソースとテーブルの一覧の取得、テーブルの構造の読み取り、クエリの実行、実行計画の表示ができます。クエリの結果は最大1,000行です。クエリは、30秒を超えると中止されます。</p>
+<p>パスワードは送信されません。クエリの結果の行は、AIツールの提供元に送信されます。</p></section>
+<section id="write"><h2>変更の許可</h2>
+<p>データソースの横で<b>読み取りと書き込み</b>を選択します。SQL文ごとに内容が表示され、確認後に実行されます。確認画面で<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押しても実行されません。40秒以内に応答しない場合、SQL文は拒否されます。</p>
+<p class="note">ripgripはSQL文のテキストを検査するため、関数の中で行われる変更は検出できません。変更を完全に防ぐには、書き込み権限のないデータベースユーザーを使用してください。</p></section>
 <footer><a href="settings.html" rel="prev">設定</a><a href="shortcuts.html" rel="next">キーボードショートカット</a></footer>
 </main>
 </body>

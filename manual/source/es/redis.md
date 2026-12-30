@@ -1,36 +1,36 @@
 # Redis
-Las claves como árbol, con sus valores al lado.
 
 ## Explorar claves
 
-Haga doble clic en una base de datos del explorador. Las carpetas salen de los dos puntos de los nombres, así que `user:ada` está en `user`. El
-campo de arriba acepta un patrón como `user:*`, y la lista de al lado, un tipo.
+Haga doble clic en una base de datos del explorador para ver sus claves. Las claves se agrupan según los dos puntos que contienen sus
+nombres, de modo que `user:ada` está en la carpeta `user`. Las claves se pueden filtrar con un patrón, como `user:*`, y por tipo.
 
-![Claves que empiezan con user, y los campos de una](redis)
+![Claves que empiezan por user y los campos de una de ellas](redis)
 
-ripgrip lee los nombres en pasos pequeños con `SCAN`, y así no bloquea el servidor.
+ripgrip lee las claves en pasos pequeños con `SCAN` para no bloquear el servidor.
 
-## Cambiar claves
+## Editar claves
 
-Los botones encima de la lista crean una clave, cambian la expiración o eliminan claves. En el menú contextual también se puede renombrar y duplicar
-una. La expiración se escribe `90s`, `15m`, `2h` o `7d`.
+Con los botones situados encima de la lista puede crear una clave, cambiar su expiración o eliminarla. Para renombrar o duplicar una clave,
+haga clic en ella con el botón derecho. La expiración se escribe en el formato `90s`, `15m`, `2h` o `7d`.
 
-Los valores se editan [como filas](editing): campos de un hash, miembros de un set, elementos de una lista.
+Los campos de un hash, los miembros de un set y los elementos de una lista se editan [como las filas de una tabla](editing).
 
-: Los textos de más de 1 MiB no se pueden editar. Las entradas de un stream se pueden agregar y eliminar, pero no cambiar.
+: Las cadenas de más de 1 MiB no se pueden editar. Las entradas de un stream se pueden agregar y eliminar, pero no modificar.
 
 ## Streams y canales
 
-Para un stream hay una lista de sus grupos de consumidores. Se pueden crear y mover grupos, y confirmar entradas pendientes o transferirlas a otro
-consumidor.
+Para los streams, ripgrip muestra también los grupos de consumidores. Puede crear grupos, cambiar su posición, y confirmar entradas pendientes o
+transferirlas a otro consumidor.
 
-**Mostrar canales**, en el menú del origen de datos, escucha canales y envía mensajes.
+Para suscribirse a canales y enviar mensajes, haga clic con el botón derecho en el origen de datos y elija **Mostrar canales**.
 
-## Qué ocupa la memoria
+## Análisis de memoria
 where: Clic derecho en una base de datos > Analizar memoria
 
-Las claves más grandes, y la memoria por patrón de nombre, tipo y expiración. En la imagen, una sola clave llamada `jobs` ocupa el 70 %.
+El análisis muestra las claves más grandes y el uso de memoria por patrón de nombre, tipo y expiración. En la imagen, la clave `jobs` ocupa el
+70 % de la memoria.
 
 ![La memoria por patrón de nombre](redis-memory)
 
-: Se miden las primeras 100 000 claves, una muestra suficiente. **Leer todas las claves** mide el resto.
+: El resultado es una estimación basada en un máximo de 100 000 claves. Haga clic en **Leer todas las claves** para incluir las restantes.

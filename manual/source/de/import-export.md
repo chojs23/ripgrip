@@ -1,56 +1,55 @@
 # Import und Export
-Zwischen Datenbank und Datei oder von einer Datenbank direkt in eine andere.
 
 ## Zeilen exportieren
-where: Knopf mit dem Pfeil, über einer Tabelle oder einem Ergebnis
+where: Pfeilsymbol über einer Tabelle oder einem Ergebnis
 
-Wählen Sie Format und Datei. ripgrip schreibt alle Zeilen der Abfrage, nicht nur die geladenen. Zur Wahl stehen CSV, TSV, Excel, JSON, SQL-Inserts, Markdown, HTML und XML.
+Wählen Sie ein Format und eine Datei aus. Es werden alle Zeilen der Abfrage exportiert, nicht nur die geladenen. Verfügbar sind die Formate CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML und XML.
 
 ## Zeilen kopieren
 
-{=secondary-c} kopiert die ausgewählten Zellen für eine Tabellenkalkulation. **Zeilen kopieren als** im Kontextmenü enthält die übrigen Formate, und **Für IN kopieren** macht eine Liste für eine Bedingung daraus:
+{=secondary-c} kopiert die ausgewählten Zellen in einem Format, das Sie in eine Tabellenkalkulation einfügen können. Für andere Formate klicken Sie mit der rechten Maustaste und wählen Sie **Zeilen kopieren als**. **Für IN kopieren** kopiert die Werte als Liste für eine `IN`-Bedingung:
 
 ```sql
 ('Seoul', 'Lyon', 'Osaka')
 ```
 
-## Eine Datei importieren
+## Datei importieren
 where: Rechtsklick auf eine Tabelle > Datei importieren
 
-ripgrip liest CSV-Dateien und die Tabellenblätter von Excel und LibreOffice. Die Spalten werden nach Namen zugeordnet, was dabei nicht gefunden wurde, tragen Sie nach. Entweder werden alle Zeilen importiert oder keine, und ein Fehler nennt die Zeile.
+Sie können CSV-Dateien und Tabellenblätter aus Excel oder LibreOffice importieren. Spalten mit gleichem Namen werden automatisch zugeordnet. Die übrigen Spalten können Sie selbst zuordnen. Wenn ein Fehler auftritt, werden keine Zeilen importiert, und ripgrip zeigt die Zeile mit dem Fehler an.
 
-![Eine CSV-Datei und die Zuordnung ihrer Felder zu den Spalten](import)
+![Eine CSV-Datei und die Zuordnung ihrer Felder zu den Spalten der Tabelle](import)
 
-Für eine neue Tabelle aus einer Datei wählen Sie im Kontextmenü eines Schemas **Datei als neue Tabelle importieren…**. Namen und Typen kommen aus der Datei.
+Um aus einer Datei eine neue Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie **Datei als neue Tabelle importieren**. Die Namen und Typen der Spalten werden anhand der Datei bestimmt.
 
-## Eigene CSV-Formate
+## CSV-Formate
 menu: Datei > CSV-Formate
 
-Für Dateien mit anderem Trennzeichen, anderen Anführungszeichen oder anderer Kodierung. Das Beispiel darunter zeigt, wie die Datei aussehen wird.
+Sie können Formate mit einem anderen Trennzeichen, anderen Anführungszeichen oder einer anderen Kodierung erstellen. Das Beispiel zeigt das Ergebnis der aktuellen Einstellungen.
 
-![Ein Format mit Semikolon](csv-formats)
+![Ein Format mit Semikolon als Trennzeichen](csv-formats)
 
-## Eine Tabelle in eine andere Datenbank kopieren
+## Tabelle in eine andere Datenbank kopieren
 where: Rechtsklick auf eine Tabelle > Tabelle kopieren nach
 
-Das geht auch zwischen verschiedenen Datenbanktypen, zum Beispiel von PostgreSQL nach SQLite. Sie können die Tabelle auch auf die andere Datenquelle ziehen.
+Die Datenbanken können verschiedene Typen haben, zum Beispiel PostgreSQL und SQLite. Sie können die Tabelle auch auf die andere Datenquelle ziehen.
 
-Spalten, Primärschlüssel und Indizes kommen mit. Fremdschlüssel, Check-Constraints und Trigger nicht.
+Kopiert werden die Spalten, der Primärschlüssel und die Indizes. Fremdschlüssel, Check-Constraints und Trigger werden nicht kopiert.
 
-Ein Ergebnis kopieren Sie genauso: mit **Tabelle einer Datenquelle…** in seinem Exportmenü.
+Um ein Abfrageergebnis zu kopieren, öffnen Sie sein Exportmenü und wählen Sie **Tabelle einer Datenquelle**.
 
 ## Dumps
 where: Rechtsklick auf ein Schema oder eine Tabelle > Dump in SQL-Datei
 
-Schreibt eine `.sql`-Datei mit der Struktur, den Zeilen oder beidem. Sind `pg_dump` oder `mysqldump` installiert, kann ripgrip auch diese nehmen. **Backup wiederherstellen…** liest solche Dateien wieder ein, **SQL-Datei ausführen…** führt jedes andere Skript aus.
+Ein Dump speichert die Struktur, die Zeilen oder beides in einer `.sql`-Datei. Wenn `pg_dump` oder `mysqldump` installiert ist, können Sie den Dump damit erstellen. Um einen Dump wiederherzustellen, wählen Sie **Backup wiederherstellen**. Andere Skripte führen Sie mit **SQL-Datei ausführen** aus.
 
 ## Mit verknüpften Zeilen exportieren
 where: Rechtsklick auf eine Zeile > Mit verknüpften Zeilen exportieren
 
-Nimmt ein paar Zeilen und alles, was dazugehört, zum Beispiel eine Bestellung mit Kunde, Positionen und Produkten. So lässt sich ein Fehler aus der Produktion auf dem eigenen Rechner nachstellen.
+Der Befehl exportiert die ausgewählten Zeilen zusammen mit den Zeilen, die über Fremdschlüssel mit ihnen verknüpft sind. Bei einer Bestellung sind das der Kunde, die Bestellpositionen und die Produkte. Damit können Sie einen kleinen Teil einer Produktionsdatenbank in eine Testdatenbank kopieren.
 
 ![Eine Bestellung mit Zeilen aus drei weiteren Tabellen](related)
 
-Tabellen mit blassem Häkchen müssen mit, weil andere Zeilen auf sie verweisen. Beim Rest entscheiden Sie. Unter **Werte maskieren** wählen Sie die Spalten, die erfundene Werte bekommen, etwa Namen und E-Mail-Adressen.
+Tabellen mit einem blassen Häkchen sind erforderlich, weil andere Zeilen auf sie verweisen. Die übrigen Tabellen können Sie auswählen. Wenn Sie unter **Werte maskieren** Spalten auswählen, werden ihre Werte durch erfundene Namen, E-Mail-Adressen oder andere Daten ersetzt.
 
-: Für PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server und SQLite. ripgrip folgt nur Fremdschlüsseln.
+: Die Funktion ist für PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server und SQLite verfügbar. Es werden nur Verknüpfungen über Fremdschlüssel berücksichtigt.

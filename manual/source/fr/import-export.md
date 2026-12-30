@@ -1,64 +1,64 @@
 # Import et export
-D’une base de données à un fichier et inversement, ou directement d’une base à une autre.
 
-## Exporter des lignes
+## Export de lignes
 where: Bouton avec une flèche, au-dessus d’une table ou d’un résultat
 
-Choisissez un format et un fichier. ripgrip écrit toutes les lignes de la requête, pas seulement celles qui sont chargées. Les formats sont CSV, TSV,
-Excel, JSON, INSERT en SQL, Markdown, HTML et XML.
+Choisissez un format et un fichier. Toutes les lignes de la requête sont exportées, et pas seulement les lignes chargées. Les formats disponibles sont
+CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML et XML.
 
-## Copier des lignes
+## Copie de lignes
 
-{=secondary-c} copie les cellules sélectionnées pour un tableur. **Copier les lignes en**, dans le menu contextuel, propose les autres formats, et
-**Copier pour IN** en fait une liste pour une condition :
+{=secondary-c} copie les cellules sélectionnées dans un format qui peut être collé dans un tableur. Pour les autres formats, faites un clic droit et
+choisissez **Copier les lignes en**. **Copier pour IN** copie les valeurs sous forme de liste pour une condition `IN` :
 
 ```sql
 ('Seoul', 'Lyon', 'Osaka')
 ```
 
-## Importer un fichier
+## Import d’un fichier
 where: Clic droit sur une table > Importer un fichier
 
-ripgrip lit les fichiers CSV et les feuilles d’Excel et de LibreOffice. Il associe les colonnes par leur nom, et vous corrigez ce qu’il n’a pas trouvé.
-Toutes les lignes sont importées, ou aucune, et une erreur indique la ligne.
+Vous pouvez importer des fichiers CSV et des feuilles Excel ou LibreOffice. Les colonnes sont associées d’après leur nom, et vous pouvez associer les
+autres vous-même. En cas d’erreur, aucune ligne n’est importée et ripgrip indique la ligne qui contient l’erreur.
 
-![Un fichier CSV, avec un champ pour chaque colonne de la table](import)
+![Un fichier CSV, avec une colonne de la table pour chaque champ](import)
 
-Pour créer une table à partir d’un fichier, faites un clic droit sur un schéma et choisissez **Importer un fichier dans une nouvelle table…**. Les noms
-et les types viennent du fichier.
+Pour créer une table à partir d’un fichier, faites un clic droit sur un schéma et choisissez **Importer un fichier dans une nouvelle table…**. Les
+noms et les types des colonnes sont déterminés d’après le fichier.
 
-## Vos propres formats CSV
+## Formats CSV
 menu: Fichier > Formats CSV
 
-Pour les fichiers avec un autre délimiteur, d’autres guillemets ou un autre encodage. L’exemple en bas montre l’aspect du fichier.
+Vous pouvez créer des formats avec un autre délimiteur, d’autres guillemets ou un autre encodage. L’exemple montre le résultat des réglages actuels.
 
 ![Un format avec des points-virgules](csv-formats)
 
-## Copier une table dans une autre base
+## Copie d’une table vers une autre base de données
 where: Clic droit sur une table > Copier la table vers
 
-Fonctionne aussi entre des bases de types différents, par exemple de PostgreSQL à SQLite. Vous pouvez également glisser la table sur l’autre source de
-données.
+Les bases de données peuvent être de types différents, par exemple PostgreSQL et SQLite. Vous pouvez aussi faire glisser la table sur l’autre source
+de données.
 
-Les colonnes, la clé primaire et les index sont copiés. Les clés étrangères, les contraintes CHECK et les triggers ne le sont pas.
+Les colonnes, la clé primaire et les index sont copiés. Les clés étrangères, les contraintes CHECK et les triggers ne sont pas copiés.
 
-Un résultat se copie de la même façon : **Table d’une source de données…** dans son menu d’export.
+Pour copier le résultat d’une requête, ouvrez son menu d’export et choisissez **Table d’une source de données…**.
 
 ## Dumps
 where: Clic droit sur un schéma ou une table > Dump vers un fichier SQL
 
-Écrit un fichier `.sql` avec la structure, les lignes ou les deux. Si `pg_dump` ou `mysqldump` est installé, ripgrip peut aussi s’en servir.
-**Restaurer une sauvegarde…** relit ces fichiers, et **Exécuter un fichier SQL…** exécute tout autre script.
+Un dump enregistre la structure, les lignes ou les deux dans un fichier `.sql`. Si `pg_dump` ou `mysqldump` est installé, vous pouvez l’utiliser pour
+créer le dump. Pour restaurer un dump, choisissez **Restaurer une sauvegarde…**. Pour exécuter d’autres scripts, choisissez **Exécuter un fichier
+SQL…**.
 
-## Exporter avec les lignes liées
+## Export avec les lignes liées
 where: Clic droit sur une ligne > Exporter avec les lignes liées
 
-Prend quelques lignes et tout ce qui s’y rattache, par exemple une commande avec son client, ses articles et leurs produits. C’est pratique pour
-reproduire sur votre ordinateur un bug de la production.
+Cette fonction exporte les lignes sélectionnées avec les lignes qui leur sont liées par des clés étrangères. Pour une commande client, il s’agit du
+client, des articles de la commande et des produits. Vous pouvez ainsi copier une petite partie d’une base de production dans une base de test.
 
 ![Une commande, avec des lignes de trois autres tables](related)
 
-Les tables à la coche pâle sont nécessaires, car d’autres lignes y font référence. Le reste est à votre choix. Sous **Anonymiser les valeurs**, vous
-choisissez les colonnes à remplir de valeurs inventées, comme les noms et les e-mails.
+Les tables dont la coche est pâle sont obligatoires, car d’autres lignes y font référence. Vous pouvez choisir les autres tables. Si vous choisissez
+des colonnes dans **Anonymiser les valeurs**, leurs valeurs sont remplacées par des noms, des adresses e-mail ou d’autres données fictives.
 
-: Pour PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server et SQLite. ripgrip ne suit que les clés étrangères.
+: Cette fonction est disponible pour PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server et SQLite. Seules les clés étrangères sont prises en compte.

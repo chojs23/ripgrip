@@ -1,13 +1,14 @@
 # Keyboard shortcuts
-The usual ones. You can change all of them in the [settings](settings#shortcuts).
 
-## Everywhere
+These are the default shortcuts. You can change them in the [settings](settings#shortcuts).
+
+## General
 {{shortcuts app}}
 
 ## SQL editor #editor
 {{shortcuts editor}}
 
-: On Linux, {=ctrl-shift-up} and {=ctrl-shift-down} move a line.
+: On Linux, use {=ctrl-shift-up} and {=ctrl-shift-down} to move a line.
 
 ## Tables and results #grid
 {{shortcuts grid}}

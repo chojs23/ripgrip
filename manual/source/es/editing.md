@@ -1,49 +1,53 @@
 # Editar datos
-Los cambios se quedan en la ventana hasta que se envían. Entonces se escriben todos o ninguno.
+
+Los cambios se guardan en la base de datos al enviarlos.
 
 ![Una fila modificada, una eliminada y una nueva](edit-pending)
 
-Las celdas azules están modificadas, las filas grises se van a eliminar y las verdes son nuevas.
+Las celdas modificadas se muestran en azul, las filas eliminadas en gris y las filas nuevas en verde.
 
-## Cambiar celdas
+## Editar celdas
 
-Haga doble clic en una celda, o pulse {=enter} y escriba. {=tab} pasa a la celda siguiente. Para poner un mismo valor en muchas celdas,
-selecciónelas antes.
+Haga doble clic en una celda, o selecciónela y pulse {=enter}. Para pasar a la celda siguiente, pulse {=tab}. Si selecciona varias celdas
+y escribe un valor, este se introduce en todas ellas.
 
 | | |
 | --- | --- |
 | {data.null} | Asignar NULL |
 | {data.default} | Asignar el valor predeterminado de la columna |
-| {data.choose} | Elegir de una lista, con claves foráneas, enums y booleanos |
-| {data.sql} | Escribir SQL en vez de un valor, como `now()` |
-| {data.clone} | Agregar una copia de la fila |
+| {data.choose} | Elegir de una lista, para claves foráneas, enumeraciones y booleanos |
+| {data.sql} | Escribir una expresión SQL, como `now()` |
+| {data.clone} | Clonar la fila |
 | {data.delete} | Eliminar las filas seleccionadas |
 | {=secondary-z} | Deshacer el último cambio |
 
-El menú contextual también genera un UUID, carga una celda desde un archivo y la guarda en uno.
+Con el menú contextual puede generar un UUID, guardar una celda en un archivo o cargarla desde un archivo.
 
-## Pegar de una hoja de cálculo
+## Pegar desde una hoja de cálculo
 
-Copie celdas en Excel o en otra tabla y pulse {=secondary-v}. Rellenan la tabla a partir de la celda seleccionada, y se agregan las filas que
-falten.
+Copie las celdas en Excel o en otro programa y pulse {=secondary-v}. Los valores se pegan a partir de la celda seleccionada. Si no hay
+filas suficientes, se agregan filas nuevas.
 
-## Enviar
+## Enviar cambios
 key: run
 
-**Previsualizar cambios pendientes** muestra el SQL. La flecha verde, o {run}, lo envía en una sola transacción.
+Para revisar el SQL, haga clic en **Previsualizar cambios pendientes**. Para enviar los cambios, haga clic en la flecha verde o pulse
+{run}. Todos los cambios se envían en una sola transacción.
 
-![Las sentencias de los cambios de arriba](edit-preview)
+![Las sentencias de los cambios anteriores](edit-preview)
 
-Si entretanto otra persona ha cambiado una de las celdas, ripgrip pregunta qué valor vale:
+Si otra persona ha modificado la misma celda después de que usted la cargara, ripgrip pregunta qué valor desea conservar.
 
 ![Una celda con dos valores nuevos](edit-newer)
 
-**Revertir cambios** descarta lo que no se ha enviado.
+**Revertir cambios** descarta todos los cambios que no se han enviado.
 
-## Qué no se puede editar
+## Limitaciones
 
-- Vistas, y resultados que leen de varias tablas
-- Resultados sin la clave primaria de su tabla
-- Columnas calculadas
+No se pueden editar:
 
-Las tablas sin clave primaria sí se pueden editar, siempre que ripgrip pueda distinguir sus filas.
+- las vistas y los resultados que leen de varias tablas
+- los resultados que no contienen la clave primaria de la tabla
+- las columnas calculadas
+
+Una tabla sin clave primaria se puede editar si ripgrip puede distinguir sus filas.

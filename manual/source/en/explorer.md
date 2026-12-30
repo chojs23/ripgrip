@@ -1,47 +1,48 @@
 # Database Explorer
-The tree on the left has all your databases, with their tables, columns, keys, indexes and routines.
+
+The explorer shows the tables, columns, keys, indexes and routines of each data source as a tree.
 
 ![A table with its columns in the explorer](explorer)
 
-## Open things
+## Open objects
 key: explorer
 
-Double-click a table for its data, or press {=enter}. {=shift-enter} opens it beside the current tab. {explorer.ddl} shows
-the SQL that creates it.
+Double-click a table or press {=enter} to open its data. Press {=shift-enter} to open it beside the current tab, or
+{explorer.ddl} to see the SQL that creates it.
 
-Right-click for everything else. The menu also shows the shortcuts.
+All other commands are in the context menu.
 
 ![The context menu of a table](table-menu)
 
-**New Statement** starts a `SELECT`, `INSERT` or `UPDATE` with all columns filled in. You can also drag tables and
-columns into a console. With several of them selected, they come as a list.
+**New Statement** creates a `SELECT`, `INSERT` or `UPDATE` statement with all columns. You can also drag tables and columns
+into a console to insert their names.
 
 ## Filter
 key: explorer.filter
 
-{explorer.filter} goes to the filter. The tree then shows only what fits, with the found letters marked.
+Press {explorer.filter} and type part of a name. The tree shows only the matching items.
 
 ![The filter with the text cust](explorer-filter)
 
-Or just start typing while the tree has the focus. That only jumps to the next line that fits.
+If you type while the tree is focused, the selection moves to the next matching item without filtering the tree.
 
 ## Choose databases and schemas #choose-schemas
 where: Right-click > Choose Schemas
 
-Next to a database it says how many of its schemas are shown, for example “3 of 6”. Click it for the list. The system's own
-schemas, such as `pg_catalog`, `mysql` or `sys`, are in there too, but not ticked.
+The number beside a database, for example “3 of 6”, shows how many of its schemas are displayed. Click it to choose the
+schemas. System schemas such as `pg_catalog`, `mysql` and `sys` are in the list, but they are not displayed by default.
 
 ![The list of schemas of a database](schemas)
 
-What you hide here is also hidden in [Go to](search#go-to). Completion still knows it.
+Schemas that are not displayed are also left out of [Go to](search#go-to). Completion still includes them.
 
 ## View options
 
-The eye at the top changes how the tree looks: folders for tables and columns, empty folders, types and comments, and
-whether columns are sorted by name.
+Click the eye button to show or hide the folders for tables and columns, empty folders, types and comments, or to sort
+columns by name.
 
 ## Refresh
 key: reload
 
-ripgrip reads the structure once and sees its own changes. If somebody else has changed something, press {reload} while the
-explorer has the focus.
+ripgrip loads the structure once and updates it after changes that you make in ripgrip. To load changes made elsewhere, click the explorer and press
+{reload}.

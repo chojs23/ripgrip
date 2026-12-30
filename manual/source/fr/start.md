@@ -1,56 +1,49 @@
 # Premiers pas
-De la fenêtre vide au premier résultat.
 
-## Installer
+## Installation
 
 | Système | Fichier | |
 | --- | --- | --- |
-| macOS | `.dmg` | L’ouvrir et glisser ripgrip dans Applications |
-| Windows | `setup.exe` | L’exécuter |
-| Linux | `.deb` ou `.AppImage` | Installer le paquet, ou rendre l’AppImage exécutable et la lancer |
+| macOS | `.dmg` | Ouvrez le fichier et faites glisser ripgrip dans le dossier Applications |
+| Windows | `setup.exe` | Exécutez le programme d’installation |
+| Linux | `.deb` ou `.AppImage` | Installez le paquet, ou rendez le fichier AppImage exécutable et lancez-le |
 
-Avec [rustup](https://rustup.rs), vous pouvez aussi compiler ripgrip vous-même :
+Pour compiler ripgrip vous-même, installez [rustup](https://rustup.rs) et exécutez la commande suivante dans le dossier du code source :
 
 ```
 cargo run --release
 ```
 
-## Se connecter à une base de données
+## Connexion à une base de données
 menu: Fichier > Sources de données
 key: sources
 
 1. Cliquez sur **Nouvelle source de données**.
-2. Choisissez le type de base. Indiquez l’hôte, l’utilisateur et le mot de passe, ou collez une URL complète.
-3. Cliquez sur **Tester la connexion**. La version du serveur s’affiche, ou la raison de l’échec.
+2. Choisissez le type de base de données, puis saisissez l’hôte, l’utilisateur et le mot de passe. Vous pouvez aussi coller une URL de connexion.
+3. Cliquez sur **Tester la connexion**. ripgrip affiche la version du serveur ou, si la connexion échoue, le message d’erreur.
 4. Cliquez sur **OK**.
 
-Un fichier SQLite n’a pas besoin de source de données. Déposez-le sur la fenêtre, ou ouvrez-le avec ripgrip.
+Pour ouvrir un fichier SQLite, faites-le glisser sur la fenêtre ou ouvrez-le avec ripgrip. Il n’est pas nécessaire de créer d’abord une source de
+données.
 
-: SSH, TLS et les autres options sont décrits dans [Sources de données](data-sources).
+: SSH, TLS et les autres options sont décrits à la page [Sources de données](data-sources).
 
-## Consulter une table
+## Ouverture d’une table
 
-Dans l’explorateur, à gauche, ouvrez la source de données et double-cliquez sur une table. Un clic sur un nom de colonne trie, un clic
-sur une cellule la sélectionne, un double-clic la modifie. Rien n’est écrit avant l’[envoi](editing#submit).
+Dans l’explorateur, développez la source de données et double-cliquez sur une table. Pour trier les lignes, cliquez sur le nom d’une colonne. Pour
+modifier une cellule, double-cliquez dessus. Les modifications sont enregistrées dans la base de données lorsque vous les [envoyez](editing#submit).
 
-## Exécuter une requête
+## Exécution d’une requête
 menu: Exécuter > Exécuter ou envoyer
 key: run
 
-{console.new} ouvre une console. Écrivez une requête et appuyez sur {run}.
+Appuyez sur {console.new} pour ouvrir une console, saisissez une requête et appuyez sur {run}. L’instruction sous le curseur est exécutée et son
+résultat s’ouvre sous la console.
 
-```sql
-> SELECT city, count(*)
-> FROM customers
-> GROUP BY city;|>
+![Une console avec une requête et son résultat](overview)
 
-SELECT * FROM orders;
-```
-
-Le cadre vert montre ce qui sera exécuté : l’instruction sous le curseur. Le résultat s’ouvre en dessous.
-
-## Tout retrouver
+## Recherche d’une table ou d’une commande
 key: go-to commands
 
-{go-to} trouve les tables, colonnes, consoles et fichiers d’après une partie de leur nom. {commands} trouve les commandes et les réglages,
-avec leurs raccourcis.
+Pour trouver une table, une colonne, une console ou un fichier, appuyez sur {go-to} et saisissez une partie de son nom. Pour trouver une commande ou
+un réglage, appuyez sur {commands}.

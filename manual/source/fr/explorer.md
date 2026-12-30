@@ -1,47 +1,48 @@
 # Explorateur de bases de données
-À gauche, le panneau **Bases de données** montre toutes vos bases, avec leurs tables, colonnes, clés, index et routines.
+
+L’explorateur affiche les tables, les colonnes, les clés, les index et les routines de chaque source de données sous forme d’arborescence.
 
 ![Une table et ses colonnes dans l’explorateur](explorer)
 
-## Ouvrir
+## Ouverture des objets
 key: explorer
 
-Un double-clic sur une table ouvre ses données, comme {=enter}. {=shift-enter} l’ouvre à côté de l’onglet actuel. {explorer.ddl} montre le SQL
-qui la crée.
+Double-cliquez sur une table ou appuyez sur {=enter} pour ouvrir ses données. Appuyez sur {=shift-enter} pour l’ouvrir à côté de l’onglet actuel, ou
+sur {explorer.ddl} pour afficher le SQL qui la crée.
 
-Le clic droit donne tout le reste. Le menu indique aussi les raccourcis.
+Toutes les autres commandes se trouvent dans le menu contextuel.
 
 ![Le menu contextuel d’une table](table-menu)
 
-**Nouvelle instruction** prépare un `SELECT`, un `INSERT` ou un `UPDATE` avec toutes les colonnes. Vous pouvez aussi glisser des tables et des
-colonnes dans une console. Si plusieurs sont sélectionnées, elles arrivent sous forme de liste.
+**Nouvelle instruction** crée une instruction `SELECT`, `INSERT` ou `UPDATE` avec toutes les colonnes. Vous pouvez aussi faire glisser des tables et
+des colonnes dans une console pour y insérer leur nom.
 
-## Filtrer
+## Filtre
 key: explorer.filter
 
-{explorer.filter} place le curseur dans le filtre. L’arbre ne montre plus que ce qui correspond, avec les lettres trouvées en évidence.
+Appuyez sur {explorer.filter} et saisissez une partie d’un nom. L’arborescence n’affiche que les éléments correspondants.
 
 ![Le filtre avec le texte cust](explorer-filter)
 
-Vous pouvez aussi taper directement quand l’arbre a le focus. La sélection saute alors à la ligne suivante qui correspond, sans rien masquer.
+Si vous tapez du texte lorsque l’arborescence a le focus, la sélection passe à l’élément correspondant suivant sans que l’arborescence soit filtrée.
 
-## Choisir les bases et les schémas
+## Choix des bases de données et des schémas
 where: Clic droit > Choisir les schémas
 
-À côté d’une base figure le nombre de schémas affichés, par exemple « 3 sur 6 ». Un clic dessus ouvre la liste. Les schémas du système, comme
-`pg_catalog`, `mysql` ou `sys`, y sont aussi, mais pas cochés.
+Le nombre affiché à côté d’une base de données, par exemple « 3 sur 6 », indique combien de ses schémas sont affichés. Cliquez dessus pour choisir les
+schémas. Les schémas système tels que `pg_catalog`, `mysql` et `sys` figurent dans la liste, mais ne sont pas affichés par défaut.
 
 ![La liste des schémas d’une base de données](schemas)
 
-Ce que vous masquez ici l’est aussi dans [Aller à](search#go-to). La complétion le connaît toujours.
+Les schémas masqués n’apparaissent pas non plus dans [Aller à](search#go-to). La complétion continue de les proposer.
 
 ## Options d’affichage
 
-L’œil en haut change l’aspect de l’arbre : dossiers pour les tables et les colonnes, dossiers vides, types et commentaires, tri des colonnes
-par nom.
+Cliquez sur le bouton en forme d’œil pour afficher ou masquer les dossiers des tables et des colonnes, les dossiers vides, les types et les
+commentaires, ou pour trier les colonnes par nom.
 
-## Actualiser
+## Actualisation
 key: reload
 
-ripgrip lit la structure une fois et suit ses propres modifications. Si quelqu’un d’autre a changé quelque chose, appuyez sur {reload} quand
-l’explorateur a le focus.
+ripgrip charge la structure une fois et la met à jour après les modifications que vous effectuez dans ripgrip. Pour charger les modifications
+effectuées ailleurs, cliquez dans l’explorateur et appuyez sur {reload}.

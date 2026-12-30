@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Graphiques, cartes et résumés – Manuel de ripgrip</title>
-<meta name="description" content="Trois façons de voir ce que contient une table sans écrire de requête.">
+<title>Graphiques, cartes et résumé de colonne – Manuel de ripgrip</title>
+<meta name="description" content="Bouton avec des barres, au-dessus d’une table ou d’un résultat">
 <link rel="alternate" hreflang="en" href="../charts.html">
 <link rel="alternate" hreflang="de" href="../de/charts.html">
 <link rel="alternate" hreflang="es" href="../es/charts.html">
@@ -39,36 +39,36 @@
 <input id="nav-search" type="search" placeholder="Rechercher" aria-label="Rechercher dans le manuel" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Aucun résultat" hidden></div>
 <div id="nav-pages">
-<h2>Pour commencer</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Modifier sans risque</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
-<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modifier les données</a></li><li><a href="charts.html" aria-current=page>Graphiques, cartes et résumés</a><ul><li><a href="#chart">Graphique</a></li><li><a href="#map">Carte</a></li><li><a href="#column-summary">Résumé d’une colonne</a></li></ul></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
-<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparer</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
-<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification d’une base</a></li></ul>
+<h2>Prise en main</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Confirmation et annulation des modifications</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
+<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modification des données</a></li><li><a href="charts.html" aria-current=page>Graphiques, cartes et résumé de colonne</a><ul><li><a href="#chart">Graphique</a></li><li><a href="#map">Carte</a></li><li><a href="#column-summary">Résumé d’une colonne</a></li></ul></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparaison</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
+<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification de la base de données</a></li></ul>
 <h2>Autres bases de données</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>L’application</h2><ul><li><a href="window.html">Fenêtre, onglets et volets</a></li><li><a href="search.html">Rechercher</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
-<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
+<h2>L’application</h2><ul><li><a href="window.html">Fenêtres, onglets et panneaux</a></li><li><a href="search.html">Recherche</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
+<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases de données prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
 <p class="switch">Raccourcis pour <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Graphiques, cartes et résumés</h1><p>Trois façons de voir ce que contient une table sans écrire de requête.</p>
+<section><h1>Graphiques, cartes et résumé de colonne</h1>
 </section>
 <section id="chart"><h2>Graphique</h2><aside><p>Bouton avec des barres, au-dessus d’une table ou d’un résultat</p></aside>
-<p>Choisissez les colonnes pour X et Y. Les lignes de même X sont regroupées par somme, moyenne ou nombre, et les dates par jour, semaine, mois ou année. <b>Séparer par</b> trace une ligne pour chaque valeur d’une autre colonne.</p>
-<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Les commandes, avec une ligne par statut" loading="lazy"></picture>
-<p>Il y a des barres, des lignes et des points. Pour un histogramme, choisissez <b>Intervalles (histogramme)</b> pour X.</p>
-<p>Le bouton de droite enregistre le graphique en PNG ou en SVG, ou le copie pour un e-mail ou un document.</p>
-<p class="note">Le graphique montre les lignes chargées, pas toute la table. Il trace au plus 8 lignes, le reste devient « Autres ». La copie ne fonctionne pas sous Linux.</p></section>
+<p>Choisissez les colonnes pour X et Y. Les lignes qui ont la même valeur X sont regroupées sous forme de somme, de moyenne ou de nombre. Les dates peuvent être regroupées par jour, semaine, mois ou année. Si vous choisissez une colonne dans <b>Séparer par</b>, le graphique affiche une courbe pour chacune de ses valeurs.</p>
+<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Les commandes, avec une courbe par statut" loading="lazy"></picture>
+<p>Le graphique peut être affiché sous forme de barres, de ligne ou de points. Pour un histogramme, choisissez <b>Intervalles (histogramme)</b> pour X.</p>
+<p>Le bouton de droite permet d’enregistrer le graphique au format PNG ou SVG, ou de le copier dans le presse-papiers.</p>
+<p class="note">Le graphique ne représente que les lignes chargées. Il contient au maximum 8 courbes, et les autres valeurs sont regroupées sous « Autres ». La copie n’est pas prise en charge sous Linux.</p></section>
 <section id="map"><h2>Carte</h2><aside><p>Bouton avec une carte, au-dessus d’une table ou d’un résultat</p></aside>
-<p>Le bouton apparaît si une table contient des positions : géométries de PostGIS ou de MySQL, GeoJSON, WKT, ou deux colonnes de latitude et de longitude. Un clic sur un point sélectionne sa ligne.</p>
+<p>Le bouton s’affiche si la table contient une colonne avec des positions géographiques. Sont pris en charge les géométries de PostGIS et de MySQL, GeoJSON, WKT, ainsi que la latitude et la longitude dans deux colonnes. Cliquez sur un point pour sélectionner sa ligne.</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Neuf magasins sur la carte" loading="lazy"></picture>
-<p>La carte a des côtes, des frontières et des villes, mais pas de rues. Elle fait partie de ripgrip, rien n’est donc chargé depuis Internet.</p></section>
+<p>La carte affiche les côtes, les frontières et les villes, mais pas les rues. Elle fonctionne sans connexion Internet.</p></section>
 <section id="column-summary"><h2>Résumé d’une colonne</h2><aside><p>Clic droit sur un nom de colonne <i>›</i> Résumé de la colonne</p></aside>
-<p>Le nombre de valeurs absentes et de valeurs distinctes, la plus petite, la plus grande et leur distribution. Pour les textes, les valeurs les plus fréquentes. Un clic sur l’une d’elles filtre la table.</p>
+<p>Le résumé indique le nombre de valeurs vides et de valeurs distinctes, le minimum, le maximum et la distribution. Pour les colonnes de texte, il affiche les valeurs les plus fréquentes. Cliquez sur une valeur pour l’utiliser comme filtre.</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="Le résumé d’une colonne de nombres" loading="lazy"></picture>
-<p class="note">Pour une table, le serveur lit jusqu’à 1 000 000 de lignes. <b>Lire toutes les lignes</b> lit le reste.</p></section>
-<footer><a href="editing.html" rel="prev">Modifier les données</a><a href="import-export.html" rel="next">Import et export</a></footer>
+<p class="note">Pour une table, 1 000 000 de lignes sont lues au maximum. Cliquez sur <b>Lire toutes les lignes</b> pour lire les lignes restantes.</p></section>
+<footer><a href="editing.html" rel="prev">Modification des données</a><a href="import-export.html" rel="next">Import et export</a></footer>
 </main>
 </body>
 </html>

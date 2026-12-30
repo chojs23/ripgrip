@@ -1,23 +1,24 @@
 # DynamoDB
-Tabellen und Elemente, dazu PartiQL in der Konsole.
 
-## Verbinden
+## Verbindung herstellen
 
-Wählen Sie das Profil aus Ihrer AWS-Konfiguration und die Region, oder geben Sie einen Zugriffsschlüssel ein. Für DynamoDB Local ist der Endpunkt `http://localhost:8000`.
+Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Für DynamoDB Local geben Sie den Endpunkt `http://localhost:8000` ein.
 
 ## Elemente
 
-Elemente bearbeiten Sie wie die Zeilen einer [Tabelle](editing). **Neues Attribut…** fügt ein Attribut hinzu. Setzen Sie eine Zelle auf leer, wird das Attribut entfernt.
+Elemente können Sie wie die Zeilen einer [Tabelle](editing) bearbeiten. Um ein Attribut hinzuzufügen, klicken Sie auf **Neues Attribut**. Um ein Attribut zu entfernen, leeren Sie seine Zelle.
 
-: Auf einmal werden höchstens 100 Elemente übernommen. Die Attribute des Schlüssels lassen sich nicht ändern.
+: Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können nicht geändert werden.
 
 ## Konsole
+
+In der Konsole wird PartiQL verwendet.
 
 ```sql
 > SELECT * FROM "orders"
 > WHERE customer = 'ada@example.com';|>
 ```
 
-Steht in der Bedingung weder der Schlüssel der Tabelle noch ein Index, liest DynamoDB die ganze Tabelle, und Sie bezahlen dafür.
+Wenn die Bedingung weder den Schlüssel der Tabelle noch den Schlüssel eines Index enthält, liest DynamoDB die ganze Tabelle. AWS stellt alle gelesenen Daten in Rechnung.
 
-Der [Status](status) zeigt die Tabellen mit Größe, Indizes und Kapazität.
+Die Größe, die Indizes und die Kapazität der Tabellen finden Sie im [Serverstatus](status).

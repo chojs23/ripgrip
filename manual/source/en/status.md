@@ -1,31 +1,30 @@
 # Server status
-What the server is doing at the moment, who is connected, and who waits for whom.
 
 ## Overview
 where: Right-click a data source > Show Status
 
-The numbers and the list below reload every 5 seconds. The button with the clock turns that off.
+The status is refreshed every 5 seconds. Click the clock button to turn this off.
 
 ![The status of a PostgreSQL server](status)
 
-| Database | What you see |
+| Database | Contents |
 | --- | --- |
-| PostgreSQL, MySQL and relatives, SQL Server | Sessions, locks, slowest statements |
+| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, locks, slowest statements |
 | Redis | Memory, clients, slow commands |
 | MongoDB | Running operations |
-| SQLite | Size and settings of the file |
-| DynamoDB | Tables, indexes and their capacity |
+| SQLite | File size and settings |
+| DynamoDB | Tables, indexes and capacity |
 
-## Stop a query #stop
+## Stop a query or session #stop
 
-Select a session. The first button on the right stops its query, the second one closes the whole connection. ripgrip shows whose
-session it is and asks first.
+Select the session. The first button on the right stops the query, and the second button closes the connection. ripgrip shows
+the session and asks before it stops it.
 
-: Not on a read-only data source. SQL Server can only close the connection.
+: This is not possible with a read-only data source. On SQL Server, you can only close the connection.
 
 ## Locks
 
-Each line is a session that waits, or that others wait for. In the picture, the second session waits for
-the first, and the third for the second. So the first is the one to look at.
+The list shows the sessions that wait for a lock and the sessions that hold it. In the picture, the second session waits for
+the first, and the third session waits for the second.
 
 ![Who waits for whom](locks)

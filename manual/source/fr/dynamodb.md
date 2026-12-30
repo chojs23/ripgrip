@@ -1,24 +1,25 @@
 # DynamoDB
-Tables et éléments, avec PartiQL dans la console.
 
-## Se connecter
+## Connexion
 
-Choisissez le profil de votre configuration AWS et la région, ou saisissez une clé d’accès. Pour DynamoDB Local, l’endpoint est
-`http://localhost:8000`.
+Choisissez un profil AWS et une région, ou saisissez une clé d’accès. Pour DynamoDB Local, saisissez l’endpoint `http://localhost:8000`.
 
 ## Éléments
 
-Les éléments se modifient comme les lignes d’une [table](editing). **Nouvel attribut…** ajoute un attribut, et vider une cellule le retire.
+Les éléments se modifient comme les lignes d’une [table](editing). Pour ajouter un attribut, cliquez sur **Nouvel attribut…**. Pour supprimer un
+attribut, videz sa cellule.
 
-: Jusqu’à 100 éléments sont envoyés à la fois. Les attributs de la clé ne sont pas modifiables.
+: Vous pouvez envoyer jusqu’à 100 éléments à la fois. Les attributs de la clé ne peuvent pas être modifiés.
 
 ## Console
+
+La console utilise PartiQL.
 
 ```sql
 > SELECT * FROM "orders"
 > WHERE customer = 'ada@example.com';|>
 ```
 
-Sans la clé de la table ou un index dans la condition, DynamoDB lit toute la table, et cette lecture est facturée.
+Si la condition ne contient ni la clé de la table ni celle d’un index, DynamoDB lit toute la table. AWS facture toutes les données lues.
 
-L’[état](status) montre les tables avec leur taille, leurs index et leur capacité.
+La taille, les index et la capacité des tables sont affichés dans l’[état du serveur](status).

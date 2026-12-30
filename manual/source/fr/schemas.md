@@ -1,30 +1,31 @@
 # Tables et schémas
-Créer et modifier la structure dans une fenêtre, et voir le SQL avant de l’exécuter.
 
-## Modifier une table
+## Modification d’une table
 where: Clic droit sur une table > Modifier la table
 key: explorer.modify
 
-Les colonnes, les index et les clés étrangères ont chacun leur onglet. Le SQL en bas montre toujours la différence avec la table actuelle.
-**Nouvelle table…**, dans le menu d’un schéma, ouvre la même fenêtre.
+Les colonnes, les index et les clés étrangères se modifient dans des onglets distincts. Le SQL des modifications s’affiche en bas. Pour créer une
+table, faites un clic droit sur un schéma et choisissez **Nouvelle table…**. La même boîte de dialogue s’ouvre.
 
-![Une nouvelle colonne, et l’instruction qui l’ajoute](modify-table)
+![Une nouvelle colonne et l’instruction qui l’ajoute](modify-table)
 
-SQLite ne peut pas modifier toutes les parties d’une table. Dans ces cas, ripgrip crée une nouvelle table, copie les lignes et échange les deux.
+SQLite ne peut pas modifier tous les éléments d’une table existante. Si nécessaire, ripgrip crée une nouvelle table, y copie les lignes et remplace
+l’ancienne table.
 
-## Renommer, vider et supprimer
+## Renommage, vidage et suppression
 key: explorer.rename explorer.drop
 
-Ces commandes montrent aussi leur SQL et demandent avant de l’exécuter. Pour supprimer plusieurs objets, sélectionnez-les d’abord. ripgrip trouve un
-ordre compatible avec les clés étrangères.
+ripgrip affiche le SQL et demande une confirmation avant de l’exécuter. Pour supprimer plusieurs objets, sélectionnez-les tous d’abord. Ils sont
+supprimés dans l’ordre imposé par les clés étrangères.
 
 ## Vues et routines
 
-**Nouvelle vue dans la console** ouvre une console avec un modèle. **Appeler dans la console** écrit l’appel d’une routine, dont les arguments sont
-demandés à l’exécution.
+**Nouvelle vue dans la console** ouvre une console avec une instruction qui crée une vue. **Appeler dans la console** crée une instruction qui appelle
+la routine. ripgrip demande les arguments au moment de l’exécution.
 
-Pour modifier une vue ou une routine, ouvrez son DDL avec {explorer.ddl}, choisissez **DDL vers la console** et exécutez la nouvelle version.
+Pour modifier une vue ou une routine, appuyez sur {explorer.ddl} afin d’ouvrir son DDL et choisissez **DDL vers la console**. Modifiez ensuite
+l’instruction et exécutez-la.
 
-## Avant de modifier une grande table
+## Modification des grandes tables
 
-Si une modification devait faire attendre les autres, ripgrip [demande d’abord](safe-changes#risky).
+ripgrip affiche un [avertissement](safe-changes#risky) avant d’exécuter une modification qui bloquerait d’autres utilisateurs.

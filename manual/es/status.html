@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estado del servidor – Manual de ripgrip</title>
-<meta name="description" content="Qué hace el servidor en este momento, quién está conectado y quién espera a quién.">
+<meta name="description" content="Clic derecho en un origen de datos › Mostrar estado">
 <link rel="alternate" hreflang="en" href="../status.html">
 <link rel="alternate" hreflang="de" href="../de/status.html">
 <link rel="alternate" hreflang="fr" href="../fr/status.html">
@@ -39,31 +39,31 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
-<h2>Servidores</h2><ul><li><a href="status.html" aria-current=page>Estado del servidor</a><ul><li><a href="#overview">Resumen</a></li><li><a href="#stop">Detener una consulta</a></li><li><a href="#locks">Bloqueos</a></li></ul></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
+<h2>Servidores</h2><ul><li><a href="status.html" aria-current=page>Estado del servidor</a><ul><li><a href="#overview">Vista general</a></li><li><a href="#stop">Detener una consulta o una sesión</a></li><li><a href="#locks">Bloqueos</a></li></ul></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Estado del servidor</h1><p>Qué hace el servidor en este momento, quién está conectado y quién espera a quién.</p>
+<section><h1>Estado del servidor</h1>
 </section>
-<section id="overview"><h2>Resumen</h2><aside><p>Clic derecho en un origen de datos <i>›</i> Mostrar estado</p></aside>
-<p>Los números y la lista de abajo se recargan cada 5 segundos. El botón con el reloj lo desactiva.</p>
+<section id="overview"><h2>Vista general</h2><aside><p>Clic derecho en un origen de datos <i>›</i> Mostrar estado</p></aside>
+<p>El estado se actualiza cada 5 segundos. Para desactivar la actualización, haga clic en el botón del reloj.</p>
 <picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="El estado de un servidor PostgreSQL" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Base de datos</th><th>Qué se ve</th></tr></thead><tbody><tr><td>PostgreSQL, MySQL y similares, SQL Server</td><td>Sesiones, bloqueos, sentencias más lentas</td></tr><tr><td>Redis</td><td>Memoria, clientes, comandos lentos</td></tr><tr><td>MongoDB</td><td>Operaciones en curso</td></tr><tr><td>SQLite</td><td>Tamaño y configuración del archivo</td></tr><tr><td>DynamoDB</td><td>Tablas, índices y su capacidad</td></tr></tbody></table></div></section>
-<section id="stop"><h2>Detener una consulta</h2>
-<p>Seleccione una sesión. El primer botón de la derecha detiene su consulta; el segundo cierra la conexión entera. ripgrip muestra de quién es la sesión y pregunta antes.</p>
-<p class="note">No funciona en un origen de datos de solo lectura. SQL Server solo puede cerrar la conexión.</p></section>
+<div class="table"><table><thead><tr><th>Base de datos</th><th>Contenido</th></tr></thead><tbody><tr><td>PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server</td><td>Sesiones, bloqueos, sentencias más lentas</td></tr><tr><td>Redis</td><td>Memoria, clientes, comandos lentos</td></tr><tr><td>MongoDB</td><td>Operaciones en curso</td></tr><tr><td>SQLite</td><td>Tamaño del archivo y configuración</td></tr><tr><td>DynamoDB</td><td>Tablas, índices y capacidad</td></tr></tbody></table></div></section>
+<section id="stop"><h2>Detener una consulta o una sesión</h2>
+<p>Seleccione la sesión. El primer botón de la derecha detiene la consulta, y el segundo cierra la conexión. ripgrip muestra la sesión y pide confirmación antes de detenerla.</p>
+<p class="note">Esta función no está disponible con un origen de datos de solo lectura. En SQL Server solo se puede cerrar la conexión.</p></section>
 <section id="locks"><h2>Bloqueos</h2>
-<p>Cada línea es una sesión que espera, o a la que otras esperan. En la imagen, la segunda sesión espera a la primera, y la tercera, a la segunda. La que hay que mirar es, por tanto, la primera.</p>
-<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Quién espera a quién" loading="lazy"></picture></section>
+<p>La lista muestra las sesiones que esperan un bloqueo y las sesiones que lo mantienen. En la imagen, la segunda sesión espera a la primera, y la tercera espera a la segunda.</p>
+<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Las sesiones que esperan y las que bloquean" loading="lazy"></picture></section>
 <footer><a href="permissions.html" rel="prev">Usuarios y permisos</a><a href="check.html" rel="next">Revisión de la base de datos</a></footer>
 </main>
 </body>

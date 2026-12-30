@@ -1,36 +1,38 @@
 # Debugger
-Runs a PL/pgSQL function step by step, with its variables.
 
-## Before the first time #prepare
+You can run PL/pgSQL functions, procedures and triggers line by line and check their variables.
+
+## Requirements #prepare
 for: PostgreSQL
 
-The server needs the extension `pldbgapi`, and you usually have to be a superuser:
+The server needs the `pldbgapi` extension. You usually need superuser rights to install it.
 
 ```sql
 CREATE EXTENSION pldbgapi;
 ```
 
-It is part of many installers, but not of most cloud databases.
+Most PostgreSQL installers include the extension. Most cloud databases do not support it.
 
 ## Debug a routine #debug
 where: Right-click a routine > Debug
 key: debug.resume
 
 1. Click beside a line number to set a breakpoint.
-2. Check the SQL that calls the routine, and fill in the arguments. For a trigger, write a statement that fires it.
+2. Check the SQL that calls the routine and fill in the arguments. For a trigger, enter a statement that fires it.
 3. Press {debug.resume}.
 
-It stops at the first breakpoint. The variables and the call stack are below, and you can give a variable another value.
+The routine stops at the first breakpoint. The variables and the call stack are shown below. You can change the values of
+the variables.
 
 | | |
 | --- | --- |
-| {debug.over} | Next line |
-| {debug.into} | Into the routine that this line calls |
-| {debug.out} | Out of this one again |
-| {debug.caret} | On to the caret |
-| {debug.resume} | On to the next breakpoint |
+| {debug.over} | Go to the next line |
+| {debug.into} | Step into the called routine |
+| {debug.out} | Step out of the routine |
+| {debug.caret} | Run to the caret |
+| {debug.resume} | Run to the next breakpoint |
 | {debug.stop} | Stop |
 
-With **Undo the changes at the end**, everything that the routine wrote is rolled back.
+If you tick **Undo the changes at the end**, all changes made by the routine are rolled back.
 
-: Record variables are not shown. A procedure with its own `COMMIT` can't run with the undo.
+: Record variables are not shown. Procedures that contain `COMMIT` cannot be run with the undo option.

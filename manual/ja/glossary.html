@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>用語集 – ripgripマニュアル</title>
-<meta name="description" content="このマニュアルとripgripで使う言葉です。">
+<meta name="description" content="用語集">
 <link rel="alternate" hreflang="en" href="../glossary.html">
 <link rel="alternate" hreflang="de" href="../de/glossary.html">
 <link rel="alternate" hreflang="es" href="../es/glossary.html">
@@ -39,21 +39,21 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
-<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html" aria-current=page>用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>用語集</h1><p>このマニュアルとripgripで使う言葉です。</p>
-<dl><dt id="ddl">DDL</dt><dd>テーブルやビューなどのオブジェクトを作成するSQL。data definition language (データ定義言語) の略です。</dd><dt id="mcp">MCP</dt><dd>Model Context Protocol。AIツールがほかのプログラムを使うための仕組みです。<a href="mcp.html">MCPサーバー</a>を参照してください。</dd><dt id="statement">SQL文</dt><dd>セミコロンまでの、完結した1つのSQL。</dd><dt id="dialect">SQL方言</dt><dd>データベースごとに少しずつ異なるSQL。ripgripはデータソースに合わせて選びます。</dd><dt id="virtual-foreign-key">仮想外部キー</dt><dd><a href="tables.html#follow">ripgripの中だけ</a>にある、2つのテーブルのつながり。</dd><dt id="console">コンソール</dt><dd>データソースに属し、自動で保存されるSQLのテキスト。<a href="console.html">クエリコンソール</a>を参照してください。</dd><dt id="plan">実行計画</dt><dd>サーバーがクエリに答えるまでの手順。<a href="plans.html">実行計画</a>を参照してください。</dd><dt id="schema">スキーマ</dt><dd>データベースの中でテーブルをまとめる、名前の付いたグループ。MySQLでは、スキーマとデータベースは同じものです。</dd><dt id="session">セッション</dt><dd>サーバーとの1つの接続。設定、一時テーブル、トランザクションを個別に持ちます。</dd><dt id="attached-folder">追加したフォルダー</dt><dd><a href="files.html#folders">ファイル一覧</a>パネルに表示する、コンピューター上のフォルダー。</dd><dt id="data-source">データソース</dt><dd>保存したデータベース接続。<a href="data-sources.html">データソース</a>を参照してください。</dd><dt id="template">テンプレート</dt><dd><a href="editor.html#templates">短い名前</a>で挿入する、入力位置の付いたSQL。</dd><dt id="transaction">トランザクション</dt><dd>まとめて適用されるか、まったく適用されないかのどちらかになる、複数のSQL文。</dd><dt id="parameter">パラメーター</dt><dd><code>:name</code>のような、クエリの中の空欄。値は<a href="console.html#parameters">実行時</a>に尋ねます。</dd><dt id="submit">反映</dt><dd>未反映の変更をすべてデータベースに書き込むこと。</dd><dt id="joined-data-source">複数のデータソース</dt><dd>ほかの複数のデータソースから<a href="data-sources.html#joined">1つのクエリで</a>読み取るデータソース。</dd><dt id="pending-changes">未反映の変更</dt><dd>テーブルで編集し、まだ<a href="editing.html#submit">反映</a>していない内容。</dd><dt id="lock">ロック</dt><dd>ほかのセッションが同時に変更しないように、セッションがテーブルや行を押さえている状態。<a href="status.html#locks">ロック</a>を参照してください。</dd></dl></section>
+<section><h1>用語集</h1>
+<dl><dt id="ddl">DDL</dt><dd>データ定義言語 (Data Definition Language) の略です。テーブルやビューなどのオブジェクトを作成するSQLを指します。</dd><dt id="mcp">MCP</dt><dd>Model Context Protocolの略です。AIツールがほかのプログラムにアクセスするためのプロトコルです。<a href="mcp.html">MCPサーバー</a>を参照してください。</dd><dt id="statement">SQL文</dt><dd>セミコロンで終わる、1つの完結したSQLコマンドです。</dd><dt id="dialect">SQL方言</dt><dd>データベースごとに異なるSQLの仕様です。ripgripでは、データソースの種類に応じて選択されます。</dd><dt id="virtual-foreign-key">仮想外部キー</dt><dd><a href="tables.html#follow">ripgripにのみ</a>保存される、2つのテーブルの関連付けです。</dd><dt id="console">コンソール</dt><dd>データソースに属する、保存されたSQLのテキストです。<a href="console.html">クエリコンソール</a>を参照してください。</dd><dt id="plan">実行計画</dt><dd>サーバーがクエリを実行する手順です。<a href="plans.html">実行計画</a>を参照してください。</dd><dt id="schema">スキーマ</dt><dd>データベース内のテーブルをまとめる、名前の付いたグループです。MySQLでは、スキーマとデータベースは同じものを指します。</dd><dt id="session">セッション</dt><dd>サーバーへの接続です。設定、一時テーブル、トランザクションは、セッションごとに管理されます。</dd><dt id="attached-folder">追加したフォルダー</dt><dd><a href="files.html#folders">ファイル一覧</a>パネルに表示される、コンピューター上のフォルダーです。</dd><dt id="data-source">データソース</dt><dd>データベースへの接続設定を保存したものです。<a href="data-sources.html">データソース</a>を参照してください。</dd><dt id="template">テンプレート</dt><dd><a href="editor.html#templates">名前</a>を入力して挿入する、プレースホルダー付きの定型のSQLです。</dd><dt id="transaction">トランザクション</dt><dd>まとめてコミットまたはロールバックされる、一連のSQL文です。</dd><dt id="parameter">パラメーター</dt><dd><code>:name</code>など、クエリ内のプレースホルダーです。値は<a href="console.html#parameters">クエリの実行時</a>に入力します。</dd><dt id="submit">反映</dt><dd>未反映の変更をデータベースに保存する操作です。</dd><dt id="joined-data-source">複数のデータソース</dt><dd><a href="data-sources.html#joined">ほかの複数のデータソース</a>から、1つのクエリでデータを読み取るデータソースです。</dd><dt id="pending-changes">未反映の変更</dt><dd>テーブルに加えた変更のうち、まだ<a href="editing.html#submit">反映</a>していないものです。</dd><dt id="lock">ロック</dt><dd>ほかのセッションがテーブルや行を同時に変更することを防ぐ仕組みです。<a href="status.html#locks">ロック</a>を参照してください。</dd></dl></section>
 <footer><a href="databases.html" rel="prev">対応データベース</a></footer>
 </main>
 </body>

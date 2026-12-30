@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>설정 – ripgrip 설명서</title>
-<meta name="description" content="모양, 동작, 단축키를 바꿉니다.">
+<meta name="description" content="⌘,">
 <link rel="alternate" hreflang="en" href="../settings.html">
 <link rel="alternate" hreflang="de" href="../de/settings.html">
 <link rel="alternate" hreflang="es" href="../es/settings.html">
@@ -39,37 +39,37 @@
 <input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
 <div id="nav-pages">
-<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>기본</h2><ul><li><a href="start.html">시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
 <h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
 <h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
 <h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
 <h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html" aria-current=page>설정</a><ul><li><a href="#find">설정 찾기</a></li><li><a href="#look">모양</a></li><li><a href="#shortcuts">단축키</a></li><li><a href="#formats">날짜와 숫자</a></li><li><a href="#proxy">프록시</a></li><li><a href="#move">다른 컴퓨터로 옮기기</a></li><li><a href="#help">문제가 생기면</a></li></ul></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 패널</a></li><li><a href="search.html">검색</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html" aria-current=page>설정</a><ul><li><a href="#find">설정 검색</a></li><li><a href="#look">모양</a></li><li><a href="#shortcuts">단축키</a></li><li><a href="#formats">날짜와 숫자 형식</a></li><li><a href="#proxy">프록시</a></li><li><a href="#move">설정 내보내기</a></li><li><a href="#help">진단 보고서</a></li></ul></li><li><a href="mcp.html">MCP 서버</a></li></ul>
 <h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
 <p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>설정</h1><p>모양, 동작, 단축키를 바꿉니다.</p>
+<section><h1>설정</h1>
 <picture><source srcset="images/settings-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings.webp" width="1000" height="430" alt="모양 페이지" loading="lazy"></picture></section>
-<section id="find"><h2>설정 찾기</h2><aside><p class="mac">ripgrip <i>›</i> 설정</p><p class="pc">파일 <i>›</i> 설정</p><p><kbd class="mac">⌘,</kbd><kbd class="pc">Ctrl+,</kbd></p></aside>
-<p>검색 칸에 “다크”나 “글꼴” 같은 단어를 치세요.</p></section>
+<section id="find"><h2>설정 검색</h2><aside><p class="mac">ripgrip <i>›</i> 설정</p><p class="pc">파일 <i>›</i> 설정</p><p><kbd class="mac">⌘,</kbd><kbd class="pc">Ctrl+,</kbd></p></aside>
+<p>검색 칸에 “다크”나 “글꼴” 같은 단어를 입력합니다.</p></section>
 <section id="look"><h2>모양</h2>
-<p>밝게, 어둡게, 시스템과 같게 중에서 고릅니다. 글꼴을 바꿀 수 있고, 색은 밝은 테마와 어두운 테마에서 따로 바꿉니다. 언어는 한국어, 영어, 일본어, 중국어, 독일어, 프랑스어, 스페인어가 있습니다.</p></section>
+<p>밝은 테마, 어두운 테마, 시스템 설정 중에서 선택합니다. 글꼴과 테마별 색도 변경할 수 있습니다. ripgrip은 한국어, 영어, 일본어, 중국어, 독일어, 프랑스어, 스페인어를 지원합니다.</p></section>
 <section id="shortcuts"><h2>단축키</h2>
-<p>단축키를 누르고 새 키를 누르면 바뀝니다. 명령 하나에 여러 개를 정해도 됩니다. 다른 명령이 쓰고 있으면 알려 줍니다.</p>
+<p>단축키를 누르고 새 키를 입력하면 변경됩니다. 명령 하나에 단축키를 여러 개 지정할 수 있습니다. 다른 명령에서 이미 사용 중인 키를 입력하면 메시지가 표시됩니다.</p>
 <picture><source srcset="images/settings-shortcuts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-shortcuts.webp" width="1000" height="622" alt="단축키 페이지" loading="lazy"></picture>
-<p>맨 위에서 DataGrip이나 VS Code의 단축키를 고를 수도 있습니다.</p></section>
-<section id="formats"><h2>날짜와 숫자</h2>
-<p><b>데이터</b>에서 날짜, 숫자, NULL을 어떻게 보여 줄지 정합니다. 보이는 모양만 바뀌고, 수정하거나 복사할 때는 원래 값을 씁니다.</p></section>
+<p>DataGrip이나 VS Code의 단축키를 사용하려면 페이지 맨 위에서 선택합니다.</p></section>
+<section id="formats"><h2>날짜와 숫자 형식</h2>
+<p><b>데이터</b> 페이지에서 날짜, 숫자, NULL의 표시 형식을 선택합니다. 수정하거나 복사할 때는 원래 값이 사용됩니다.</p></section>
 <section id="proxy"><h2>프록시</h2>
-<p><b>네트워크</b>에서 모든 연결에 쓸 SOCKS5나 HTTP 프록시를 정합니다. <code>localhost</code>에는 쓰지 않고, SSH를 거치는 연결은 <code>~/.ssh/config</code>를 따릅니다.</p></section>
-<section id="move"><h2>다른 컴퓨터로 옮기기</h2><aside><p>파일 <i>›</i> 설정 내보내기</p></aside>
-<p>설정, 문장 틀, 데이터 소스, 콘솔을 파일 하나로 저장합니다. 비밀번호는 들어가지 않습니다.</p></section>
-<section id="help"><h2>문제가 생기면</h2><aside><p>도움말 <i>›</i> 진단 보고서 저장</p></aside>
-<p>ripgrip과 시스템의 버전, 최근 메시지가 들어갑니다. SQL과 값은 들어가지 않습니다. 파일로 저장만 하고 어디에도 보내지 않습니다.</p></section>
+<p><b>네트워크</b> 페이지에서 모든 연결에 사용할 SOCKS5 또는 HTTP 프록시를 설정합니다. <code>localhost</code> 연결에는 사용되지 않으며, SSH 연결에는 <code>~/.ssh/config</code>의 설정이 적용됩니다.</p></section>
+<section id="move"><h2>설정 내보내기</h2><aside><p>파일 <i>›</i> 설정 내보내기</p></aside>
+<p>설정, 문장 틀, 데이터 소스, 콘솔을 파일로 저장합니다. 이 파일을 다른 컴퓨터에서 가져올 수 있습니다. 비밀번호는 포함되지 않습니다.</p></section>
+<section id="help"><h2>진단 보고서</h2><aside><p>도움말 <i>›</i> 진단 보고서 저장</p></aside>
+<p>보고서에는 ripgrip과 운영체제의 버전, 최근 메시지가 포함됩니다. SQL과 데이터 값은 포함되지 않습니다. 보고서는 파일로만 저장되고 외부로 전송되지 않습니다.</p></section>
 <footer><a href="files.html" rel="prev">파일</a><a href="mcp.html" rel="next">MCP 서버</a></footer>
 </main>
 </body>

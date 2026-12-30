@@ -1,46 +1,46 @@
 # Buscar
-Cuatro búsquedas, según lo que se sepa.
 
-## Por nombre
+## Tablas, consolas y archivos
 menu: Navegar > Ir a
 key: go-to
 
-{go-to} busca tablas, columnas, consolas, archivos recientes, comandos y ajustes. Basta con una parte del nombre.
+{go-to} busca tablas, columnas, consolas, archivos recientes, comandos y ajustes por una parte del nombre.
 
 ![Tablas y columnas con cust en el nombre](go-to)
 
-## Un comando
+## Comandos
 menu: Ayuda > Buscar comando
 key: commands
 
-Aquí están todos los comandos de ripgrip, también los que no tienen atajo ni botón.
+La lista contiene todos los comandos de ripgrip, incluidos los que no tienen atajo ni botón.
 
-## En archivos y consolas
+## Texto en archivos
 menu: Editar > Buscar en archivos
 key: find-in-files
 
-Busca en las consolas y en las carpetas del panel **Archivos**, con expresiones regulares si hace falta. {replace-in-files} reemplaza. Antes se ven
-todos los lugares, y se pueden excluir algunos.
+La búsqueda abarca las consolas y las carpetas del panel **Archivos**. Se pueden usar expresiones regulares. {replace-in-files} abre la
+misma ventana para reemplazar texto. ripgrip muestra antes todas las coincidencias, y puede excluir las que no desee reemplazar.
 
-## En las filas de todas las tablas
+## Valores en tablas
 menu: Editar > Buscar en los datos
 key: find-in-data
 
-Para cuando se tiene un valor y no se sabe dónde está guardado.
+Este comando busca un valor en las filas de todas las tablas.
 
 ![Tres productos con la palabra lamp](find-in-data)
 
-ripgrip consulta cada tabla una sola vez. El tiempo y el número de filas por tabla están limitados, para que una tabla grande no detenga la búsqueda.
+ripgrip ejecuta una consulta para cada tabla. El tiempo y el número de filas por tabla están limitados, por lo que pueden faltar algunas
+coincidencias en tablas muy grandes.
 
-: Para bases de datos SQL. Las columnas binarias se omiten.
+: Disponible solo para bases de datos SQL. No se busca en las columnas binarias.
 
-## Volver atrás
+## Ir atrás y adelante
 key: back forward
 
-{back} vuelve al lugar anterior, y {last-edit}, a la última edición.
+{back} vuelve a la posición anterior. {last-edit} va a la posición de la última edición.
 
 ## Marcadores
 menu: Navegar > Alternar marcador
 key: bookmark
 
-Marca una línea o una pestaña. El panel **Marcadores** los lista, con una nota si se agrega.
+Puede poner un marcador en una línea o en una pestaña. El panel **Marcadores** contiene la lista de marcadores y permite agregarles notas.

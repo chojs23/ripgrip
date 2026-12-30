@@ -1,15 +1,14 @@
-# First steps
-From an empty window to your first result.
+# Getting started
 
 ## Install
 
 | System | File | |
 | --- | --- | --- |
-| macOS | `.dmg` | Open it and drag ripgrip to Applications |
-| Windows | `setup.exe` | Run it |
-| Linux | `.deb` or `.AppImage` | Install the package, or make the AppImage executable and start it |
+| macOS | `.dmg` | Open the file and drag ripgrip to the Applications folder |
+| Windows | `setup.exe` | Run the installer |
+| Linux | `.deb` or `.AppImage` | Install the package, or make the AppImage executable and run it |
 
-With [rustup](https://rustup.rs) on your computer, you can also build it yourself:
+To build ripgrip yourself, install [rustup](https://rustup.rs) and run this command in the source folder:
 
 ```
 cargo run --release
@@ -20,37 +19,30 @@ menu: File > Data Sources
 key: sources
 
 1. Click **New Data Source**.
-2. Choose the database type. Fill in the host, user and password, or paste a whole URL.
-3. Click **Test Connection**. It shows the version of the server, or says what went wrong.
+2. Choose the database type and enter the host, user and password. You can also paste a connection URL.
+3. Click **Test Connection**. ripgrip shows the server version, or the error if the connection fails.
 4. Click **OK**.
 
-A SQLite file needs no data source first. Drop it on the window, or open it with ripgrip.
+To open a SQLite file, drag it onto the window or open it with ripgrip. You don't have to add a data source first.
 
-: [Data sources](data-sources) explains SSH, TLS and all other options.
+: For SSH, TLS and the other options, see [Data sources](data-sources).
 
-## Look at a table
+## Open a table
 
-Open the data source in the explorer on the left and double-click a table. Click a column name to sort, and a cell to
-select it. Double-click a cell to change it. Nothing is written until you [submit](editing#submit).
+Expand the data source in the explorer and double-click a table. Click a column name to sort the rows by that column.
+Double-click a cell to edit it. Edits are saved in the database when you [submit](editing#submit) them.
 
 ## Run a query
 menu: Run > Execute or Submit
 key: run
 
-Press {console.new} for a console, type a query and press {run}.
+Press {console.new} to open a console, type a query and press {run}. The statement at the caret runs, and its result
+opens below the console.
 
-```sql
-> SELECT city, count(*)
-> FROM customers
-> GROUP BY city;|>
+![A console with a query and its result](overview)
 
-SELECT * FROM orders;
-```
-
-The green frame shows what will run: the statement at the caret. The result opens below.
-
-## Find anything
+## Find a table or command
 key: go-to commands
 
-{go-to} finds tables, columns, consoles and files by a part of their name. {commands} finds commands and settings, with
-their shortcuts.
+Press {go-to} and type part of a name to find a table, column, console or file. Press {commands} to find a command or a
+setting.

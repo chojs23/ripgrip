@@ -1,32 +1,31 @@
 # SQL-Editor
-Vervollständigung, Prüfungen und Tastenkürzel für SQL. Der Editor kennt die Tabellen Ihrer Datenbank und den Dialekt des Servers.
 
 ## Vervollständigung
 key: editor.complete
 
-Vorschläge kommen beim Tippen. {=enter} oder {=tab} übernimmt einen. Mit den Pfeiltasten oder {=ctrl-n} und {=ctrl-p} bewegen Sie sich in der Liste.
+Während der Eingabe wird eine Liste mit Vorschlägen geöffnet. Wählen Sie einen Vorschlag mit den Pfeiltasten oder mit {=ctrl-n} und {=ctrl-p} aus und fügen Sie ihn mit {=enter} oder {=tab} ein.
 
 ![Vorgeschlagene Joins nach JOIN](completion)
 
-Außer Namen und Schlüsselwörtern gibt es:
+Neben Namen und Schlüsselwörtern enthält die Liste folgende Vorschläge:
 
-- ganze Joins, abgeleitet aus den Fremdschlüsseln
+- vollständige Joins auf Grundlage der Fremdschlüssel
 - alle Spalten nach einem Alias und einem Punkt
-- eine komplette Zeile nach `INSERT INTO customers`
-- Datenbanken nach `USE`
+- eine vollständige Zeile nach `INSERT INTO customers`
+- Datenbanknamen nach `USE`
 
 ## Vorlagen
 menu: Code > SQL-Vorlagen
 
-Tippen Sie `sel` und übernehmen Sie den Vorschlag, dann steht dort `SELECT * FROM`. {=tab} springt zur nächsten Lücke.
+Mit einer Vorlage fügen Sie ein Stück SQL ein, indem Sie den Namen der Vorlage eingeben. Zum Beispiel fügt `sel` den Text `SELECT * FROM` ein. Mit {=tab} wechseln Sie zum nächsten Platzhalter.
 
 ![Die Liste der Vorlagen](templates)
 
-Für eine eigene Vorlage wählen Sie SQL aus und dann im Menü **Code** den Punkt **Als Vorlage speichern…**. Lücken schreiben Sie als `${name}`, und bei `${selected}` landet der ausgewählte Text.
+Um eine Vorlage zu erstellen, wählen Sie das SQL aus und klicken Sie im Menü **Code** auf **Als Vorlage speichern**. Platzhalter schreiben Sie in der Form `${name}`. `${selected}` steht für den ausgewählten Text.
 
-Manche Vorlagen stehen hinter einem Namen. Aus `orders.from` wird `SELECT * FROM orders`, aus `total.between` eine Bedingung.
+Einige Vorlagen werden hinter einem Namen eingegeben. Aus `orders.from` wird `SELECT * FROM orders`, und aus `total.between` wird eine Bedingung für `total`.
 
-| Hinter | Vorlagen |
+| Nach | Vorlagen |
 | --- | --- |
 | einer Tabelle | `from` `cfrom` `afrom` `count` `where` `join` `insert` `update` `delete` |
 | einer Spalte | `cast` `coalesce` `isnull` `notnull` `in` `between` `count` |
@@ -34,30 +33,32 @@ Manche Vorlagen stehen hinter einem Namen. Aus `orders.from` wird `SELECT * FROM
 ## Prüfungen und Korrekturen
 key: editor.changes editor.next-problem
 
-Eine Wellenlinie markiert ein Problem: einen Namen, den es nicht gibt, `= NULL`, ein `DELETE` ohne `WHERE` und 35 weitere. {editor.changes} zeigt, was sich dagegen tun lässt. {editor.next-problem} springt zum nächsten.
+ripgrip unterstreicht Probleme wie unbekannte Namen, `= NULL` und `DELETE` ohne `WHERE`. Insgesamt sind 38 Prüfungen verfügbar. Drücken Sie {editor.changes}, um die möglichen Korrekturen anzuzeigen, oder {editor.next-problem}, um zum nächsten Problem zu springen.
 
 ![Ein falscher Name und der Vorschlag, ihn zu ändern](editor-fixes)
 
-{editor.changes} hilft auch dort, wo nichts falsch ist: Es ersetzt `*` durch alle Spalten, zieht eine Unterabfrage in ein `WITH` oder macht aus mehreren `OR` ein `IN`.
+Mit {editor.changes} können Sie außerdem `*` durch alle Spalten ersetzen, eine Unterabfrage in ein `WITH` verschieben und mehrere `OR`-Bedingungen zu `IN` zusammenfassen.
 
-Einzelne Prüfungen schalten Sie unter **Einstellungen** > **SQL-Prüfungen** aus. Das Panel **Probleme** listet alle Funde im offenen Tab auf.
+Einzelne Prüfungen können Sie unter **Einstellungen** > **SQL-Prüfungen** ausschalten. Das Panel **Probleme** listet die Probleme des geöffneten Tabs auf.
 
-## Nachsehen und hinspringen
+## Informationen und Navigation
 key: editor.describe editor.definition
 
-Halten Sie den Mauszeiger auf einen Namen oder drücken Sie {editor.describe}, um zu sehen, was er bedeutet: die Spalten einer Tabelle, den Typ einer Spalte, die Argumente einer Funktion. {editor.definition} springt dorthin, wo er herkommt. {editor.data} öffnet die Daten der Tabelle.
+Zeigen Sie mit der Maus auf einen Namen oder drücken Sie {editor.describe}, um die Spalten einer Tabelle, den Typ einer Spalte oder die Argumente einer Funktion anzuzeigen. {editor.definition} springt zur Definition, und {editor.data} öffnet die Daten der Tabelle.
 
-{editor.next-usage} springt zur nächsten Stelle mit demselben Namen. {editor.rename} benennt einen Alias, eine Spalte oder eine Tabelle in der ganzen Anweisung um. Die Datenbank selbst bleibt, wie sie ist.
+{editor.next-usage} springt zur nächsten Verwendung des Namens. Mit {editor.rename} benennen Sie einen Alias, eine Spalte oder eine Tabelle in der Anweisung um. Die Datenbank wird dabei nicht geändert.
 
-## Formatieren
+## SQL formatieren
 menu: Code > SQL formatieren
 key: editor.format
+
+Der Befehl formatiert die ausgewählten Anweisungen. Wenn nichts ausgewählt ist, wird der ganze Text formatiert.
 
 ```sql
 select id,total from orders where status='paid' and total>100
 ```
 
-wird zu
+Ergebnis:
 
 ```sql
 SELECT id, total
@@ -67,22 +68,22 @@ WHERE status = 'paid' AND total > 100
 
 ![Die Seite „SQL-Format“ in den Einstellungen](settings-format)
 
-In den Einstellungen gibt es dafür 19 Optionen und ein Beispiel, das sich beim Ausprobieren mitändert.
+Das Format können Sie unter **Einstellungen** > **SQL-Format** ändern. Die Seite enthält 19 Optionen und ein Beispiel, an dem Sie ihre Wirkung sehen.
 
-## Schneller schreiben
+## Tastenkürzel zum Bearbeiten
 
 | | |
 | --- | --- |
-| {editor.duplicate} | Zeile oder Auswahl verdoppeln |
+| {editor.duplicate} | Zeile oder Auswahl duplizieren |
 | {editor.delete-line} | Zeile löschen |
-| {editor.move-line-up} {editor.move-line-down} | Zeile verschieben |
-| {editor.comment} | Zeilen auskommentieren oder wieder einkommentieren |
-| {editor.next-occurrence} | Nächstes gleiches Wort dazunehmen, für mehrere Cursor auf einmal |
-| {editor.columns} | Spaltenblock auswählen |
-| {editor.extend} {editor.shrink} | Auswahl vergrößern oder verkleinern: Wort, Bedingung, Klausel, Anweisung |
-| {editor.surround} | Auswahl umschließen, etwa mit `coalesce( )` oder `CASE` |
-| {paste-earlier} | Früher Kopiertes einfügen |
+| {editor.move-line-up} {editor.move-line-down} | Zeile nach oben oder unten verschieben |
+| {editor.comment} | Zeilen auskommentieren oder Kommentarzeichen entfernen |
+| {editor.next-occurrence} | Nächstes Vorkommen des Wortes zur Auswahl hinzufügen |
+| {editor.columns} | Spaltenauswahl |
+| {editor.extend} {editor.shrink} | Auswahl erweitern oder verkleinern |
+| {editor.surround} | Auswahl umschließen, zum Beispiel mit `coalesce( )` oder `CASE` |
+| {paste-earlier} | Aus dem Verlauf der Zwischenablage einfügen |
 
 ## Lange Skripte
 
-{editor.statements} listet alle Anweisungen des Skripts auf. {editor.next-statement} springt zur nächsten. Der Pfeil neben einer Zeile klappt sie ein. Zeilen zwischen `-- region` und `-- endregion` klappen gemeinsam ein.
+{editor.statements} listet die Anweisungen des Skripts auf, und {editor.next-statement} springt zur nächsten Anweisung. Um eine Anweisung einzuklappen, klicken Sie auf den Pfeil neben der Zeile. Zeilen zwischen `-- region` und `-- endregion` können Sie gemeinsam einklappen.

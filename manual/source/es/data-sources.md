@@ -1,64 +1,67 @@
 # Orígenes de datos
-Un origen de datos es una conexión guardada: dónde está la base de datos, con qué usuario se entra y cuánto cuidado debe tener ripgrip.
 
-![La ventana con todos los orígenes de datos, en la página General](source-general)
+Un origen de datos es una conexión guardada con una base de datos.
 
-## Agregar uno
+![La ventana con todos los orígenes de datos, abierta en la página General](source-general)
+
+## Agregar un origen de datos
 menu: Archivo > Orígenes de datos
 key: sources
 
-Haga clic en **+** y elija el tipo de base de datos. Si tiene una URL, péguela en **URL** y los demás campos se rellenan solos. También
-valen las URL de JDBC y `mongodb+srv`.
+Haga clic en **+** y elija el tipo de base de datos. Si tiene una URL de conexión, péguela en **URL** y ripgrip completará los demás
+campos. También se admiten las URL de JDBC y las URL `mongodb+srv`.
 
-Las contraseñas se guardan en el llavero del sistema: Llaveros en macOS, el Administrador de credenciales en Windows, GNOME Keyring o
-KWallet en Linux. Si **Guardar contraseñas en el llavero del sistema** no está marcado, ripgrip las pide después de cada inicio.
+Las contraseñas se guardan en el llavero del sistema. En macOS es Acceso a Llaveros; en Windows, el Administrador de credenciales; y en
+Linux, GNOME Keyring o KWallet. Si desmarca **Guardar contraseñas en el llavero del sistema**, ripgrip pide la contraseña después de cada
+inicio.
 
-El color marca todo lo que pertenece al origen de datos. Rojo para producción es una buena costumbre.
+Puede asignar un color a cada origen de datos. El color se muestra en todos los elementos que pertenecen al origen de datos. Por ejemplo,
+puede usar el rojo para las bases de datos de producción.
 
 ## SSH y TLS
 
-Rellene **Servidor SSH** si solo se llega a la base de datos a través de otra máquina. ripgrip usa las mismas claves, el mismo agente y la
-misma configuración que el comando `ssh`, incluido `~/.ssh/config`. El servidor tiene que ser un host conocido, así que conéctese antes una
-vez con `ssh` en un terminal.
+Si solo se puede acceder a la base de datos a través de otro servidor, indique ese servidor en **Servidor SSH**. ripgrip usa las mismas
+claves, el mismo agente y el mismo archivo `~/.ssh/config` que el comando `ssh`. El servidor debe estar entre los hosts conocidos. Si no
+lo está, conéctese a él una vez con `ssh` desde la línea de comandos.
 
 ![La página SSH/TLS](source-ssh)
 
-El puerto SSH y el puerto local se eligen automáticamente si se dejan vacíos.
+Si deja vacíos el puerto SSH y el puerto local, se eligen automáticamente.
 
-**TLS** define cómo se cifra la conexión y si se verifica el certificado. Se puede indicar un certificado de CA propio y un certificado de
-cliente con su clave. Aquí no sirven las claves con frase de contraseña.
+En **TLS** se definen el modo de cifrado y la verificación del certificado del servidor. También puede indicar un certificado de CA, un
+certificado de cliente y una clave de cliente. No se admiten claves protegidas con frase de contraseña.
 
 ## Opciones
 
-Son propias de cada origen de datos. Todas se pueden dejar como están.
+Las opciones se aplican a un solo origen de datos.
 
 ![La página Opciones](source-options)
 
-| Opción | Qué hace |
+| Opción | Descripción |
 | --- | --- |
-| **Solo lectura** | Rechaza todo lo que cambia datos o estructura |
-| **Preguntar antes de cambiar** | Muestra cada cambio y espera la respuesta |
-| **Transacciones** | Hace commit de cada sentencia, o espera a que se le indique |
-| **Espera de conexión** | Cuánto se espera a un servidor que no responde |
-| **Límite de tiempo** | Detiene las consultas que tardan más. No afecta a exportaciones ni importaciones |
-| **Mantener conexión** | Envía de vez en cuando una consulta pequeña para que un firewall no corte la conexión |
-| **Desconexión automática** | Cierra las conexiones que ya no se usan |
-| **Zona horaria** | Muestra las horas en una zona distinta de la del servidor |
-| **SQL de inicio** | Se ejecuta al empezar cada sesión, por ejemplo `SET ROLE reader` |
+| **Solo lectura** | Bloquea todas las sentencias que modifican los datos o la estructura |
+| **Preguntar antes de cambiar** | Muestra cada cambio y lo ejecuta después de la confirmación |
+| **Transacciones** | Determina si el commit de las sentencias es automático o manual |
+| **Espera de conexión** | Tiempo de espera cuando un servidor no responde |
+| **Límite de tiempo** | Detiene las consultas que tardan más. No se aplica a las exportaciones ni a las importaciones |
+| **Mantener conexión** | Envía una consulta a intervalos regulares para que los firewalls no cierren la conexión |
+| **Desconexión automática** | Cierra la conexión cuando no se ha usado durante el tiempo definido |
+| **Zona horaria** | Zona horaria en la que se muestran las horas |
+| **SQL de inicio** | SQL que se ejecuta al comienzo de cada sesión, por ejemplo `SET ROLE reader` |
 
-: La opción de solo lectura protege de los descuidos. Contra la mala intención, use un usuario de base de datos sin permisos de
-escritura. El SQL de inicio se guarda como texto sin cifrar, así que no ponga contraseñas en él.
+: La opción de solo lectura evita cambios accidentales. Para impedir por completo los cambios, use un usuario de base de datos sin
+permisos de escritura. El SQL de inicio se guarda sin cifrar, por lo que no debe contener contraseñas.
 
 ## Varias bases de datos en un servidor
 
-PostgreSQL, SQL Server y otros tienen muchas bases de datos en un mismo servidor. Deje **Base de datos** como está y elija en el explorador
-[cuáles quiere ver](explorer#choose-schemas).
+Para un servidor PostgreSQL o SQL Server con varias bases de datos basta con un solo origen de datos. Las bases de datos que se muestran se
+eligen [en el explorador](explorer#choose-schemas).
 
-## Consultar varios orígenes de datos a la vez
+## Consultar varios orígenes de datos
 where: + > Varios orígenes de datos
-for: Bases de datos SQL, solo para leer
+for: Bases de datos SQL, solo lectura
 
-Un origen de datos combinado no tiene servidor propio. Permite que una sola consulta lea de otros orígenes:
+Un origen de datos combinado lee de otros orígenes de datos, de modo que una sola consulta puede usar tablas de todos ellos.
 
 ```sql
 > SELECT c.name, l.level
@@ -66,20 +69,25 @@ Un origen de datos combinado no tiene servidor propio. Permite que una sola cons
 >   JOIN crm.levels l ON l.customer = c.id;|>
 ```
 
-![Un origen de datos combinado llamado all, y una consulta sobre dos bases de datos](joined)
+![Un origen de datos combinado llamado all y una consulta sobre dos bases de datos](joined)
 
-Primero va el nombre del origen de datos y después la tabla. Si un origen de MySQL no tiene base de datos, escriba `crm.db.table`.
+Escriba el nombre del origen de datos delante del nombre de la tabla. Si un origen de datos de MySQL no tiene definida una base de
+datos, escriba `crm.db.table`.
 
-: Las condiciones sobre una sola tabla se comprueban en su propio servidor. Se leen hasta 2 000 000 de filas de cada tabla. Los
-decimales se convierten por el camino en números de coma flotante.
+: Las condiciones sobre una sola tabla se evalúan en el servidor de la tabla. De cada tabla se cargan hasta 2 000 000 de filas. Los
+números decimales se convierten en números de coma flotante.
 
 ## Bases de datos en AWS
 where: + > Buscar en cuenta de AWS
 
-Elija un perfil de la configuración de AWS y las regiones donde buscar. ripgrip lista las bases de datos de RDS, Aurora, ElastiCache y
-DynamoDB, y agrega las que se marquen. AWS no informa de contraseñas ni de servidores SSH; hay que rellenarlos a mano.
+Elija un perfil de AWS y las regiones en las que desea buscar. ripgrip muestra las bases de datos de RDS, Aurora, ElastiCache y DynamoDB
+que encuentra y agrega las que usted marque. AWS no proporciona contraseñas ni servidores SSH, por lo que es necesario introducirlos
+manualmente.
 
 ## Carpetas y orden
 
-El **+** del explorador también crea carpetas. Arrastre orígenes de datos a ellas, o hacia arriba y hacia abajo. Para pasarle un origen de
-datos a otra persona, cópielo con {=secondary-c}; la otra persona pega el texto en su explorador. La contraseña no va incluida.
+El botón **+** del explorador también permite crear carpetas. Arrastre un origen de datos a una carpeta para colocarlo en ella, o hacia
+arriba o hacia abajo para cambiar el orden.
+
+Para compartir un origen de datos, selecciónelo y pulse {=secondary-c}. La otra persona puede pegar el texto copiado en su explorador. El
+texto no contiene la contraseña.

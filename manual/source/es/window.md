@@ -1,50 +1,52 @@
-# Ventana, pestañas y divisiones
-Cómo organizar el trabajo.
+# Ventanas, pestañas y paneles
 
 ## Pestañas
 key: tab.next tab.previous switcher
 
-Las pestañas se reordenan arrastrándolas. Con clic derecho se puede anclar una, y así sigue abierta al cerrar las demás. {tab.reopen}
-recupera la última que se cerró.
+Para cambiar una pestaña de posición, arrástrela. Para que una pestaña siga abierta al cerrar las demás, haga clic en ella con el
+botón derecho y ánclela. {tab.reopen} vuelve a abrir la última pestaña que se cerró.
 
-{switcher} cambia entre las últimas pestañas, como el selector de ventanas del sistema.
+{switcher} cambia entre las pestañas usadas recientemente.
 
-![El selector con tres tablas](switcher)
+![El selector de pestañas con tres tablas](switcher)
 
-Al volver a iniciar ripgrip, las pestañas siguen ahí.
+Al iniciar ripgrip, se restauran las pestañas que estaban abiertas.
 
-## Divisiones
+## Dividir la ventana
 menu: Ventana > Dividir
 
-Arrastre una pestaña a un borde de la ventana para dividirla. **Dividir a la derecha** muestra la misma pestaña dos veces, por ejemplo
-el principio y el final de un script largo.
+Para dividir la ventana, arrastre una pestaña al borde en el que desee colocarla. **Dividir a la derecha** muestra la misma pestaña
+en los dos lados.
 
 ![Una consola junto a una tabla](split)
 
-## Más ventanas
+## Abrir una pestaña en una ventana nueva
 menu: Ventana > Abrir pestaña en ventana nueva
 key: tab.window
 
-Una pestaña que se arrastra fuera de la ventana pasa a tener la suya propia, por ejemplo en una segunda pantalla.
+Si arrastra una pestaña fuera de la ventana, se abre en una ventana nueva.
 
 ## Paneles
 key: explorer bookmarks problems structure output
 
-Los botones de los bordes izquierdo y derecho abren los paneles. {panels.hide} los oculta todos y los vuelve a mostrar.
+Los paneles se abren con los botones de los bordes izquierdo y derecho de la ventana. {panels.hide} oculta todos los paneles. Si lo
+pulsa otra vez, se vuelven a mostrar.
 
 | Panel | Contenido |
 | --- | --- |
-| **Bases de datos** | Orígenes de datos y sus tablas |
-| **Archivos** | Carpetas con scripts |
-| **Marcadores** | Lugares marcados |
-| **Problemas** | Errores del script abierto |
+| **Bases de datos** | Orígenes de datos y tablas |
+| **Archivos** | Carpetas agregadas |
+| **Marcadores** | Líneas y pestañas marcadas |
+| **Problemas** | Problemas del script abierto |
 | **Estructura** | Sentencias del script o columnas de la tabla |
-| **Salida de la base de datos** | Salida y resultados |
+| **Salida de la base de datos** | Salida y resultados de las consultas |
 | **Notificaciones** | Mensajes anteriores |
 
-## Menos distracciones
+## Modo concentración y zoom
 menu: Ver > Modo concentración
 
-**Modo concentración** llena la pantalla con las pestañas y oculta lo demás. **Modo presentación** además lo agranda todo.
+**Modo concentración** muestra solo las pestañas, a pantalla completa. **Modo presentación** aumenta además el tamaño de todo el
+contenido.
 
-{zoom.in} y {zoom.out} cambian el tamaño de todo; {text.larger} y {text.smaller}, solo el de SQL y datos.
+{zoom.in} y {zoom.out} cambian el tamaño de toda la ventana. {text.larger} y {text.smaller} cambian solo el tamaño del texto del SQL y
+de los datos.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Servidor MCP – Manual de ripgrip</title>
-<meta name="description" content="Permite que herramientas de IA como Claude Code o Cursor consulten las bases de datos a través de ripgrip.">
+<meta name="description" content="Las herramientas de IA, como Claude Code y Cursor, pueden acceder a las bases de datos a través del servidor MCP de ripgrip.">
 <link rel="alternate" hreflang="en" href="../mcp.html">
 <link rel="alternate" hreflang="de" href="../de/mcp.html">
 <link rel="alternate" hreflang="fr" href="../fr/mcp.html">
@@ -39,32 +39,32 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html" aria-current=page>Servidor MCP</a><ul><li><a href="#on">Activarlo</a></li><li><a href="#tools">Qué puede hacer una herramienta</a></li><li><a href="#write">Permitir que escriba</a></li></ul></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html" aria-current=page>Servidor MCP</a><ul><li><a href="#on">Activar el servidor</a></li><li><a href="#tools">Funciones disponibles</a></li><li><a href="#write">Permitir cambios</a></li></ul></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Servidor MCP</h1><p>Permite que herramientas de IA como Claude Code o Cursor consulten las bases de datos a través de ripgrip.</p>
-</section>
-<section id="on"><h2>Activarlo</h2><aside><p>Archivo <i>›</i> Servidor MCP</p></aside>
-<ol><li>Marque <b>Activar servidor MCP</b>.</li><li>Marque los orígenes de datos que la herramienta puede usar. Los demás no los ve.</li><li>Haga clic en <b>Autoconfigurar</b> junto a la herramienta y reiníciela.</li></ol>
-<picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="La ventana del servidor MCP, con un origen de datos marcado" loading="lazy"></picture>
-<p>ripgrip conoce Claude Code, Codex, Cursor y GitHub Copilot. Para otra herramienta, <b>Copiar configuración</b> copia los datos que necesita.</p>
-<p>ripgrip tiene que estar abierto mientras la herramienta lo usa.</p></section>
-<section id="tools"><h2>Qué puede hacer una herramienta</h2>
-<p>Puede listar orígenes de datos y tablas, leer su estructura, ejecutar consultas y pedir planes. Una consulta devuelve hasta 1000 filas y se detiene a los 30 segundos.</p>
-<p>Las contraseñas no se envían nunca. Lo que lee una consulta llega al servicio que hay detrás de la herramienta, así que cuidado con los datos de clientes.</p></section>
-<section id="write"><h2>Permitir que escriba</h2>
-<p>Elija <b>Lectura y escritura</b> junto a un origen de datos. ripgrip muestra cada sentencia antes de ejecutarla y espera. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> no la confirma. Sin respuesta en 40 segundos, se rechaza.</p>
-<p class="note">La comprobación se basa en el texto de la sentencia y no ve lo que hace una función por dentro. Lo más seguro es un usuario de base de datos sin permisos de escritura.</p></section>
+<section><h1>Servidor MCP</h1>
+<p>Las herramientas de IA, como Claude Code y Cursor, pueden acceder a las bases de datos a través del servidor MCP de ripgrip.</p></section>
+<section id="on"><h2>Activar el servidor</h2><aside><p>Archivo <i>›</i> Servidor MCP</p></aside>
+<ol><li>Marque <b>Activar servidor MCP</b>.</li><li>Marque los orígenes de datos que pueden usar las herramientas. Las herramientas no ven los demás orígenes de datos.</li><li>Haga clic en <b>Autoconfigurar</b> junto a la herramienta que utiliza y reiníciela.</li></ol>
+<picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="La ventana del servidor MCP con un origen de datos marcado" loading="lazy"></picture>
+<p><b>Autoconfigurar</b> funciona con Claude Code, Codex, Cursor y GitHub Copilot. Para otras herramientas, haga clic en <b>Copiar configuración</b> y pegue el texto en la configuración de la herramienta.</p>
+<p>ripgrip debe estar abierto mientras se usa la herramienta.</p></section>
+<section id="tools"><h2>Funciones disponibles</h2>
+<p>Las herramientas pueden obtener la lista de orígenes de datos y de tablas, leer la estructura de las tablas, ejecutar consultas y mostrar planes de ejecución. Una consulta devuelve hasta 1000 filas y se detiene después de 30 segundos.</p>
+<p>Las contraseñas no se envían. Las filas que devuelve una consulta se envían al proveedor de la herramienta de IA.</p></section>
+<section id="write"><h2>Permitir cambios</h2>
+<p>Elija <b>Lectura y escritura</b> junto al origen de datos. ripgrip muestra cada sentencia y la ejecuta después de la confirmación. La tecla <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> no ejecuta la sentencia. Si no hay respuesta en 40 segundos, la sentencia se rechaza.</p>
+<p class="note">ripgrip comprueba el texto de la sentencia, por lo que no puede detectar los cambios que hace una función. Para bloquear todos los cambios, use un usuario de base de datos sin permisos de escritura.</p></section>
 <footer><a href="settings.html" rel="prev">Configuración</a><a href="shortcuts.html" rel="next">Atajos de teclado</a></footer>
 </main>
 </body>

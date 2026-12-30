@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vérification d’une base – Manuel de ripgrip</title>
-<meta name="description" content="Cherche des problèmes courants dans la structure, avec l’instruction qui corrige chacun.">
+<title>Vérification de la base de données – Manuel de ripgrip</title>
+<meta name="description" content="Clic droit sur une source ou une base de données › Vérifier la base">
 <link rel="alternate" hreflang="en" href="../check.html">
 <link rel="alternate" hreflang="de" href="../de/check.html">
 <link rel="alternate" hreflang="es" href="../es/check.html">
@@ -39,25 +39,26 @@
 <input id="nav-search" type="search" placeholder="Rechercher" aria-label="Rechercher dans le manuel" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Aucun résultat" hidden></div>
 <div id="nav-pages">
-<h2>Pour commencer</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Modifier sans risque</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
-<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modifier les données</a></li><li><a href="charts.html">Graphiques, cartes et résumés</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
-<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparer</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
-<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html" aria-current=page>Vérification d’une base</a></li></ul>
+<h2>Prise en main</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Confirmation et annulation des modifications</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
+<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modification des données</a></li><li><a href="charts.html">Graphiques, cartes et résumé de colonne</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparaison</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
+<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html" aria-current=page>Vérification de la base de données</a></li></ul>
 <h2>Autres bases de données</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>L’application</h2><ul><li><a href="window.html">Fenêtre, onglets et volets</a></li><li><a href="search.html">Rechercher</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
-<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
+<h2>L’application</h2><ul><li><a href="window.html">Fenêtres, onglets et panneaux</a></li><li><a href="search.html">Recherche</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
+<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases de données prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
 <p class="switch">Raccourcis pour <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Vérification d’une base</h1><p>Cherche des problèmes courants dans la structure, avec l’instruction qui corrige chacun.</p><aside><p>Clic droit sur une source ou une base de données <i>›</i> Vérifier la base</p></aside>
+<section><h1>Vérification de la base de données</h1><aside><p>Clic droit sur une source ou une base de données <i>›</i> Vérifier la base</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
+<p>La vérification recherche les problèmes courants liés aux index et aux clés et crée le SQL qui permet de les corriger.</p>
 <picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="Deux clés étrangères sans index" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Liste</th><th>Problème</th></tr></thead><tbody><tr><td><b>Index manquants</b></td><td>Une clé étrangère n’a pas d’index : les suppressions et les jointures lisent toute la table</td></tr><tr><td><b>Index inutilisés</b></td><td>Un index coûte du temps à chaque écriture, mais aucune requête ne s’en est servie</td></tr><tr><td><b>Doublons</b></td><td>Un autre index commence par les mêmes colonnes</td></tr><tr><td><b>Sans clé primaire</b></td><td>Rien ne distingue les lignes</td></tr></tbody></table></div>
-<p>Sélectionnez une ligne et cliquez sur <b>Créer l’index…</b> ou <b>Supprimer l’index</b>. Le SQL s’affiche avant l’exécution. Avec <b>Ne pas bloquer l’écriture</b>, les autres peuvent continuer à travailler pendant ce temps.</p>
-<p class="note">L’utilisation d’un index est comptée depuis le dernier redémarrage du serveur, et séparément sur chaque réplica. Laissez passer un mois représentatif avant d’en supprimer un.</p></section>
+<div class="table"><table><thead><tr><th>Liste</th><th>Problème</th></tr></thead><tbody><tr><td><b>Index manquants</b></td><td>Une clé étrangère n’a pas d’index. Les suppressions et les jointures lisent donc toute la table</td></tr><tr><td><b>Index inutilisés</b></td><td>L’index ralentit l’écriture, mais aucune requête ne l’utilise</td></tr><tr><td><b>Doublons</b></td><td>Un autre index commence par les mêmes colonnes</td></tr><tr><td><b>Sans clé primaire</b></td><td>Les lignes de la table ne peuvent pas être identifiées</td></tr></tbody></table></div>
+<p>Sélectionnez une ligne et cliquez sur <b>Créer l’index…</b> ou <b>Supprimer l’index</b>. ripgrip affiche le SQL avant de l’exécuter. Si vous cochez <b>Ne pas bloquer l’écriture</b>, les autres utilisateurs peuvent écrire dans la table pendant l’exécution de l’instruction.</p>
+<p class="note">L’utilisation des index est comptée depuis le dernier redémarrage du serveur, et séparément sur chaque réplica. Si le serveur a redémarré récemment, un index nécessaire peut figurer dans la liste des index inutilisés.</p></section>
 <footer><a href="status.html" rel="prev">État du serveur</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
 </main>
 </body>

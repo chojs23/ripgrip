@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Datos de prueba – Manual de ripgrip</title>
-<meta name="description" content="Llena una tabla con filas inventadas que respetan sus tipos y reglas.">
+<meta name="description" content="Clic derecho en una tabla › Generar datos de prueba">
 <link rel="alternate" hreflang="en" href="../test-data.html">
 <link rel="alternate" hreflang="de" href="../de/test-data.html">
 <link rel="alternate" hreflang="fr" href="../fr/test-data.html">
@@ -39,25 +39,26 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html" aria-current=page>Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html" aria-current=page>Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Datos de prueba</h1><p>Llena una tabla con filas inventadas que respetan sus tipos y reglas.</p><aside><p>Clic derecho en una tabla <i>›</i> Generar datos de prueba</p></aside>
+<section><h1>Datos de prueba</h1><aside><p>Clic derecho en una tabla <i>›</i> Generar datos de prueba</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
+<p>Puede llenar una tabla con filas generadas que respetan los tipos y las restricciones de sus columnas.</p>
 <picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="Valores para cada columna de una tabla" loading="lazy"></picture>
-<p>ripgrip deduce del nombre de cada columna qué va en ella: nombres, correos, ciudades, fechas. Corríjalo donde no acierte, e indique cuántos valores deben ser NULL. Los nombres pueden ser ingleses o coreanos.</p>
-<p>Las claves foráneas apuntan a filas que existen, así que llene los clientes antes que los pedidos. En las columnas únicas no se repite ningún valor.</p>
-<p class="note">Hasta 1 000 000 de filas a la vez, en una transacción. Las reglas <code>CHECK</code> complicadas y los triggers pueden rechazar las filas. En ese caso no se agrega ninguna.</p></section>
+<p>ripgrip elige el tipo de contenido según el nombre de la columna, por ejemplo nombres, correos electrónicos, ciudades o fechas. En cada columna puede cambiarlo y definir el porcentaje de valores NULL. Los nombres pueden ser ingleses o coreanos.</p>
+<p>Las claves foráneas usan valores de filas existentes, por lo que debe llenar primero la tabla a la que hacen referencia. En las columnas únicas no se repiten valores.</p>
+<p class="note">Se pueden agregar hasta 1 000 000 de filas en una transacción. Si una restricción <code>CHECK</code> o un trigger rechaza una fila, no se agrega ninguna.</p></section>
 <footer><a href="import-export.html" rel="prev">Importar y exportar</a><a href="schemas.html" rel="next">Tablas y esquemas</a></footer>
 </main>
 </body>

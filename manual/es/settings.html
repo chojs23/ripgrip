@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Configuración – Manual de ripgrip</title>
-<meta name="description" content="Apariencia, comportamiento y atajos.">
+<meta name="description" content="⌘,">
 <link rel="alternate" hreflang="en" href="../settings.html">
 <link rel="alternate" hreflang="de" href="../de/settings.html">
 <link rel="alternate" hreflang="fr" href="../fr/settings.html">
@@ -39,37 +39,37 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html" aria-current=page>Configuración</a><ul><li><a href="#find">Buscar un ajuste</a></li><li><a href="#look">Apariencia</a></li><li><a href="#shortcuts">Atajos</a></li><li><a href="#formats">Fechas y números</a></li><li><a href="#proxy">Proxy</a></li><li><a href="#move">Pasar a otro equipo</a></li><li><a href="#help">Si algo falla</a></li></ul></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html" aria-current=page>Configuración</a><ul><li><a href="#find">Buscar un ajuste</a></li><li><a href="#look">Apariencia</a></li><li><a href="#shortcuts">Atajos</a></li><li><a href="#formats">Fechas y números</a></li><li><a href="#proxy">Proxy</a></li><li><a href="#move">Exportar la configuración</a></li><li><a href="#help">Informe de diagnóstico</a></li></ul></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Configuración</h1><p>Apariencia, comportamiento y atajos.</p>
+<section><h1>Configuración</h1>
 <picture><source srcset="images/settings-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings.webp" width="1000" height="430" alt="La página Apariencia" loading="lazy"></picture></section>
 <section id="find"><h2>Buscar un ajuste</h2><aside><p class="mac">ripgrip <i>›</i> Configuración</p><p class="pc">Archivo <i>›</i> Configuración</p><p><kbd class="mac">⌘,</kbd><kbd class="pc">Ctrl+,</kbd></p></aside>
-<p>Escriba una palabra en el campo de búsqueda, por ejemplo “oscuro” o “fuente”.</p></section>
+<p>Escriba una palabra, como “oscuro” o “fuente”, en el campo de búsqueda.</p></section>
 <section id="look"><h2>Apariencia</h2>
-<p>Claro, oscuro o igual que el sistema. Cada color se puede cambiar por separado en los dos temas, y también las fuentes. ripgrip está disponible en español y otros seis idiomas.</p></section>
+<p>Puede elegir un tema claro, un tema oscuro o el ajuste del sistema. Los colores se pueden cambiar en cada tema, y también se pueden elegir las fuentes. ripgrip está disponible en inglés, alemán, español, francés, coreano, japonés y chino.</p></section>
 <section id="shortcuts"><h2>Atajos</h2>
-<p>Haga clic en un atajo y pulse el nuevo. Un comando puede tener varios. ripgrip avisa si otro comando usa el mismo.</p>
+<p>Haga clic en un atajo y pulse las teclas nuevas. Un comando puede tener varios atajos. Si otro comando ya usa esas teclas, ripgrip muestra un mensaje.</p>
 <picture><source srcset="images/settings-shortcuts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-shortcuts.webp" width="1000" height="622" alt="La página Atajos" loading="lazy"></picture>
-<p>Arriba también se pueden elegir los atajos de DataGrip o VS Code.</p></section>
+<p>También puede usar los atajos de DataGrip o de VS Code. Se eligen en la parte superior de la página.</p></section>
 <section id="formats"><h2>Fechas y números</h2>
-<p>En <b>Datos</b> se elige cómo se ven las fechas, los números y NULL. Solo cambia la visualización. Al editar y copiar se usa el valor real.</p></section>
+<p>En la página <b>Datos</b> puede elegir cómo se muestran las fechas, los números y NULL. Al editar y copiar se usan los valores originales.</p></section>
 <section id="proxy"><h2>Proxy</h2>
-<p>En <b>Red</b> se configura un proxy SOCKS5 o HTTP para todas las conexiones. No se usa para <code>localhost</code>, y las conexiones con SSH siguen <code>~/.ssh/config</code>.</p></section>
-<section id="move"><h2>Pasar a otro equipo</h2><aside><p>Archivo <i>›</i> Exportar configuración</p></aside>
-<p>Escribe en un archivo la configuración, las plantillas, los orígenes de datos y las consolas. Las contraseñas no se incluyen.</p></section>
-<section id="help"><h2>Si algo falla</h2><aside><p>Ayuda <i>›</i> Guardar informe de diagnóstico</p></aside>
-<p>El informe contiene las versiones de ripgrip y del sistema y los últimos mensajes, pero nada de SQL ni valores. Solo se guarda, no se envía.</p></section>
+<p>En la página <b>Red</b> puede configurar un proxy SOCKS5 o HTTP para todas las conexiones. No se usa para <code>localhost</code>. Las conexiones por SSH usan la configuración de <code>~/.ssh/config</code>.</p></section>
+<section id="move"><h2>Exportar la configuración</h2><aside><p>Archivo <i>›</i> Exportar configuración</p></aside>
+<p>Este comando guarda la configuración, las plantillas, los orígenes de datos y las consolas en un archivo que se puede importar en otro equipo. El archivo no contiene contraseñas.</p></section>
+<section id="help"><h2>Informe de diagnóstico</h2><aside><p>Ayuda <i>›</i> Guardar informe de diagnóstico</p></aside>
+<p>El informe contiene las versiones de ripgrip y del sistema y los mensajes recientes. No contiene SQL ni valores. Se guarda como archivo y no se envía a ningún lugar.</p></section>
 <footer><a href="files.html" rel="prev">Archivos</a><a href="mcp.html" rel="next">Servidor MCP</a></footer>
 </main>
 </body>

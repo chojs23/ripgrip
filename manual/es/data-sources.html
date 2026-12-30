@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orígenes de datos – Manual de ripgrip</title>
-<meta name="description" content="Un origen de datos es una conexión guardada: dónde está la base de datos, con qué usuario se entra y cuánto cuidado debe tener ripgrip.">
+<meta name="description" content="Un origen de datos es una conexión guardada con una base de datos.">
 <link rel="alternate" hreflang="en" href="../data-sources.html">
 <link rel="alternate" hreflang="de" href="../de/data-sources.html">
 <link rel="alternate" hreflang="fr" href="../fr/data-sources.html">
@@ -39,51 +39,53 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html" aria-current=page>Orígenes de datos</a><ul><li><a href="#add-one">Agregar uno</a></li><li><a href="#ssh">SSH y TLS</a></li><li><a href="#options">Opciones</a></li><li><a href="#several-databases-of-one-server">Varias bases de datos en un servidor</a></li><li><a href="#joined">Consultar varios orígenes de datos a la vez</a></li><li><a href="#aws">Bases de datos en AWS</a></li><li><a href="#folders-and-order">Carpetas y orden</a></li></ul></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html" aria-current=page>Orígenes de datos</a><ul><li><a href="#add-a-data-source">Agregar un origen de datos</a></li><li><a href="#ssh">SSH y TLS</a></li><li><a href="#options">Opciones</a></li><li><a href="#several-databases-on-one-server">Varias bases de datos en un servidor</a></li><li><a href="#joined">Consultar varios orígenes de datos</a></li><li><a href="#aws">Bases de datos en AWS</a></li><li><a href="#folders-and-order">Carpetas y orden</a></li></ul></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Orígenes de datos</h1><p>Un origen de datos es una conexión guardada: dónde está la base de datos, con qué usuario se entra y cuánto cuidado debe tener ripgrip.</p>
-<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="La ventana con todos los orígenes de datos, en la página General" loading="lazy"></picture></section>
-<section id="add-one"><h2>Agregar uno</h2><aside><p>Archivo <i>›</i> Orígenes de datos</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<p>Haga clic en <b>+</b> y elija el tipo de base de datos. Si tiene una URL, péguela en <b>URL</b> y los demás campos se rellenan solos. También valen las URL de JDBC y <code>mongodb+srv</code>.</p>
-<p>Las contraseñas se guardan en el llavero del sistema: Llaveros en macOS, el Administrador de credenciales en Windows, GNOME Keyring o KWallet en Linux. Si <b>Guardar contraseñas en el llavero del sistema</b> no está marcado, ripgrip las pide después de cada inicio.</p>
-<p>El color marca todo lo que pertenece al origen de datos. Rojo para producción es una buena costumbre.</p></section>
+<section><h1>Orígenes de datos</h1>
+<p>Un origen de datos es una conexión guardada con una base de datos.</p>
+<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="La ventana con todos los orígenes de datos, abierta en la página General" loading="lazy"></picture></section>
+<section id="add-a-data-source"><h2>Agregar un origen de datos</h2><aside><p>Archivo <i>›</i> Orígenes de datos</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
+<p>Haga clic en <b>+</b> y elija el tipo de base de datos. Si tiene una URL de conexión, péguela en <b>URL</b> y ripgrip completará los demás campos. También se admiten las URL de JDBC y las URL <code>mongodb+srv</code>.</p>
+<p>Las contraseñas se guardan en el llavero del sistema. En macOS es Acceso a Llaveros; en Windows, el Administrador de credenciales; y en Linux, GNOME Keyring o KWallet. Si desmarca <b>Guardar contraseñas en el llavero del sistema</b>, ripgrip pide la contraseña después de cada inicio.</p>
+<p>Puede asignar un color a cada origen de datos. El color se muestra en todos los elementos que pertenecen al origen de datos. Por ejemplo, puede usar el rojo para las bases de datos de producción.</p></section>
 <section id="ssh"><h2>SSH y TLS</h2>
-<p>Rellene <b>Servidor SSH</b> si solo se llega a la base de datos a través de otra máquina. ripgrip usa las mismas claves, el mismo agente y la misma configuración que el comando <code>ssh</code>, incluido <code>~/.ssh/config</code>. El servidor tiene que ser un host conocido, así que conéctese antes una vez con <code>ssh</code> en un terminal.</p>
+<p>Si solo se puede acceder a la base de datos a través de otro servidor, indique ese servidor en <b>Servidor SSH</b>. ripgrip usa las mismas claves, el mismo agente y el mismo archivo <code>~/.ssh/config</code> que el comando <code>ssh</code>. El servidor debe estar entre los hosts conocidos. Si no lo está, conéctese a él una vez con <code>ssh</code> desde la línea de comandos.</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="La página SSH/TLS" loading="lazy"></picture>
-<p>El puerto SSH y el puerto local se eligen automáticamente si se dejan vacíos.</p>
-<p><b>TLS</b> define cómo se cifra la conexión y si se verifica el certificado. Se puede indicar un certificado de CA propio y un certificado de cliente con su clave. Aquí no sirven las claves con frase de contraseña.</p></section>
+<p>Si deja vacíos el puerto SSH y el puerto local, se eligen automáticamente.</p>
+<p>En <b>TLS</b> se definen el modo de cifrado y la verificación del certificado del servidor. También puede indicar un certificado de CA, un certificado de cliente y una clave de cliente. No se admiten claves protegidas con frase de contraseña.</p></section>
 <section id="options"><h2>Opciones</h2>
-<p>Son propias de cada origen de datos. Todas se pueden dejar como están.</p>
+<p>Las opciones se aplican a un solo origen de datos.</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="La página Opciones" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Opción</th><th>Qué hace</th></tr></thead><tbody><tr><td><b>Solo lectura</b></td><td>Rechaza todo lo que cambia datos o estructura</td></tr><tr><td><b>Preguntar antes de cambiar</b></td><td>Muestra cada cambio y espera la respuesta</td></tr><tr><td><b>Transacciones</b></td><td>Hace commit de cada sentencia, o espera a que se le indique</td></tr><tr><td><b>Espera de conexión</b></td><td>Cuánto se espera a un servidor que no responde</td></tr><tr><td><b>Límite de tiempo</b></td><td>Detiene las consultas que tardan más. No afecta a exportaciones ni importaciones</td></tr><tr><td><b>Mantener conexión</b></td><td>Envía de vez en cuando una consulta pequeña para que un firewall no corte la conexión</td></tr><tr><td><b>Desconexión automática</b></td><td>Cierra las conexiones que ya no se usan</td></tr><tr><td><b>Zona horaria</b></td><td>Muestra las horas en una zona distinta de la del servidor</td></tr><tr><td><b>SQL de inicio</b></td><td>Se ejecuta al empezar cada sesión, por ejemplo <code>SET ROLE reader</code></td></tr></tbody></table></div>
-<p class="note">La opción de solo lectura protege de los descuidos. Contra la mala intención, use un usuario de base de datos sin permisos de escritura. El SQL de inicio se guarda como texto sin cifrar, así que no ponga contraseñas en él.</p></section>
-<section id="several-databases-of-one-server"><h2>Varias bases de datos en un servidor</h2>
-<p>PostgreSQL, SQL Server y otros tienen muchas bases de datos en un mismo servidor. Deje <b>Base de datos</b> como está y elija en el explorador <a href="explorer.html#choose-schemas">cuáles quiere ver</a>.</p></section>
-<section id="joined"><h2>Consultar varios orígenes de datos a la vez</h2><aside><p>+ <i>›</i> Varios orígenes de datos</p></aside>
-<p class="for">Bases de datos SQL, solo para leer</p>
-<p>Un origen de datos combinado no tiene servidor propio. Permite que una sola consulta lea de otros orígenes:</p>
+<div class="table"><table><thead><tr><th>Opción</th><th>Descripción</th></tr></thead><tbody><tr><td><b>Solo lectura</b></td><td>Bloquea todas las sentencias que modifican los datos o la estructura</td></tr><tr><td><b>Preguntar antes de cambiar</b></td><td>Muestra cada cambio y lo ejecuta después de la confirmación</td></tr><tr><td><b>Transacciones</b></td><td>Determina si el commit de las sentencias es automático o manual</td></tr><tr><td><b>Espera de conexión</b></td><td>Tiempo de espera cuando un servidor no responde</td></tr><tr><td><b>Límite de tiempo</b></td><td>Detiene las consultas que tardan más. No se aplica a las exportaciones ni a las importaciones</td></tr><tr><td><b>Mantener conexión</b></td><td>Envía una consulta a intervalos regulares para que los firewalls no cierren la conexión</td></tr><tr><td><b>Desconexión automática</b></td><td>Cierra la conexión cuando no se ha usado durante el tiempo definido</td></tr><tr><td><b>Zona horaria</b></td><td>Zona horaria en la que se muestran las horas</td></tr><tr><td><b>SQL de inicio</b></td><td>SQL que se ejecuta al comienzo de cada sesión, por ejemplo <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<p class="note">La opción de solo lectura evita cambios accidentales. Para impedir por completo los cambios, use un usuario de base de datos sin permisos de escritura. El SQL de inicio se guarda sin cifrar, por lo que no debe contener contraseñas.</p></section>
+<section id="several-databases-on-one-server"><h2>Varias bases de datos en un servidor</h2>
+<p>Para un servidor PostgreSQL o SQL Server con varias bases de datos basta con un solo origen de datos. Las bases de datos que se muestran se eligen <a href="explorer.html#choose-schemas">en el explorador</a>.</p></section>
+<section id="joined"><h2>Consultar varios orígenes de datos</h2><aside><p>+ <i>›</i> Varios orígenes de datos</p></aside>
+<p class="for">Bases de datos SQL, solo lectura</p>
+<p>Un origen de datos combinado lee de otros orígenes de datos, de modo que una sola consulta puede usar tablas de todos ellos.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
 <span class="k">FROM</span> shop.customers c
   <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
-<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="Un origen de datos combinado llamado all, y una consulta sobre dos bases de datos" loading="lazy"></picture>
-<p>Primero va el nombre del origen de datos y después la tabla. Si un origen de MySQL no tiene base de datos, escriba <code>crm.db.table</code>.</p>
-<p class="note">Las condiciones sobre una sola tabla se comprueban en su propio servidor. Se leen hasta 2 000 000 de filas de cada tabla. Los decimales se convierten por el camino en números de coma flotante.</p></section>
+<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="Un origen de datos combinado llamado all y una consulta sobre dos bases de datos" loading="lazy"></picture>
+<p>Escriba el nombre del origen de datos delante del nombre de la tabla. Si un origen de datos de MySQL no tiene definida una base de datos, escriba <code>crm.db.table</code>.</p>
+<p class="note">Las condiciones sobre una sola tabla se evalúan en el servidor de la tabla. De cada tabla se cargan hasta 2 000 000 de filas. Los números decimales se convierten en números de coma flotante.</p></section>
 <section id="aws"><h2>Bases de datos en AWS</h2><aside><p>+ <i>›</i> Buscar en cuenta de AWS</p></aside>
-<p>Elija un perfil de la configuración de AWS y las regiones donde buscar. ripgrip lista las bases de datos de RDS, Aurora, ElastiCache y DynamoDB, y agrega las que se marquen. AWS no informa de contraseñas ni de servidores SSH; hay que rellenarlos a mano.</p></section>
+<p>Elija un perfil de AWS y las regiones en las que desea buscar. ripgrip muestra las bases de datos de RDS, Aurora, ElastiCache y DynamoDB que encuentra y agrega las que usted marque. AWS no proporciona contraseñas ni servidores SSH, por lo que es necesario introducirlos manualmente.</p></section>
 <section id="folders-and-order"><h2>Carpetas y orden</h2>
-<p>El <b>+</b> del explorador también crea carpetas. Arrastre orígenes de datos a ellas, o hacia arriba y hacia abajo. Para pasarle un origen de datos a otra persona, cópielo con <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>; la otra persona pega el texto en su explorador. La contraseña no va incluida.</p></section>
-<footer><a href="start.html" rel="prev">Primeros pasos</a><a href="explorer.html" rel="next">Explorador</a></footer>
+<p>El botón <b>+</b> del explorador también permite crear carpetas. Arrastre un origen de datos a una carpeta para colocarlo en ella, o hacia arriba o hacia abajo para cambiar el orden.</p>
+<p>Para compartir un origen de datos, selecciónelo y pulse <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>. La otra persona puede pegar el texto copiado en su explorador. El texto no contiene la contraseña.</p></section>
+<footer><a href="start.html" rel="prev">Primeros pasos</a><a href="explorer.html" rel="next">Explorador de bases de datos</a></footer>
 </main>
 </body>
 </html>

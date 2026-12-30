@@ -1,14 +1,15 @@
 # ER-Diagramme
-Zeigt Tabellen als Kästen und Fremdschlüssel als Linien.
 
 where: Rechtsklick auf ein Schema oder eine Tabelle > ER-Diagramm anzeigen
 
+Ein ER-Diagramm stellt Tabellen als Kästen und Fremdschlüssel als Linien dar.
+
 ![Die Tabellen eines Shops](diagram)
 
-Bei einem Schema sehen Sie alle Tabellen, bei einer einzelnen Tabelle nur sie und ihre Nachbarn.
+Das Diagramm eines Schemas enthält alle Tabellen des Schemas. Das Diagramm einer Tabelle enthält die Tabelle und alle Tabellen, die direkt mit ihr verknüpft sind.
 
-Ziehen Sie einen Kasten, um ihn zu verschieben, oder den Hintergrund, um alles zu bewegen. Mit {=secondary} und dem Mausrad zoomen Sie. Ein Doppelklick auf einen Kasten öffnet die Tabelle.
+Ziehen Sie einen Kasten, um ihn zu verschieben. Wenn Sie den Hintergrund ziehen, wird das ganze Diagramm verschoben. Zum Zoomen halten Sie {=secondary} gedrückt und scrollen Sie. Ein Doppelklick auf einen Kasten öffnet die Tabelle.
 
-Mit den Knöpfen oben ordnen Sie die Kästen neu an, zeigen nur die Schlüssel oder speichern das Diagramm als SVG.
+Mit den Schaltflächen oben können Sie die Kästen neu anordnen, nur die Schlüssel anzeigen und das Diagramm als SVG speichern.
 
-: Verschobene Kästen stehen wieder am alten Platz, wenn Sie den Tab schließen. Views fehlen im Diagramm.
+: Beim Schließen des Tabs wird die Position der Kästen nicht gespeichert. Views werden nicht angezeigt.

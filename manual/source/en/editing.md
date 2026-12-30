@@ -1,48 +1,53 @@
 # Editing data
-Changes stay in the window until you submit them. Then all of them are written, or none.
+
+Changes are saved in the database when you submit them.
 
 ![A changed, a deleted and a new row](edit-pending)
 
-Blue cells are changed, gray rows will be deleted, and green ones are new.
+Changed cells are blue, deleted rows are gray, and new rows are green.
 
-## Change cells #cells
+## Edit cells #cells
 
-Double-click a cell, or press {=enter} and type. {=tab} goes on to the next cell. To put one value into many cells,
-select them first.
+Double-click a cell, or select it and press {=enter}. Press {=tab} to move to the next cell. If you select several cells
+and type a value, it is entered in all of them.
 
 | | |
 | --- | --- |
 | {data.null} | Set to NULL |
-| {data.default} | Set to the default of the column |
+| {data.default} | Set to the default value of the column |
 | {data.choose} | Choose from a list, for foreign keys, enums and booleans |
-| {data.sql} | Enter SQL instead of a value, such as `now()` |
-| {data.clone} | Add a copy of the row |
+| {data.sql} | Enter an SQL expression such as `now()` |
+| {data.clone} | Clone the row |
 | {data.delete} | Delete the selected rows |
 | {=secondary-z} | Undo the last change |
 
-The context menu can also generate a UUID, and load a cell from a file or save it to one.
+With the context menu, you can generate a UUID, save a cell to a file or load it from a file.
 
 ## Paste from a spreadsheet #paste
 
-Copy cells in Excel or another table and press {=secondary-v}. They fill the table from the selected cell on, and missing rows are added.
+Copy cells in Excel or another program and press {=secondary-v}. The values are pasted from the selected cell on. If there are
+not enough rows, new ones are added.
 
-## Submit
+## Submit changes #submit
 key: run
 
-**Preview Pending Changes** shows the SQL. The green arrow, or {run}, submits it in one transaction.
+Click **Preview Pending Changes** to check the SQL. Click the green arrow or press {run} to submit the changes. All changes
+are submitted in one transaction.
 
 ![The statements for the changes above](edit-preview)
 
-If somebody else has changed one of your cells in the meantime, ripgrip asks which value should win:
+If someone else has changed the same cell since you loaded it, ripgrip asks which value to keep.
 
 ![A cell with two new values](edit-newer)
 
-**Revert Changes** throws away what is not submitted.
+**Revert Changes** discards all changes that you have not submitted.
 
-## What can't be edited #limits
+## Limits
 
-- Views, and results that read from several tables
-- Results without the primary key of their table
-- Computed columns
+You cannot edit:
 
-Tables without a primary key work, as long as ripgrip can tell their rows apart.
+- views and results that read from several tables
+- results without the primary key of the table
+- computed columns
+
+You can edit a table without a primary key if ripgrip can distinguish its rows.

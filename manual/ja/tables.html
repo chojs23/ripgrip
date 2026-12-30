@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>テーブル – ripgripマニュアル</title>
-<meta name="description" content="エクスプローラーでテーブルをダブルクリックすると、行が500行ずつ表示されます。">
+<meta name="description" content="テーブルを開くには、エクスプローラーでテーブルをダブルクリックします。1ページには500行が表示されます。">
 <link rel="alternate" hreflang="en" href="../tables.html">
 <link rel="alternate" hreflang="de" href="../de/tables.html">
 <link rel="alternate" hreflang="es" href="../es/tables.html">
@@ -39,49 +39,49 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
-<h2>データ</h2><ul><li><a href="tables.html" aria-current=page>テーブル</a><ul><li><a href="#filter">フィルターと並べ替え</a></li><li><a href="#pages">ページ</a></li><li><a href="#follow">外部キーをたどる</a></li><li><a href="#panels">長い値と列の多い行</a></li><li><a href="#columns">列</a></li><li><a href="#colors">色</a></li><li><a href="#totals">集計</a></li><li><a href="#reload">再読み込み</a></li></ul></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html" aria-current=page>テーブル</a><ul><li><a href="#filter">フィルターと並べ替え</a></li><li><a href="#pages">ページ</a></li><li><a href="#follow">外部キーの参照先の表示</a></li><li><a href="#panels">値パネルと行の縦表示</a></li><li><a href="#columns">列</a></li><li><a href="#colors">行の色</a></li><li><a href="#totals">集計</a></li><li><a href="#reload">再読み込み</a></li></ul></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>テーブル</h1><p>エクスプローラーでテーブルをダブルクリックすると、行が500行ずつ表示されます。</p>
-</section>
+<section><h1>テーブル</h1>
+<p>テーブルを開くには、エクスプローラーでテーブルをダブルクリックします。1ページには500行が表示されます。</p></section>
 <section id="filter"><h2>フィルターと並べ替え</h2>
-<p><code>WHERE</code>の後ろに、SQLと同じように条件を書きます。列と関数の候補が出ます。時計のボタンには、このテーブルで使った条件が20個まで残っています。</p>
-<picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="候補が出たWHEREの欄" loading="lazy"></picture>
-<p>列名をクリックするとその列で並べ替え、もう一度クリックすると逆順になります。2つ目の列は、<kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd>を押しながらクリックします。</p>
-<p>次の方法が速いこともあります。</p>
-<ul><li>セルを右クリックして<b>この値でフィルター</b>を選ぶと、同じ値の行だけになります。</li><li>列名を右クリックして<b>フィルター…</b>を選ぶと、値の一覧が出ます。</li></ul>
-<picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="列の値と行数" loading="lazy"></picture>
-<p>クエリの結果にもフィルターの欄があります。対象は読み込み済みの行だけです。</p></section>
+<p><code>WHERE</code>欄にSQLの条件を入力します。入力中に、列名と関数名の候補が表示されます。時計のボタンをクリックすると、このテーブルで最近使用した条件が20件まで表示されます。</p>
+<picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="候補が表示されたWHERE欄" loading="lazy"></picture>
+<p>列名をクリックすると、その列で行が並べ替えられます。もう一度クリックすると、順序が逆になります。複数の列で並べ替えるには、<kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd>キーを押しながら次の列名をクリックします。</p>
+<p>右クリックメニューからもフィルターを設定できます。</p>
+<ul><li>同じ値の行だけを表示するには、セルを右クリックし、<b>この値でフィルター</b>を選択します。</li><li>値の一覧から選択するには、列名を右クリックし、<b>フィルター…</b>を選択します。</li></ul>
+<picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="列の値とそれぞれの行数" loading="lazy"></picture>
+<p>クエリの結果にもフィルター欄がありますが、対象は読み込み済みの行だけです。</p></section>
 <section id="pages"><h2>ページ</h2>
-<p>左上の矢印でページを移動します。行数をクリックすると、全体の行数を数えます。1ページの行数は<b>設定</b> &gt; <b>データ</b>で変更します。</p></section>
-<section id="follow"><h2>外部キーをたどる</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p><kbd>F1</kbd>で、外部キーの参照先の行をその場に表示します。<kbd>F4</kbd>で、その行へ移動します。顧客からその注文へ、という逆方向にも使えます。</p>
-<picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="注文の顧客をセルの下に表示" loading="lazy"></picture>
-<p>データベースに外部キーがなければ、自分で追加できます。エクスプローラーでテーブルを右クリックし、<b>仮想外部キーを追加…</b>を選びます。ripgripの中だけの外部キーで、入力候補とER図にも使われます。</p></section>
-<section id="panels"><h2>長い値と列の多い行</h2>
-<p>右上の2つのボタンで、テーブルの横にパネルが開きます。<b>値パネルを表示</b>は、セルの内容をすべて表示します。JSONは改行して、画像は画像として表示します。<b>行を縦に表示</b>は、1行を上から下へ並べます。</p>
-<picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="2行目を縦に表示" loading="lazy"></picture>
-<p><b>行と列を入れ替え</b>は、テーブル全体の縦横を入れ替えます。</p></section>
+<p>ページを移動するには、左上の矢印をクリックします。行数をクリックすると、全体の行数が計算されます。1ページの行数は、<b>設定</b> &gt; <b>データ</b>で変更できます。</p></section>
+<section id="follow"><h2>外部キーの参照先の表示</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
+<p><kbd>F1</kbd>キーを押すと、外部キーの参照先の行がセルの下に表示されます。<kbd>F4</kbd>キーを押すと、参照先のテーブルでその行が開きます。顧客からその顧客の注文を開くなど、逆方向の移動にも使用できます。</p>
+<picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="セルの下に表示された、注文の顧客" loading="lazy"></picture>
+<p>データベースに外部キーがない場合は、エクスプローラーでテーブルを右クリックし、<b>仮想外部キーを追加…</b>を選択します。仮想外部キーは、ripgripにのみ保存されます。入力候補とER図でも使用されます。</p></section>
+<section id="panels"><h2>値パネルと行の縦表示</h2>
+<p>右上のボタンで、2つのパネルを開くことができます。<b>値パネルを表示</b>をクリックすると、選択したセルの値全体が表示されます。JSONは整形され、画像データは画像として表示されます。<b>行を縦に表示</b>をクリックすると、選択した行の列が縦に並んで表示されます。</p>
+<picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="縦に表示した2行目" loading="lazy"></picture>
+<p><b>行と列を入れ替え</b>を選択すると、テーブル全体の行と列が入れ替わります。</p></section>
 <section id="columns"><h2>列</h2>
-<p>列名をドラッグすると移動し、端をドラッグすると幅が変わります。端をダブルクリックすると内容に合わせます。列名の右クリックメニューでは、左に固定したり隠したりできます。配置はテーブルごとに保存されます。</p></section>
-<section id="colors"><h2>色</h2>
-<p>セルを右クリックして<b>行の色</b>を選ぶと、同じ値の行すべてに色が付きます。注文を状態ごとに色分けするときなどに使います。</p>
-<picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="状態ごとに色分けした注文と、選択した4つのセル" loading="lazy"></picture>
-<p>目のボタンのメニューにある<b>数値の大きさで色分け</b>は、数値をヒートマップにします。</p></section>
+<p>列を移動するには、列名をドラッグします。列の端をドラッグすると幅が変わり、ダブルクリックすると内容に合わせて幅が調整されます。列を固定または非表示にするには、列名を右クリックします。これらの設定は、テーブルごとに保存されます。</p></section>
+<section id="colors"><h2>行の色</h2>
+<p>セルを右クリックして<b>行の色</b>を選択すると、同じ値を持つすべての行に色が付きます。</p>
+<picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="状態ごとに色を付けた注文と、選択した4つのセル" loading="lazy"></picture>
+<p>数値の大きさに応じて色を付けるには、目のボタンをクリックし、<b>数値の大きさで色分け</b>を選択します。</p></section>
 <section id="totals"><h2>集計</h2>
-<p>複数のセルを選択すると、ツールバーに個数、合計、平均、最小値、最大値が出ます。</p></section>
+<p>複数のセルを選択すると、個数、合計、平均、最小値、最大値がツールバーに表示されます。</p></section>
 <section id="reload"><h2>再読み込み</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>目のボタンのメニューにある<b>自動更新</b>をオンにすると、数秒ごとに再読み込みします。未反映の変更がある間は待ちます。</p></section>
+<p>テーブルを定期的に再読み込みするには、目のボタンをクリックし、<b>自動更新</b>で間隔を選択します。未反映の変更がある間は、再読み込みは行われません。</p></section>
 <footer><a href="debugger.html" rel="prev">デバッガー</a><a href="editing.html" rel="next">データの編集</a></footer>
 </main>
 </body>

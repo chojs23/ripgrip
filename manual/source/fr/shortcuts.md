@@ -1,13 +1,14 @@
 # Raccourcis clavier
-Les raccourcis par défaut. Vous pouvez tous les changer dans les [réglages](settings#shortcuts).
 
-## Partout
+Cette page répertorie les raccourcis par défaut. Vous pouvez les modifier dans les [réglages](settings#shortcuts).
+
+## Général
 {{shortcuts app}}
 
 ## Éditeur SQL
 {{shortcuts editor}}
 
-: Sous Linux, {=ctrl-shift-up} et {=ctrl-shift-down} déplacent une ligne.
+: Sous Linux, utilisez {=ctrl-shift-up} et {=ctrl-shift-down} pour déplacer une ligne.
 
 ## Tables et résultats
 {{shortcuts grid}}

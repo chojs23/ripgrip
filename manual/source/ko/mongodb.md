@@ -1,20 +1,19 @@
 # MongoDB
-컬렉션은 테이블처럼 보이고, 콘솔에서는 Mongo 셸 명령을 씁니다.
 
 ## 컬렉션
 
-문서 위의 두 칸은 `find`와 `sort`이고 문법도 같습니다. 셀을 수정하고 필드를 추가하거나 삭제한 뒤 [테이블](editing)처럼 반영합니다. 객체나 배열이 든 셀은 값 창에서 열립니다.
+컬렉션은 테이블 형태로 표시됩니다. 위쪽의 두 칸에 `find`와 `sort` 문법으로 조건과 정렬 순서를 입력합니다. 셀을 수정하고 필드를 추가하거나 삭제한 다음 [테이블](editing)과 같은 방법으로 반영합니다. 객체와 배열은 값 창에서 열립니다.
 
-![문서가 다섯 개인 컬렉션](mongodb)
+![조건과 정렬 순서를 지정한 컬렉션](mongodb)
 
-: 레플리카 세트가 아니면 MongoDB에는 트랜잭션이 없습니다. 이때는 변경을 하나씩 차례로 저장합니다.
+: MongoDB는 레플리카 세트에서만 트랜잭션을 지원합니다. 다른 서버에서는 변경 내용이 하나씩 저장됩니다.
 
 ## 콘솔
 
-`db.orders.find({status: "new"}).sort({total: -1})`처럼 이어진 호출을 한 번에 하나씩 실행합니다. `show collections`, `use store` 같은 명령도 됩니다. JavaScript 콘솔은 아니라서 변수와 반복문은 쓸 수 없습니다.
+`db.orders.find({status: "new"}).sort({total: -1})` 같은 Mongo 셸 명령과 `show collections`, `use store` 같은 명령을 실행할 수 있습니다. JavaScript의 변수와 반복문은 지원하지 않습니다.
 
-![집계와 결과](mongodb-console)
+![집계 명령과 결과](mongodb-console)
 
 ## 가져오기와 내보내기
 
-JSON 파일은 `mongoexport`와 같은 형식이라 날짜와 id의 타입이 그대로 남습니다.
+JSON 파일은 `mongoexport`와 같은 형식을 사용하므로 날짜와 id의 타입이 유지됩니다.

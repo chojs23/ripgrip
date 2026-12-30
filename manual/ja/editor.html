@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SQLエディター – ripgripマニュアル</title>
-<meta name="description" content="SQLを書くための入力候補、チェック、ショートカットです。どれもデータベースのテーブルと、サーバーのSQL方言に合わせて動きます。">
+<meta name="description" content="⌃ Space">
 <link rel="alternate" hreflang="en" href="../editor.html">
 <link rel="alternate" hreflang="de" href="../de/editor.html">
 <link rel="alternate" hreflang="es" href="../es/editor.html">
@@ -39,52 +39,53 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html" aria-current=page>SQLエディター</a><ul><li><a href="#completion">入力候補</a></li><li><a href="#templates">テンプレート</a></li><li><a href="#checks">チェックと修正</a></li><li><a href="#look-up">調べる、移動する</a></li><li><a href="#format">整形</a></li><li><a href="#lines">すばやく編集する</a></li><li><a href="#long-scripts">長いスクリプト</a></li></ul></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
-<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html" aria-current=page>SQLエディター</a><ul><li><a href="#completion">入力候補</a></li><li><a href="#templates">テンプレート</a></li><li><a href="#checks">SQLのチェックと修正</a></li><li><a href="#look-up">情報の表示と移動</a></li><li><a href="#format">SQLの整形</a></li><li><a href="#lines">編集のショートカット</a></li><li><a href="#long-scripts">長いスクリプト</a></li></ul></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>SQLエディター</h1><p>SQLを書くための入力候補、チェック、ショートカットです。どれもデータベースのテーブルと、サーバーのSQL方言に合わせて動きます。</p>
+<section><h1>SQLエディター</h1>
 </section>
 <section id="completion"><h2>入力候補</h2><aside><p><kbd class="mac">⌃ Space</kbd><kbd class="pc">Ctrl+Space</kbd></p></aside>
-<p>入力中に候補が出ます。<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>か<kbd>Tab</kbd>で確定し、矢印キーか<kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd>と<kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd>で移動します。</p>
-<picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOINの後に出る結合の候補" loading="lazy"></picture>
-<p>名前とキーワードのほかに、次のものが出ます。</p>
-<ul><li>外部キーから作った結合条件付きのJOIN</li><li>別名とドットの後に、すべての列</li><li><code>INSERT INTO customers</code>の後に、1行分の値</li><li><code>USE</code>の後に、データベース</li></ul></section>
+<p>入力中に候補の一覧が表示されます。矢印キー、または<kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd>キーと<kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd>キーで候補を選択し、<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーまたは<kbd>Tab</kbd>キーで挿入します。</p>
+<picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOINの後に表示された結合の候補" loading="lazy"></picture>
+<p>名前とキーワードのほかに、次の候補が表示されます。</p>
+<ul><li>外部キーに基づく結合句の全体</li><li>別名とドットの後では、すべての列</li><li><code>INSERT INTO customers</code>の後では、1行分の値</li><li><code>USE</code>の後では、データベース名</li></ul></section>
 <section id="templates"><h2>テンプレート</h2><aside><p>コード <i>›</i> SQLテンプレート</p></aside>
-<p><code>sel</code>と入力して候補を選ぶと、<code>SELECT * FROM</code>が入ります。<kbd>Tab</kbd>で次の入力位置に移動します。</p>
+<p>テンプレートは、名前を入力して挿入する定型のSQLです。たとえば、<code>sel</code>と入力すると<code>SELECT * FROM</code>が挿入されます。<kbd>Tab</kbd>キーを押すと、次のプレースホルダーに移動します。</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="テンプレートの一覧" loading="lazy"></picture>
-<p>自分で作るには、SQLを選択して<b>コード</b>メニューの<b>テンプレートとして保存…</b>を選びます。入力位置は<code>${name}</code>と書き、選択したSQLが入る場所は<code>${selected}</code>と書きます。</p>
-<p>名前の後ろに付けて使うテンプレートもあります。<code>orders.from</code>は<code>SELECT * FROM orders</code>に、<code>total.between</code>は条件になります。</p>
-<div class="table"><table><thead><tr><th>付ける場所</th><th>テンプレート</th></tr></thead><tbody><tr><td>テーブル</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>列</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
-<section id="checks"><h2>チェックと修正</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
-<p>問題のある箇所には波線が付きます。存在しない名前、<code>= NULL</code>、<code>WHERE</code>のない<code>DELETE</code>など、チェックは全部で38種類あります。<kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>で修正の候補が出ます。<kbd>F2</kbd>で次の問題に移動します。</p>
-<picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="間違った名前と修正の候補" loading="lazy"></picture>
-<p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>は、問題がない場所でも使えます。<code>*</code>をすべての列に置き換える、サブクエリを<code>WITH</code>に移す、並んだ<code>OR</code>を<code>IN</code>にまとめる、といった書き換えができます。</p>
-<p>チェックは<b>設定</b> &gt; <b>SQLチェック</b>で1つずつオフにできます。開いているタブの問題は、<b>問題</b>パネルに一覧で出ます。</p></section>
-<section id="look-up"><h2>調べる、移動する</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
-<p>名前にマウスを重ねるか<kbd>F1</kbd>を押すと、テーブルの列、列の型、関数の引数などが表示されます。<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>で定義へ移動します。<kbd>F4</kbd>でテーブルのデータを開きます。</p>
-<p><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>で、同じ名前の次の使用箇所に移動します。<kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>では、別名、列、テーブルの名前をSQL文の中でまとめて変更します。データベースの側は変わりません。</p></section>
-<section id="format"><h2>整形</h2><aside><p>コード <i>›</i> SQLを整形</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
+<p>テンプレートを作成するには、SQLを選択し、<b>コード</b>メニューの<b>テンプレートとして保存…</b>を選択します。プレースホルダーは<code>${name}</code>の形式で記述します。<code>${selected}</code>は、選択したテキストに置き換えられます。</p>
+<p>名前の後に続けて入力するテンプレートもあります。<code>orders.from</code>は<code>SELECT * FROM orders</code>に、<code>total.between</code>は<code>total</code>の条件に置き換えられます。</p>
+<div class="table"><table><thead><tr><th>入力する位置</th><th>テンプレート</th></tr></thead><tbody><tr><td>テーブル名の後</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>列名の後</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
+<section id="checks"><h2>SQLのチェックと修正</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
+<p>存在しない名前、<code>= NULL</code>、<code>WHERE</code>のない<code>DELETE</code>などの問題には、下線が表示されます。チェック項目は38個です。<kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>キーを押すと修正候補が表示され、<kbd>F2</kbd>キーを押すと次の問題に移動します。</p>
+<picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="間違った名前と修正候補" loading="lazy"></picture>
+<p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>キーでは、<code>*</code>をすべての列に置き換える、サブクエリを<code>WITH</code>に移動する、複数の<code>OR</code>条件を<code>IN</code>にまとめる、といった書き換えもできます。</p>
+<p>チェック項目は、<b>設定</b> &gt; <b>SQLチェック</b>で個別にオフにできます。開いているタブの問題は、<b>問題</b>パネルに一覧表示されます。</p></section>
+<section id="look-up"><h2>情報の表示と移動</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
+<p>名前にマウスポインターを合わせるか、<kbd>F1</kbd>キーを押すと、テーブルの列、列の型、関数の引数が表示されます。定義に移動するには<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>キーを、テーブルのデータを開くには<kbd>F4</kbd>キーを押します。</p>
+<p><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>キーを押すと、同じ名前の次の使用箇所に移動します。<kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>キーを押すと、SQL文に含まれる別名、列、テーブルの名前を変更できます。データベースは変更されません。</p></section>
+<section id="format"><h2>SQLの整形</h2><aside><p>コード <i>›</i> SQLを整形</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
+<p>選択したSQL文を整形します。何も選択していない場合は、テキスト全体を整形します。</p>
 <pre><code>select id,total from orders where status=<span class="s">'paid'</span> and total&gt;<span class="n">100</span></code></pre>
-<p>これが次のようになります。</p>
+<p>整形後のSQLは次のようになります。</p>
 <pre><code><span class="k">SELECT</span> id, total
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
 <picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="設定の「SQL整形」ページ" loading="lazy"></picture>
-<p>設定項目は19個あります。変更すると、その場で例に反映されます。</p></section>
-<section id="lines"><h2>すばやく編集する</h2>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>行または選択範囲を複製</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>行を削除</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>行を移動</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>行をコメントにする、または元に戻す</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>次の同じ語も選択し、複数のカーソルで編集</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>矩形選択</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>選択範囲を語、条件、句、SQL文の単位で広げる、狭める</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>選択範囲を<code>coalesce( )</code>や<code>CASE</code>などで囲む</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>以前コピーしたものを貼り付け</td></tr></tbody></table></div></section>
+<p>整形の方法は、<b>設定</b> &gt; <b>SQL整形</b>で変更できます。オプションは19個あり、変更の結果をページ内の例で確認できます。</p></section>
+<section id="lines"><h2>編集のショートカット</h2>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>行または選択範囲を複製</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>行を削除</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>行を上または下に移動</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>行をコメント化、またはコメントを解除</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>次にある同じ単語を選択に追加</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>矩形選択</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>選択範囲を拡大または縮小</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>選択範囲を<code>coalesce( )</code>や<code>CASE</code>などで囲む</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>クリップボードの履歴から貼り付け</td></tr></tbody></table></div></section>
 <section id="long-scripts"><h2>長いスクリプト</h2>
-<p><kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd>で、スクリプトのSQL文を一覧にします。<kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd>で次のSQL文に移動します。行の横の矢印をクリックすると折りたたみます。<code>-- region</code>から<code>-- endregion</code>までの行は、まとめて折りたためます。</p></section>
+<p><kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd>キーを押すと、スクリプト内のSQL文が一覧表示されます。<kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd>キーを押すと、次のSQL文に移動します。SQL文を折りたたむには、行の横の矢印をクリックします。<code>-- region</code>と<code>-- endregion</code>の間の行は、まとめて折りたたむことができます。</p></section>
 <footer><a href="console.html" rel="prev">クエリコンソール</a><a href="plans.html" rel="next">実行計画</a></footer>
 </main>
 </body>

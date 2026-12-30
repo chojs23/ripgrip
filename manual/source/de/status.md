@@ -1,29 +1,28 @@
 # Serverstatus
-Was der Server gerade tut, wer verbunden ist und wer auf wen wartet.
 
 ## Übersicht
 where: Rechtsklick auf eine Datenquelle > Status anzeigen
 
-Die Zahlen und die Liste darunter werden alle 5 Sekunden neu geladen. Der Knopf mit der Uhr schaltet das ab.
+Der Status wird alle 5 Sekunden aktualisiert. Um die Aktualisierung auszuschalten, klicken Sie auf das Uhrsymbol.
 
 ![Der Status eines PostgreSQL-Servers](status)
 
-| Datenbank | Was Sie sehen |
+| Datenbank | Inhalt |
 | --- | --- |
-| PostgreSQL, MySQL und Verwandte, SQL Server | Sitzungen, Sperren, aufwendigste Anweisungen |
+| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sitzungen, Sperren, langsamste Anweisungen |
 | Redis | Speicher, Clients, langsame Befehle |
 | MongoDB | Laufende Operationen |
-| SQLite | Größe und Einstellungen der Datei |
-| DynamoDB | Tabellen, Indizes und ihre Kapazität |
+| SQLite | Dateigröße und Einstellungen |
+| DynamoDB | Tabellen, Indizes und Kapazität |
 
-## Eine Abfrage stoppen
+## Abfrage stoppen oder Sitzung trennen
 
-Wählen Sie eine Sitzung aus. Der erste Knopf rechts stoppt ihre Abfrage, der zweite schließt die ganze Verbindung. ripgrip zeigt, wem die Sitzung gehört, und fragt vorher.
+Wählen Sie die Sitzung aus. Mit der ersten Schaltfläche rechts stoppen Sie die Abfrage, mit der zweiten trennen Sie die Verbindung. Bevor der Befehl ausgeführt wird, zeigt ripgrip die Sitzung an und fragt nach.
 
-: Nicht bei schreibgeschützten Datenquellen. Bei SQL Server lässt sich nur die Verbindung schließen.
+: Bei schreibgeschützten Datenquellen ist das nicht möglich. Bei SQL Server können Sie nur die Verbindung trennen.
 
 ## Sperren
 
-Jede Zeile ist eine Sitzung, die wartet oder auf die andere warten. Im Bild wartet die zweite Sitzung auf die erste und die dritte auf die zweite. Zu prüfen ist also die erste.
+Die Liste zeigt die Sitzungen, die auf eine Sperre warten, und die Sitzungen, die diese Sperre halten. Im Bild wartet die zweite Sitzung auf die erste und die dritte Sitzung auf die zweite.
 
-![Wer auf wen wartet](locks)
+![Wartende Sitzungen und die Sitzungen, auf die sie warten](locks)

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Depurador – Manual de ripgrip</title>
-<meta name="description" content="Ejecuta una función PL/pgSQL paso a paso y muestra sus variables.">
+<meta name="description" content="Con el depurador puede ejecutar funciones, procedimientos y triggers de PL/pgSQL línea por línea y comprobar sus variables.">
 <link rel="alternate" hreflang="en" href="../debugger.html">
 <link rel="alternate" hreflang="de" href="../de/debugger.html">
 <link rel="alternate" hreflang="fr" href="../fr/debugger.html">
@@ -39,33 +39,33 @@
 <input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
 <div id="nav-pages">
-<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html" aria-current=page>Depurador</a><ul><li><a href="#prepare">Antes de la primera vez</a></li><li><a href="#debug">Depurar una rutina</a></li></ul></li></ul>
-<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html" aria-current=page>Depurador</a><ul><li><a href="#prepare">Requisitos</a></li><li><a href="#debug">Depurar una rutina</a></li></ul></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Depurador</h1><p>Ejecuta una función PL/pgSQL paso a paso y muestra sus variables.</p>
-</section>
-<section id="prepare"><h2>Antes de la primera vez</h2>
+<section><h1>Depurador</h1>
+<p>Con el depurador puede ejecutar funciones, procedimientos y triggers de PL/pgSQL línea por línea y comprobar sus variables.</p></section>
+<section id="prepare"><h2>Requisitos</h2>
 <p class="for">PostgreSQL</p>
-<p>El servidor necesita la extensión <code>pldbgapi</code>, y normalmente hay que ser superusuario:</p>
+<p>El servidor necesita la extensión <code>pldbgapi</code>. Para instalarla suelen ser necesarios permisos de superusuario.</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
-<p>Viene con muchos instaladores, pero no con la mayoría de las bases de datos en la nube.</p></section>
+<p>La mayoría de los instaladores de PostgreSQL incluyen la extensión. La mayoría de las bases de datos en la nube no la admiten.</p></section>
 <section id="debug"><h2>Depurar una rutina</h2><aside><p>Clic derecho en una rutina <i>›</i> Depurar</p><p><kbd>F9</kbd></p></aside>
 <ol><li>Haga clic junto a un número de línea para poner un punto de interrupción.</li><li>Revise el SQL que llama a la rutina y complete los argumentos. Para un trigger, escriba una sentencia que lo active.</li><li>Pulse <kbd>F9</kbd>.</li></ol>
-<p>Se detiene en el primer punto de interrupción. Debajo están las variables y la pila de llamadas, y se puede dar otro valor a una variable.</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Línea siguiente</td></tr><tr><td><kbd>F7</kbd></td><td>Entrar en la rutina que llama esta línea</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Volver a salir de ella</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Seguir hasta el cursor</td></tr><tr><td><kbd>F9</kbd></td><td>Seguir hasta el próximo punto de interrupción</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Detener</td></tr></tbody></table></div>
-<p>Con <b>Deshacer los cambios al terminar</b> se hace rollback de todo lo que escribió la rutina.</p>
-<p class="note">Las variables de tipo record no se muestran. Un procedimiento con su propio <code>COMMIT</code> no se puede ejecutar con esa opción.</p></section>
-<footer><a href="safe-changes.html" rel="prev">Cambios seguros</a><a href="tables.html" rel="next">Tablas</a></footer>
+<p>La rutina se detiene en el primer punto de interrupción. Debajo se muestran las variables y la pila de llamadas. Los valores de las variables se pueden cambiar.</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Ir a la línea siguiente</td></tr><tr><td><kbd>F7</kbd></td><td>Entrar en la rutina llamada</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Salir de la rutina</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Ejecutar hasta el cursor</td></tr><tr><td><kbd>F9</kbd></td><td>Ejecutar hasta el siguiente punto de interrupción</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Detener</td></tr></tbody></table></div>
+<p>Si marca <b>Deshacer los cambios al terminar</b>, se hace rollback de todos los cambios realizados por la rutina.</p>
+<p class="note">Las variables de tipo record no se muestran. Los procedimientos que contienen <code>COMMIT</code> no se pueden ejecutar con la opción de deshacer.</p></section>
+<footer><a href="safe-changes.html" rel="prev">Confirmar y deshacer cambios</a><a href="tables.html" rel="next">Tablas</a></footer>
 </main>
 </body>
 </html>

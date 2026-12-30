@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fenster, Tabs und Teilungen – ripgrip-Handbuch</title>
-<meta name="description" content="Wie Sie Ihre Arbeit anordnen.">
+<title>Fenster, Tabs und Panels – ripgrip-Handbuch</title>
+<meta name="description" content="⇧⌘] ⇧⌘[ ⌃ Tab">
 <link rel="alternate" hreflang="en" href="../window.html">
 <link rel="alternate" hreflang="es" href="../es/window.html">
 <link rel="alternate" hreflang="fr" href="../fr/window.html">
@@ -39,38 +39,38 @@
 <input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
 <div id="nav-pages">
-<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Grundlagen</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Änderungen bestätigen und zurücknehmen</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Spaltenübersicht</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
 <h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
-<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbankprüfung</a></li></ul>
 <h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>Die App</h2><ul><li><a href="window.html" aria-current=page>Fenster, Tabs und Teilungen</a><ul><li><a href="#tabs">Tabs</a></li><li><a href="#splits">Teilungen</a></li><li><a href="#windows">Mehrere Fenster</a></li><li><a href="#panels">Panels</a></li><li><a href="#focus">Weniger Ablenkung</a></li></ul></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html" aria-current=page>Fenster, Tabs und Panels</a><ul><li><a href="#tabs">Tabs</a></li><li><a href="#splits">Fenster teilen</a></li><li><a href="#windows">Tab in neuem Fenster öffnen</a></li><li><a href="#panels">Panels</a></li><li><a href="#focus">Fokusmodus und Zoom</a></li></ul></li><li><a href="search.html">Suche</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
 <h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
 <p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Fenster, Tabs und Teilungen</h1><p>Wie Sie Ihre Arbeit anordnen.</p>
+<section><h1>Fenster, Tabs und Panels</h1>
 </section>
 <section id="tabs"><h2>Tabs</h2><aside><p><kbd class="mac">⇧⌘]</kbd><kbd class="pc">Ctrl+Page Down</kbd> <kbd class="mac">⇧⌘[</kbd><kbd class="pc">Ctrl+Page Up</kbd> <kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd></p></aside>
-<p>Tabs verschieben Sie mit der Maus. Im Kontextmenü können Sie einen anheften, dann bleibt er offen, wenn Sie die anderen schließen. <kbd class="mac">⇧⌘T</kbd><kbd class="pc">Ctrl+Shift+T</kbd> holt den zuletzt geschlossenen Tab zurück.</p>
-<p><kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd> wechselt zwischen den letzten Tabs, so wie Ihr System zwischen Programmen wechselt.</p>
-<picture><source srcset="images/switcher-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/switcher.webp" width="680" height="190" alt="Der Umschalter mit drei Tabellen" loading="lazy"></picture>
-<p>Beim nächsten Start von ripgrip sind die Tabs wieder da.</p></section>
-<section id="splits"><h2>Teilungen</h2><aside><p>Fenster <i>›</i> Teilen</p></aside>
-<p>Ziehen Sie einen Tab an den Rand des Fensters, um es zu teilen. <b>Rechts teilen</b> zeigt denselben Tab zweimal, zum Beispiel Anfang und Ende eines langen Skripts.</p>
+<p>Sie können die Reihenfolge der Tabs ändern, indem Sie einen Tab an eine andere Position ziehen. Damit ein Tab geöffnet bleibt, wenn Sie die anderen schließen, klicken Sie mit der rechten Maustaste darauf und heften Sie ihn an. <kbd class="mac">⇧⌘T</kbd><kbd class="pc">Ctrl+Shift+T</kbd> öffnet den zuletzt geschlossenen Tab wieder.</p>
+<p>Mit <kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd> wechseln Sie zwischen den zuletzt verwendeten Tabs.</p>
+<picture><source srcset="images/switcher-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/switcher.webp" width="680" height="190" alt="Liste der zuletzt verwendeten Tabs mit drei Tabellen" loading="lazy"></picture>
+<p>Beim nächsten Start von ripgrip werden die geöffneten Tabs wiederhergestellt.</p></section>
+<section id="splits"><h2>Fenster teilen</h2><aside><p>Fenster <i>›</i> Teilen</p></aside>
+<p>Um das Fenster zu teilen, ziehen Sie einen Tab an den gewünschten Rand des Fensters. <b>Rechts teilen</b> zeigt denselben Tab auf beiden Seiten an.</p>
 <picture><source srcset="images/split-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/split.webp" width="1212" height="420" alt="Eine Konsole neben einer Tabelle" loading="lazy"></picture></section>
-<section id="windows"><h2>Mehrere Fenster</h2><aside><p>Fenster <i>›</i> Tab in neuem Fenster öffnen</p><p><kbd class="mac">⇧F4</kbd><kbd class="pc">Shift+F4</kbd></p></aside>
-<p>Ziehen Sie einen Tab aus dem Fenster heraus, dann bekommt er ein eigenes, zum Beispiel auf dem zweiten Bildschirm.</p></section>
+<section id="windows"><h2>Tab in neuem Fenster öffnen</h2><aside><p>Fenster <i>›</i> Tab in neuem Fenster öffnen</p><p><kbd class="mac">⇧F4</kbd><kbd class="pc">Shift+F4</kbd></p></aside>
+<p>Ziehen Sie einen Tab aus dem Fenster heraus, um ihn in einem neuen Fenster zu öffnen.</p></section>
 <section id="panels"><h2>Panels</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd> <kbd class="mac">⌘2</kbd><kbd class="pc">Ctrl+2</kbd> <kbd class="mac">⌘6</kbd><kbd class="pc">Ctrl+6</kbd> <kbd class="mac">⌘7</kbd><kbd class="pc">Ctrl+7</kbd> <kbd class="mac">⌘8</kbd><kbd class="pc">Ctrl+8</kbd></p></aside>
-<p>Die Knöpfe am linken und rechten Rand öffnen die Panels. <kbd class="mac">⇧⌘F12</kbd><kbd class="pc">Ctrl+Shift+F12</kbd> blendet alle aus und wieder ein.</p>
-<div class="table"><table><thead><tr><th>Panel</th><th>Inhalt</th></tr></thead><tbody><tr><td><b>Datenbanken</b></td><td>Datenquellen und ihre Tabellen</td></tr><tr><td><b>Dateien</b></td><td>Ordner mit Ihren Skripten</td></tr><tr><td><b>Lesezeichen</b></td><td>Stellen, die Sie markiert haben</td></tr><tr><td><b>Probleme</b></td><td>Was im offenen Skript nicht stimmt</td></tr><tr><td><b>Struktur</b></td><td>Die Anweisungen des Skripts oder die Spalten der Tabelle</td></tr><tr><td><b>Datenbankausgabe</b></td><td>Ausgabe und Ergebnisse</td></tr><tr><td><b>Benachrichtigungen</b></td><td>Frühere Meldungen</td></tr></tbody></table></div></section>
-<section id="focus"><h2>Weniger Ablenkung</h2><aside><p>Ansicht <i>›</i> Fokusmodus</p></aside>
-<p><b>Fokusmodus</b> füllt den Bildschirm mit Ihren Tabs und blendet den Rest aus. <b>Präsentationsmodus</b> macht außerdem alles größer.</p>
-<p><kbd class="mac">⌃⌥=</kbd><kbd class="pc">Alt+Shift+=</kbd> und <kbd class="mac">⌃⌥-</kbd><kbd class="pc">Alt+Shift+-</kbd> ändern die Größe von allem, <kbd class="mac">⌃⇧.</kbd><kbd class="pc">Ctrl+Shift+.</kbd> und <kbd class="mac">⌃⇧,</kbd><kbd class="pc">Ctrl+Shift+,</kbd> nur die von SQL und Daten.</p></section>
-<footer><a href="dynamodb.html" rel="prev">DynamoDB</a><a href="search.html" rel="next">Suchen</a></footer>
+<p>Panels öffnen Sie mit den Schaltflächen am linken und rechten Rand des Fensters. <kbd class="mac">⇧⌘F12</kbd><kbd class="pc">Ctrl+Shift+F12</kbd> blendet alle Panels aus. Wenn Sie die Tasten erneut drücken, werden die Panels wieder eingeblendet.</p>
+<div class="table"><table><thead><tr><th>Panel</th><th>Inhalt</th></tr></thead><tbody><tr><td><b>Datenbanken</b></td><td>Datenquellen und Tabellen</td></tr><tr><td><b>Dateien</b></td><td>Hinzugefügte Ordner</td></tr><tr><td><b>Lesezeichen</b></td><td>Zeilen und Tabs mit Lesezeichen</td></tr><tr><td><b>Probleme</b></td><td>Probleme im geöffneten Skript</td></tr><tr><td><b>Struktur</b></td><td>Anweisungen des Skripts oder Spalten der Tabelle</td></tr><tr><td><b>Datenbankausgabe</b></td><td>Ausgabe und Abfrageergebnisse</td></tr><tr><td><b>Benachrichtigungen</b></td><td>Frühere Meldungen</td></tr></tbody></table></div></section>
+<section id="focus"><h2>Fokusmodus und Zoom</h2><aside><p>Ansicht <i>›</i> Fokusmodus</p></aside>
+<p>Im <b>Fokusmodus</b> werden nur die Tabs angezeigt, und das Fenster füllt den gesamten Bildschirm aus. Der <b>Präsentationsmodus</b> vergrößert zusätzlich die Darstellung.</p>
+<p><kbd class="mac">⌃⌥=</kbd><kbd class="pc">Alt+Shift+=</kbd> und <kbd class="mac">⌃⌥-</kbd><kbd class="pc">Alt+Shift+-</kbd> ändern die Größe des gesamten Fensterinhalts, <kbd class="mac">⌃⇧.</kbd><kbd class="pc">Ctrl+Shift+.</kbd> und <kbd class="mac">⌃⇧,</kbd><kbd class="pc">Ctrl+Shift+,</kbd> nur die Schriftgröße von SQL und Daten.</p></section>
+<footer><a href="dynamodb.html" rel="prev">DynamoDB</a><a href="search.html" rel="next">Suche</a></footer>
 </main>
 </body>
 </html>

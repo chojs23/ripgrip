@@ -1,56 +1,55 @@
 # Glossary
-Words that this manual and ripgrip use.
 
 Attached folder
-: A folder of your computer that is shown in the panel [Files](files#folders).
+: A folder on your computer that is shown in the [Files](files#folders) panel.
 
 Console
-: A text with SQL that belongs to a data source and is saved by itself. See [Query console](console).
+: A saved text with SQL that belongs to a data source. See [Query console](console).
 
 Data source
 : A saved connection to a database. See [Data sources](data-sources).
 
 DDL
-: The SQL that creates a table, view or other object. DDL stands for data definition language.
+: Data definition language. The SQL that creates tables, views and other objects.
 
 Dialect
-: The kind of SQL that a database speaks. ripgrip chooses it by the data source.
+: The variant of SQL that a database uses. ripgrip selects it from the type of the data source.
 
 Joined data source
-: A data source that reads from several others [in one query](data-sources#joined).
+: A data source that reads from [several other data sources](data-sources#joined) in one query.
 
 Lock
-: What a session holds on a table or row so that others don't change it at the same time. See [Locks](status#locks).
+: Prevents other sessions from changing a table or row at the same time. See [Locks](status#locks).
 
 MCP
-: Model Context Protocol, the way in which AI tools use other programs. See [MCP server](mcp).
+: Model Context Protocol. A protocol that AI tools use to access other programs. See [MCP server](mcp).
 
 Parameter
-: A gap in a query, such as `:name`, that ripgrip asks for [when it runs](console#parameters).
+: A placeholder in a query, such as `:name`. You enter its value [when you run the query](console#parameters).
 
 Pending changes
-: Edits in a table that you have not [submitted](editing#submit) yet.
+: Changes to a table that you have not [submitted](editing#submit) yet.
 
 Plan
-: The steps that a server takes to answer a query. See [Query plans](plans).
+: The steps in which the server executes a query. See [Query plans](plans).
 
 Schema
-: A named group of tables in a database. In MySQL, schema and database are the same.
+: A named group of tables in a database. In MySQL, a schema is the same as a database.
 
 Session
-: One connection to the server, with its own settings, temporary tables and transaction.
+: A connection to the server with its own settings, temporary tables and transaction.
 
 Statement
-: One complete command in SQL, up to its semicolon.
+: A complete SQL command that ends with a semicolon.
 
 Submit
-: To write all pending changes to the database.
+: Save the pending changes in the database.
 
 Template
-: A piece of SQL with gaps that you insert by [a short name](editor#templates).
+: A piece of SQL with placeholders that you insert by [its name](editor#templates).
 
 Transaction
-: Several statements that take effect together or not at all.
+: A group of statements that are committed or rolled back together.
 
 Virtual foreign key
-: A link between two tables that [only ripgrip knows](tables#follow).
+: A link between two tables that is saved [only in ripgrip](tables#follow).

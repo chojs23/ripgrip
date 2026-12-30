@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tables and schemas – ripgrip manual</title>
-<meta name="description" content="Create and change the structure in a dialog, and see the SQL before it runs.">
+<meta name="description" content="Right-click a table › Modify Table">
 <link rel="alternate" hreflang="de" href="de/schemas.html">
 <link rel="alternate" hreflang="es" href="es/schemas.html">
 <link rel="alternate" hreflang="fr" href="fr/schemas.html">
@@ -39,32 +39,32 @@
 <input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Nothing found" hidden></div>
 <div id="nav-pages">
-<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
-<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
-<h2>Structure</h2><ul><li><a href="schemas.html" aria-current=page>Tables and schemas</a><ul><li><a href="#modify">Change a table</a></li><li><a href="#drop">Rename, empty and drop</a></li><li><a href="#routines">Views and routines</a></li><li><a href="#locks">Before a large table is changed</a></li></ul></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
+<h2>Basics</h2><ul><li><a href="start.html">Getting started</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Confirming and undoing changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and column summary</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html" aria-current=page>Tables and schemas</a><ul><li><a href="#modify">Modify a table</a></li><li><a href="#drop">Rename, truncate and drop</a></li><li><a href="#routines">Views and routines</a></li><li><a href="#locks">Changes to large tables</a></li></ul></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
 <h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
 <h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Windows, tabs and panels</a></li><li><a href="search.html">Search</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
 <h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
 <p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Tables and schemas</h1><p>Create and change the structure in a dialog, and see the SQL before it runs.</p>
+<section><h1>Tables and schemas</h1>
 </section>
-<section id="modify"><h2>Change a table</h2><aside><p>Right-click a table <i>›</i> Modify Table</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>Columns, indexes and foreign keys each have a tab. The SQL at the bottom always shows the difference to the table as it is now. <b>New Table…</b> in the menu of a schema opens the same dialog.</p>
+<section id="modify"><h2>Modify a table</h2><aside><p>Right-click a table <i>›</i> Modify Table</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
+<p>You can change columns, indexes and foreign keys on separate tabs. The SQL for the changes is shown at the bottom. To create a table, right-click a schema and choose <b>New Table</b>. The same dialog opens.</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="A new column, and the statement that adds it" loading="lazy"></picture>
-<p>SQLite can't change every part of a table. Where it can't, ripgrip creates a new table, copies the rows and swaps the two.</p></section>
-<section id="drop"><h2>Rename, empty and drop</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>These show their SQL too, and ask before they run. To drop several objects, select them first. ripgrip finds an order that the foreign keys allow.</p></section>
+<p>SQLite cannot change every part of an existing table. In this case, ripgrip creates a new table, copies the rows and replaces the old table.</p></section>
+<section id="drop"><h2>Rename, truncate and drop</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
+<p>ripgrip shows the SQL and asks before it runs. To drop several objects, select all of them first. They are dropped in the order that the foreign keys require.</p></section>
 <section id="routines"><h2>Views and routines</h2>
-<p><b>New View in Console</b> starts a console with a template. <b>Call in Console</b> writes the call of a routine, and asks for its arguments when you run it.</p>
-<p>To change a view or routine, open its DDL with <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>, choose <b>DDL to Console</b> and run the new version.</p></section>
-<section id="locks"><h2>Before a large table is changed</h2>
-<p>If a change would keep others waiting, ripgrip <a href="safe-changes.html#risky">asks first</a>.</p></section>
+<p><b>New View in Console</b> opens a console with a statement that creates a view. <b>Call in Console</b> creates a statement that calls the routine. ripgrip asks for the arguments when you run it.</p>
+<p>To change a view or routine, press <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> to open its DDL and choose <b>DDL to Console</b>. Then edit and run the statement.</p></section>
+<section id="locks"><h2>Changes to large tables</h2>
+<p>ripgrip shows a <a href="safe-changes.html#risky">warning</a> before it runs a change that would block other users.</p></section>
 <footer><a href="test-data.html" rel="prev">Test data</a><a href="compare.html" rel="next">Compare</a></footer>
 </main>
 </body>

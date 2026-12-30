@@ -1,30 +1,31 @@
 # Tables and schemas
-Create and change the structure in a dialog, and see the SQL before it runs.
 
-## Change a table #modify
+## Modify a table #modify
 where: Right-click a table > Modify Table
 key: explorer.modify
 
-Columns, indexes and foreign keys each have a tab. The SQL at the bottom always shows the difference to the table as it is now.
-**New Table…** in the menu of a schema opens the same dialog.
+You can change columns, indexes and foreign keys on separate tabs. The SQL for the changes is shown at the bottom. To create
+a table, right-click a schema and choose **New Table…**. The same dialog opens.
 
 ![A new column, and the statement that adds it](modify-table)
 
-SQLite can't change every part of a table. Where it can't, ripgrip creates a new table, copies the rows and
-swaps the two.
+SQLite cannot change every part of an existing table. In this case, ripgrip creates a new table, copies the rows and replaces
+the old table.
 
-## Rename, empty and drop #drop
+## Rename, truncate and drop #drop
 key: explorer.rename explorer.drop
 
-These show their SQL too, and ask before they run. To drop several objects, select them first. ripgrip finds an order that
-the foreign keys allow.
+ripgrip shows the SQL and asks before it runs. To drop several objects, select all of them first. They are dropped in the
+order that the foreign keys require.
 
 ## Views and routines #routines
 
-**New View in Console** starts a console with a template. **Call in Console** writes the call of a routine, and asks for its arguments when you run it.
+**New View in Console** opens a console with a statement that creates a view. **Call in Console** creates a statement that calls
+the routine. ripgrip asks for the arguments when you run it.
 
-To change a view or routine, open its DDL with {explorer.ddl}, choose **DDL to Console** and run the new version.
+To change a view or routine, press {explorer.ddl} to open its DDL and choose **DDL to Console**. Then edit and run the
+statement.
 
-## Before a large table is changed #locks
+## Changes to large tables #locks
 
-If a change would keep others waiting, ripgrip [asks first](safe-changes#risky).
+ripgrip shows a [warning](safe-changes#risky) before it runs a change that would block other users.

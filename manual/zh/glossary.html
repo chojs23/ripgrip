@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>术语表 – ripgrip 手册</title>
-<meta name="description" content="本手册和 ripgrip 中使用的词语。">
+<meta name="description" content="术语表">
 <link rel="alternate" hreflang="en" href="../glossary.html">
 <link rel="alternate" hreflang="de" href="../de/glossary.html">
 <link rel="alternate" hreflang="es" href="../es/glossary.html">
@@ -39,21 +39,21 @@
 <input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
-<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
 <h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html" aria-current=page>术语表</a></li></ul>
 <p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>术语表</h1><p>本手册和 ripgrip 中使用的词语。</p>
-<dl><dt id="ddl">DDL</dt><dd>创建表、视图等对象的 SQL，是数据定义语言（data definition language）的缩写。</dd><dt id="mcp">MCP</dt><dd>Model Context Protocol，AI 工具使用其他程序的方式。见 <a href="mcp.html">MCP 服务器</a>。</dd><dt id="schema">Schema</dt><dd>数据库中一组有名称的表。在 MySQL 中，Schema 就是数据库。</dd><dt id="parameter">参数</dt><dd>查询中的空位，例如 <code>:name</code>，<a href="console.html#parameters">运行时</a>由 ripgrip 询问具体的值。</dd><dt id="pending-changes">待写入的更改</dt><dd>在表中做过、但还没有<a href="editing.html#submit">写入</a>的更改。</dd><dt id="dialect">方言</dt><dd>某种数据库使用的 SQL。ripgrip 根据数据源来选择。</dd><dt id="session">会话</dt><dd>与服务器的一个连接，有自己的设置、临时表和事务。</dd><dt id="console">控制台</dt><dd>属于某个数据源、会自动保存的 SQL 文本。见<a href="console.html">查询控制台</a>。</dd><dt id="joined-data-source">联合数据源</dt><dd>用<a href="data-sources.html#joined">一条查询</a>读取其他多个数据源的数据源。</dd><dt id="template">模板</dt><dd>带有空位的 SQL 片段，通过<a href="editor.html#templates">简称</a>插入。</dd><dt id="transaction">事务</dt><dd>一起生效或一起不生效的多条语句。</dd><dt id="data-source">数据源</dt><dd>保存下来的数据库连接。见<a href="data-sources.html">数据源</a>。</dd><dt id="lock">锁</dt><dd>会话在表或行上持有的标记，防止其他会话同时更改。见<a href="status.html#locks">锁</a>。</dd><dt id="attached-folder">添加的文件夹</dt><dd>显示在<a href="files.html#folders">文件列表</a>面板中的本机文件夹。</dd><dt id="submit">写入</dt><dd>将所有待写入的更改保存到数据库。</dd><dt id="virtual-foreign-key">虚拟外键</dt><dd>两张表之间<a href="tables.html#follow">只有 ripgrip 知道</a>的关联。</dd><dt id="statement">语句</dt><dd>一条完整的 SQL 命令，到分号为止。</dd><dt id="plan">执行计划</dt><dd>服务器为得到查询结果所执行的步骤。见<a href="plans.html">执行计划</a>。</dd></dl></section>
+<section><h1>术语表</h1>
+<dl><dt id="ddl">DDL</dt><dd>数据定义语言（data definition language），即用于创建表、视图和其他对象的 SQL。</dd><dt id="mcp">MCP</dt><dd>Model Context Protocol，AI 工具用于访问其他程序的协议。请参阅 <a href="mcp.html">MCP 服务器</a>。</dd><dt id="schema">Schema</dt><dd>数据库中表的命名分组。在 MySQL 中，Schema 与数据库相同。</dd><dt id="parameter">参数</dt><dd>查询中的占位符，例如 <code>:name</code>。参数值在<a href="console.html#parameters">运行查询时</a>输入。</dd><dt id="pending-changes">待写入的更改</dt><dd>对表所做的、尚未<a href="editing.html#submit">写入</a>的更改。</dd><dt id="dialect">方言</dt><dd>数据库所使用的 SQL 变体。ripgrip 根据数据源的类型选择方言。</dd><dt id="session">会话</dt><dd>与服务器的连接，具有自己的设置、临时表和事务。</dd><dt id="console">控制台</dt><dd>属于某个数据源的已保存 SQL 文本。请参阅<a href="console.html">查询控制台</a>。</dd><dt id="joined-data-source">联合数据源</dt><dd>可在一条查询中读取<a href="data-sources.html#joined">多个其他数据源</a>的数据源。</dd><dt id="template">模板</dt><dd>包含占位符的一段 SQL，通过输入<a href="editor.html#templates">模板名称</a>插入。</dd><dt id="transaction">事务</dt><dd>一起提交或一起回滚的一组语句。</dd><dt id="data-source">数据源</dt><dd>已保存的数据库连接。请参阅<a href="data-sources.html">数据源</a>。</dd><dt id="lock">锁</dt><dd>防止其他会话同时更改表或行的机制。请参阅<a href="status.html#locks">锁</a>。</dd><dt id="attached-folder">添加的文件夹</dt><dd>显示在<a href="files.html#folders">文件列表</a>面板中的本机文件夹。</dd><dt id="submit">写入</dt><dd>将待写入的更改保存到数据库。</dd><dt id="virtual-foreign-key">虚拟外键</dt><dd><a href="tables.html#follow">只保存在 ripgrip 中</a>的两张表之间的关联。</dd><dt id="statement">语句</dt><dd>以分号结尾的一条完整 SQL 命令。</dd><dt id="plan">执行计划</dt><dd>服务器执行查询的步骤。请参阅<a href="plans.html">执行计划</a>。</dd></dl></section>
 <footer><a href="databases.html" rel="prev">支持的数据库</a></footer>
 </main>
 </body>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sources de données – Manuel de ripgrip</title>
-<meta name="description" content="Une source de données est une connexion enregistrée : où se trouve la base, qui se connecte et avec quelles précautions.">
+<meta name="description" content="Une source de données est une connexion enregistrée à une base de données.">
 <link rel="alternate" hreflang="en" href="../data-sources.html">
 <link rel="alternate" hreflang="de" href="../de/data-sources.html">
 <link rel="alternate" hreflang="es" href="../es/data-sources.html">
@@ -39,50 +39,52 @@
 <input id="nav-search" type="search" placeholder="Rechercher" aria-label="Rechercher dans le manuel" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="Aucun résultat" hidden></div>
 <div id="nav-pages">
-<h2>Pour commencer</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html" aria-current=page>Sources de données</a><ul><li><a href="#add-one">En ajouter une</a></li><li><a href="#ssh">SSH et TLS</a></li><li><a href="#options">Options</a></li><li><a href="#several-databases-of-one-server">Plusieurs bases sur un serveur</a></li><li><a href="#joined">Interroger plusieurs sources à la fois</a></li><li><a href="#aws">Bases de données dans AWS</a></li><li><a href="#folders-and-order">Dossiers et ordre</a></li></ul></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Modifier sans risque</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
-<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modifier les données</a></li><li><a href="charts.html">Graphiques, cartes et résumés</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
-<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparer</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
-<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification d’une base</a></li></ul>
+<h2>Prise en main</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html" aria-current=page>Sources de données</a><ul><li><a href="#add-a-data-source">Ajout d’une source de données</a></li><li><a href="#ssh">SSH et TLS</a></li><li><a href="#options">Options</a></li><li><a href="#several-databases-on-one-server">Plusieurs bases de données sur un serveur</a></li><li><a href="#joined">Requêtes sur plusieurs sources de données</a></li><li><a href="#aws">Bases de données dans AWS</a></li><li><a href="#folders-and-order">Dossiers et ordre</a></li></ul></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Confirmation et annulation des modifications</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
+<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modification des données</a></li><li><a href="charts.html">Graphiques, cartes et résumé de colonne</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparaison</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
+<h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification de la base de données</a></li></ul>
 <h2>Autres bases de données</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>L’application</h2><ul><li><a href="window.html">Fenêtre, onglets et volets</a></li><li><a href="search.html">Rechercher</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
-<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
+<h2>L’application</h2><ul><li><a href="window.html">Fenêtres, onglets et panneaux</a></li><li><a href="search.html">Recherche</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
+<h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases de données prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
 <p class="switch">Raccourcis pour <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
 </div>
 </nav>
 <main id="main-text">
-<section><h1>Sources de données</h1><p>Une source de données est une connexion enregistrée : où se trouve la base, qui se connecte et avec quelles précautions.</p>
-<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="La fenêtre des sources de données, page Général" loading="lazy"></picture></section>
-<section id="add-one"><h2>En ajouter une</h2><aside><p>Fichier <i>›</i> Sources de données</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<p>Cliquez sur <b>+</b> et choisissez le type de base. Si vous avez une URL, collez-la dans <b>URL</b> : les autres champs se remplissent d’eux-mêmes. Les URL JDBC et <code>mongodb+srv</code> conviennent aussi.</p>
-<p>Les mots de passe vont dans le trousseau du système : Trousseaux d’accès sous macOS, Gestionnaire d’identification sous Windows, GNOME Keyring ou KWallet sous Linux. Si <b>Enregistrer les mots de passe dans le trousseau du système</b> n’est pas coché, ripgrip les redemande après chaque démarrage.</p>
-<p>La couleur marque tout ce qui appartient à la source de données. Le rouge pour la production est une bonne habitude.</p></section>
+<section><h1>Sources de données</h1>
+<p>Une source de données est une connexion enregistrée à une base de données.</p>
+<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="La boîte de dialogue des sources de données, page Général" loading="lazy"></picture></section>
+<section id="add-a-data-source"><h2>Ajout d’une source de données</h2><aside><p>Fichier <i>›</i> Sources de données</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
+<p>Cliquez sur <b>+</b> et choisissez le type de base de données. Si vous disposez d’une URL de connexion, collez-la dans le champ <b>URL</b>. ripgrip remplit alors les autres champs. Les URL JDBC et <code>mongodb+srv</code> sont également acceptées.</p>
+<p>Les mots de passe sont enregistrés dans le trousseau du système : Trousseaux d’accès sous macOS, Gestionnaire d’identification sous Windows, GNOME Keyring ou KWallet sous Linux. Si vous décochez <b>Enregistrer les mots de passe dans le trousseau du système</b>, ripgrip demande le mot de passe après chaque démarrage.</p>
+<p>Vous pouvez attribuer une couleur à chaque source de données. Cette couleur apparaît sur tous les éléments qui appartiennent à la source de données et permet par exemple de signaler en rouge les bases de production.</p></section>
 <section id="ssh"><h2>SSH et TLS</h2>
-<p>Remplissez <b>Serveur SSH</b> si la base n’est accessible que par une autre machine. ripgrip utilise les clés, l’agent et la configuration de votre commande <code>ssh</code>, y compris <code>~/.ssh/config</code>. Le serveur doit déjà être un hôte connu : connectez-vous donc une fois avec <code>ssh</code> dans un terminal.</p>
+<p>Si la base de données n’est accessible que par l’intermédiaire d’un autre serveur, indiquez ce dernier dans <b>Serveur SSH</b>. ripgrip utilise les mêmes clés, le même agent et le même fichier <code>~/.ssh/config</code> que la commande <code>ssh</code>. Le serveur doit figurer parmi vos hôtes connus. Si ce n’est pas le cas, connectez-vous-y une première fois avec <code>ssh</code> dans un terminal.</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="La page SSH/TLS" loading="lazy"></picture>
-<p>Le port SSH et le port local sont choisis automatiquement si vous les laissez vides.</p>
-<p><b>TLS</b> détermine si la connexion est chiffrée et si le certificat est vérifié. Vous pouvez indiquer votre propre certificat CA, un certificat client et sa clé. Les clés protégées par une phrase secrète ne fonctionnent pas ici.</p></section>
+<p>Si vous laissez le port SSH et le port local vides, ils sont choisis automatiquement.</p>
+<p><b>TLS</b> définit le mode de chiffrement et la vérification du certificat du serveur. Vous pouvez également indiquer un certificat CA, un certificat client et une clé client. Les clés protégées par une phrase secrète ne sont pas prises en charge.</p></section>
 <section id="options"><h2>Options</h2>
-<p>Elles ne concernent que cette source de données. Toutes peuvent rester telles quelles.</p>
+<p>Les options s’appliquent à une seule source de données.</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="La page Options" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Option</th><th>Effet</th></tr></thead><tbody><tr><td><b>Lecture seule</b></td><td>Refuse tout ce qui modifie les données ou la structure</td></tr><tr><td><b>Demander avant de modifier</b></td><td>Montre chaque modification et attend votre réponse</td></tr><tr><td><b>Transactions</b></td><td>Valide chaque instruction d’office, ou attend votre validation</td></tr><tr><td><b>Délai de connexion</b></td><td>Temps d’attente quand un serveur ne répond pas</td></tr><tr><td><b>Limite de temps</b></td><td>Arrête les requêtes plus longues. Les exports et les imports n’ont pas de limite</td></tr><tr><td><b>Maintenir la connexion</b></td><td>Envoie de temps en temps une petite requête pour qu’un pare-feu ne coupe pas la connexion</td></tr><tr><td><b>Déconnexion auto</b></td><td>Ferme les connexions qui ne servent plus</td></tr><tr><td><b>Fuseau horaire</b></td><td>Affiche les heures dans un autre fuseau que celui du serveur</td></tr><tr><td><b>SQL de démarrage</b></td><td>S’exécute au début de chaque session, par exemple <code>SET ROLE reader</code></td></tr></tbody></table></div>
-<p class="note">La lecture seule protège des erreurs. Contre un acte volontaire, il faut un utilisateur de base de données sans droit d’écriture. Le SQL de démarrage est enregistré en clair : n’y mettez pas de mot de passe.</p></section>
-<section id="several-databases-of-one-server"><h2>Plusieurs bases sur un serveur</h2>
-<p>PostgreSQL, SQL Server et d’autres ont plusieurs bases de données par serveur. Laissez <b>Base de données</b> tel quel et choisissez dans l’explorateur <a href="explorer.html#choose-schemas">celles que vous voulez voir</a>.</p></section>
-<section id="joined"><h2>Interroger plusieurs sources à la fois</h2><aside><p>+ <i>›</i> Plusieurs sources de données</p></aside>
-<p class="for">Bases de données SQL, en lecture seulement</p>
-<p>Une source jointe n’a pas de serveur à elle. Elle permet à une requête de lire dans plusieurs autres sources :</p>
+<div class="table"><table><thead><tr><th>Option</th><th>Description</th></tr></thead><tbody><tr><td><b>Lecture seule</b></td><td>Bloque toutes les instructions qui modifient les données ou la structure</td></tr><tr><td><b>Demander avant de modifier</b></td><td>Affiche chaque modification et l’exécute après confirmation</td></tr><tr><td><b>Transactions</b></td><td>Détermine si les instructions sont validées automatiquement ou manuellement</td></tr><tr><td><b>Délai de connexion</b></td><td>Durée d’attente lorsqu’un serveur ne répond pas</td></tr><tr><td><b>Limite de temps</b></td><td>Arrête les requêtes qui dépassent cette durée. Les exports et les imports ne sont pas limités</td></tr><tr><td><b>Maintenir la connexion</b></td><td>Envoie une requête à intervalles réguliers pour éviter que les pare-feu ne ferment la connexion</td></tr><tr><td><b>Déconnexion auto</b></td><td>Ferme la connexion si elle n’a pas été utilisée pendant la durée indiquée</td></tr><tr><td><b>Fuseau horaire</b></td><td>Fuseau horaire dans lequel les heures sont affichées</td></tr><tr><td><b>SQL de démarrage</b></td><td>SQL exécuté au début de chaque session, par exemple <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<p class="note">La lecture seule évite les modifications accidentelles. Pour empêcher toute modification, connectez-vous avec un utilisateur de base de données qui n’a pas le droit d’écriture. Le SQL de démarrage est enregistré sans chiffrement. N’y saisissez donc pas de mot de passe.</p></section>
+<section id="several-databases-on-one-server"><h2>Plusieurs bases de données sur un serveur</h2>
+<p>Une seule source de données suffit pour un serveur PostgreSQL ou SQL Server qui contient plusieurs bases de données. Choisissez les bases à afficher <a href="explorer.html#choose-schemas">dans l’explorateur</a>.</p></section>
+<section id="joined"><h2>Requêtes sur plusieurs sources de données</h2><aside><p>+ <i>›</i> Plusieurs sources de données</p></aside>
+<p class="for">Bases de données SQL, lecture seule</p>
+<p>Ce type de source de données, appelé source jointe, lit les données d’autres sources de données. Une même requête peut ainsi utiliser des tables de chacune d’elles.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
 <span class="k">FROM</span> shop.customers c
   <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
-<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="Une source jointe nommée all, et une requête sur deux bases" loading="lazy"></picture>
-<p>Le nom de la source de données vient d’abord, puis la table. Si une source MySQL n’a pas de base indiquée, écrivez <code>crm.db.table</code>.</p>
-<p class="note">Les conditions sur une seule table sont évaluées par son serveur. Jusqu’à 2 000 000 de lignes sont lues par table. Les décimaux deviennent des nombres à virgule flottante au passage.</p></section>
+<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="Une source jointe nommée all et une requête sur deux bases de données" loading="lazy"></picture>
+<p>Placez le nom de la source de données devant celui de la table. Si aucune base de données n’est définie pour une source de données MySQL, écrivez <code>crm.db.table</code>.</p>
+<p class="note">Les conditions qui portent sur une seule table sont évaluées par le serveur de cette table. ripgrip charge au maximum 2 000 000 de lignes par table. Les nombres décimaux sont convertis en nombres à virgule flottante.</p></section>
 <section id="aws"><h2>Bases de données dans AWS</h2><aside><p>+ <i>›</i> Rechercher dans un compte AWS</p></aside>
-<p>Choisissez un profil de votre configuration AWS et les régions à parcourir. ripgrip liste les bases de RDS, Aurora, ElastiCache et DynamoDB, et ajoute celles que vous cochez. AWS ne donne ni les mots de passe ni les serveurs SSH : à vous de les compléter.</p></section>
+<p>Choisissez un profil AWS et les régions à parcourir. ripgrip affiche les bases de données RDS, Aurora, ElastiCache et DynamoDB trouvées, puis ajoute celles que vous cochez. AWS ne fournit ni les mots de passe ni les serveurs SSH. Vous devez les saisir vous-même.</p></section>
 <section id="folders-and-order"><h2>Dossiers et ordre</h2>
-<p>Le <b>+</b> de l’explorateur crée aussi des dossiers. Glissez-y des sources de données, ou changez leur ordre de la même façon. Pour transmettre une source de données, copiez-la avec <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>, et l’autre personne colle le texte dans son explorateur. Le mot de passe n’y figure pas.</p></section>
+<p>Le bouton <b>+</b> de l’explorateur permet de créer des dossiers. Faites glisser une source de données dans un dossier pour l’y ranger, ou vers le haut ou le bas pour changer l’ordre.</p>
+<p>Pour partager une source de données, sélectionnez-la et appuyez sur <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>. L’autre personne peut coller le texte copié dans son explorateur. Ce texte ne contient pas le mot de passe.</p></section>
 <footer><a href="start.html" rel="prev">Premiers pas</a><a href="explorer.html" rel="next">Explorateur de bases de données</a></footer>
 </main>
 </body>
