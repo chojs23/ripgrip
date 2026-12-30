@@ -40,7 +40,7 @@
 <div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
 <div id="nav-pages">
 <h2>기본</h2><ul><li><a href="start.html">시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html" aria-current=page>SQL 편집기</a><ul><li><a href="#completion">자동 완성</a></li><li><a href="#templates">문장 틀</a></li><li><a href="#checks">SQL 검사와 수정</a></li><li><a href="#look-up">정보 보기와 이동</a></li><li><a href="#format">SQL 정렬</a></li><li><a href="#lines">편집 단축키</a></li><li><a href="#long-scripts">긴 스크립트</a></li></ul></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html" aria-current=page>SQL 편집기</a><ul><li><a href="#completion">자동 완성</a></li><li><a href="#templates">SQL 템플릿</a></li><li><a href="#checks">SQL 검사와 수정</a></li><li><a href="#look-up">정보 보기와 이동</a></li><li><a href="#format">SQL 서식</a></li><li><a href="#lines">편집 단축키</a></li><li><a href="#long-scripts">긴 스크립트</a></li></ul></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
 <h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
 <h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
 <h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
@@ -59,13 +59,13 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOIN 뒤에 나타난 조인 목록" loading="lazy"></picture>
 <p>테이블과 컬럼 이름, 키워드 외에 다음 항목도 자동으로 완성할 수 있습니다.</p>
 <ul><li>외래 키를 기준으로 한 조인 구문 전체</li><li>별칭과 점을 입력한 뒤: 모든 컬럼</li><li><code>INSERT INTO customers</code>를 입력한 뒤: 한 행의 값 전체</li><li><code>USE</code>를 입력한 뒤: 데이터베이스 이름</li></ul></section>
-<section id="templates"><h2>문장 틀</h2><aside><p>코드 <i>›</i> 문장 틀</p></aside>
-<p>문장 틀은 자주 사용하는 SQL을 짧은 이름으로 입력할 수 있는 템플릿입니다. 예를 들어 <code>sel</code>을 입력하고 목록에서 선택하면 <code>SELECT * FROM</code>이 입력됩니다. 채워야 할 빈칸이 있으면 <kbd>Tab</kbd> 키를 눌러 다음 빈칸으로 이동합니다.</p>
-<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="문장 틀 목록" loading="lazy"></picture>
-<p>문장 틀을 직접 만들 수도 있습니다.</p>
-<ol><li>문장 틀로 만들 SQL을 선택합니다.</li><li><b>코드</b> 메뉴에서 <b>문장 틀로 저장</b>을 선택합니다.</li><li>값을 입력할 빈칸은 <code>${name}</code> 형식으로 작성합니다. <code>${selected}</code>에는 문장 틀을 사용할 때 선택한 텍스트가 들어갑니다.</li></ol>
-<p>테이블이나 컬럼 이름 뒤에 점을 입력해 사용하는 문장 틀도 있습니다. 예를 들어 <code>orders.from</code>은 <code>SELECT * FROM orders</code>로 바뀌고, <code>total.between</code>은 <code>total</code> 컬럼의 조건으로 바뀝니다.</p>
-<div class="table"><table><thead><tr><th>위치</th><th>문장 틀</th></tr></thead><tbody><tr><td>테이블 이름 뒤</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>컬럼 이름 뒤</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
+<section id="templates"><h2>SQL 템플릿</h2><aside><p>코드 <i>›</i> SQL 템플릿</p></aside>
+<p>SQL 템플릿을 사용하면 자주 사용하는 SQL을 짧은 이름으로 입력할 수 있습니다. 예를 들어 <code>sel</code>을 입력하고 목록에서 선택하면 <code>SELECT * FROM</code>이 입력됩니다. 채워야 할 빈칸이 있으면 <kbd>Tab</kbd> 키를 눌러 다음 빈칸으로 이동합니다.</p>
+<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="SQL 템플릿 목록" loading="lazy"></picture>
+<p>템플릿을 직접 만들 수도 있습니다.</p>
+<ol><li>템플릿으로 만들 SQL을 선택합니다.</li><li><b>코드</b> 메뉴에서 <b>SQL 템플릿으로 저장</b>을 선택합니다.</li><li>값을 입력할 빈칸은 <code>${name}</code> 형식으로 작성합니다. <code>${selected}</code>에는 템플릿을 사용할 때 선택한 텍스트가 들어갑니다.</li></ol>
+<p>테이블이나 컬럼 이름 뒤에 점을 입력해 사용하는 템플릿도 있습니다. 예를 들어 <code>orders.from</code>은 <code>SELECT * FROM orders</code>로 바뀌고, <code>total.between</code>은 <code>total</code> 컬럼의 조건으로 바뀝니다.</p>
+<div class="table"><table><thead><tr><th>위치</th><th>템플릿</th></tr></thead><tbody><tr><td>테이블 이름 뒤</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>컬럼 이름 뒤</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
 <section id="checks"><h2>SQL 검사와 수정</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
 <p>SQL에 문제가 있으면 밑줄이 표시됩니다. 존재하지 않는 이름, <code>= NULL</code>, <code>WHERE</code>가 없는 <code>DELETE</code> 등 38가지 항목을 검사합니다.</p>
 <ul><li>수정 방법을 보려면 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 키를 누릅니다.</li><li>다음 문제로 이동하려면 <kbd>F2</kbd> 키를 누릅니다.</li></ul>
@@ -77,15 +77,15 @@
 <p>이름에 마우스를 올리면 테이블의 컬럼, 컬럼의 타입, 함수의 인수가 표시됩니다. 커서가 있는 이름에는 다음 단축키를 사용할 수 있습니다.</p>
 <ul><li><kbd>F1</kbd>: 정보 보기</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>: 정의로 이동</li><li><kbd>F4</kbd>: 테이블 데이터 열기</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>: 같은 이름이 사용된 다음 위치로 이동</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>: 이름 바꾸기</li></ul>
 <p>이름 바꾸기는 SQL 문에 있는 별칭, 컬럼, 테이블 이름을 한 번에 변경합니다. 데이터베이스의 실제 이름은 변경되지 않습니다.</p></section>
-<section id="format"><h2>SQL 정렬</h2><aside><p>코드 <i>›</i> SQL 정렬</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
+<section id="format"><h2>SQL 서식</h2><aside><p>코드 <i>›</i> SQL 서식</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
 <p>SQL의 줄바꿈과 들여쓰기를 일정한 형식으로 정리합니다. SQL 문을 선택한 경우 선택한 SQL 문만, 선택하지 않은 경우 전체 텍스트를 정리합니다.</p>
 <pre><code>select id,total from orders where status=<span class="s">'paid'</span> and total&gt;<span class="n">100</span></code></pre>
 <p>위의 SQL은 다음과 같이 바뀝니다.</p>
 <pre><code><span class="k">SELECT</span> id, total
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
-<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="설정의 SQL 정렬 방식 페이지" loading="lazy"></picture>
-<p>형식은 <b>설정</b> &gt; <b>SQL 정렬 방식</b>에서 변경할 수 있습니다. 옵션은 19개이며, 변경한 결과가 예제에 표시됩니다.</p></section>
+<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="설정의 SQL 서식 페이지" loading="lazy"></picture>
+<p>형식은 <b>설정</b> &gt; <b>SQL 서식</b>에서 변경할 수 있습니다. 옵션은 19개이며, 변경한 결과가 예제에 표시됩니다.</p></section>
 <section id="lines"><h2>편집 단축키</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>줄 또는 선택한 텍스트 복제</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>줄 삭제</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>줄을 위나 아래로 이동</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>주석 처리 또는 해제</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>같은 단어를 다음 위치에서 추가로 선택</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>세로 블록 선택</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>선택 범위 확장과 축소</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>선택한 텍스트를 <code>coalesce( )</code>, <code>CASE</code> 등으로 감싸기</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>이전에 복사한 내용 붙여넣기</td></tr></tbody></table></div></section>
 <section id="long-scripts"><h2>긴 스크립트</h2>

@@ -14,22 +14,22 @@ SQL을 입력하면 자동 완성 목록이 표시됩니다. 화살표 키나 {=
 - `INSERT INTO customers`를 입력한 뒤: 한 행의 값 전체
 - `USE`를 입력한 뒤: 데이터베이스 이름
 
-## 문장 틀
-menu: 코드 > 문장 틀
+## SQL 템플릿
+menu: 코드 > SQL 템플릿
 
-문장 틀은 자주 사용하는 SQL을 짧은 이름으로 입력할 수 있는 템플릿입니다. 예를 들어 `sel`을 입력하고 목록에서 선택하면 `SELECT * FROM`이 입력됩니다. 채워야 할 빈칸이 있으면 {=tab} 키를 눌러 다음 빈칸으로 이동합니다.
+SQL 템플릿을 사용하면 자주 사용하는 SQL을 짧은 이름으로 입력할 수 있습니다. 예를 들어 `sel`을 입력하고 목록에서 선택하면 `SELECT * FROM`이 입력됩니다. 채워야 할 빈칸이 있으면 {=tab} 키를 눌러 다음 빈칸으로 이동합니다.
 
-![문장 틀 목록](templates)
+![SQL 템플릿 목록](templates)
 
-문장 틀을 직접 만들 수도 있습니다.
+템플릿을 직접 만들 수도 있습니다.
 
-1. 문장 틀로 만들 SQL을 선택합니다.
-2. **코드** 메뉴에서 **문장 틀로 저장**을 선택합니다.
-3. 값을 입력할 빈칸은 `${name}` 형식으로 작성합니다. `${selected}`에는 문장 틀을 사용할 때 선택한 텍스트가 들어갑니다.
+1. 템플릿으로 만들 SQL을 선택합니다.
+2. **코드** 메뉴에서 **SQL 템플릿으로 저장**을 선택합니다.
+3. 값을 입력할 빈칸은 `${name}` 형식으로 작성합니다. `${selected}`에는 템플릿을 사용할 때 선택한 텍스트가 들어갑니다.
 
-테이블이나 컬럼 이름 뒤에 점을 입력해 사용하는 문장 틀도 있습니다. 예를 들어 `orders.from`은 `SELECT * FROM orders`로 바뀌고, `total.between`은 `total` 컬럼의 조건으로 바뀝니다.
+테이블이나 컬럼 이름 뒤에 점을 입력해 사용하는 템플릿도 있습니다. 예를 들어 `orders.from`은 `SELECT * FROM orders`로 바뀌고, `total.between`은 `total` 컬럼의 조건으로 바뀝니다.
 
-| 위치 | 문장 틀 |
+| 위치 | 템플릿 |
 | --- | --- |
 | 테이블 이름 뒤 | `from` `cfrom` `afrom` `count` `where` `join` `insert` `update` `delete` |
 | 컬럼 이름 뒤 | `cast` `coalesce` `isnull` `notnull` `in` `between` `count` |
@@ -65,8 +65,8 @@ key: editor.describe editor.definition
 
 이름 바꾸기는 SQL 문에 있는 별칭, 컬럼, 테이블 이름을 한 번에 변경합니다. 데이터베이스의 실제 이름은 변경되지 않습니다.
 
-## SQL 정렬
-menu: 코드 > SQL 정렬
+## SQL 서식
+menu: 코드 > SQL 서식
 key: editor.format
 
 SQL의 줄바꿈과 들여쓰기를 일정한 형식으로 정리합니다. SQL 문을 선택한 경우 선택한 SQL 문만, 선택하지 않은 경우 전체 텍스트를 정리합니다.
@@ -83,9 +83,9 @@ FROM orders
 WHERE status = 'paid' AND total > 100
 ```
 
-![설정의 SQL 정렬 방식 페이지](settings-format)
+![설정의 SQL 서식 페이지](settings-format)
 
-형식은 **설정** > **SQL 정렬 방식**에서 변경할 수 있습니다. 옵션은 19개이며, 변경한 결과가 예제에 표시됩니다.
+형식은 **설정** > **SQL 서식**에서 변경할 수 있습니다. 옵션은 19개이며, 변경한 결과가 예제에 표시됩니다.
 
 ## 편집 단축키
 

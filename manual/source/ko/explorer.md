@@ -13,7 +13,7 @@ key: explorer
 
 ![테이블의 우클릭 메뉴](table-menu)
 
-**문장 만들기**를 선택하면 모든 컬럼이 포함된 `SELECT`, `INSERT`, `UPDATE` 문을 만들 수 있습니다. 테이블이나 컬럼을 콘솔로 끌어다 놓으면 이름이 입력됩니다.
+**SQL 문 만들기**를 선택하면 모든 컬럼이 포함된 `SELECT`, `INSERT`, `UPDATE` 문을 만들 수 있습니다. 테이블이나 컬럼을 콘솔로 끌어다 놓으면 이름이 입력됩니다.
 
 ## 필터
 key: explorer.filter

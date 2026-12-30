@@ -9,6 +9,9 @@ MCP
 SQL 문 #statement
 : 세미콜론으로 끝나는 하나의 SQL 명령입니다.
 
+SQL 템플릿 #template
+: [짧은 이름](editor#templates)으로 입력할 수 있는 SQL입니다.
+
 SQL 문법 #dialect
 : 데이터베이스마다 조금씩 다른 SQL의 문법입니다. 데이터 소스의 종류에 따라 자동으로 선택됩니다.
 
@@ -20,9 +23,6 @@ SQL 문법 #dialect
 
 매개변수 #parameter
 : 쿼리에서 `:name`처럼 값이 들어갈 자리입니다. 값은 [쿼리를 실행할 때](console#parameters) 입력합니다.
-
-문장 틀 #template
-: [짧은 이름](editor#templates)으로 입력할 수 있는 SQL 템플릿입니다.
 
 반영 #submit
 : 테이블에서 변경한 내용을 데이터베이스에 저장하는 것입니다.
