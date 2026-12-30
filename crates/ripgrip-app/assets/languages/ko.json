@@ -1654,7 +1654,10 @@
     "synonyms": "동의어",
     "events": "이벤트",
     "extensions": "확장",
-    "disabled": "꺼짐"
+    "disabled": "꺼짐",
+    "Newer Definition of {name}": "{name}의 최신 정의",
+    "Load New Definition": "새 정의 불러오기",
+    "{name}: the new definition is not submitted.": "{name}: 수정한 정의를 아직 제출하지 않았습니다."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2256,6 +2259,13 @@
     "Type": "타입",
     "Synonym": "동의어",
     "Event": "이벤트",
-    "Extension": "확장"
+    "Extension": "확장",
+    "The text has to start with CREATE {kind}": "SQL은 CREATE {kind}로 시작해야 합니다",
+    "The name {name} cannot be changed here": "여기서는 {name}의 이름을 바꿀 수 없습니다",
+    "The definition of this cannot be changed": "이 객체의 정의는 수정할 수 없습니다",
+    "With other parameters, this would be a second {name}": "매개변수를 바꾸면 {name}이(가) 하나 더 생깁니다",
+    "With other parameters, this has become a second {name}": "매개변수가 달라 {name}이(가) 하나 더 생겼습니다",
+    "The old {name} is gone: {problem}": "기존 {name}을(를) 복원하지 못했습니다: {problem}",
+    "The permissions on {name} could not be kept: {problem}": "{name}의 권한을 유지하지 못했습니다: {problem}"
   }
 }

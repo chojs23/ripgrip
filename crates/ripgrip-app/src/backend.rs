@@ -49,6 +49,7 @@ use ripgrip_db::{
     keys::{Browse, KeyFacts, KeyKind},
     may_change_schema,
     records::{Layout, Preview},
+    redefine::Redefined,
     related::{ChosenRows, Related},
     risks::{Sizes, TableName},
     roles::{Holding, Roles},
@@ -259,6 +260,18 @@ impl Backend {
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
         let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
         self.ask(async move { connect(&source, &access).await?.ddl(&object).await })
+    }
+
+    /// See [`Session::redefine`](ripgrip_db::Session::redefine).
+    pub fn redefine(
+        &self,
+        source: &DataSource,
+        object: &DbObject,
+        [known, text]: [String; 2],
+        overwrite: bool,
+    ) -> Job<Result<Redefined>> {
+        let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
+        self.ask(async move { connect(&source, &access).await?.redefine(&object, &known, &text, overwrite).await })
     }
 
     pub fn module_text(&self, source: &DataSource, object: &DbObject) -> Job<Result<ModuleText>> {

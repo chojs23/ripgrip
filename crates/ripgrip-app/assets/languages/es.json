@@ -1654,7 +1654,10 @@
     "synonyms": "sinónimos",
     "events": "eventos",
     "extensions": "extensiones",
-    "disabled": "desactivado"
+    "disabled": "desactivado",
+    "Newer Definition of {name}": "Definición más reciente de {name}",
+    "Load New Definition": "Cargar la nueva definición",
+    "{name}: the new definition is not submitted.": "{name}: la nueva definición no se ha enviado."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2256,6 +2259,13 @@
     "Type": "Tipo",
     "Synonym": "Sinónimo",
     "Event": "Evento",
-    "Extension": "Extensión"
+    "Extension": "Extensión",
+    "The text has to start with CREATE {kind}": "El texto debe empezar por CREATE {kind}",
+    "The name {name} cannot be changed here": "El nombre {name} no se puede cambiar aquí",
+    "The definition of this cannot be changed": "La definición de este objeto no se puede cambiar",
+    "With other parameters, this would be a second {name}": "Con otros parámetros se crearía un segundo {name}",
+    "With other parameters, this has become a second {name}": "Con otros parámetros se ha creado un segundo {name}",
+    "The old {name} is gone: {problem}": "No se pudo restaurar el {name} anterior: {problem}",
+    "The permissions on {name} could not be kept: {problem}": "No se pudieron conservar los permisos de {name}: {problem}"
   }
 }

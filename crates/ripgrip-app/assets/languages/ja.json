@@ -1654,7 +1654,10 @@
     "synonyms": "シノニム",
     "events": "イベント",
     "extensions": "拡張機能",
-    "disabled": "無効"
+    "disabled": "無効",
+    "Newer Definition of {name}": "{name} の新しい定義",
+    "Load New Definition": "新しい定義を読み込む",
+    "{name}: the new definition is not submitted.": "{name}: 変更した定義がまだ送信されていません。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2256,6 +2259,13 @@
     "Type": "型",
     "Synonym": "シノニム",
     "Event": "イベント",
-    "Extension": "拡張機能"
+    "Extension": "拡張機能",
+    "The text has to start with CREATE {kind}": "SQL は CREATE {kind} で始まる必要があります",
+    "The name {name} cannot be changed here": "ここでは {name} の名前を変更できません",
+    "The definition of this cannot be changed": "このオブジェクトの定義は変更できません",
+    "With other parameters, this would be a second {name}": "パラメーターを変えると、別の {name} が作成されます",
+    "With other parameters, this has become a second {name}": "パラメーターが異なるため、別の {name} が作成されました",
+    "The old {name} is gone: {problem}": "元の {name} を復元できませんでした: {problem}",
+    "The permissions on {name} could not be kept: {problem}": "{name} の権限を維持できませんでした: {problem}"
   }
 }

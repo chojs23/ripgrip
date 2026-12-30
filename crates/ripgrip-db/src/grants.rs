@@ -224,6 +224,14 @@ impl Grants {
         self.held.iter().any(|held| held.grantee == *grantee)
     }
 
+    /// To give the same rights again.
+    pub(crate) fn wishes(&self) -> Wishes {
+        let held = self.held.iter().map(|held| (held.grantee.clone(), held.privilege.clone()));
+        held.map(|(grantee, privilege)| (self.right(&grantee, &privilege), (grantee, privilege)))
+            .map(|(right, of)| (of, right))
+            .collect()
+    }
+
     /// The SQL for `wishes`. Those that are true already take none.
     pub fn statements(&self, engine: Engine, wishes: &Wishes) -> Vec<String> {
         // A right is first taken away, so that nobody has too many at any time. Each statement

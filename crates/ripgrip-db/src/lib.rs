@@ -86,6 +86,7 @@ pub mod portable;
 mod proxy;
 mod rebuild;
 pub mod records;
+pub mod redefine;
 mod redshift;
 pub mod related;
 pub mod risks;

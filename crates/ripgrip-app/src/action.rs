@@ -192,6 +192,13 @@ pub enum Action {
     },
     /// The tab has changed its data in the database.
     DataSaved,
+    /// An object has another definition now.
+    Redefined {
+        source: Uuid,
+        object: DbObject,
+        /// What the user should know about it.
+        note: Option<String>,
+    },
     /// Tabs that show the table have to load it again.
     RowsChanged {
         source: Uuid,

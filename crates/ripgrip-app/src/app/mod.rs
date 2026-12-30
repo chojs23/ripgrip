@@ -584,9 +584,15 @@ impl MainWindow {
                     explorer.focus(window, cx);
                 });
             }
-            Action::RefreshSchema { source, schema } => {
-                let schemas = BTreeSet::from([schema.clone()]);
-                self.workspace.update(cx, |workspace, cx| workspace.refresh_schemas(*source, schemas, cx));
+            Action::RefreshSchema { source, schema } => self.refresh_schema(*source, schema, cx),
+            Action::Redefined { source, object, note } => {
+                let status = match note {
+                    Some(note) => Status { text: language::message(note).into_owned(), is_error: true },
+                    None => Status { text: tr!("{name} changed", name = object.name), is_error: false },
+                };
+                self.say(status, cx);
+                self.refresh_schema(*source, &object.schema, cx);
+                self.reload_ddl(*source, vec![object.clone()], window, cx);
             }
             Action::Refresh(id) => self.workspace.update(cx, |workspace, cx| workspace.refresh_all(*id, cx)),
             Action::Disconnect(ids) => self.disconnect(ids.clone(), window, cx),
@@ -676,7 +682,7 @@ impl MainWindow {
                 {
                     tab.update(cx, |tab, cx| match was_open {
                         // The object may have changed since then.
-                        true => tab.load(column.clone(), window, cx),
+                        true => tab.follow(column.clone(), window, cx),
                         false => tab.column = column.clone(),
                     });
                 }
@@ -1347,16 +1353,24 @@ impl MainWindow {
         });
     }
 
+    fn refresh_schema(&mut self, source: Uuid, schema: &str, cx: &mut Context<Self>) {
+        let schemas = BTreeSet::from([schema.to_owned()]);
+        self.workspace.update(cx, |workspace, cx| workspace.refresh_schemas(source, schemas, cx));
+    }
+
     /// Loads the structure again, which table tabs follow, and the SQL of the objects.
     fn structure_changed(&mut self, source: Uuid, objects: &[&DbObject], window: &mut Window, cx: &mut Context<Self>) {
         self.workspace.update(cx, |workspace, cx| workspace.refresh(source, cx));
-        let objects: Vec<DbObject> = objects.iter().copied().cloned().collect();
+        self.reload_ddl(source, objects.iter().copied().cloned().collect(), window, cx);
+    }
+
+    fn reload_ddl(&mut self, source: Uuid, objects: Vec<DbObject>, window: &mut Window, cx: &mut Context<Self>) {
         self.in_all_windows(window, cx, move |app, window, cx| {
             for tab in app.tabs_of(source, cx) {
                 if let Tab::Ddl(tab) = tab
                     && objects.contains(&tab.read(cx).object)
                 {
-                    tab.update(cx, |tab, cx| tab.load(None, window, cx));
+                    tab.update(cx, |tab, cx| tab.follow(None, window, cx));
                 }
             }
             cx.notify();
@@ -1763,12 +1777,12 @@ impl MainWindow {
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Undo(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Search(tab)) => tab.update(cx, |tab, cx| tab.find(window, cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.listen(window, cx)),
             Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.debug(Debug::Resume, window, cx)),
             Some(
-                Tab::Ddl(_)
-                | Tab::Compare(_)
+                Tab::Compare(_)
                 | Tab::CompareResults(_)
                 | Tab::Diagram(_)
                 | Tab::Status(_)
@@ -1843,7 +1857,7 @@ impl MainWindow {
         match self.tabs.active() {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Result(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
-            Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
+            Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
             Some(Tab::Undo(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),

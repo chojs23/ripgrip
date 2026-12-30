@@ -803,7 +803,7 @@ impl DataView {
         };
         let (clashes, view) = (cells.iter().map(clash).collect(), cx.weak_entity());
         let page = self.data(cx).page().clone();
-        ask_whose(&self.table, clashes, window, cx, move |keeps_edits, cx| {
+        ask_whose(&self.table, clashes, window, cx, move |keeps_edits, _, cx| {
             let _ = view.update(cx, |view, cx| {
                 // Work in another window can load the rows again behind the question.
                 if !Arc::ptr_eq(&page, view.data(cx).page()) {

@@ -114,6 +114,49 @@ fn a_trigger_is_below_its_table() {
 }
 
 #[test]
+fn a_view_is_changed_by_its_definition() {
+    // The text comes back from the database, which adds the end of the statement.
+    let until_text = |app: &mut Driver, text: &str| {
+        app.until(text, |window| {
+            let editors = window.find_all_by_role(Role::MultilineTextInput);
+            editors.iter().any(|editor| editor.value() == Some(text)).then_some(())
+        });
+    };
+    let mut app = Driver::open_files(&[("shop", "CREATE VIEW cheap AS SELECT 1 AS price; CREATE TABLE a (b INT)")]);
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "cheap", "Show DDL");
+    app.until_role(Role::Tab, "cheap DDL");
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.type_text("CREATE VIEW cheap AS SELECT 2 AS price");
+    app.screenshot("definition changed");
+    app.click_role(Role::Button, "Submit");
+    app.until_label("cheap changed");
+    until_text(&mut app, "CREATE VIEW cheap AS SELECT 2 AS price;\n");
+    assert_eq!(app.scalar("SELECT price FROM cheap"), "2");
+
+    // Somebody else is faster.
+    app.key("secondary-a");
+    app.type_text("CREATE VIEW cheap AS SELECT 4 AS price");
+    app.scalar("DROP VIEW cheap");
+    app.scalar("CREATE VIEW cheap AS SELECT 3 AS price");
+    app.key("secondary-enter");
+    app.until_label("Newer Definition of cheap");
+    app.screenshot("definition outdated");
+    app.click("Save Anyway");
+    until_text(&mut app, "CREATE VIEW cheap AS SELECT 4 AS price;\n");
+    assert_eq!(app.scalar("SELECT price FROM cheap"), "4");
+
+    app.key("secondary-a");
+    app.type_text("CREATE VIEW other AS SELECT 5 AS price");
+    app.key("secondary-enter");
+    app.until_label("The name cheap cannot be changed here");
+    app.screenshot("definition refused");
+    app.click_role(Role::Button, "Revert Changes");
+    assert_eq!(app.copy_all(), "CREATE VIEW cheap AS SELECT 4 AS price;\n");
+}
+
+#[test]
 fn a_name_is_copied_with_its_schema() {
     let mut app = Driver::open_files(&[("shop", "CREATE TABLE \"two words\" (id INT)")]);
     app.open_tree_item("shop");

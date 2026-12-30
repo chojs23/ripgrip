@@ -144,10 +144,10 @@ impl Tab {
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             Tab::Result(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
+            Tab::Ddl(tab) => tab.read(cx).unsaved(),
             // Differences and rows can be found again at any time, and a routine can be started
             // again. Messages are gone, but they are not the work of the user.
-            Tab::Ddl(_)
-            | Tab::Compare(_)
+            Tab::Compare(_)
             | Tab::CompareRows(_)
             | Tab::CompareResults(_)
             | Tab::Undo(_)

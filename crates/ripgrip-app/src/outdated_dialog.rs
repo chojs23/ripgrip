@@ -1,4 +1,4 @@
-//! Shows the cells that somebody else has changed since the user loaded them, and asks whose values stay.
+//! Shows what somebody else has changed since the user loaded it, and asks whose version stays.
 
 use std::{ops::Range, rc::Rc};
 
@@ -9,8 +9,10 @@ use gpui_kit::{
     prelude::*,
     uniform_list,
 };
+use ripgrip_sql::Dialect;
 
 use crate::{
+    diff_view::DiffView,
     language::tr,
     theme::{ROW_HEIGHT, TEXT, code_font, dp, palette},
     widgets::{dialog_button, plain, small_text, spoken},
@@ -34,7 +36,7 @@ pub fn ask_whose(
     clashes: Vec<Clash>,
     window: &mut Window,
     cx: &mut App,
-    on_choice: impl Fn(bool, &mut App) + 'static,
+    on_choice: impl Fn(bool, &mut Window, &mut App) + 'static,
 ) {
     let title: SharedString = tr!("Newer Values in {table}", table).into();
     let (on_choice, cancel) = (Rc::new(on_choice), cx.focus_handle());
@@ -47,16 +49,48 @@ pub fn ask_whose(
             .child(list(&clashes, &scroll, cx))
             // Enter alone must not choose.
             .on_ok(|_, _, _| false)
-            .footer(footer(&on_choice, &cancel))
+            .footer(footer(tr!("Load New Values"), &on_choice, &cancel))
     });
 }
 
-fn footer(on_choice: &Rc<impl Fn(bool, &mut App) + 'static>, cancel: &FocusHandle) -> Div {
+/// The same for the definition of an object. `texts` are the one in the database and that of the user.
+pub fn ask_whose_definition(
+    name: &str,
+    texts: [String; 2],
+    dialect: Dialect,
+    window: &mut Window,
+    cx: &mut App,
+    on_choice: impl Fn(bool, &mut Window, &mut App) + 'static,
+) {
+    let title: SharedString = tr!("Newer Definition of {name}", name).into();
+    let (on_choice, cancel) = (Rc::new(on_choice), cx.focus_handle());
+    let view = cx.new(|cx| {
+        let mut view = DiffView::new([tr!("In the Database").into(), tr!("Yours").into()], cx);
+        view.compare(texts, Some(dialect), false, cx);
+        view
+    });
+    let focus = cancel.clone();
+    window.defer(cx, move |window, cx| focus.focus(window, cx));
+    window.open_dialog(cx, move |dialog, _, cx| {
+        plain(dialog, dp(1000.), cx)
+            .title(title.clone())
+            .child(div().h(dp(420.)).child(view.clone()))
+            // Enter alone must not choose.
+            .on_ok(|_, _, _| false)
+            .footer(footer(tr!("Load New Definition"), &on_choice, &cancel))
+    });
+}
+
+fn footer(
+    load: &'static str,
+    on_choice: &Rc<impl Fn(bool, &mut Window, &mut App) + 'static>,
+    cancel: &FocusHandle,
+) -> Div {
     let choice = |id: &'static str, label: &'static str, keeps_mine: bool| {
         let on_choice = on_choice.clone();
         dialog_button(Button::new(id).label(label), move |window, cx| {
             window.close_dialog(cx);
-            on_choice(keeps_mine, cx);
+            on_choice(keeps_mine, window, cx);
         })
     };
     let cancel = Button::new("cancel").label(tr!("Cancel")).track_focus(cancel);
@@ -64,7 +98,7 @@ fn footer(on_choice: &Rc<impl Fn(bool, &mut App) + 'static>, cancel: &FocusHandl
         .justify_end()
         .gap(dp(8.))
         .child(dialog_button(cancel, |window, cx| window.close_dialog(cx)))
-        .child(choice("load", tr!("Load New Values"), false))
+        .child(choice("load", load, false))
         .child(choice("save", tr!("Save Anyway"), true))
 }
 

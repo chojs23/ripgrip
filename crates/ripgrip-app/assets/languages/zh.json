@@ -1654,7 +1654,10 @@
     "synonyms": "同义词",
     "events": "事件",
     "extensions": "扩展",
-    "disabled": "已禁用"
+    "disabled": "已禁用",
+    "Newer Definition of {name}": "{name} 的较新定义",
+    "Load New Definition": "加载新定义",
+    "{name}: the new definition is not submitted.": "{name}：修改后的定义尚未提交。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2256,6 +2259,13 @@
     "Type": "类型",
     "Synonym": "同义词",
     "Event": "事件",
-    "Extension": "扩展"
+    "Extension": "扩展",
+    "The text has to start with CREATE {kind}": "SQL 必须以 CREATE {kind} 开头",
+    "The name {name} cannot be changed here": "此处无法更改名称 {name}",
+    "The definition of this cannot be changed": "无法更改此对象的定义",
+    "With other parameters, this would be a second {name}": "更改参数会另外创建一个 {name}",
+    "With other parameters, this has become a second {name}": "由于参数不同，另外创建了一个 {name}",
+    "The old {name} is gone: {problem}": "无法恢复原来的 {name}：{problem}",
+    "The permissions on {name} could not be kept: {problem}": "无法保留 {name} 的权限：{problem}"
   }
 }

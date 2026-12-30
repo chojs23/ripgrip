@@ -14,8 +14,8 @@ use std::{
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
     Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, KeyRules, Language, LineBreak, ObjectKind, OnChange,
-    OtherKind, Outcome, Reader, ResultSet, RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store, Submitted,
-    TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Wanted, Window,
+    OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store,
+    Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Wanted, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -37,6 +37,7 @@ use ripgrip_db::{
     navigate, one_statement,
     portable::Portable,
     records::{Layout, Preview},
+    redefine::{Redefined, can_redefine},
     related::{Choice, ChosenRows, RelatedTable},
     risks::{lines, risks},
     roles::{Flag, Holding, Passwords, Role, RoleDraft},
@@ -1839,6 +1840,125 @@ async fn lists_triggers_and_other_objects(server: Server) {
     }
     let after = session.introspect_with(&only).await.unwrap();
     assert_eq!(after.schema(&fixture.schema).unwrap().others, schema.others);
+}
+
+/// What belongs to an object stays when its definition changes, and a wrong definition changes nothing.
+async fn changes_objects_by_their_definition(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    let (function, trigger): (&[&str], &[&str]) = match server {
+        Server::Sqlite => (&[], &["CREATE TRIGGER first AFTER INSERT ON orders BEGIN SELECT 111; END"]),
+        Server::Postgres | Server::Cockroach => (
+            &["CREATE FUNCTION answer(a INT) RETURNS INT LANGUAGE SQL AS $$SELECT 111$$"],
+            &[
+                "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$",
+                "CREATE TRIGGER first BEFORE INSERT ON orders FOR EACH ROW WHEN ((NEW).id > 111) EXECUTE FUNCTION stamp()",
+            ],
+        ),
+        Server::Mysql | Server::Mariadb => (
+            &[
+                "SET SESSION sql_mode = 'PIPES_AS_CONCAT'",
+                "CREATE FUNCTION answer(a INT) RETURNS INT DETERMINISTIC RETURN 111",
+                "SET SESSION sql_mode = DEFAULT",
+            ],
+            &[
+                "CREATE TRIGGER first BEFORE INSERT ON orders FOR EACH ROW SET NEW.id = NEW.id + 111",
+                "CREATE TRIGGER second BEFORE INSERT ON orders FOR EACH ROW SET NEW.id = NEW.id",
+            ],
+        ),
+        Server::Mssql => (
+            &[
+                "SET QUOTED_IDENTIFIER OFF",
+                "CREATE FUNCTION answer(@a INT) RETURNS INT AS BEGIN RETURN \"111\" END",
+                "SET QUOTED_IDENTIFIER ON",
+            ],
+            &["CREATE TRIGGER first ON orders AFTER INSERT AS SELECT 111 AS a", "DISABLE TRIGGER first ON orders"],
+        ),
+    };
+    let view = match server {
+        Server::Mssql => "CREATE VIEW big WITH SCHEMABINDING AS SELECT id, id + 111 AS more FROM {}.orders",
+        _ => "CREATE VIEW big AS SELECT id, id + 111 AS more FROM orders",
+    };
+    let view = view.replace("{}", &fixture.schema);
+    for sql in std::iter::once(&*view).chain(function.iter().chain(trigger).copied()) {
+        run(&mut session, sql).await;
+    }
+    let schema = fixture.schema.clone();
+    match server {
+        Server::Postgres => {
+            run(&mut session, "COMMENT ON TRIGGER first ON orders IS 'early'").await;
+            run(&mut session, "ALTER TABLE orders DISABLE TRIGGER first").await;
+        }
+        Server::Mysql | Server::Mariadb => {
+            run(&mut session, &format!("CREATE USER '{}'@'%'", fixture.mark())).await;
+            run(&mut session, &format!("GRANT EXECUTE ON FUNCTION answer TO '{}'@'%'", fixture.mark())).await;
+        }
+        Server::Mssql => {
+            run(&mut session, "CREATE UNIQUE CLUSTERED INDEX big_id ON big (id)").await;
+            run(&mut session, &format!("EXEC sp_settriggerorder '{schema}.first', 'First', 'INSERT'")).await;
+        }
+        Server::Sqlite => {
+            run(&mut session, "CREATE TRIGGER typed INSTEAD OF INSERT ON big BEGIN SELECT 1; END").await;
+        }
+        Server::Cockroach => {}
+    }
+
+    let catalog = session.introspect_with(&Wanted::only(&schema)).await.unwrap();
+    let found = catalog.schema(&schema).unwrap();
+    let routine = found.routines.iter().find(|routine| routine.name == "answer");
+    let of_routine =
+        |routine: &Routine| ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
+    let mut objects =
+        vec![DbObject { schema: schema.clone(), name: "big".into(), kind: ObjectKind::Table(TableKind::View) }];
+    objects.extend(routine.map(|routine| DbObject {
+        schema: schema.clone(),
+        name: "answer".into(),
+        kind: of_routine(routine),
+    }));
+    objects.push(found.others.iter().find(|other| other.name == "first").unwrap().object(&schema));
+    assert_eq!(objects.len(), if server == Server::Sqlite { 2 } else { 3 });
+
+    for object in &objects {
+        assert!(can_redefine(engine, &object.kind));
+        let old = session.ddl(object).await.unwrap();
+        assert!(old.contains("111"), "{old}");
+        let new = old.replacen("111", "222", 1);
+        let done = fixture.session().await.redefine(object, &old, &new, false).await;
+        assert_eq!(done.unwrap_or_else(|error| panic!("{new}: {}", error.message)), Redefined::Done(None));
+        assert_eq!(session.ddl(object).await.unwrap(), new);
+
+        // Whoever still has the old text learns what is there now.
+        let late = fixture.session().await.redefine(object, &old, &old, false).await.unwrap();
+        assert_eq!(late, Redefined::Outdated(new.clone()));
+
+        let wrong = match engine {
+            // It takes any names, and only looks at them when the view is used.
+            Engine::Sqlite => new.replacen("SELECT", "SELECT FROM", 1),
+            Engine::SqlServer => new.replacen(" AS ", " AS AS ", 1),
+            _ => new.replacen("222", "222 +* 1", 1),
+        };
+        let error = fixture.session().await.redefine(object, &new, &wrong, false).await.unwrap_err();
+        assert!(error.position.is_none_or(|place| place > wrong.find(['2', 'S']).unwrap()), "{error:?}");
+        assert_eq!(session.ddl(object).await.unwrap(), new, "{}", error.message);
+    }
+
+    let kept: &[&str] = match server {
+        Server::Mysql | Server::Mariadb => &[
+            "SELECT count(*) FROM mysql.procs_priv WHERE Db = DATABASE() AND Proc_priv = 'Execute'",
+            "SELECT SQL_MODE = 'PIPES_AS_CONCAT' FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()",
+            "SELECT ACTION_ORDER FROM information_schema.TRIGGERS
+             WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = 'first'",
+        ],
+        Server::Mssql => &["SELECT CAST(is_first AS INT) FROM sys.trigger_events WHERE object_id = OBJECT_ID('first')"],
+        _ => &[],
+    };
+    for sql in kept {
+        assert_eq!(rows(&mut session, sql).await, [[Some("1".to_owned())]], "{sql}");
+    }
+    if engine == Engine::Mysql {
+        run(&mut session, &format!("DROP USER '{}'@'%'", fixture.mark())).await;
+    }
 }
 
 async fn changes_the_rules_of_a_table(server: Server) {
@@ -3889,6 +4009,7 @@ for_each_engine!(
     offers_what_can_stand_in_a_column,
     creates_and_changes_a_table,
     lists_triggers_and_other_objects,
+    changes_objects_by_their_definition,
     changes_the_rules_of_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,

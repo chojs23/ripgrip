@@ -192,6 +192,15 @@ pub fn is_module(sql: &str) -> bool {
     matches!(words.next(), Some("VIEW" | "PROC" | "PROCEDURE" | "FUNCTION" | "TRIGGER"))
 }
 
+/// Whether this makes an index.
+pub fn is_index(sql: &str) -> bool {
+    let tokens = tokenize(sql, Dialect::TSql).into_iter().filter(|token| !token.is_trivia());
+    let words: Vec<String> = tokens.take(4).map(|token| sql[token.range()].to_ascii_uppercase()).collect();
+    let mut words = words.iter().map(String::as_str);
+    words.next() == Some("CREATE")
+        && words.find(|word| !matches!(*word, "UNIQUE" | "CLUSTERED" | "NONCLUSTERED")) == Some("INDEX")
+}
+
 /// What a view, a routine or a trigger is called in its own text.
 struct Head {
     /// `CREATE`, `ALTER` or `CREATE OR ALTER`
