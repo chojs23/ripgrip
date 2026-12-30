@@ -1,53 +1,56 @@
 # Editar datos
 
-ripgrip guarda los cambios en la base de datos cuando usted los envía.
+Puede editar los datos directamente en las tablas y en los resultados de las consultas. Los cambios no se guardan en la base de datos hasta que los envía.
 
 ![Una fila modificada, una eliminada y una nueva](edit-pending)
 
-Las celdas modificadas aparecen en azul, las filas eliminadas en gris y las filas nuevas en verde.
+Las celdas modificadas se muestran en azul, las filas eliminadas en gris y las filas nuevas en verde.
 
 ## Editar celdas
 
-Haga doble clic en una celda, o selecciónela y pulse {=enter}. Para pasar a la celda siguiente, pulse {=tab}. Si selecciona varias celdas
-y escribe un valor, ripgrip lo introduce en todas.
+Haga doble clic en una celda, o selecciónela y pulse {=enter}. Introduzca un valor y pulse {=tab} para pasar a la celda siguiente. Si selecciona varias celdas y escribe un valor, este se introduce en todas las celdas seleccionadas.
+
+También puede seleccionar celdas o filas y usar los siguientes atajos:
 
 | | |
 | --- | --- |
 | {data.null} | Asignar NULL |
 | {data.default} | Asignar el valor predeterminado de la columna |
-| {data.choose} | Elegir de una lista, para claves foráneas, enumeraciones y booleanos |
-| {data.sql} | Escribir una expresión SQL, como `now()` |
+| {data.choose} | Seleccionar de una lista (claves foráneas, enumeraciones, booleanos) |
+| {data.sql} | Introducir una expresión SQL como `now()` |
 | {data.clone} | Clonar la fila |
 | {data.delete} | Eliminar las filas seleccionadas |
 | {=secondary-z} | Deshacer el último cambio |
 
-Con el menú contextual puede generar un UUID, guardar una celda en un archivo o cargarla desde un archivo.
+Haga clic con el botón derecho en una celda para generar un UUID, guardar el valor en un archivo o cargar un valor desde un archivo.
 
 ## Pegar desde una hoja de cálculo
 
-Copie las celdas en Excel o en otro programa y pulse {=secondary-v}. ripgrip rellena las celdas a partir de la seleccionada y agrega filas
-nuevas si no hay suficientes.
+Puede pegar celdas que haya copiado en Excel o en un programa similar. Seleccione la primera celda del rango de destino y pulse {=secondary-v}. Si no hay suficientes filas, se agregan filas nuevas.
 
 ## Enviar cambios
 key: run
 
-Haga clic en **Previsualizar cambios pendientes** para revisar el SQL. Para enviar los cambios, haga clic en la flecha verde o pulse
-{run}. ripgrip los envía todos en una sola transacción.
+1. Haga clic en **Previsualizar cambios pendientes** y revise el SQL.
+2. Haga clic en la flecha verde o pulse {run}.
+
+Todos los cambios se guardan en una sola transacción.
 
 ![Las sentencias de los cambios anteriores](edit-preview)
 
-Si otra persona ha modificado la misma celda después de que usted la cargara, ripgrip pregunta qué valor desea conservar.
+Si otro usuario ha modificado la misma celda después de que se cargaran los datos, se le pregunta qué valor desea guardar.
 
 ![Una celda con dos valores nuevos](edit-newer)
 
-**Revertir cambios** descarta todos los cambios sin enviar.
+Para descartar todos los cambios que no ha enviado, haga clic en **Revertir cambios**.
 
 ## Limitaciones
 
-No puede editar:
+No se pueden editar los siguientes datos:
 
-- las vistas y los resultados que leen de varias tablas
-- los resultados que no contienen la clave primaria de la tabla
-- las columnas calculadas
+- Vistas
+- Resultados que leen de varias tablas
+- Resultados que no incluyen la clave primaria de la tabla
+- Columnas calculadas
 
-Puede editar una tabla sin clave primaria siempre que ripgrip pueda distinguir sus filas.
+Una tabla sin clave primaria solo se puede editar si es posible distinguir sus filas entre sí.

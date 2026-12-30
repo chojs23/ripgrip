@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tabellen – ripgrip-Handbuch</title>
-<meta name="description" content="Um eine Tabelle zu öffnen, doppelklicken Sie im Explorer darauf. Jede Seite zeigt 500 Zeilen.">
+<meta name="description" content="Doppelklicken Sie im Explorer auf eine Tabelle, um ihre Daten anzuzeigen. Standardmäßig werden 500 Zeilen pro Seite angezeigt.">
 <link rel="alternate" hreflang="en" href="../tables.html">
 <link rel="alternate" hreflang="es" href="../es/tables.html">
 <link rel="alternate" hreflang="fr" href="../fr/tables.html">
@@ -53,35 +53,39 @@
 </nav>
 <main id="main-text">
 <section><h1>Tabellen</h1>
-<p>Um eine Tabelle zu öffnen, doppelklicken Sie im Explorer darauf. Jede Seite zeigt 500 Zeilen.</p></section>
+<p>Doppelklicken Sie im Explorer auf eine Tabelle, um ihre Daten anzuzeigen. Standardmäßig werden 500 Zeilen pro Seite angezeigt.</p></section>
 <section id="filter"><h2>Zeilen filtern und sortieren</h2>
-<p>Geben Sie im Feld <code>WHERE</code> eine SQL-Bedingung ein. ripgrip vervollständigt die Namen von Spalten und Funktionen. Über das Uhrsymbol öffnen Sie die letzten 20 Bedingungen für diese Tabelle.</p>
+<p>Wenn Sie nur bestimmte Zeilen anzeigen möchten, geben Sie im Feld <code>WHERE</code> eine SQL-Bedingung wie <code>status = 'paid'</code> ein. Während der Eingabe werden Spalten- und Funktionsnamen vorgeschlagen. Über das Uhrsymbol können Sie die letzten 20 Bedingungen aufrufen, die Sie für diese Tabelle verwendet haben.</p>
 <picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="Das Feld „WHERE“ mit Vorschlägen" loading="lazy"></picture>
-<p>Klicken Sie auf einen Spaltennamen, um nach der Spalte zu sortieren. Ein erneuter Klick kehrt die Reihenfolge um. Um nach mehreren Spalten zu sortieren, halten Sie <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> gedrückt und klicken Sie auf die nächste.</p>
-<p>Sie können auch über das Kontextmenü filtern:</p>
-<ul><li>Um nur Zeilen mit demselben Wert anzuzeigen, klicken Sie mit der rechten Maustaste auf eine Zelle und wählen Sie <b>Filtern nach</b>.</li><li>Um aus einer Liste von Werten auszuwählen, klicken Sie mit der rechten Maustaste auf einen Spaltennamen und wählen Sie <b>Filtern</b>.</li></ul>
+<p>Klicken Sie auf einen Spaltennamen, um die Zeilen aufsteigend zu sortieren. Mit einem zweiten Klick sortieren Sie absteigend, mit einem dritten heben Sie die Sortierung auf. Um nach mehreren Spalten zu sortieren, halten Sie <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> gedrückt und klicken Sie auf die nächste Spalte.</p>
+<p>Sie können auch filtern, ohne eine Bedingung einzugeben:</p>
+<ul><li>Um nur die Zeilen mit demselben Wert anzuzeigen, klicken Sie mit der rechten Maustaste auf eine Zelle und wählen Sie <b>Filtern nach</b> aus.</li><li>Um Werte aus einer Liste auszuwählen, klicken Sie mit der rechten Maustaste auf einen Spaltennamen und wählen Sie <b>Filtern…</b> aus.</li></ul>
 <picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="Die Werte einer Spalte mit der Anzahl der Zeilen" loading="lazy"></picture>
-<p>Abfrageergebnisse haben ebenfalls ein Filterfeld, das jedoch nur die geladenen Zeilen durchsucht.</p></section>
+<p>Auch Abfrageergebnisse haben ein Filterfeld. Dieser Filter wird nur auf die bereits geladenen Zeilen angewendet.</p></section>
 <section id="pages"><h2>Seiten</h2>
-<p>Mit den Pfeilen oben links wechseln Sie zwischen den Seiten. Klicken Sie auf die Anzahl der Zeilen, um alle Zeilen zu zählen. Wie viele Zeilen eine Seite enthält, können Sie unter <b>Einstellungen</b> &gt; <b>Daten</b> ändern.</p></section>
+<p>Mit den Pfeilen oben links wechseln Sie zu einer anderen Seite. Wenn Sie wissen möchten, wie viele Zeilen die Tabelle insgesamt enthält, klicken Sie auf die Anzahl der Zeilen. Die Anzahl der Zeilen pro Seite können Sie unter <b>Einstellungen</b> &gt; <b>Daten</b> ändern.</p></section>
 <section id="follow"><h2>Fremdschlüsseln folgen</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p><kbd>F1</kbd> öffnet unter der Zelle die Zeile, auf die ein Fremdschlüssel verweist. <kbd>F4</kbd> öffnet sie in ihrer Tabelle. Beides funktioniert auch in der Gegenrichtung, zum Beispiel von einem Kunden zu seinen Bestellungen.</p>
+<p>Sie können sich die Zeile anzeigen lassen, auf die ein Fremdschlüssel verweist.</p>
+<ul><li>Drücken Sie <kbd>F1</kbd>, um die Zeile unter der Zelle anzuzeigen.</li><li>Drücken Sie <kbd>F4</kbd>, um die Zeile in der Tabelle zu öffnen, zu der sie gehört.</li></ul>
+<p>Das funktioniert auch in umgekehrter Richtung. So können Sie zum Beispiel von der Zeile eines Kunden aus dessen Bestellungen anzeigen.</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="Der Kunde einer Bestellung, unter der Zelle" loading="lazy"></picture>
-<p>Wenn die Datenbank keine Fremdschlüssel enthält, klicken Sie im Explorer mit der rechten Maustaste auf die Tabelle und wählen Sie <b>Virtueller Fremdschlüssel</b>. Virtuelle Fremdschlüssel speichert ripgrip selbst, ohne die Datenbank zu ändern. Auch die Vervollständigung und die ER-Diagramme verwenden sie.</p></section>
+<p>Wenn die Datenbank keine Fremdschlüssel enthält, können Sie virtuelle Fremdschlüssel hinzufügen. Klicken Sie dazu im Explorer mit der rechten Maustaste auf die Tabelle und wählen Sie <b>Virtueller Fremdschlüssel…</b> aus. Virtuelle Fremdschlüssel werden nur in ripgrip gespeichert, die Datenbank wird nicht geändert. Sie werden auch bei der Vervollständigung und in ER-Diagrammen berücksichtigt.</p></section>
 <section id="panels"><h2>Wert-Panel und Datensatz</h2>
-<p>Die Schaltflächen oben rechts öffnen zwei Panels. <b>Wert-Panel anzeigen</b> zeigt den vollständigen Wert der ausgewählten Zelle, formatiert JSON und stellt Bilder dar. <b>Datensatz anzeigen</b> listet die Spalten der ausgewählten Zeile untereinander auf.</p>
+<p>Mit den Schaltflächen oben rechts öffnen Sie die folgenden Panels:</p>
+<ul><li><b>Wert-Panel anzeigen</b>: Hier sehen Sie den vollständigen Wert der ausgewählten Zelle. JSON wird formatiert, Bilder werden grafisch dargestellt.</li><li><b>Datensatz anzeigen</b>: Hier werden die Spalten der ausgewählten Zeile untereinander aufgelistet.</li></ul>
 <picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="Der Datensatz der zweiten Zeile" loading="lazy"></picture>
-<p><b>Transponieren</b> vertauscht die Zeilen und Spalten der Tabelle.</p></section>
+<p>Um die Zeilen und Spalten der ganzen Tabelle zu vertauschen, wählen Sie <b>Transponieren</b> aus.</p></section>
 <section id="columns"><h2>Spalten</h2>
-<p>Ziehen Sie den Namen einer Spalte, um sie zu verschieben, oder ihren Rand, um die Breite zu ändern. Ein Doppelklick auf den Rand passt die Breite an den Inhalt an. Zum Anheften oder Ausblenden einer Spalte klicken Sie mit der rechten Maustaste auf ihren Namen. ripgrip speichert diese Einstellungen für jede Tabelle.</p></section>
+<p>Sie können die Anzeige der Spalten anpassen. Die Änderungen werden für jede Tabelle gespeichert.</p>
+<ul><li>Um die Reihenfolge zu ändern, ziehen Sie einen Spaltennamen an die gewünschte Position.</li><li>Um die Breite zu ändern, ziehen Sie am Rand der Spalte. Mit einem Doppelklick auf den Rand passen Sie die Breite an den Inhalt an.</li><li>Um eine Spalte anzuheften oder auszublenden, klicken Sie mit der rechten Maustaste auf ihren Namen.</li></ul></section>
 <section id="colors"><h2>Zeilenfarben</h2>
-<p>Klicken Sie mit der rechten Maustaste auf eine Zelle und wählen Sie <b>Zeilenfarbe</b>, um alle Zeilen mit demselben Wert einzufärben.</p>
+<p>Zeilen, die einen bestimmten Wert enthalten, können Sie farbig hervorheben. Klicken Sie mit der rechten Maustaste auf eine Zelle und wählen Sie <b>Zeilenfarbe</b> aus, um allen Zeilen mit demselben Wert eine Farbe zuzuweisen.</p>
 <picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="Bestellungen mit einer Farbe für jeden Status und vier ausgewählte Zellen" loading="lazy"></picture>
-<p>Um Zahlen nach ihrer Größe einzufärben, klicken Sie auf das Augensymbol und wählen Sie <b>Zahlen nach Größe einfärben</b>.</p></section>
+<p>Um Zahlen nach ihrer Größe einzufärben, klicken Sie auf das Augensymbol und wählen Sie <b>Zahlen nach Größe einfärben</b> aus.</p></section>
 <section id="totals"><h2>Summen</h2>
-<p>Wählen Sie mehrere Zellen aus, um Anzahl, Summe, Durchschnitt, Minimum und Maximum in der Symbolleiste zu sehen.</p></section>
+<p>Wenn Sie mehrere Zellen auswählen, werden in der Symbolleiste Anzahl, Summe, Durchschnitt, Minimum und Maximum angezeigt.</p></section>
 <section id="reload"><h2>Tabelle neu laden</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>Um die Tabelle in Abständen neu zu laden, klicken Sie auf das Augensymbol und wählen Sie unter <b>Automatisch aktualisieren</b> ein Intervall aus. Solange die Tabelle Änderungen enthält, die Sie noch nicht übernommen haben, lädt ripgrip sie nicht neu.</p></section>
+<p>Eine Tabelle kann in regelmäßigen Abständen neu geladen werden. Klicken Sie dazu auf das Augensymbol und wählen Sie unter <b>Automatisch aktualisieren</b> ein Intervall aus. Solange die Tabelle Änderungen enthält, die Sie noch nicht übernommen haben, wird sie nicht neu geladen.</p></section>
 <footer><a href="debugger.html" rel="prev">Debugger</a><a href="editing.html" rel="next">Daten bearbeiten</a></footer>
 </main>
 </body>

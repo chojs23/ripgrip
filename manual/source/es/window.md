@@ -3,19 +3,18 @@
 ## Pestañas
 key: tab.next tab.previous switcher
 
-Arrastre una pestaña para cambiarla de posición. Si quiere que siga abierta al cerrar las demás, haga clic en ella con el botón derecho y
-ánclela. {tab.reopen} vuelve a abrir la última pestaña cerrada.
+Arrastre una pestaña para cambiar su posición. Si hace clic con el botón derecho en una pestaña y selecciona **Anclar pestaña**, la pestaña permanece abierta al cerrar todas las demás. Para volver a abrir la última pestaña cerrada, pulse {tab.reopen}.
 
-{switcher} cambia entre las pestañas usadas recientemente.
+Pulse {switcher} para mostrar una lista de las pestañas usadas recientemente.
 
 ![El selector de pestañas con tres tablas](switcher)
 
-La próxima vez que inicie ripgrip, se abrirán las mismas pestañas.
+Al reiniciar ripgrip, se vuelven a abrir las pestañas que estaban abiertas.
 
 ## Dividir la ventana
 menu: Ventana > Dividir
 
-Arrastre una pestaña a un borde para dividir la ventana por ese lado. **Dividir a la derecha** muestra la misma pestaña en los dos lados.
+Puede dividir la ventana para ver dos pestañas al mismo tiempo. Arrastre una pestaña a un borde de la ventana para dividirla por ese lado. Con **Dividir a la derecha**, se muestra la misma pestaña en ambos lados.
 
 ![Una consola junto a una tabla](split)
 
@@ -23,19 +22,18 @@ Arrastre una pestaña a un borde para dividir la ventana por ese lado. **Dividir
 menu: Ventana > Abrir pestaña en ventana nueva
 key: tab.window
 
-Si arrastra una pestaña fuera de la ventana, se abre en una ventana nueva.
+Arrastre una pestaña fuera de la ventana para abrirla en una ventana nueva.
 
 ## Paneles
 key: explorer bookmarks problems structure output
 
-Use los botones de los bordes izquierdo y derecho de la ventana para abrir los paneles. {panels.hide} oculta todos los paneles y, si lo
-pulsa otra vez, los vuelve a mostrar.
+Haga clic en los botones de los bordes izquierdo y derecho de la ventana para abrir los paneles. Para ocultar todos los paneles, pulse {panels.hide}. Pulse el atajo de nuevo para volver a mostrarlos.
 
 | Panel | Contenido |
 | --- | --- |
 | **Bases de datos** | Orígenes de datos y tablas |
 | **Archivos** | Carpetas agregadas |
-| **Marcadores** | Líneas y pestañas marcadas |
+| **Marcadores** | Líneas y pestañas con marcador |
 | **Problemas** | Problemas del script abierto |
 | **Estructura** | Sentencias del script o columnas de la tabla |
 | **Salida de la base de datos** | Salida y resultados de las consultas |
@@ -44,8 +42,6 @@ pulsa otra vez, los vuelve a mostrar.
 ## Modo concentración y zoom
 menu: Ver > Modo concentración
 
-**Modo concentración** muestra solo las pestañas, a pantalla completa. **Modo presentación** aumenta además el tamaño de todo el
-contenido.
+En el **Modo concentración** solo se muestran las pestañas, a pantalla completa. En el **Modo presentación**, además, el texto y los botones son más grandes.
 
-{zoom.in} y {zoom.out} cambian el tamaño de toda la ventana. {text.larger} y {text.smaller} cambian solo el tamaño del texto del SQL y
-de los datos.
+Para ampliar o reducir toda la ventana, pulse {zoom.in} o {zoom.out}. Para cambiar solo el tamaño del texto del SQL y de los datos, pulse {text.larger} o {text.smaller}.

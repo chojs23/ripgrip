@@ -40,7 +40,7 @@
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
 <h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html" aria-current=page>SQL 编辑器</a><ul><li><a href="#completion">代码补全</a></li><li><a href="#templates">模板</a></li><li><a href="#checks">检查和修复</a></li><li><a href="#look-up">查看说明和跳转</a></li><li><a href="#format">格式化 SQL</a></li><li><a href="#lines">编辑快捷键</a></li><li><a href="#long-scripts">长脚本</a></li></ul></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html" aria-current=page>SQL 编辑器</a><ul><li><a href="#completion">代码补全</a></li><li><a href="#templates">模板</a></li><li><a href="#checks">检查和修复</a></li><li><a href="#look-up">查看信息和跳转</a></li><li><a href="#format">格式化 SQL</a></li><li><a href="#lines">编辑快捷键</a></li><li><a href="#long-scripts">长脚本</a></li></ul></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
@@ -55,37 +55,42 @@
 <section><h1>SQL 编辑器</h1>
 </section>
 <section id="completion"><h2>代码补全</h2><aside><p><kbd class="mac">⌃ Space</kbd><kbd class="pc">Ctrl+Space</kbd></p></aside>
-<p>输入 SQL 时，ripgrip 会打开建议列表。用方向键或 <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> 和 <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd> 选择建议，按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 或 <kbd>Tab</kbd> 插入。</p>
+<p>输入时会显示建议。使用方向键或 <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> 和 <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd> 选择一项，然后按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 或 <kbd>Tab</kbd> 插入。</p>
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="在 JOIN 之后显示的建议" loading="lazy"></picture>
-<p>除了名称和关键字，列表中还有：</p>
-<ul><li>根据外键生成的完整 JOIN</li><li>所有列（在别名和点号之后）</li><li>完整的一行（在 <code>INSERT INTO customers</code> 之后）</li><li>数据库名称（在 <code>USE</code> 之后）</li></ul></section>
+<p>除了表名、列名和关键字，还可以补全以下内容：</p>
+<ul><li>根据外键生成的完整 JOIN 子句</li><li>在别名和点号之后：所有列</li><li>在 <code>INSERT INTO customers</code> 之后：一行的所有值</li><li>在 <code>USE</code> 之后：数据库名称</li></ul></section>
 <section id="templates"><h2>模板</h2><aside><p>代码 <i>›</i> 语句模板</p></aside>
-<p>输入模板的名称，ripgrip 会插入对应的 SQL。例如，<code>sel</code> 插入 <code>SELECT * FROM</code>。按 <kbd>Tab</kbd> 移到下一个占位符。</p>
+<p>使用模板时，只需输入简短的名称，即可插入常用的 SQL。例如，输入 <code>sel</code> 并从列表中选择该模板，就会插入 <code>SELECT * FROM</code>。如果模板包含占位符，按 <kbd>Tab</kbd> 可以移到下一个占位符。</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="模板列表" loading="lazy"></picture>
-<p>要创建模板，选中一段 SQL，在<b>代码</b>菜单中选择<b>保存为模板</b>。占位符写作 <code>${name}</code>，<code>${selected}</code> 代表选中的文本。</p>
-<p>有些模板要写在名称后面。<code>orders.from</code> 变为 <code>SELECT * FROM orders</code>，<code>total.between</code> 变为 <code>total</code> 的条件。</p>
+<p>也可以创建自己的模板。</p>
+<ol><li>选中要用作模板的 SQL。</li><li>在<b>代码</b>菜单中选择<b>保存为模板</b>。</li><li>按 <code>${name}</code> 的格式编写占位符。使用模板时，<code>${selected}</code> 会替换为当时选中的文本。</li></ol>
+<p>有些模板需要在表名或列名后输入，中间用点号分隔。例如，<code>orders.from</code> 会替换为 <code>SELECT * FROM orders</code>，<code>total.between</code> 会替换为针对 <code>total</code> 列的条件。</p>
 <div class="table"><table><thead><tr><th>位置</th><th>模板</th></tr></thead><tbody><tr><td>表名之后</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>列名之后</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
 <section id="checks"><h2>检查和修复</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
-<p>ripgrip 用下划线标出问题，例如未知的名称、<code>= NULL</code> 以及没有 <code>WHERE</code> 的 <code>DELETE</code>。检查项共有 38 个。按 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 查看修复方式，按 <kbd>F2</kbd> 转到下一个问题。</p>
+<p>SQL 中的问题会以下划线标出。共有 38 个检查项，例如不存在的名称、<code>= NULL</code>，以及没有 <code>WHERE</code> 的 <code>DELETE</code>。</p>
+<ul><li>要查看可用的修复方式，请按 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>。</li><li>要转到下一个问题，请按 <kbd>F2</kbd>。</li></ul>
 <picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="错误的名称和修改建议" loading="lazy"></picture>
-<p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 还能将 <code>*</code> 替换为所有列，将子查询移到 <code>WITH</code> 中，或将多个 <code>OR</code> 条件合并为 <code>IN</code>。</p>
-<p>单个检查项可以在<b>设置</b> &gt; <b>SQL 检查</b>中关闭。<b>问题</b>面板列出当前标签页中的问题。</p></section>
-<section id="look-up"><h2>查看说明和跳转</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
-<p>将鼠标悬停在名称上，或按 <kbd>F1</kbd>，查看表的列、列的类型或函数的参数。<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 转到定义，<kbd>F4</kbd> 打开表中的数据。</p>
-<p><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd> 转到该名称的下一处引用。<kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> 重命名语句中的别名、列或表，不会更改数据库。</p></section>
+<p>即使 SQL 没有问题，也可以按 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 进行改写，例如：</p>
+<ul><li>将 <code>*</code> 替换为所有列的名称</li><li>将子查询移到 <code>WITH</code> 中</li><li>将多个 <code>OR</code> 条件合并为 <code>IN</code></li></ul>
+<p>可以在<b>设置</b> &gt; <b>SQL 检查</b>中关闭单个检查项。当前标签页中的问题会列在<b>问题</b>面板中。</p></section>
+<section id="look-up"><h2>查看信息和跳转</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
+<p>将鼠标悬停在名称上，可以查看表的列、列的类型或函数的参数。对于光标处的名称，可以使用以下快捷键：</p>
+<ul><li><kbd>F1</kbd>：显示信息</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>：转到定义</li><li><kbd>F4</kbd>：打开表中的数据</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>：转到该名称的下一处引用</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>：重命名</li></ul>
+<p>重命名会更改语句中某个别名、列或表的所有引用，数据库中的名称不会改变。</p></section>
 <section id="format"><h2>格式化 SQL</h2><aside><p>代码 <i>›</i> 格式化 SQL</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
-<p>此命令格式化选中的语句。没有选中内容时，格式化全部文本。</p>
+<p>格式化可以统一 SQL 的换行和缩进。如果选中了语句，则只格式化选中的部分，否则会格式化全部文本。</p>
 <pre><code>select id,total from orders where status=<span class="s">'paid'</span> and total&gt;<span class="n">100</span></code></pre>
-<p>结果：</p>
+<p>以上 SQL 格式化后如下所示：</p>
 <pre><code><span class="k">SELECT</span> id, total
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
 <picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="设置中的“SQL 格式”页" loading="lazy"></picture>
-<p>在<b>设置</b> &gt; <b>SQL 格式</b>中更改格式。该页有 19 个选项，并用一个示例显示效果。</p></section>
+<p>可以在<b>设置</b> &gt; <b>SQL 格式</b>中更改格式。该页提供 19 个选项，并通过示例显示当前设置的效果。</p></section>
 <section id="lines"><h2>编辑快捷键</h2>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>向下复制当前行或选区</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>删除当前行</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>上移或下移当前行</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>注释行或取消注释</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>将该词的下一个匹配项添加到选区</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>列选择</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>扩大或缩小选区</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>包围选区，例如使用 <code>coalesce( )</code> 或 <code>CASE</code></td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>从剪贴历史粘贴</td></tr></tbody></table></div></section>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>向下复制当前行或选区</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>删除当前行</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>上移或下移当前行</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>注释行或取消注释</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>将该词的下一个匹配项添加到选区</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>列选择</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>扩大或缩小选区</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>包围选区，例如使用 <code>coalesce( )</code> 或 <code>CASE</code></td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>粘贴之前复制过的文本</td></tr></tbody></table></div></section>
 <section id="long-scripts"><h2>长脚本</h2>
-<p><kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> 列出脚本中的语句，<kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd> 转到下一条语句。要折叠语句，单击行旁边的箭头。<code>-- region</code> 与 <code>-- endregion</code> 之间的行可以一起折叠。</p></section>
+<p>如果脚本包含很多语句，可以按 <kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> 打开语句列表。要转到下一条语句，请按 <kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd>。</p>
+<p>要折叠语句，请单击行旁边的箭头。<code>-- region</code> 与 <code>-- endregion</code> 之间的行可以一起折叠。</p></section>
 <footer><a href="console.html" rel="prev">查询控制台</a><a href="plans.html" rel="next">执行计划</a></footer>
 </main>
 </body>

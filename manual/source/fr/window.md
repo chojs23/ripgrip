@@ -3,40 +3,38 @@
 ## Onglets
 key: tab.next tab.previous switcher
 
-Faites glisser un onglet pour le déplacer. Pour le garder ouvert lorsque vous fermez les autres, faites un clic droit dessus et épinglez-le.
-{tab.reopen} rouvre le dernier onglet fermé.
+Pour déplacer un onglet, faites-le glisser vers une autre position. Si vous faites un clic droit sur un onglet et sélectionnez **Épingler l’onglet**, il reste ouvert lorsque vous fermez tous les autres. Pour rouvrir le dernier onglet fermé, appuyez sur {tab.reopen}.
 
-Avec {switcher}, vous passez d’un onglet récent à l’autre.
+Appuyez sur {switcher} pour afficher la liste des onglets récemment utilisés.
 
 ![Le sélecteur avec trois tables](switcher)
 
-Au démarrage suivant, ripgrip rouvre les mêmes onglets.
+Lorsque vous redémarrez ripgrip, les onglets qui étaient ouverts s’ouvrent de nouveau.
 
-## Division de la fenêtre
+## Diviser la fenêtre
 menu: Fenêtre > Diviser
 
-Faites glisser un onglet vers un bord de la fenêtre pour la diviser à cet endroit. **Diviser à droite** affiche le même onglet des deux côtés.
+Vous pouvez diviser la fenêtre pour voir deux onglets en même temps. Faites glisser un onglet vers un bord de la fenêtre pour la diviser à cet endroit. Avec **Diviser à droite**, le même onglet s’affiche des deux côtés.
 
 ![Une console à côté d’une table](split)
 
-## Ouverture d’un onglet dans une nouvelle fenêtre
+## Ouvrir un onglet dans une nouvelle fenêtre
 menu: Fenêtre > Ouvrir l’onglet dans une nouvelle fenêtre
 key: tab.window
 
-Pour ouvrir un onglet dans une nouvelle fenêtre, faites-le glisser hors de la fenêtre actuelle.
+Pour ouvrir un onglet dans une nouvelle fenêtre, vous pouvez aussi le faire glisser hors de la fenêtre actuelle.
 
 ## Panneaux
 key: explorer bookmarks problems structure output
 
-Ouvrez les panneaux avec les boutons des bords gauche et droit de la fenêtre. {panels.hide} les masque tous. Appuyez de nouveau sur ce raccourci pour
-les réafficher.
+Pour ouvrir un panneau, cliquez sur le bouton correspondant, sur le bord gauche ou droit de la fenêtre. Pour masquer tous les panneaux, appuyez sur {panels.hide}. Appuyez de nouveau sur les mêmes touches pour les réafficher.
 
 | Panneau | Contenu |
 | --- | --- |
 | **Bases de données** | Sources de données et tables |
 | **Fichiers** | Dossiers attachés |
 | **Signets** | Lignes et onglets marqués d’un signet |
-| **Problèmes** | Problèmes du script ouvert |
+| **Problèmes** | Problèmes détectés dans le script ouvert |
 | **Structure** | Instructions du script ou colonnes de la table |
 | **Sortie de la base** | Sortie et résultats des requêtes |
 | **Notifications** | Messages précédents |
@@ -44,7 +42,6 @@ les réafficher.
 ## Mode concentration et zoom
 menu: Affichage > Mode concentration
 
-La commande **Mode concentration** affiche les onglets seuls, en plein écran. Avec **Mode présentation**, ripgrip agrandit en plus tout l’affichage.
+En **Mode concentration**, seuls les onglets sont affichés, en plein écran. En **Mode présentation**, le texte et les boutons sont également agrandis.
 
-{zoom.in} et {zoom.out} modifient la taille de toute la fenêtre. Pour agrandir ou réduire seulement le texte SQL et les données, utilisez
-{text.larger} et {text.smaller}.
+Pour agrandir ou réduire l’affichage de toute la fenêtre, appuyez sur {zoom.in} ou {zoom.out}. Pour modifier uniquement la taille du texte SQL et des données, appuyez sur {text.larger} ou {text.smaller}.

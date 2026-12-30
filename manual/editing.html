@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Editing data – ripgrip manual</title>
-<meta name="description" content="ripgrip saves your changes in the database when you submit them.">
+<meta name="description" content="You can edit data directly in tables and query results. Your changes are not saved in the database until you submit them.">
 <link rel="alternate" hreflang="de" href="de/editing.html">
 <link rel="alternate" hreflang="es" href="es/editing.html">
 <link rel="alternate" hreflang="fr" href="fr/editing.html">
@@ -53,25 +53,27 @@
 </nav>
 <main id="main-text">
 <section><h1>Editing data</h1>
-<p>ripgrip saves your changes in the database when you submit them.</p>
+<p>You can edit data directly in tables and query results. Your changes are not saved in the database until you submit them.</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="A changed, a deleted and a new row" loading="lazy"></picture>
-<p>Changed cells are blue, deleted rows are gray, and new rows are green.</p></section>
+<p>Changed cells are displayed in blue, deleted rows in gray and new rows in green.</p></section>
 <section id="cells"><h2>Edit cells</h2>
-<p>Double-click a cell, or select it and press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Press <kbd>Tab</kbd> to move to the next cell. If you select several cells and type a value, ripgrip enters it in all of them.</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>Set to NULL</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>Set to the default value of the column</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Choose from a list, for foreign keys, enums and booleans</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>Enter an SQL expression such as <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Clone the row</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>Delete the selected rows</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>Undo the last change</td></tr></tbody></table></div>
-<p>With the context menu, you can generate a UUID, save a cell to a file or load it from a file.</p></section>
+<p>Double-click a cell, or select it and press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Enter a value and press <kbd>Tab</kbd> to move to the next cell. If you select several cells and type a value, it is entered in all selected cells.</p>
+<p>You can also select cells or rows and use the following shortcuts:</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>Set to NULL</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>Set to the default value of the column</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Select from a list (foreign keys, enums, booleans)</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>Enter an SQL expression such as <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Clone the row</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>Delete the selected rows</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>Undo the last change</td></tr></tbody></table></div>
+<p>Right-click a cell to generate a UUID, save the value to a file or load a value from a file.</p></section>
 <section id="paste"><h2>Paste from a spreadsheet</h2>
-<p>Copy cells in Excel or another program and press <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. ripgrip fills the cells from the selected one on and adds new rows if there are not enough.</p></section>
+<p>You can paste cells that you have copied in Excel or a similar program. Select the first cell of the target range and press <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. If there are not enough rows, new rows are added.</p></section>
 <section id="submit"><h2>Submit changes</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>Click <b>Preview Pending Changes</b> to check the SQL. Click the green arrow or press <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> to submit the changes. ripgrip submits all changes in one transaction.</p>
+<ol><li>Click <b>Preview Pending Changes</b> and check the SQL.</li><li>Click the green arrow or press <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>.</li></ol>
+<p>All changes are saved in a single transaction.</p>
 <picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="The statements for the changes above" loading="lazy"></picture>
-<p>If someone else has changed the same cell since you loaded it, ripgrip asks which value to keep.</p>
+<p>If another user has changed the same cell since you loaded the data, you are asked which value to save.</p>
 <picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="A cell with two new values" loading="lazy"></picture>
-<p><b>Revert Changes</b> discards all changes that you have not submitted.</p></section>
+<p>To discard all changes that you have not submitted, click <b>Revert Changes</b>.</p></section>
 <section id="limits"><h2>Limits</h2>
-<p>You cannot edit:</p>
-<ul><li>views, and results that read from several tables</li><li>results without the primary key of the table</li><li>computed columns</li></ul>
-<p>You can edit a table without a primary key if ripgrip can distinguish its rows.</p></section>
+<p>You cannot edit the following data:</p>
+<ul><li>Views</li><li>Results that read from several tables</li><li>Results that do not include the primary key of the table</li><li>Computed columns</li></ul>
+<p>A table without a primary key can only be edited if its rows can be distinguished from each other.</p></section>
 <footer><a href="tables.html" rel="prev">Tables</a><a href="charts.html" rel="next">Charts, maps and column summary</a></footer>
 </main>
 </body>

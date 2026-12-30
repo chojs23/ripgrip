@@ -2,23 +2,23 @@
 
 ## Verbindung herstellen
 
-Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Für DynamoDB Local geben Sie den Endpunkt `http://localhost:8000` ein.
+Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Um eine Verbindung zu DynamoDB Local herzustellen, geben Sie als Endpunkt `http://localhost:8000` ein.
 
 ## Elemente
 
-Elemente können Sie wie die Zeilen einer [Tabelle](editing) bearbeiten. Um ein Attribut hinzuzufügen, klicken Sie auf **Neues Attribut**. Um ein Attribut zu entfernen, leeren Sie seine Zelle.
+Elemente bearbeiten Sie auf die gleiche Weise wie die Zeilen einer [Tabelle](editing). Um ein Attribut hinzuzufügen, klicken Sie auf **Neues Attribut…**. Um ein Attribut zu entfernen, leeren Sie die zugehörige Zelle.
 
-: Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können Sie nicht ändern.
+: Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können nicht geändert werden.
 
 ## Konsole
 
-Die Konsole verwendet PartiQL.
+Abfragen in der Konsole werden in PartiQL geschrieben.
 
 ```sql
 > SELECT * FROM "orders"
 > WHERE customer = 'ada@example.com';|>
 ```
 
-Wenn die Bedingung weder den Schlüssel der Tabelle noch den Schlüssel eines Index enthält, liest DynamoDB die ganze Tabelle. AWS stellt alle gelesenen Daten in Rechnung.
+Enthält die Bedingung weder den Schlüssel der Tabelle noch den eines Index, liest DynamoDB die ganze Tabelle. In diesem Fall stellt AWS Ihnen alle gelesenen Daten in Rechnung.
 
-Der [Serverstatus](status) zeigt die Größe, die Indizes und die Kapazität der Tabellen.
+Die Größe, die Indizes und die Kapazität der Tabellen können Sie im [Serverstatus](status) einsehen.

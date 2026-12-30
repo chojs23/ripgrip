@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DynamoDB – ripgrip manual</title>
-<meta name="description" content="Choose an AWS profile and a region, or enter an access key. For DynamoDB Local, enter the endpoint http://localhost:8000.">
+<meta name="description" content="Select an AWS profile and a region, or enter an access key. To connect to DynamoDB Local, enter http://localhost:8000 as the endpoint.">
 <link rel="alternate" hreflang="de" href="de/dynamodb.html">
 <link rel="alternate" hreflang="es" href="es/dynamodb.html">
 <link rel="alternate" hreflang="fr" href="fr/dynamodb.html">
@@ -55,16 +55,16 @@
 <section><h1>DynamoDB</h1>
 </section>
 <section id="connect"><h2>Connect</h2>
-<p>Choose an AWS profile and a region, or enter an access key. For DynamoDB Local, enter the endpoint <code>http://localhost:8000</code>.</p></section>
+<p>Select an AWS profile and a region, or enter an access key. To connect to DynamoDB Local, enter <code>http://localhost:8000</code> as the endpoint.</p></section>
 <section id="items"><h2>Items</h2>
-<p>You can edit items like the rows of a <a href="editing.html">table</a>. Click <b>New Attribute…</b> to add an attribute. To remove an attribute, clear its cell.</p>
-<p class="note">You can submit up to 100 items at once. You cannot change key attributes.</p></section>
+<p>You can edit items in the same way as the rows of a <a href="editing.html">table</a>. To add an attribute, click <b>New Attribute</b>. To remove an attribute, clear its cell.</p>
+<p class="note">You can submit up to 100 items at a time. Key attributes cannot be changed.</p></section>
 <section id="console"><h2>Console</h2>
-<p>The console uses PartiQL.</p>
+<p>Queries in the console are written in PartiQL.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>If the condition does not include the key of the table or of an index, DynamoDB reads the whole table. AWS charges for all the data it reads.</p>
-<p>The <a href="status.html">server status</a> shows the size, indexes and capacity of the tables.</p></section>
+<p>If the condition does not include the key of the table or of an index, DynamoDB reads the whole table. In this case, AWS charges you for all the data that is read.</p>
+<p>You can view the size, indexes and capacity of the tables in the <a href="status.html">server status</a>.</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">Windows, tabs and panels</a></footer>
 </main>
 </body>

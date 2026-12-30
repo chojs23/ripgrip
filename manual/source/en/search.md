@@ -4,7 +4,7 @@
 menu: Navigate > Go to
 key: go-to
 
-{go-to} finds tables, columns, consoles, recent files, commands and settings by part of their name.
+You can find tables, columns, consoles, recent files, commands and settings by name. Press {go-to}, type part of the name and select an item from the list.
 
 ![Tables and columns with cust in their name](go-to)
 
@@ -12,34 +12,35 @@ key: go-to
 menu: Help > Find Command
 key: commands
 
-The list contains all commands of ripgrip, including commands that have no shortcut or button.
+You can find any command of ripgrip by name and run it. The list also contains commands that have no shortcut or button.
 
 ## Text in files #in-files
 menu: Edit > Find in Files
 key: find-in-files
 
-This searches your consoles and the folders in the **Files** panel. You can use regular expressions. {replace-in-files}
-opens the same window for replacing. ripgrip lists all matches first, and you can exclude individual matches.
+You can search for text in all consoles and in the folders of the **Files** panel. Regular expressions are supported.
+
+To replace text, press {replace-in-files}. All matches are displayed before anything is replaced, and you can exclude individual matches.
 
 ## Values in tables #in-data
 menu: Edit > Find in Data
 key: find-in-data
 
-This searches the rows of all tables for a value.
+If you do not know which table contains a value, you can search the data of all tables for it.
 
 ![Three products with the word lamp](find-in-data)
 
-ripgrip runs one query for each table. It limits the time and the number of rows per table, so it can miss matches in large tables.
+The search runs one query for each table. The time and the number of rows are limited for each table, so some matches in large tables might not be displayed.
 
-: This works only for SQL databases and skips binary columns.
+: This feature is only available for SQL databases. Binary columns are not searched.
 
 ## Go back and forward #back
 key: back forward
 
-{back} returns to the previous position, and {forward} goes forward again. {last-edit} goes to the position of the last edit.
+To return to the previous position, press {back}. To go forward again, press {forward}. To go to the position of your last edit, press {last-edit}.
 
 ## Bookmarks
 menu: Navigate > Toggle Bookmark
 key: bookmark
 
-You can bookmark a line or a tab. The **Bookmarks** panel lists them, and you can add notes there.
+You can add bookmarks to lines and tabs. Your bookmarks are listed in the **Bookmarks** panel, where you can also add a note to each bookmark.

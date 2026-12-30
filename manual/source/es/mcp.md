@@ -1,32 +1,38 @@
 # Servidor MCP
 
-Las herramientas de IA, como Claude Code y Cursor, pueden acceder a las bases de datos a través del servidor MCP de ripgrip.
+Con el servidor MCP, las herramientas de IA como Claude Code y Cursor pueden consultar las bases de datos que ha agregado a ripgrip. El servidor MCP está desactivado de forma predeterminada.
 
 ## Activar el servidor
 menu: Archivo > Servidor MCP
 
 1. Marque **Activar servidor MCP**.
-2. Marque los orígenes de datos que pueden usar las herramientas. Las herramientas no ven los demás orígenes de datos.
-3. Haga clic en **Autoconfigurar** junto a la herramienta que utiliza y reiníciela.
+2. Marque los orígenes de datos que pueden usar las herramientas de IA. Los demás orígenes de datos no son visibles para las herramientas.
+3. Haga clic en **Autoconfigurar** junto a su herramienta de IA.
+4. Reinicie la herramienta de IA.
 
 ![La ventana del servidor MCP con un origen de datos marcado](mcp)
 
-**Autoconfigurar** funciona con Claude Code, Codex, Cursor y GitHub Copilot. Para otras herramientas, haga clic en **Copiar configuración** y
-pegue el texto en la configuración de la herramienta.
+**Autoconfigurar** está disponible para Claude Code, Codex, Cursor y GitHub Copilot. Para conectar otra herramienta, haga clic en **Copiar configuración** y pegue el texto copiado en la configuración de la herramienta.
 
-Mantenga ripgrip abierto mientras usa la herramienta.
+ripgrip debe estar abierto mientras usa la herramienta de IA.
 
 ## Funciones disponibles
 
-Las herramientas pueden obtener la lista de orígenes de datos y de tablas, leer la estructura de las tablas, ejecutar consultas y mostrar
-planes de ejecución. Una consulta devuelve hasta 1000 filas. ripgrip detiene las consultas que tardan más de 30 segundos.
+Las herramientas de IA pueden hacer lo siguiente:
 
-ripgrip no envía las contraseñas. La herramienta de IA envía a su proveedor las filas que devuelve una consulta.
+- Obtener la lista de los orígenes de datos y las tablas
+- Ver la estructura de las tablas
+- Ejecutar consultas
+- Ver planes de ejecución
+
+Cada consulta devuelve un máximo de 1000 filas. Las consultas que tardan más de 30 segundos se detienen.
+
+Las contraseñas no se transmiten a las herramientas de IA. Los datos que devuelve una consulta se envían al proveedor de la herramienta de IA.
 
 ## Permitir cambios
 
-Elija **Lectura y escritura** junto al origen de datos. ripgrip muestra cada sentencia y la ejecuta cuando usted la confirma. La tecla
-{=enter} no ejecuta la sentencia. Si no responde en 40 segundos, ripgrip rechaza la sentencia.
+De forma predeterminada, las herramientas de IA solo pueden leer datos. Para permitir también cambios, seleccione **Lectura y escritura** junto al origen de datos.
 
-: ripgrip comprueba el texto de la sentencia, por lo que no puede detectar los cambios que hace una función. Para bloquear todos los cambios,
-use un usuario de base de datos sin permisos de escritura.
+Cuando una herramienta de IA intenta modificar datos, la sentencia se muestra en una ventana de confirmación y solo se ejecuta si la confirma. Si pulsa {=enter}, la sentencia no se ejecuta. Si no responde en 40 segundos, la solicitud se rechaza.
+
+: Solo se comprueba el texto de la sentencia, por lo que no se pueden detectar los cambios que se realizan dentro de una función. Para impedir los cambios por completo, conéctese con un usuario de base de datos que no tenga permiso de escritura.

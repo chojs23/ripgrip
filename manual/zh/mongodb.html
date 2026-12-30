@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MongoDB – ripgrip 手册</title>
-<meta name="description" content="集合以表的形式打开。在上方的两个输入框中输入筛选条件和排序方式，语法与 find 和 sort 相同。编辑单元格、添加和移除字段以及写入更改的方法与表相同。对象和数组在值面板中打开。">
+<meta name="description" content="集合以表的形式显示。可以在顶部的两个输入框中输入条件和排序方式，语法与 find 和 sort 相同。">
 <link rel="alternate" hreflang="en" href="../mongodb.html">
 <link rel="alternate" hreflang="de" href="../de/mongodb.html">
 <link rel="alternate" hreflang="es" href="../es/mongodb.html">
@@ -55,14 +55,17 @@
 <section><h1>MongoDB</h1>
 </section>
 <section id="collections"><h2>集合</h2>
-<p>集合以表的形式打开。在上方的两个输入框中输入筛选条件和排序方式，语法与 <code>find</code> 和 <code>sort</code> 相同。编辑单元格、添加和移除字段以及写入更改的方法与<a href="editing.html">表</a>相同。对象和数组在值面板中打开。</p>
+<p>集合以表的形式显示。可以在顶部的两个输入框中输入条件和排序方式，语法与 <code>find</code> 和 <code>sort</code> 相同。</p>
+<p>可以编辑单元格，以及添加和移除字段。写入更改的方法与<a href="editing.html">表</a>相同。对象和数组会在值面板中打开。</p>
 <picture><source srcset="images/mongodb-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb.webp" width="660" height="256" alt="设置了筛选条件和排序方式的集合" loading="lazy"></picture>
-<p class="note">MongoDB 只在副本集上支持事务。在其他服务器上，ripgrip 逐项保存更改。</p></section>
+<p class="note">MongoDB 只有在副本集上才支持事务。在其他服务器上，更改会逐项保存。</p></section>
 <section id="console"><h2>控制台</h2>
-<p>可以运行 <code>db.orders.find({status: "new"}).sort({total: -1})</code> 这样的 Mongo shell 调用，以及 <code>show collections</code> 和 <code>use store</code> 等命令。ripgrip 不支持 JavaScript 变量和循环。</p>
+<p>可以在控制台中运行 Mongo shell 命令，例如：</p>
+<ul><li><code>db.orders.find({status: "new"}).sort({total: -1})</code></li><li><code>show collections</code></li><li><code>use store</code></li></ul>
+<p>不支持 JavaScript 变量和循环。</p>
 <picture><source srcset="images/mongodb-console-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb-console.webp" width="660" height="612" alt="聚合查询及其结果" loading="lazy"></picture></section>
 <section id="files"><h2>导入和导出</h2>
-<p>JSON 文件使用 <code>mongoexport</code> 的格式，因此日期和 ID 的类型保持不变。</p></section>
+<p>JSON 文件使用与 <code>mongoexport</code> 相同的格式，因此日期和 ID 的类型保持不变。</p></section>
 <footer><a href="check.html" rel="prev">数据库检查</a><a href="redis.html" rel="next">Redis</a></footer>
 </main>
 </body>

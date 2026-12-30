@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MongoDB – ripgrip manual</title>
-<meta name="description" content="A collection opens as a table. Enter a filter and a sort order in the two fields above it, with the syntax of find and sort. You can edit cells, add and remove fields, and submit the changes as in a table. Objects and arrays open in the value panel.">
+<meta name="description" content="Collections are displayed as tables. You can enter a condition and a sort order in the two fields at the top, using the syntax of find and sort.">
 <link rel="alternate" hreflang="de" href="de/mongodb.html">
 <link rel="alternate" hreflang="es" href="es/mongodb.html">
 <link rel="alternate" hreflang="fr" href="fr/mongodb.html">
@@ -55,14 +55,17 @@
 <section><h1>MongoDB</h1>
 </section>
 <section id="collections"><h2>Collections</h2>
-<p>A collection opens as a table. Enter a filter and a sort order in the two fields above it, with the syntax of <code>find</code> and <code>sort</code>. You can edit cells, add and remove fields, and submit the changes as in a <a href="editing.html">table</a>. Objects and arrays open in the value panel.</p>
+<p>Collections are displayed as tables. You can enter a condition and a sort order in the two fields at the top, using the syntax of <code>find</code> and <code>sort</code>.</p>
+<p>You can edit cells, and add and remove fields. Changes are submitted in the same way as in <a href="editing.html">tables</a>. Objects and arrays open in the value panel.</p>
 <picture><source srcset="images/mongodb-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb.webp" width="660" height="256" alt="A collection with a filter and an order" loading="lazy"></picture>
-<p class="note">MongoDB supports transactions only on replica sets. On other servers, ripgrip saves the changes one by one.</p></section>
+<p class="note">In MongoDB, transactions are only available on replica sets. On other servers, changes are saved one by one.</p></section>
 <section id="console"><h2>Console</h2>
-<p>You can run calls of the Mongo shell such as <code>db.orders.find({status: "new"}).sort({total: -1})</code>, and commands such as <code>show collections</code> and <code>use store</code>. ripgrip does not support JavaScript variables and loops.</p>
+<p>You can run Mongo shell commands such as the following in a console:</p>
+<ul><li><code>db.orders.find({status: "new"}).sort({total: -1})</code></li><li><code>show collections</code></li><li><code>use store</code></li></ul>
+<p>JavaScript variables and loops are not supported.</p>
 <picture><source srcset="images/mongodb-console-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb-console.webp" width="660" height="612" alt="An aggregation and its result" loading="lazy"></picture></section>
 <section id="files"><h2>Import and export</h2>
-<p>JSON files use the format of <code>mongoexport</code>, so dates and ids keep their types.</p></section>
+<p>JSON files use the same format as <code>mongoexport</code>, so the types of dates and IDs are preserved.</p></section>
 <footer><a href="check.html" rel="prev">Database check</a><a href="redis.html" rel="next">Redis</a></footer>
 </main>
 </body>

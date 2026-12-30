@@ -55,19 +55,22 @@
 <section><h1>图表、地图和列统计</h1>
 </section>
 <section id="chart"><h2>图表</h2><aside><p>表或结果上方的柱形图按钮</p></aside>
-<p>选择 X 和 Y 的列。ripgrip 将 X 值相同的行合并为总和、平均值或计数。日期可以按日、周、月或年分组。如果在<b>拆分依据</b>中选择一列，图表会为该列的每个值画一条线。</p>
+<p>表和查询结果可以显示为图表。选择用于 X 轴和 Y 轴的列，即可创建图表。</p>
+<ul><li>X 值相同的行可以合并为总和、平均值或计数。</li><li>日期可以按日、周、月或年分组。</li><li>如果在<b>拆分依据</b>中选择一列，则会为该列的每个值分别显示一条线。</li></ul>
 <picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="按状态分别显示的订单折线图" loading="lazy"></picture>
-<p>图表有柱形、折线和散点三种。要绘制直方图，将 X 设为<b>区间（直方图）</b>。</p>
-<p>用右侧的按钮将图表保存为 PNG 或 SVG，或者复制到剪贴板。</p>
-<p class="note">图表只包含已加载的行。图表最多有 8 条线，其余的值合并为“其他”。在 Linux 上不能复制图表。</p></section>
+<p>图表类型可以选择柱形、折线或散点。要创建直方图，请为 X 轴选择<b>区间（直方图）</b>。</p>
+<p>单击右侧的按钮，可以将图表保存为 PNG 或 SVG 文件，或者复制到剪贴板。</p>
+<p class="note">图表只包含已加载的行。最多显示 8 条线，其余的值会合并为“其他”。在 Linux 上，无法将图表复制到剪贴板。</p></section>
 <section id="map"><h2>地图</h2><aside><p>表或结果上方的地图按钮</p></aside>
-<p>如果表中有存储位置的列，就会出现此按钮。ripgrip 支持 PostGIS 和 MySQL 的几何类型、GeoJSON、WKT，以及分别存储在两列中的纬度和经度。单击地图上的点，选中对应的行。</p>
+<p>包含位置信息的表和结果可以显示在地图上。只有存在以下类型的位置信息时，才会显示地图按钮：</p>
+<ul><li>PostGIS 和 MySQL 的几何类型</li><li>GeoJSON 和 WKT</li><li>包含纬度和经度的列</li></ul>
+<p>单击地图上的点，可以选中对应的行。</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="地图上的九家门店" loading="lazy"></picture>
-<p>地图上有海岸线、边界和城市，没有街道。使用地图不需要联网。</p></section>
+<p>地图显示海岸线、边界和城市，但不显示街道。无需连接互联网即可使用地图。</p></section>
 <section id="column-summary"><h2>列统计</h2><aside><p>右键单击列名 <i>›</i> 列统计</p></aside>
-<p>列统计显示空值和不同值的数量、最小值、最大值以及分布情况。文本列显示最常见的值。单击一个值，按该值筛选。</p>
+<p>列统计显示某一列中值的概况，包括空值和不同值的数量、最小值、最大值以及分布情况。对于文本列，还会列出最常见的值。单击某个值，可以只查看包含该值的行。</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="数字列的统计" loading="lazy"></picture>
-<p class="note">对于表，ripgrip 最多读取 1,000,000 行。单击<b>读取所有行</b>，读取其余的行。</p></section>
+<p class="note">对于表，最多读取 1,000,000 行。要包含其余的行，请单击<b>读取所有行</b>。</p></section>
 <footer><a href="editing.html" rel="prev">编辑数据</a><a href="import-export.html" rel="next">导入和导出</a></footer>
 </main>
 </body>

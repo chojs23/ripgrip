@@ -54,11 +54,11 @@
 <main id="main-text">
 <section><h1>データベースの診断</h1><aside><p>データソースまたはデータベースを右クリック <i>›</i> データベースを診断</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
-<p>インデックスとキーに関するよくある問題を検出し、修正するためのSQLを作成します。</p>
+<p>インデックスとキーに関するよくある問題を検出し、修正するためのSQLを作成できます。</p>
 <picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="インデックスのない2つの外部キー" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>一覧</th><th>問題</th></tr></thead><tbody><tr><td><b>不足しているインデックス</b></td><td>外部キーにインデックスがなく、削除や結合の際にテーブル全体を読み取ります</td></tr><tr><td><b>未使用のインデックス</b></td><td>書き込みが遅くなりますが、使用しているクエリはありません</td></tr><tr><td><b>重複</b></td><td>同じ列で始まるインデックスがほかにあります</td></tr><tr><td><b>主キーなし</b></td><td>テーブルに、行を識別するキーがありません</td></tr></tbody></table></div>
-<p>一覧から項目を選択し、<b>インデックスを作成…</b>または<b>インデックスを削除…</b>をクリックします。SQLは、実行前に確認できます。<b>書き込みをブロックしない</b>にチェックを付けると、SQL文の実行中も、ほかのユーザーがテーブルに書き込めます。</p>
-<p class="note"><b>未使用のインデックス</b>は、右上の日付 (例: 「2026-12-01以降」) からサーバーが数えた使用回数に基づきます。MySQL、MariaDB、SQL Serverは、再起動のたびに最初から数え直します。日付が新しい場合は、必要なインデックスが一覧に含まれることがあります。レプリカは、使用回数を別々に数えます。</p></section>
+<div class="table"><table><thead><tr><th>一覧</th><th>問題</th></tr></thead><tbody><tr><td><b>不足しているインデックス</b></td><td>外部キーにインデックスがありません。削除と結合のときに、テーブル全体が読み取られます</td></tr><tr><td><b>未使用のインデックス</b></td><td>インデックスを使用するクエリがありません。書き込みが遅くなるだけです</td></tr><tr><td><b>重複</b></td><td>同じ列で始まるインデックスがほかにあります</td></tr><tr><td><b>主キーなし</b></td><td>テーブルに、行を識別するキーがありません</td></tr></tbody></table></div>
+<p>項目を選択し、<b>インデックスを作成…</b>または<b>インデックスを削除…</b>をクリックすると、実行されるSQLが表示されます。<b>書き込みをブロックしない</b>にチェックを付けると、SQL文の実行中も、ほかのユーザーがテーブルに書き込むことができます。</p>
+<p class="note"><b>未使用のインデックス</b>の一覧は、サーバーの使用統計に基づいています。右上の日付 (例: 「2026-12-01以降」) は、サーバーが集計を開始した日付です。この日付が新しい場合は、必要なインデックスが一覧に含まれることがあります。MySQL、MariaDB、SQL Serverでは、サーバーを再起動するたびに統計がリセットされます。レプリカでの使用状況は、別に集計されます。</p></section>
 <footer><a href="status.html" rel="prev">サーバーの状態</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
 </main>
 </body>

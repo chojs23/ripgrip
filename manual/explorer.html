@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Database Explorer – ripgrip manual</title>
-<meta name="description" content="The explorer shows the tables, columns, keys, indexes and routines of each data source as a tree.">
+<meta name="description" content="The explorer displays the tables, columns, keys, indexes and routines of your data sources as a tree.">
 <link rel="alternate" hreflang="de" href="de/explorer.html">
 <link rel="alternate" hreflang="es" href="es/explorer.html">
 <link rel="alternate" hreflang="fr" href="fr/explorer.html">
@@ -53,25 +53,27 @@
 </nav>
 <main id="main-text">
 <section><h1>Database Explorer</h1>
-<p>The explorer shows the tables, columns, keys, indexes and routines of each data source as a tree.</p>
+<p>The explorer displays the tables, columns, keys, indexes and routines of your data sources as a tree.</p>
 <picture><source srcset="images/explorer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer.webp" width="294" height="560" alt="A table with its columns in the explorer" loading="lazy"></picture></section>
 <section id="open-objects"><h2>Open objects</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd></p></aside>
-<p>Double-click a table or press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> to open its data. Press <kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd> to open it beside the current tab, or <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> to see the SQL that creates it.</p>
-<p>All other commands are in the context menu.</p>
+<p>To view the data of a table, double-click the table or press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. To open it beside the current tab, press <kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd>. To view the SQL that creates the table (DDL), press <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>.</p>
+<p>Right-click a table to see the other commands that are available for it.</p>
 <picture><source srcset="images/table-menu-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-menu.webp" width="440" height="640" alt="The context menu of a table" loading="lazy"></picture>
-<p><b>New Statement</b> creates a <code>SELECT</code>, <code>INSERT</code> or <code>UPDATE</code> statement with all columns. You can also drag tables and columns into a console to insert their names.</p></section>
+<p>With <b>New Statement</b>, you can create a <code>SELECT</code>, <code>INSERT</code> or <code>UPDATE</code> statement that contains all columns. If you drag a table or column into a console, its name is inserted.</p></section>
 <section id="filter"><h2>Filter</h2><aside><p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd></p></aside>
-<p>Press <kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd> and type part of a name. The tree shows only the matching items.</p>
+<p>You can filter the tree by name to show only the items you need. Press <kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd> and type part of a name.</p>
 <picture><source srcset="images/explorer-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer-filter.webp" width="294" height="180" alt="The filter with the text cust" loading="lazy"></picture>
-<p>If you type while the tree is focused, the selection moves to the next matching item without filtering the tree.</p></section>
+<p>You can also find an item without filtering the tree. Click the tree and type a name to select the next matching item.</p></section>
 <section id="choose-schemas"><h2>Choose databases and schemas</h2><aside><p>Right-click <i>›</i> Choose Schemas</p></aside>
-<p>The number beside a database, for example “3 of 6”, shows how many of its schemas the tree contains. Click it to choose the schemas. System schemas such as <code>pg_catalog</code>, <code>mysql</code> and <code>sys</code> are in the list, but the tree leaves them out by default.</p>
+<p>You can choose which schemas are displayed in the explorer. Click the number beside the name of a database and select the schemas to show. For example, “3 of 6” means that 3 of the 6 schemas are displayed.</p>
 <picture><source srcset="images/schemas-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/schemas.webp" width="440" height="344" alt="The list of schemas of a database" loading="lazy"></picture>
-<p><a href="search.html#go-to">Go to</a> does not find schemas that you leave out. Completion still includes them.</p></section>
+<p>System schemas such as <code>pg_catalog</code>, <code>mysql</code> and <code>sys</code> are hidden by default. If you need them, select them in the list.</p>
+<p>Hidden schemas are also excluded from the results of <a href="search.html#go-to">Go to</a>. They are still included in code completion.</p></section>
 <section id="view-options"><h2>View options</h2>
-<p>Click the eye button to show or hide the folders for tables and columns, empty folders, types and comments, or to sort columns by name.</p></section>
+<p>Click the eye button to change the following options:</p>
+<ul><li>Group tables and columns in folders</li><li>Show empty folders</li><li>Show types and comments</li><li>Sort columns by name</li></ul></section>
 <section id="refresh"><h2>Refresh</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>ripgrip loads the structure once and updates it after changes that you make in ripgrip. To load changes made elsewhere, click the explorer and press <kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd>.</p></section>
+<p>The structure of a database is loaded when you first connect to it. If you change the structure in ripgrip, the explorer is updated as well. If the structure was changed in another program, click the explorer and press <kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd> to refresh it.</p></section>
 <footer><a href="data-sources.html" rel="prev">Data sources</a><a href="console.html" rel="next">Query console</a></footer>
 </main>
 </body>

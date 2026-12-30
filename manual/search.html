@@ -55,21 +55,22 @@
 <section><h1>Search</h1>
 </section>
 <section id="go-to"><h2>Tables, consoles and files</h2><aside><p>Navigate <i>›</i> Go to</p><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd></p></aside>
-<p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> finds tables, columns, consoles, recent files, commands and settings by part of their name.</p>
+<p>You can find tables, columns, consoles, recent files, commands and settings by name. Press <kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>, type part of the name and select an item from the list.</p>
 <picture><source srcset="images/go-to-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/go-to.webp" width="680" height="190" alt="Tables and columns with cust in their name" loading="lazy"></picture></section>
 <section id="command"><h2>Commands</h2><aside><p>Help <i>›</i> Find Command</p><p><kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
-<p>The list contains all commands of ripgrip, including commands that have no shortcut or button.</p></section>
+<p>You can find any command of ripgrip by name and run it. The list also contains commands that have no shortcut or button.</p></section>
 <section id="in-files"><h2>Text in files</h2><aside><p>Edit <i>›</i> Find in Files</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
-<p>This searches your consoles and the folders in the <b>Files</b> panel. You can use regular expressions. <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd> opens the same window for replacing. ripgrip lists all matches first, and you can exclude individual matches.</p></section>
+<p>You can search for text in all consoles and in the folders of the <b>Files</b> panel. Regular expressions are supported.</p>
+<p>To replace text, press <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. All matches are displayed before anything is replaced, and you can exclude individual matches.</p></section>
 <section id="in-data"><h2>Values in tables</h2><aside><p>Edit <i>›</i> Find in Data</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
-<p>This searches the rows of all tables for a value.</p>
+<p>If you do not know which table contains a value, you can search the data of all tables for it.</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="Three products with the word lamp" loading="lazy"></picture>
-<p>ripgrip runs one query for each table. It limits the time and the number of rows per table, so it can miss matches in large tables.</p>
-<p class="note">This works only for SQL databases and skips binary columns.</p></section>
+<p>The search runs one query for each table. The time and the number of rows are limited for each table, so some matches in large tables might not be displayed.</p>
+<p class="note">This feature is only available for SQL databases. Binary columns are not searched.</p></section>
 <section id="back"><h2>Go back and forward</h2><aside><p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd></p></aside>
-<p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> returns to the previous position, and <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd> goes forward again. <kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd> goes to the position of the last edit.</p></section>
+<p>To return to the previous position, press <kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd>. To go forward again, press <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd>. To go to the position of your last edit, press <kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd>.</p></section>
 <section id="bookmarks"><h2>Bookmarks</h2><aside><p>Navigate <i>›</i> Toggle Bookmark</p><p><kbd class="mac">F3</kbd><kbd class="pc">Ctrl+F2</kbd></p></aside>
-<p>You can bookmark a line or a tab. The <b>Bookmarks</b> panel lists them, and you can add notes there.</p></section>
+<p>You can add bookmarks to lines and tabs. Your bookmarks are listed in the <b>Bookmarks</b> panel, where you can also add a note to each bookmark.</p></section>
 <footer><a href="window.html" rel="prev">Windows, tabs and panels</a><a href="files.html" rel="next">Files</a></footer>
 </main>
 </body>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – ripgrip 手册</title>
-<meta name="description" content="在资源管理器中双击数据库，查看其中的键。ripgrip 按名称中的冒号对键分组，因此 user:ada 在文件夹 user 中。可以按类型筛选键，也可以使用 user:* 这样的模式。">
+<meta name="description" content="在资源管理器中双击数据库，即可查看其中的键。键会按照名称中的冒号分组到文件夹中。例如，user:ada 显示在文件夹 user 中。可以按类型筛选键，也可以按 user:* 这样的模式筛选。">
 <link rel="alternate" hreflang="en" href="../redis.html">
 <link rel="alternate" hreflang="de" href="../de/redis.html">
 <link rel="alternate" hreflang="es" href="../es/redis.html">
@@ -55,20 +55,21 @@
 <section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>浏览键</h2>
-<p>在资源管理器中双击数据库，查看其中的键。ripgrip 按名称中的冒号对键分组，因此 <code>user:ada</code> 在文件夹 <code>user</code> 中。可以按类型筛选键，也可以使用 <code>user:*</code> 这样的模式。</p>
+<p>在资源管理器中双击数据库，即可查看其中的键。键会按照名称中的冒号分组到文件夹中。例如，<code>user:ada</code> 显示在文件夹 <code>user</code> 中。可以按类型筛选键，也可以按 <code>user:*</code> 这样的模式筛选。</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="以 user 开头的键，以及其中一个键的字段" loading="lazy"></picture>
-<p>ripgrip 用 <code>SCAN</code> 分批读取键，不会阻塞服务器。</p></section>
+<p>键通过 <code>SCAN</code> 命令分批读取，因此不会阻塞服务器上的其他操作。</p></section>
 <section id="edit"><h2>编辑键</h2>
-<p>用列表上方的按钮新建键、更改过期时间或删除键。要重命名键或创建键的副本，右键单击该键。过期时间写作 <code>90s</code>、<code>15m</code>、<code>2h</code> 或 <code>7d</code>。</p>
-<p>哈希的字段、集合的成员和列表的元素，编辑方法<a href="editing.html">与表中的行相同</a>。</p>
-<p class="note">超过 1 MiB 的字符串不能编辑。流的条目可以添加和删除，不能更改。</p></section>
+<p>使用列表上方的按钮，可以添加和删除键，以及更改键的过期时间。过期时间的输入格式为 <code>90s</code>、<code>15m</code>、<code>2h</code> 或 <code>7d</code>。要重命名或复制键，请右键单击该键。</p>
+<p>哈希的字段、集合的成员和列表的元素，其编辑方法与<a href="editing.html">表中的行</a>相同。</p>
+<p class="note">大于 1 MiB 的字符串无法编辑。流的条目可以添加和删除，但无法更改。</p></section>
 <section id="streams"><h2>流和频道</h2>
-<p>对于流，ripgrip 还会显示消费者组。可以创建组、更改组的位置、确认待处理条目，或将条目转交给其他消费者。</p>
-<p>要订阅频道和发送消息，右键单击数据源，选择<b>查看频道</b>。</p></section>
+<p>打开流时，还会显示其消费者组。可以创建消费者组并更改其位置。对于待处理条目，可以进行确认，也可以将其转交给其他消费者。</p>
+<p>要订阅频道或发送消息，请右键单击数据源，然后选择<b>查看频道</b>。</p></section>
 <section id="memory"><h2>内存分析</h2><aside><p>右键单击数据库 <i>›</i> 分析内存</p></aside>
-<p>此命令列出最大的键，并按名称模式、类型和过期时间统计内存。图中，键 <code>jobs</code> 占用了 70% 的内存。</p>
+<p>可以查看哪些键占用的内存最多。除了最大的键，还会显示按名称模式、类型和过期时间统计的内存占用情况。</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="按名称模式统计的内存占用" loading="lazy"></picture>
-<p class="note">结果是估算值，最多依据 100,000 个键。要包含其余的键，单击<b>读取所有键</b>。</p></section>
+<p>在此示例中，键 <code>jobs</code> 占用了 70% 的内存。</p>
+<p class="note">结果是基于最多 100,000 个键得出的估算值。要包含其余的键，请单击<b>读取所有键</b>。</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>
 </body>

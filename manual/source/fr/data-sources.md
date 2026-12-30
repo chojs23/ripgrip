@@ -1,67 +1,60 @@
 # Sources de données
 
-Une source de données est une connexion enregistrée à une base de données.
+Une source de données contient les informations nécessaires pour se connecter à une base de données, telles que l’adresse, l’utilisateur et les options de connexion. Avant de pouvoir travailler avec une base de données, vous devez ajouter une source de données correspondante.
 
 ![La boîte de dialogue des sources de données, page Général](source-general)
 
-## Ajout d’une source de données
+## Ajouter une source de données
 menu: Fichier > Sources de données
 key: sources
 
-Cliquez sur **+** et choisissez le type de base de données. Si vous disposez d’une URL de connexion, collez-la dans le champ **URL**, et ripgrip
-remplit les autres champs. Les URL JDBC et `mongodb+srv` fonctionnent aussi.
+1. Cliquez sur **+** et sélectionnez le type de base de données.
+2. Saisissez les informations de connexion. Si vous collez une URL de connexion dans le champ **URL**, les autres champs sont remplis automatiquement. Les URL JDBC et `mongodb+srv` sont également prises en charge.
+3. Cliquez sur **Tester la connexion** pour vérifier la connexion, puis sur **OK**.
 
-ripgrip enregistre les mots de passe dans le trousseau du système : Trousseaux d’accès sous macOS, Gestionnaire d’identification sous Windows, GNOME
-Keyring ou KWallet sous Linux. Si vous décochez **Enregistrer les mots de passe dans le trousseau du système**, il demande le mot de passe après
-chaque démarrage.
+Les mots de passe sont enregistrés dans le trousseau du système d’exploitation : Trousseaux d’accès sous macOS, Gestionnaire d’identification sous Windows, GNOME Keyring ou KWallet sous Linux. Si vous décochez **Enregistrer les mots de passe dans le trousseau du système**, vous devez saisir le mot de passe à chaque démarrage de ripgrip.
 
-Vous pouvez attribuer une couleur à chaque source de données, par exemple le rouge aux bases de production. Tout ce qui appartient à la source de
-données porte alors cette couleur.
+Vous pouvez attribuer une couleur à chaque source de données. Cette couleur apparaît sur tous les éléments qui appartiennent à la source de données. Par exemple, vous pouvez utiliser le rouge pour une base de production afin de la distinguer d’une base de test.
 
 ## SSH et TLS
 
-Si vous ne pouvez atteindre la base de données qu’à travers un autre serveur, indiquez ce serveur dans **Serveur SSH**. ripgrip utilise les mêmes
-clés, le même agent et le même fichier `~/.ssh/config` que la commande `ssh`. Le serveur doit figurer parmi vos hôtes connus. Si ce n’est pas le cas,
-connectez-vous-y une première fois avec `ssh` dans un terminal.
+Si la base de données n’est accessible que par l’intermédiaire d’un autre serveur, indiquez ce serveur dans **Serveur SSH**. La connexion utilise les clés, l’agent et le fichier `~/.ssh/config` de la commande `ssh`. Si vous laissez le port SSH ou le port local vide, le port est choisi automatiquement.
 
 ![La page SSH/TLS](source-ssh)
 
-Si vous laissez le port SSH ou le port local vide, ripgrip en choisit un.
+Vous ne pouvez vous connecter qu’à un serveur SSH dont la clé d’hôte est connue. Si ce n’est pas encore le cas, connectez-vous une première fois au serveur avec `ssh` dans un terminal.
 
-Sous **TLS**, choisissez le mode de chiffrement et indiquez si ripgrip doit vérifier le certificat du serveur. Vous pouvez y ajouter un certificat CA,
-un certificat client et une clé client. ripgrip ne prend pas en charge les clés protégées par une phrase secrète.
+Dans la section **TLS**, sélectionnez le mode de chiffrement et indiquez si le certificat du serveur doit être vérifié. Si nécessaire, ajoutez un certificat CA, un certificat client et une clé client. Les clés client protégées par une phrase secrète ne sont pas prises en charge.
 
 ## Options
 
-Chaque source de données a ses propres options.
+La page Options vous permet de configurer les réglages suivants pour chaque source de données.
 
 ![La page Options](source-options)
 
 | Option | Description |
 | --- | --- |
 | **Lecture seule** | Bloque toutes les instructions qui modifient les données ou la structure |
-| **Demander avant de modifier** | Affiche chaque modification et l’exécute après confirmation |
-| **Transactions** | Détermine si ripgrip valide chaque instruction ou si vous validez vous-même |
+| **Demander avant de modifier** | Affiche les instructions qui entraînent une modification et demande une confirmation avant de les exécuter |
+| **Transactions** | Détermine si chaque instruction est validée automatiquement ou si vous validez manuellement |
 | **Délai de connexion** | Durée d’attente lorsqu’un serveur ne répond pas |
-| **Limite de temps** | Arrête les requêtes qui dépassent cette durée. Les exports et les imports n’ont pas de limite |
+| **Limite de temps** | Les requêtes qui dépassent cette durée sont arrêtées. La limite ne s’applique ni aux exports ni aux imports |
 | **Maintenir la connexion** | Envoie une requête à intervalles réguliers pour que les pare-feu ne ferment pas la connexion |
-| **Déconnexion auto** | Ferme la connexion après la durée indiquée sans utilisation |
-| **Fuseau horaire** | Fuseau horaire pour l’affichage des heures |
-| **SQL de démarrage** | SQL que ripgrip exécute au début de chaque session, par exemple `SET ROLE reader` |
+| **Déconnexion auto** | Ferme les connexions restées inutilisées pendant cette durée |
+| **Fuseau horaire** | Fuseau horaire dans lequel les heures sont affichées |
+| **SQL de démarrage** | SQL exécuté au début de chaque session, par exemple `SET ROLE reader` |
 
-: La lecture seule évite les modifications accidentelles. Pour empêcher toute modification, connectez-vous avec un utilisateur de base de données sans
-droit d’écriture. ripgrip enregistre le SQL de démarrage sans le chiffrer. N’y saisissez donc pas de mot de passe.
+: L’option de lecture seule évite les modifications accidentelles. Pour exclure toute modification, connectez-vous avec un utilisateur de base de données sans droit d’écriture. Le SQL de démarrage est enregistré sans chiffrement. N’y saisissez donc pas de mot de passe.
 
-## Plusieurs bases de données sur un serveur
+## Plusieurs bases de données sur un même serveur
 
-Une seule source de données suffit pour un serveur PostgreSQL ou SQL Server qui contient plusieurs bases de données. Choisissez les bases à afficher
-[dans l’explorateur](explorer#choose-schemas).
+Si un serveur PostgreSQL ou SQL Server contient plusieurs bases de données, une seule source de données suffit. Vous pouvez [sélectionner les bases de données](explorer#choose-schemas) à afficher dans l’explorateur.
 
-## Requêtes sur plusieurs sources de données
+## Interroger plusieurs sources de données
 where: + > Plusieurs sources de données
 for: Bases de données SQL, lecture seule
 
-Une source jointe lit les données d’autres sources de données. Vous pouvez ainsi utiliser les tables de toutes ces sources dans une même requête.
+Vous pouvez interroger des tables de différentes sources de données dans une même requête. Cliquez sur **+**, sélectionnez **Plusieurs sources de données** et ajoutez les sources de données. Exécutez ensuite votre requête dans une console de la nouvelle source de données.
 
 ```sql
 > SELECT c.name, l.level
@@ -71,22 +64,22 @@ Une source jointe lit les données d’autres sources de données. Vous pouvez a
 
 ![Une source jointe nommée all et une requête sur deux bases de données](joined)
 
-Placez le nom de la source de données devant celui de la table. Si une source de données MySQL n’indique pas de base de données, écrivez
-`crm.db.table`.
+Indiquez le nom de la source de données avant celui de la table. Si aucune base de données n’est définie pour une source de données MySQL, ajoutez aussi le nom de la base, par exemple `crm.db.table`.
 
-: Le serveur d’une table évalue les conditions qui portent sur cette table seule. ripgrip charge jusqu’à 2 000 000 de lignes par table et convertit
-les nombres décimaux en nombres à virgule flottante.
+: Les conditions qui portent sur une seule table sont traitées par le serveur de cette table. Jusqu’à 2 000 000 de lignes sont lues par table, et les nombres décimaux sont convertis en nombres à virgule flottante.
 
 ## Bases de données dans AWS
 where: + > Rechercher dans un compte AWS
 
-Choisissez un profil AWS et les régions à parcourir. ripgrip affiche les bases de données RDS, Aurora, ElastiCache et DynamoDB qu’il y trouve et
-ajoute celles que vous cochez. Saisissez vous-même les mots de passe et les serveurs SSH, car AWS ne les fournit pas.
+Vous pouvez rechercher des bases de données RDS, Aurora, ElastiCache et DynamoDB dans votre compte AWS et les ajouter comme sources de données.
+
+1. Sélectionnez un profil AWS et les régions à parcourir.
+2. Dans la liste, sélectionnez les bases de données à ajouter.
+
+AWS ne fournit ni les mots de passe ni les serveurs SSH. Vous devez donc les saisir manuellement.
 
 ## Dossiers et ordre
 
-Créez des dossiers avec le bouton **+** de l’explorateur. Faites glisser une source de données dans un dossier, ou vers le haut ou le bas pour changer
-l’ordre.
+Vous pouvez organiser les sources de données dans des dossiers. Cliquez sur le bouton **+** de l’explorateur pour créer un dossier, puis faites-y glisser des sources de données. Pour modifier l’ordre, faites glisser une source de données vers le haut ou vers le bas.
 
-Pour partager une source de données, sélectionnez-la et appuyez sur {=secondary-c}. L’autre personne peut coller le texte copié dans son explorateur.
-Ce texte ne contient pas le mot de passe.
+Pour partager les réglages d’une source de données avec une autre personne, sélectionnez la source de données et appuyez sur {=secondary-c}. Lorsque cette personne colle le texte copié dans son explorateur, la même source de données est ajoutée. Le mot de passe n’est pas copié.

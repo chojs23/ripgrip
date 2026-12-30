@@ -55,19 +55,22 @@
 <section><h1>Charts, maps and column summary</h1>
 </section>
 <section id="chart"><h2>Chart</h2><aside><p>Button with bars, above a table or result</p></aside>
-<p>Choose the columns for X and Y. ripgrip combines rows with the same X value as a sum, average or count. You can group dates by day, week, month or year. If you choose a column in <b>Split by</b>, the chart shows one line for each of its values.</p>
+<p>You can display a table or a query result as a chart. Select the columns for the X and Y axes to create the chart.</p>
+<ul><li>Rows with the same X value can be combined as a sum, average or count.</li><li>Dates can be grouped by day, week, month or year.</li><li>If you select a column in <b>Split by</b>, a separate line is displayed for each value of the column.</li></ul>
 <picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Orders as a line for each status" loading="lazy"></picture>
-<p>You can choose between bars, lines and points. For a histogram, set X to <b>Ranges (histogram)</b>.</p>
-<p>With the button on the right, you can save the chart as PNG or SVG, or copy it to the clipboard.</p>
-<p class="note">The chart shows only the loaded rows. It has up to 8 lines and combines the other values as “Others”. You cannot copy a chart on Linux.</p></section>
+<p>You can choose between bars, lines and points. For a histogram, select <b>Ranges (histogram)</b> for the X axis.</p>
+<p>Click the button on the right to save the chart as a PNG or SVG file, or to copy it to the clipboard.</p>
+<p class="note">Charts only include the rows that are loaded. Up to 8 lines are displayed, and the remaining values are combined as “Others”. On Linux, charts cannot be copied to the clipboard.</p></section>
 <section id="map"><h2>Map</h2><aside><p>Button with a map, above a table or result</p></aside>
-<p>The button appears if the table has a column with locations. ripgrip supports PostGIS and MySQL geometry, GeoJSON, WKT, and latitude and longitude in two columns. Click a point to select its row.</p>
+<p>Tables and results that contain locations can be displayed on a map. The map button is only available for the following kinds of locations:</p>
+<ul><li>PostGIS and MySQL geometry</li><li>GeoJSON and WKT</li><li>Columns with latitude and longitude</li></ul>
+<p>Click a point on the map to select its row.</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Nine stores on the map" loading="lazy"></picture>
-<p>The map shows coastlines, borders and cities, but no streets. It works without an internet connection.</p></section>
+<p>The map shows coastlines, borders and cities, but no streets. You can use it without an internet connection.</p></section>
 <section id="column-summary"><h2>Column summary</h2><aside><p>Right-click a column name <i>›</i> Column Summary</p></aside>
-<p>The summary shows the number of empty and distinct values, the minimum and maximum, and the distribution. For text columns, it shows the most frequent values. Click a value to filter by it.</p>
+<p>You can view a summary of the values in a column. It includes the number of empty and distinct values, the minimum, the maximum and the distribution. For text columns, the most frequent values are also listed. Click a value to view only the rows with this value.</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="The summary of a column with numbers" loading="lazy"></picture>
-<p class="note">For a table, ripgrip reads up to 1,000,000 rows. Click <b>Read All Rows</b> to read the remaining rows.</p></section>
+<p class="note">Up to 1,000,000 rows of a table are read. To include the remaining rows, click <b>Read All Rows</b>.</p></section>
 <footer><a href="editing.html" rel="prev">Editing data</a><a href="import-export.html" rel="next">Import and export</a></footer>
 </main>
 </body>

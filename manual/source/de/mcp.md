@@ -1,28 +1,38 @@
 # MCP-Server
 
-Über den MCP-Server von ripgrip können KI-Tools wie Claude Code und Cursor auf Ihre Datenbanken zugreifen.
+Über den MCP-Server können KI-Tools wie Claude Code und Cursor die Datenbanken abfragen, die Sie in ripgrip hinzugefügt haben. Standardmäßig ist der MCP-Server ausgeschaltet.
 
 ## Server einschalten
 menu: Datei > MCP-Server
 
 1. Aktivieren Sie **MCP-Server einschalten**.
-2. Wählen Sie die Datenquellen aus, die die Tools verwenden dürfen. Die anderen Datenquellen sind für die Tools nicht sichtbar.
-3. Klicken Sie neben Ihrem Tool auf **Automatisch einrichten** und starten Sie das Tool neu.
+2. Wählen Sie die Datenquellen aus, die KI-Tools verwenden dürfen. Die anderen Datenquellen sind für die Tools nicht sichtbar.
+3. Klicken Sie neben Ihrem KI-Tool auf **Automatisch einrichten**.
+4. Starten Sie das KI-Tool neu.
 
 ![Das Fenster des MCP-Servers mit einer ausgewählten Datenquelle](mcp)
 
-**Automatisch einrichten** ist für Claude Code, Codex, Cursor und GitHub Copilot verfügbar. Bei anderen Tools klicken Sie auf **Konfiguration kopieren** und fügen Sie den Text in die Einstellungen des Tools ein.
+**Automatisch einrichten** ist für Claude Code, Codex, Cursor und GitHub Copilot verfügbar. Um ein anderes Tool zu verbinden, klicken Sie auf **Konfiguration kopieren** und fügen Sie den kopierten Text in die Einstellungen des Tools ein.
 
-Während Sie das Tool verwenden, muss ripgrip geöffnet sein.
+ripgrip muss geöffnet sein, während Sie das KI-Tool verwenden.
 
 ## Verfügbare Funktionen
 
-Die Tools können Datenquellen und Tabellen auflisten, die Struktur von Tabellen lesen, Abfragen ausführen und Ausführungspläne anzeigen. Eine Abfrage gibt höchstens 1.000 Zeilen zurück. ripgrip stoppt Abfragen, die länger als 30 Sekunden dauern.
+KI-Tools können die folgenden Aktionen ausführen:
 
-ripgrip sendet keine Passwörter. Das KI-Tool sendet die Zeilen einer Abfrage an seinen Anbieter.
+- Datenquellen und Tabellen auflisten
+- Struktur von Tabellen anzeigen
+- Abfragen ausführen
+- Ausführungspläne anzeigen
+
+Pro Abfrage werden bis zu 1.000 Zeilen zurückgegeben. Abfragen, die länger als 30 Sekunden dauern, werden gestoppt.
+
+Passwörter werden nicht an KI-Tools weitergegeben. Die Daten, die eine Abfrage zurückgibt, werden an den Anbieter des KI-Tools gesendet.
 
 ## Änderungen zulassen
 
-Wählen Sie neben der Datenquelle **Lesen und schreiben** aus. ripgrip zeigt jede Anweisung an und führt sie erst nach Ihrer Bestätigung aus. {=enter} gilt nicht als Bestätigung. Wenn Sie nicht innerhalb von 40 Sekunden antworten, lehnt ripgrip die Anweisung ab.
+Standardmäßig können KI-Tools Daten nur lesen. Um auch Änderungen zuzulassen, wählen Sie neben der Datenquelle **Lesen und schreiben** aus.
 
-: ripgrip prüft den Text der Anweisung und kann deshalb keine Änderungen erkennen, die eine Funktion vornimmt. Um alle Änderungen zu blockieren, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte.
+Wenn ein KI-Tool versucht, Daten zu ändern, wird die Anweisung in einem Bestätigungsfenster angezeigt und erst nach Ihrer Bestätigung ausgeführt. Durch Drücken von {=enter} wird sie nicht ausgeführt. Wenn Sie nicht innerhalb von 40 Sekunden reagieren, wird die Anfrage abgelehnt.
+
+: Geprüft wird nur der Text einer Anweisung. Änderungen, die innerhalb einer Funktion vorgenommen werden, können daher nicht erkannt werden. Wenn Sie Änderungen vollständig ausschließen möchten, melden Sie sich mit einem Datenbankbenutzer ohne Schreibrechte an.

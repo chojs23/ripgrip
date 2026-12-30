@@ -3,12 +3,12 @@
 where: Rechtsklick auf eine Tabelle > Testdaten erzeugen
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
-Sie können eine Tabelle mit erzeugten Zeilen füllen, die zu den Spaltentypen und Constraints der Tabelle passen.
+Sie können automatisch erzeugte Testdaten zu einer Tabelle hinzufügen. Die Daten entsprechen den Typen und Constraints der Spalten.
 
 ![Die Werte für jede Spalte einer Tabelle](test-data)
 
-ripgrip wählt die Art der Werte anhand des Spaltennamens aus, zum Beispiel Namen, E-Mail-Adressen, Städte oder Datumsangaben. Sie können die Art für jede Spalte ändern und den Anteil der NULL-Werte in Prozent festlegen. Namen sind auf Englisch und Koreanisch verfügbar.
+Die Art der Werte, zum Beispiel Name, E-Mail-Adresse, Stadt oder Datum, wird automatisch anhand des Spaltennamens ausgewählt. Sie können die Art der Werte und den Prozentsatz der NULL-Werte für jede Spalte ändern. Namen können auf Englisch oder Koreanisch erzeugt werden.
 
-Fremdschlüssel erhalten Werte aus vorhandenen Zeilen. Füllen Sie deshalb zuerst die Tabelle, auf die sie verweisen. In eindeutigen Spalten wiederholt ripgrip keine Werte.
+Fremdschlüsselspalten werden mit Werten gefüllt, die in der referenzierten Tabelle vorhanden sind. Ist die referenzierte Tabelle leer, fügen Sie zuerst dort Daten hinzu. In eindeutigen Spalten kommt kein Wert mehrfach vor.
 
-: Sie können in einer Transaktion bis zu 1.000.000 Zeilen hinzufügen. Lehnt ein `CHECK`-Constraint oder ein Trigger eine Zeile ab, fügt ripgrip keine Zeilen hinzu.
+: Sie können bis zu 1.000.000 Zeilen auf einmal hinzufügen. Alle Zeilen werden in einer einzigen Transaktion hinzugefügt. Wenn ein `CHECK`-Constraint oder ein Trigger einen Fehler verursacht, werden daher keine Zeilen hinzugefügt.

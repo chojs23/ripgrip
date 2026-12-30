@@ -1,73 +1,74 @@
 # Tablas
 
-Para abrir una tabla, haga doble clic en ella en el explorador. Cada página muestra 500 filas.
+Para ver los datos de una tabla, haga doble clic en ella en el explorador. De forma predeterminada, se muestran 500 filas por página.
 
 ## Filtrar y ordenar
 
-Escriba una condición SQL en el campo `WHERE`. ripgrip sugiere nombres de columnas y de funciones. El botón del reloj muestra las 20
-últimas condiciones usadas en la tabla.
+Para ver solo determinadas filas, introduzca una condición SQL como `status = 'paid'` en el campo `WHERE`. A medida que escribe, se sugieren nombres de columnas y de funciones. Haga clic en el botón del reloj para ver las 20 últimas condiciones que ha usado en la tabla.
 
 ![El campo WHERE con sugerencias](table-filter)
 
-Haga clic en el nombre de una columna para ordenar por ella, y otra vez para invertir el orden. Para ordenar por varias columnas, mantenga
-pulsada la tecla {=shift} y haga clic en la columna siguiente.
+Haga clic en el nombre de una columna para ordenar las filas en orden ascendente. Haga clic otra vez para ordenarlas en orden descendente, y una tercera vez para quitar la ordenación. Para ordenar por varias columnas, mantenga pulsada la tecla {=shift} y haga clic en la columna siguiente.
 
-También puede filtrar con el menú contextual:
+También puede filtrar sin escribir una condición:
 
-- Para mostrar solo las filas con el mismo valor, haga clic con el botón derecho en una celda y elija **Filtrar por**.
-- Para elegir valores de una lista, haga clic con el botón derecho en el nombre de una columna y elija **Filtrar…**.
+- Para ver solo las filas con el mismo valor, haga clic con el botón derecho en una celda y seleccione **Filtrar por**.
+- Para seleccionar valores de una lista, haga clic con el botón derecho en el nombre de una columna y seleccione **Filtrar…**.
 
 ![Los valores de una columna con el número de filas](table-values)
 
-Los resultados de las consultas también tienen un campo de filtro, que busca solo en las filas cargadas.
+Los resultados de las consultas también tienen un campo de filtro. Este filtro solo se aplica a las filas que ya están cargadas.
 
 ## Páginas
 
-Use las flechas de la parte superior izquierda para cambiar de página. Haga clic en el número de filas para contarlas todas. En
-**Configuración** > **Datos** puede cambiar el número de filas por página.
+Para ir a otra página, haga clic en las flechas de la parte superior izquierda. Para averiguar el número total de filas de la tabla, haga clic en el número de filas. Puede cambiar el número de filas por página en **Configuración** > **Datos**.
 
 ## Seguir claves foráneas
 key: data.follow data.peek
 
-{data.peek} abre debajo de la celda la fila a la que hace referencia una clave foránea. {data.follow} abre esa fila en su tabla. Ambos
-atajos funcionan también en sentido contrario, por ejemplo de un cliente a sus pedidos.
+Puede ver la fila a la que hace referencia una clave foránea.
+
+- Pulse {data.peek} para mostrar la fila debajo de la celda.
+- Pulse {data.follow} para abrir la fila en la tabla a la que pertenece.
+
+Esto también funciona en sentido contrario. Por ejemplo, puede ver los pedidos de un cliente desde la fila del cliente.
 
 ![El cliente de un pedido, debajo de la celda](table-peek)
 
-Si la base de datos no tiene claves foráneas, haga clic con el botón derecho en la tabla del explorador y elija **Agregar clave foránea
-virtual…**. Las claves foráneas virtuales existen solo en ripgrip y no modifican la base de datos. Las sugerencias del editor y los
-diagramas también las usan.
+Si la base de datos no tiene claves foráneas, puede agregar claves foráneas virtuales. En el explorador, haga clic con el botón derecho en la tabla y seleccione **Agregar clave foránea virtual…**. Las claves foráneas virtuales se guardan solo en ripgrip y no modifican la base de datos. También se usan en las sugerencias del editor y en los diagramas.
 
 ## Panel de valor y vista de registro
 
-Con los botones de la parte superior derecha puede abrir dos paneles. **Mostrar panel de valor** presenta el valor completo de la celda
-seleccionada, da formato al JSON y muestra las imágenes. **Mostrar registro** presenta las columnas de la fila seleccionada una debajo de
-otra.
+Haga clic en los botones de la parte superior derecha para abrir los siguientes paneles:
+
+- **Mostrar panel de valor** abre un panel con el valor completo de la celda seleccionada. El contenido JSON se muestra con formato y las imágenes se visualizan como tales.
+- **Mostrar registro** abre un panel con las columnas de la fila seleccionada, una debajo de otra.
 
 ![El registro de la segunda fila](table-record)
 
-**Transponer** intercambia las filas y las columnas de la tabla.
+Para intercambiar las filas y las columnas de toda la tabla, seleccione **Transponer**.
 
 ## Columnas
 
-Arrastre el nombre de una columna para moverla, o su borde para cambiar el ancho. Si hace doble clic en el borde, el ancho se ajusta al
-contenido. Para anclar u ocultar una columna, haga clic con el botón derecho en su nombre. ripgrip guarda esta configuración para cada
-tabla.
+Puede cambiar la forma en que se muestran las columnas. Los cambios se guardan para cada tabla.
+
+- Para cambiar el orden, arrastre el nombre de una columna.
+- Para cambiar el ancho, arrastre el borde de la columna. Haga doble clic en el borde para ajustar el ancho al contenido.
+- Para anclar u ocultar una columna, haga clic con el botón derecho en su nombre.
 
 ## Colores de fila
 
-Haga clic con el botón derecho en una celda y elija **Color de fila** para colorear todas las filas que tienen el mismo valor.
+Puede resaltar las filas que contienen un valor determinado. Haga clic con el botón derecho en una celda y seleccione **Color de fila** para aplicar un color a todas las filas con el mismo valor.
 
 ![Pedidos con un color para cada estado y cuatro celdas seleccionadas](table-colors)
 
-Para colorear los números según su magnitud, haga clic en el botón del ojo y elija **Colorear números según su valor**.
+Para colorear los números según su magnitud, haga clic en el botón del ojo y seleccione **Colorear números según su valor**.
 
 ## Totales
 
-Seleccione varias celdas para ver en la barra de herramientas el número de celdas, la suma, el promedio, el mínimo y el máximo.
+Si selecciona varias celdas, en la barra de herramientas se muestran el número de celdas, la suma, el promedio, el mínimo y el máximo.
 
 ## Recargar
 key: reload
 
-Para recargar la tabla a intervalos regulares, haga clic en el botón del ojo y elija el intervalo en **Actualizar automáticamente**.
-ripgrip no recarga la tabla mientras contenga cambios sin enviar.
+Para recargar una tabla a intervalos regulares, haga clic en el botón del ojo y seleccione un intervalo en **Actualizar automáticamente**. La tabla no se recarga mientras contenga cambios sin enviar.

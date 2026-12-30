@@ -55,21 +55,22 @@
 <section><h1>查找</h1>
 </section>
 <section id="go-to"><h2>查找表、控制台和文件</h2><aside><p>导航 <i>›</i> 转到</p><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd></p></aside>
-<p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> 按名称的一部分查找表、列、控制台、最近的文件、命令和设置。</p>
+<p>可以按名称查找表、列、控制台、最近的文件、命令和设置。按 <kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>，输入名称的一部分，然后从列表中选择所需的项。</p>
 <picture><source srcset="images/go-to-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/go-to.webp" width="680" height="190" alt="名称中包含 cust 的表和列" loading="lazy"></picture></section>
 <section id="command"><h2>查找命令</h2><aside><p>帮助 <i>›</i> 查找命令</p><p><kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
-<p>列表中有 ripgrip 的全部命令，包括没有快捷键或按钮的命令。</p></section>
+<p>ripgrip 的所有命令都可以按名称查找并运行。列表中还包含没有快捷键或按钮的命令。</p></section>
 <section id="in-files"><h2>在文件中查找</h2><aside><p>编辑 <i>›</i> 在文件中查找</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
-<p>此命令搜索控制台和<b>文件列表</b>面板中的文件夹，支持正则表达式。<kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd> 打开同一个窗口来替换文本。ripgrip 会先列出全部匹配项，不想替换的可以排除。</p></section>
+<p>可以在所有控制台以及<b>文件列表</b>面板的文件夹中搜索文本。支持正则表达式。</p>
+<p>要替换文本，请按 <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>。替换之前会显示所有匹配项，可以排除不需要替换的项。</p></section>
 <section id="in-data"><h2>在数据中查找</h2><aside><p>编辑 <i>›</i> 在数据中查找</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
-<p>此命令在所有表的行中查找一个值。</p>
+<p>如果不知道某个值在哪张表中，可以在所有表的数据中搜索该值。</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="包含 lamp 一词的三件商品" loading="lazy"></picture>
-<p>ripgrip 对每张表运行一条查询，并限制每张表的时间和行数，因此可能漏掉大表中的匹配项。</p>
-<p class="note">只适用于 SQL 数据库，并跳过二进制列。</p></section>
+<p>搜索时会对每张表运行一条查询。由于每张表的搜索时间和行数有限制，大表中的部分匹配项可能不会显示。</p>
+<p class="note">此功能仅适用于 SQL 数据库。不会搜索二进制列。</p></section>
 <section id="back"><h2>后退和前进</h2><aside><p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd></p></aside>
-<p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> 返回上一个位置，<kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd> 前进到下一个位置，<kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd> 转到上次编辑的位置。</p></section>
+<p>要返回上一个位置，请按 <kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd>。要再次前进，请按 <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd>。要转到上次编辑的位置，请按 <kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd>。</p></section>
 <section id="bookmarks"><h2>书签</h2><aside><p>导航 <i>›</i> 添加或移除书签</p><p><kbd class="mac">F3</kbd><kbd class="pc">Ctrl+F2</kbd></p></aside>
-<p>行和标签页都可以添加书签。<b>书签</b>面板列出书签，在那里可以添加备注。</p></section>
+<p>行和标签页都可以添加书签。所有书签都列在<b>书签</b>面板中，在该面板中还可以为每个书签添加备注。</p></section>
 <footer><a href="window.html" rel="prev">窗口、标签页和面板</a><a href="files.html" rel="next">文件</a></footer>
 </main>
 </body>

@@ -55,15 +55,17 @@
 <section><h1>服务器状态</h1>
 </section>
 <section id="overview"><h2>概览</h2><aside><p>右键单击数据源 <i>›</i> 查看状态</p></aside>
-<p>ripgrip 每 5 秒刷新一次状态。单击时钟按钮可以关闭刷新。</p>
+<p>状态页显示服务器的活动和使用情况，具体内容因数据库而异。</p>
 <picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="PostgreSQL 服务器的状态" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>数据库</th><th>内容</th></tr></thead><tbody><tr><td>PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server</td><td>会话、锁、最慢的语句</td></tr><tr><td>Redis</td><td>内存、客户端、慢命令</td></tr><tr><td>MongoDB</td><td>正在运行的操作</td></tr><tr><td>SQLite</td><td>文件大小和设置</td></tr><tr><td>DynamoDB</td><td>表、索引和容量</td></tr></tbody></table></div></section>
+<div class="table"><table><thead><tr><th>数据库</th><th>内容</th></tr></thead><tbody><tr><td>PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server</td><td>会话、锁、最慢的语句</td></tr><tr><td>Redis</td><td>内存、客户端、慢命令</td></tr><tr><td>MongoDB</td><td>正在运行的操作</td></tr><tr><td>SQLite</td><td>文件大小和设置</td></tr><tr><td>DynamoDB</td><td>表、索引和容量</td></tr></tbody></table></div>
+<p>状态每 5 秒刷新一次。要关闭自动刷新，请单击时钟按钮。</p></section>
 <section id="stop"><h2>停止查询或会话</h2>
-<p>选中会话。右侧的第一个按钮停止查询，第二个按钮关闭连接。停止之前，ripgrip 会显示该会话并询问。</p>
-<p class="note">只读数据源不能停止查询或会话。在 SQL Server 上只能关闭连接。</p></section>
+<p>可以停止正在运行的查询，或者关闭某个会话的连接。选择会话，然后单击右侧的按钮。第一个按钮用于停止查询，第二个按钮用于关闭连接。执行之前，会先显示包含该会话信息的确认对话框。</p>
+<p class="note">这些命令不适用于只读数据源。在 SQL Server 上，只能关闭连接。</p></section>
 <section id="locks"><h2>锁</h2>
-<p>列表显示等待锁的会话和持有锁的会话。图中，第二个会话在等待第一个，第三个会话在等待第二个。</p>
-<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="会话之间的等待关系" loading="lazy"></picture></section>
+<p>通过锁列表，可以检查是否有会话正在等待其他会话。列表中包含正在等待锁的会话和持有锁的会话。</p>
+<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="会话之间的等待关系" loading="lazy"></picture>
+<p>在此示例中，第二个会话正在等待第一个会话，第三个会话正在等待第二个会话。</p></section>
 <footer><a href="permissions.html" rel="prev">用户和权限</a><a href="check.html" rel="next">数据库检查</a></footer>
 </main>
 </body>

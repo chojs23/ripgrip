@@ -2,18 +2,26 @@
 
 ## 集合
 
-集合以表的形式打开。在上方的两个输入框中输入筛选条件和排序方式，语法与 `find` 和 `sort` 相同。编辑单元格、添加和移除字段以及写入更改的方法与[表](editing)相同。对象和数组在值面板中打开。
+集合以表的形式显示。可以在顶部的两个输入框中输入条件和排序方式，语法与 `find` 和 `sort` 相同。
+
+可以编辑单元格，以及添加和移除字段。写入更改的方法与[表](editing)相同。对象和数组会在值面板中打开。
 
 ![设置了筛选条件和排序方式的集合](mongodb)
 
-: MongoDB 只在副本集上支持事务。在其他服务器上，ripgrip 逐项保存更改。
+: MongoDB 只有在副本集上才支持事务。在其他服务器上，更改会逐项保存。
 
 ## 控制台
 
-可以运行 `db.orders.find({status: "new"}).sort({total: -1})` 这样的 Mongo shell 调用，以及 `show collections` 和 `use store` 等命令。ripgrip 不支持 JavaScript 变量和循环。
+可以在控制台中运行 Mongo shell 命令，例如：
+
+- `db.orders.find({status: "new"}).sort({total: -1})`
+- `show collections`
+- `use store`
+
+不支持 JavaScript 变量和循环。
 
 ![聚合查询及其结果](mongodb-console)
 
 ## 导入和导出
 
-JSON 文件使用 `mongoexport` 的格式，因此日期和 ID 的类型保持不变。
+JSON 文件使用与 `mongoexport` 相同的格式，因此日期和 ID 的类型保持不变。

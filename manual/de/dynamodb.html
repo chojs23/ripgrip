@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DynamoDB – ripgrip-Handbuch</title>
-<meta name="description" content="Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Für DynamoDB Local geben Sie den Endpunkt http://localhost:8000 ein.">
+<meta name="description" content="Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Um eine Verbindung zu DynamoDB Local herzustellen, geben Sie als Endpunkt http://localhost:8000 ein.">
 <link rel="alternate" hreflang="en" href="../dynamodb.html">
 <link rel="alternate" hreflang="es" href="../es/dynamodb.html">
 <link rel="alternate" hreflang="fr" href="../fr/dynamodb.html">
@@ -55,16 +55,16 @@
 <section><h1>DynamoDB</h1>
 </section>
 <section id="connect"><h2>Verbindung herstellen</h2>
-<p>Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Für DynamoDB Local geben Sie den Endpunkt <code>http://localhost:8000</code> ein.</p></section>
+<p>Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Um eine Verbindung zu DynamoDB Local herzustellen, geben Sie als Endpunkt <code>http://localhost:8000</code> ein.</p></section>
 <section id="items"><h2>Elemente</h2>
-<p>Elemente können Sie wie die Zeilen einer <a href="editing.html">Tabelle</a> bearbeiten. Um ein Attribut hinzuzufügen, klicken Sie auf <b>Neues Attribut</b>. Um ein Attribut zu entfernen, leeren Sie seine Zelle.</p>
-<p class="note">Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können Sie nicht ändern.</p></section>
+<p>Elemente bearbeiten Sie auf die gleiche Weise wie die Zeilen einer <a href="editing.html">Tabelle</a>. Um ein Attribut hinzuzufügen, klicken Sie auf <b>Neues Attribut</b>. Um ein Attribut zu entfernen, leeren Sie die zugehörige Zelle.</p>
+<p class="note">Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können nicht geändert werden.</p></section>
 <section id="console"><h2>Konsole</h2>
-<p>Die Konsole verwendet PartiQL.</p>
+<p>Abfragen in der Konsole werden in PartiQL geschrieben.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>Wenn die Bedingung weder den Schlüssel der Tabelle noch den Schlüssel eines Index enthält, liest DynamoDB die ganze Tabelle. AWS stellt alle gelesenen Daten in Rechnung.</p>
-<p>Der <a href="status.html">Serverstatus</a> zeigt die Größe, die Indizes und die Kapazität der Tabellen.</p></section>
+<p>Enthält die Bedingung weder den Schlüssel der Tabelle noch den eines Index, liest DynamoDB die ganze Tabelle. In diesem Fall stellt AWS Ihnen alle gelesenen Daten in Rechnung.</p>
+<p>Die Größe, die Indizes und die Kapazität der Tabellen können Sie im <a href="status.html">Serverstatus</a> einsehen.</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">Fenster, Tabs und Panels</a></footer>
 </main>
 </body>

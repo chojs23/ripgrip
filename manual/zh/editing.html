@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>编辑数据 – ripgrip 手册</title>
-<meta name="description" content="写入之后，ripgrip 才会将更改保存到数据库。">
+<meta name="description" content="可以直接在表和查询结果中编辑数据。更改在写入之后才会保存到数据库中。">
 <link rel="alternate" hreflang="en" href="../editing.html">
 <link rel="alternate" hreflang="de" href="../de/editing.html">
 <link rel="alternate" hreflang="es" href="../es/editing.html">
@@ -53,25 +53,27 @@
 </nav>
 <main id="main-text">
 <section><h1>编辑数据</h1>
-<p>写入之后，ripgrip 才会将更改保存到数据库。</p>
+<p>可以直接在表和查询结果中编辑数据。更改在写入之后才会保存到数据库中。</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="已更改的行、已删除的行和新行" loading="lazy"></picture>
-<p>更改过的单元格为蓝色，已删除的行为灰色，新行为绿色。</p></section>
+<p>更改过的单元格显示为蓝色，已删除的行显示为灰色，新行显示为绿色。</p></section>
 <section id="cells"><h2>编辑单元格</h2>
-<p>双击单元格，或选中单元格后按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>，开始编辑。按 <kbd>Tab</kbd> 移到下一个单元格。如果选中多个单元格后输入值，ripgrip 会将该值填入每个选中的单元格。</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>设为 NULL</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>设为列的默认值</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>从列表中选择，适用于外键、枚举和布尔值</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>输入 SQL 表达式，例如 <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>克隆行</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>删除选中的行</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>撤销上一次更改</td></tr></tbody></table></div>
-<p>右键菜单中还有生成 UUID、将单元格保存到文件和从文件加载单元格的命令。</p></section>
+<p>双击单元格，或者选中单元格并按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>。输入值后，按 <kbd>Tab</kbd> 可以移到下一个单元格。如果选中多个单元格后输入值，该值会填入所有选中的单元格。</p>
+<p>也可以选中单元格或行，然后使用以下快捷键：</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>设为 NULL</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>设为列的默认值</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>从列表中选择（外键、枚举、布尔值）</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>输入 SQL 表达式，例如 <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>克隆行</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>删除选中的行</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>撤销上一次更改</td></tr></tbody></table></div>
+<p>右键单击单元格，可以生成 UUID、将值保存到文件或从文件加载值。</p></section>
 <section id="paste"><h2>从电子表格粘贴</h2>
-<p>在 Excel 或其他程序中复制单元格，然后按 <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>。ripgrip 从选中的单元格开始填入数据，行数不够时添加新行。</p></section>
+<p>可以粘贴从 Excel 或类似程序中复制的单元格。选中目标区域的第一个单元格，然后按 <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>。如果行数不够，会自动添加新行。</p></section>
 <section id="submit"><h2>写入更改</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>单击<b>预览待写入的更改</b>，检查 SQL。单击绿色箭头或按 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 写入更改。ripgrip 在一个事务中写入全部更改。</p>
+<ol><li>单击<b>预览待写入的更改</b>，检查 SQL。</li><li>单击绿色箭头或按 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>。</li></ol>
+<p>所有更改会在同一个事务中保存。</p>
 <picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="上述更改对应的语句" loading="lazy"></picture>
-<p>如果加载后有其他人更改了同一个单元格，ripgrip 会询问保留哪个值。</p>
+<p>如果在加载数据之后，其他用户更改了同一个单元格，则会询问要保存哪个值。</p>
 <picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="有两个新值的单元格" loading="lazy"></picture>
-<p><b>还原更改</b>放弃尚未写入的更改。</p></section>
+<p>要放弃所有尚未写入的更改，请单击<b>还原更改</b>。</p></section>
 <section id="limits"><h2>限制</h2>
-<p>以下内容不能编辑：</p>
-<ul><li>视图，以及读取多张表的结果</li><li>不包含表主键的结果</li><li>计算列</li></ul>
-<p>没有主键的表也可以编辑，前提是 ripgrip 能够区分各行。</p></section>
+<p>以下数据无法编辑：</p>
+<ul><li>视图</li><li>从多张表中读取的结果</li><li>不包含表主键的结果</li><li>计算列</li></ul>
+<p>对于没有主键的表，只有在能够区分各行的情况下才能编辑。</p></section>
 <footer><a href="tables.html" rel="prev">表</a><a href="charts.html" rel="next">图表、地图和列统计</a></footer>
 </main>
 </body>

@@ -3,32 +3,33 @@
 ## Compare structure #structure
 where: Right-click a schema > Compare Structure
 
-Choose which schema to change. The SQL below contains the changes for all ticked differences. Differences that would delete data start without a tick.
+You can view the differences between two schemas and change one of them to match the other.
+
+1. Select the schema to change.
+2. Select the differences to apply. Differences that would delete data are not selected by default.
+3. Check the SQL at the bottom and click **Apply…**. To edit the SQL before you run it, click **Open in Console**.
 
 ![Staging would be changed to match shop](compare-structure)
 
-Click **Apply…** to run the SQL, or **Open in Console** to edit it first.
-
-: Both schemas must be of the same database type. ripgrip does not compare the order of columns.
+: Both schemas must belong to the same type of database. The order of columns is not compared.
 
 ## Compare data #data
 where: Right-click a table > Compare Data
 
-ripgrip matches the rows by the primary key. New rows are green and deleted rows are gray. Changed cells show both values. You can
-preview the SQL and submit it in the same way as [edits](editing#submit).
+Rows of two tables that have the same primary key are compared with each other. Added rows are displayed in green and deleted rows in gray. Cells with different values show both values.
 
 ![The rows that differ, with the old and new values](compare-data)
 
-To compare only some of the rows, enter a condition. The list shows up to 10,000 differences.
+To apply the differences to a table, check the SQL and submit it in the same way as when you [edit data](editing#submit). To compare only some of the rows, enter a condition. Up to 10,000 differences are displayed.
 
 ## Compare results #results
 where: Right-click a tab of a result > Compare With
 
-This compares the loaded rows of two results. The results can be from different data sources.
+You can compare two query results, even if they come from different data sources. Only the rows that are loaded are compared.
 
 ## Compare texts #texts
 menu: Edit > Compare With
 
-You can compare a console or file with another one or with the clipboard. Click an arrow to copy a line to the other side.
+You can compare the text of a console or file with another console, another file or the clipboard. Click an arrow to copy the line to the other side.
 
 ![A console and the clipboard](compare-texts)

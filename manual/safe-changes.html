@@ -55,22 +55,23 @@
 <section><h1>Confirming and undoing changes</h1>
 </section>
 <section id="ask"><h2>Read-only and confirmation</h2><aside><p>Data source <i>›</i> Options</p></aside>
-<p><b>Read-only</b> blocks all changes. <b>Ask before changes</b> shows each change and runs it only after you confirm. Pressing <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> does not run it.</p>
+<p>To prevent accidental changes, you can set the following options for a data source. We recommend that you turn on one of them for production databases.</p>
+<ul><li><b>Read-only</b> blocks all changes.</li><li><b>Ask before changes</b> displays each change and runs it only after you confirm it.</li></ul>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="The question before an UPDATE" loading="lazy"></picture>
-<p>We recommend turning on one of these options for production databases.</p></section>
+<p>Pressing <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> in the confirmation window does not run the statement.</p></section>
 <section id="risky"><h2>Warnings before risky statements</h2><aside><p class="mac">ripgrip <i>›</i> Settings</p><p class="pc">File <i>›</i> Settings</p></aside>
-<p>ripgrip asks before it runs these statements, whatever you have set for the data source:</p>
-<ul><li><code>UPDATE</code> and <code>DELETE</code> without <code>WHERE</code></li><li>statements that delete data, such as <code>DROP</code> and <code>TRUNCATE</code></li><li>structure changes that lock a large table</li></ul>
+<p>Regardless of the options of the data source, a confirmation window is displayed before the following statements are run:</p>
+<ul><li><code>UPDATE</code> and <code>DELETE</code> without <code>WHERE</code></li><li>Statements that delete data, such as <code>DROP</code> and <code>TRUNCATE</code></li><li>Structure changes that lock a large table</li></ul>
 <picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="The question before a table is dropped" loading="lazy"></picture>
-<p>Hover over <b>?</b> to see the details and alternatives such as <code>CREATE INDEX CONCURRENTLY</code>. To turn off the warnings, clear <b>Ask before risky schema changes</b> in the settings.</p>
-<p class="note">Lock warnings are available for PostgreSQL, MySQL and SQL Server. For other databases, ripgrip only warns about data loss. There are no warnings when you run a whole <code>.sql</code> file.</p></section>
+<p>Hover over <b>?</b> to see details and alternatives such as <code>CREATE INDEX CONCURRENTLY</code>. If you do not want to see these warnings, clear <b>Ask before risky schema changes</b> in the settings.</p>
+<p class="note">Warnings about locks are only displayed for PostgreSQL, MySQL and SQL Server. For other databases, warnings are only displayed if data would be deleted. No warnings are displayed when you run a whole <code>.sql</code> file.</p></section>
 <section id="undo"><h2>Undo executed changes</h2><aside><p>Run <i>›</i> Undo Executed Changes</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
-<p>ripgrip keeps the old rows of an <code>UPDATE</code> or <code>DELETE</code> statement for 7 days. Choose the statement in the list, check the rows and undo the change.</p>
+<p>You can undo <code>UPDATE</code> and <code>DELETE</code> statements that have already been run. The previous rows are kept for 7 days. Select the statement in the list, check the rows and undo the change.</p>
 <picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="Three rows of an UPDATE that would get their old city back" loading="lazy"></picture>
-<p>ripgrip does not restore rows that have changed again since then, unless you tick the option for them.</p>
-<p class="note">You can undo single statements on tables with a primary key, up to 10,000 rows or 32 MB. You cannot undo <code>TRUNCATE</code>, <code>DROP</code> or the deletion of rows through a foreign key. If ripgrip could not keep the old rows, you see a message in the output.</p>
-<p>ripgrip saves the old rows in a file on your computer that only you can read. It deletes them if you clear <b>Keep old rows for undo</b> in the settings.</p></section>
+<p>Rows that have been changed again since then are not restored. To restore them as well, select the corresponding option.</p>
+<p class="note">Only single statements on tables with a primary key can be undone. Up to 10,000 rows or 32 MB are kept. <code>TRUNCATE</code>, <code>DROP</code> and rows that were deleted through a foreign key cannot be undone. If the previous rows could not be kept, a message is displayed in the output.</p>
+<p>The previous rows are stored in a file on your computer that only you can read. If you clear <b>Keep old rows for undo</b> in the settings, the stored rows are deleted.</p></section>
 <footer><a href="plans.html" rel="prev">Query plans</a><a href="debugger.html" rel="next">Debugger</a></footer>
 </main>
 </body>

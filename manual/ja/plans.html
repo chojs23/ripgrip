@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>実行計画 – ripgripマニュアル</title>
-<meta name="description" content="実行 › 実行計画を表示">
+<meta name="description" content="実行計画は、データベースがクエリを処理する順序と方法を示すものです。クエリに時間がかかる原因を調べるときに使用します。">
 <link rel="alternate" hreflang="en" href="../plans.html">
 <link rel="alternate" hreflang="de" href="../de/plans.html">
 <link rel="alternate" hreflang="es" href="../es/plans.html">
@@ -53,15 +53,15 @@
 </nav>
 <main id="main-text">
 <section><h1>実行計画</h1>
-</section>
+<p>実行計画は、データベースがクエリを処理する順序と方法を示すものです。クエリに時間がかかる原因を調べるときに使用します。</p></section>
 <section id="explain"><h2>実行計画の表示</h2><aside><p>実行 <i>›</i> 実行計画を表示</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>カーソル位置のSQL文の実行計画を、ツリー形式で表示します。データベースはクエリを実行しないため、数値はすべて推定値です。</p>
+<p>カーソル位置のSQL文の実行計画が、ツリー形式で表示されます。クエリ自体は実行されないため、数値はすべて推定値です。</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="SQLiteのクエリの実行計画" loading="lazy"></picture>
-<p>最も深い階層のステップが最初に実行されます。ほとんどのデータベースでは、各ステップのコスト、行数、全体に占める割合も確認できます。</p></section>
+<p>ツリーの最も深い階層にあるステップから順に実行されます。ほとんどのデータベースでは、各ステップのコスト、行数、全体に占める割合も表示されます。</p></section>
 <section id="measure"><h2>クエリの計測</h2>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server</p>
-<p>実行計画のボタンの横にある矢印をクリックし、<b>実行・計測して元に戻す</b>を選択します。ripgripは、SQL文を実行して実際の行数と時間を計測し、その後ロールバックします。<code>UPDATE</code>と<code>DELETE</code>にも使用できます。</p>
-<p class="note">ロールバックしても、シーケンスの値は元に戻りません。関数がデータベースの外部で行った処理も、そのまま残ります。</p></section>
+<p>実際の行数と時間を確認するには、実行計画のボタンの横にある矢印をクリックし、<b>実行・計測して元に戻す</b>を選択します。SQL文は、実行と計測の後にロールバックされます。そのため、<code>UPDATE</code>と<code>DELETE</code>にも使用できます。</p>
+<p class="note">ロールバックしても、シーケンスの値は元に戻りません。関数がデータベースの外部で行った処理も取り消されません。</p></section>
 <footer><a href="editor.html" rel="prev">SQLエディター</a><a href="safe-changes.html" rel="next">変更の確認と取り消し</a></footer>
 </main>
 </body>

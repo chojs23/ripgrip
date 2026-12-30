@@ -1,43 +1,50 @@
 # Datenbank-Explorer
 
-Der Explorer zeigt die Tabellen, Spalten, Schlüssel, Indizes und Routinen jeder Datenquelle als Baum an.
+Im Explorer werden die Tabellen, Spalten, Schlüssel, Indizes und Routinen Ihrer Datenquellen in einer Baumstruktur angezeigt.
 
 ![Eine Tabelle mit ihren Spalten im Explorer](explorer)
 
 ## Objekte öffnen
 key: explorer
 
-Doppelklicken Sie auf eine Tabelle oder drücken Sie {=enter}, um ihre Daten zu öffnen. {=shift-enter} öffnet sie neben dem aktuellen Tab. {explorer.ddl} zeigt das SQL, das die Tabelle erstellt.
+Um die Daten einer Tabelle anzuzeigen, doppelklicken Sie auf die Tabelle oder drücken Sie {=enter}. Wenn Sie die Tabelle neben dem aktuellen Tab öffnen möchten, drücken Sie {=shift-enter}. Mit {explorer.ddl} zeigen Sie das SQL an, mit dem die Tabelle erstellt wird (DDL).
 
-Alle weiteren Befehle finden Sie im Kontextmenü.
+Weitere Befehle für eine Tabelle finden Sie im Kontextmenü. Klicken Sie dazu mit der rechten Maustaste auf die Tabelle.
 
 ![Das Kontextmenü einer Tabelle](table-menu)
 
-**Neue Anweisung** erstellt eine `SELECT`-, `INSERT`- oder `UPDATE`-Anweisung mit allen Spalten. Sie können Tabellen und Spalten auch in eine Konsole ziehen, um ihre Namen einzufügen.
+Mit **Neue Anweisung** können Sie eine `SELECT`-, `INSERT`- oder `UPDATE`-Anweisung erstellen, die alle Spalten enthält. Wenn Sie eine Tabelle oder Spalte in eine Konsole ziehen, wird ihr Name eingefügt.
 
 ## Explorer filtern
 key: explorer.filter
 
-Drücken Sie {explorer.filter} und geben Sie einen Teil des Namens ein. Der Baum enthält dann nur noch die passenden Einträge.
+Sie können die Baumstruktur nach Namen filtern, damit nur die benötigten Elemente angezeigt werden. Drücken Sie {explorer.filter} und geben Sie einen Teil des Namens ein.
 
 ![Filter mit dem Text „cust“](explorer-filter)
 
-Wenn Sie tippen, während der Baum den Fokus hat, springt die Auswahl zum nächsten passenden Eintrag, ohne den Baum zu filtern.
+Sie können ein Element auch suchen, ohne die Baumstruktur zu filtern. Klicken Sie in die Baumstruktur und geben Sie einen Namen ein. Daraufhin wird das nächste passende Element ausgewählt.
 
 ## Datenbanken und Schemas auswählen
 where: Rechtsklick > Schemas auswählen
 
-Die Angabe neben einer Datenbank, zum Beispiel „3 von 6“, zeigt, wie viele ihrer Schemas der Baum enthält. Klicken Sie darauf, um die Schemas auszuwählen. Systemschemas wie `pg_catalog`, `mysql` und `sys` stehen in der Liste, fehlen aber im Baum, solange Sie sie nicht auswählen.
+Sie können festlegen, welche Schemas im Explorer angezeigt werden. Klicken Sie auf die Zahl neben dem Namen einer Datenbank und wählen Sie die gewünschten Schemas aus. „3 von 6“ bedeutet zum Beispiel, dass 3 der 6 Schemas angezeigt werden.
 
 ![Liste der Schemas einer Datenbank](schemas)
 
-[Gehe zu](search#go-to) findet nur ausgewählte Schemas. Die Vervollständigung schlägt auch die anderen vor.
+Systemschemas wie `pg_catalog`, `mysql` und `sys` sind standardmäßig ausgeblendet. Bei Bedarf können Sie sie in der Liste auswählen.
+
+Ausgeblendete Schemas werden auch bei [Gehe zu](search#go-to) nicht berücksichtigt. Bei der Vervollständigung werden sie weiterhin vorgeschlagen.
 
 ## Ansichtsoptionen
 
-Klicken Sie auf das Augensymbol, um Ordner für Tabellen und Spalten, leere Ordner, Typen und Kommentare ein- oder auszublenden. Dort können Sie auch die Spalten nach Namen sortieren.
+Klicken Sie auf das Augensymbol, um die folgenden Optionen zu ändern:
+
+- Tabellen und Spalten in Ordnern gruppieren
+- Leere Ordner anzeigen
+- Typen und Kommentare anzeigen
+- Spalten nach Namen sortieren
 
 ## Struktur aktualisieren
 key: reload
 
-ripgrip lädt die Struktur einmal und aktualisiert sie, wenn Sie in ripgrip etwas daran ändern. Hat jemand die Struktur außerhalb von ripgrip geändert, klicken Sie in den Explorer und drücken Sie {reload}.
+Die Struktur einer Datenbank wird geladen, wenn Sie zum ersten Mal eine Verbindung zu ihr herstellen. Ändern Sie die Struktur in ripgrip, wird auch der Explorer aktualisiert. Wurde die Struktur in einem anderen Programm geändert, klicken Sie in den Explorer und drücken Sie {reload}, um ihn zu aktualisieren.

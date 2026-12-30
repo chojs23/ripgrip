@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Primeros pasos – Manual de ripgrip</title>
-<meta name="description" content="Para compilar ripgrip a partir del código fuente, instale rustup y ejecute este comando en la carpeta del código:">
+<meta name="description" content="Para compilar ripgrip a partir del código fuente, instale rustup y ejecute el siguiente comando en la carpeta del código:">
 <link rel="alternate" hreflang="en" href="../start.html">
 <link rel="alternate" hreflang="de" href="../de/start.html">
 <link rel="alternate" hreflang="fr" href="../fr/start.html">
@@ -55,20 +55,23 @@
 <section><h1>Primeros pasos</h1>
 </section>
 <section id="install"><h2>Instalar ripgrip</h2>
-<div class="table"><table><thead><tr><th>Sistema</th><th>Archivo</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><code>.dmg</code></td><td>Abra el archivo y arrastre ripgrip a la carpeta Aplicaciones</td></tr><tr><td>Windows</td><td><code>setup.exe</code></td><td>Ejecute el instalador</td></tr><tr><td>Linux</td><td><code>.deb</code> o <code>.AppImage</code></td><td>Instale el paquete, o dé permiso de ejecución al archivo AppImage y ábralo</td></tr></tbody></table></div>
-<p>Para compilar ripgrip a partir del código fuente, instale <a href="https://rustup.rs">rustup</a> y ejecute este comando en la carpeta del código:</p>
+<div class="table"><table><thead><tr><th>Sistema</th><th>Archivo</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><code>.dmg</code></td><td>Abra el archivo y arrastre ripgrip a la carpeta Aplicaciones</td></tr><tr><td>Windows</td><td><code>setup.exe</code></td><td>Ejecute el instalador</td></tr><tr><td>Linux</td><td><code>.deb</code> o <code>.AppImage</code></td><td>Instale el paquete, o conceda permiso de ejecución al archivo AppImage y ábralo</td></tr></tbody></table></div>
+<p>Para compilar ripgrip a partir del código fuente, instale <a href="https://rustup.rs">rustup</a> y ejecute el siguiente comando en la carpeta del código:</p>
 <pre><code>cargo run --release</code></pre></section>
 <section id="connect-to-a-database"><h2>Conectarse a una base de datos</h2><aside><p>Archivo <i>›</i> Orígenes de datos</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<ol><li>Haga clic en <b>Nuevo origen de datos</b>.</li><li>Elija el tipo de base de datos y escriba el host, el usuario y la contraseña. También puede pegar una URL de conexión.</li><li>Haga clic en <b>Probar conexión</b>. ripgrip muestra la versión del servidor o, si la conexión falla, el error.</li><li>Haga clic en <b>Aceptar</b>.</li></ol>
-<p>Para abrir un archivo SQLite, arrástrelo a la ventana o ábralo con ripgrip. No es necesario agregar antes un origen de datos.</p>
-<p class="note">Encontrará las opciones de SSH y TLS, entre otras, en <a href="data-sources.html">Orígenes de datos</a>.</p></section>
+<p>Para conectarse a una base de datos, agregue sus datos de conexión como origen de datos.</p>
+<ol><li>Haga clic en <b>Nuevo origen de datos</b>.</li><li>Seleccione el tipo de base de datos.</li><li>Introduzca el host, el usuario y la contraseña. Si dispone de una URL de conexión, también puede pegarla en <b>URL</b>.</li><li>Haga clic en <b>Probar conexión</b>. Si la conexión funciona, se muestra la versión del servidor. De lo contrario, aparece el mensaje de error.</li><li>Haga clic en <b>Aceptar</b>.</li></ol>
+<p>Los archivos SQLite se pueden abrir sin agregar un origen de datos. Para ello, arrastre el archivo a la ventana o ábralo con ripgrip.</p>
+<p class="note">Para obtener información sobre SSH, TLS y otras opciones de conexión, consulte <a href="data-sources.html">Orígenes de datos</a>.</p></section>
 <section id="open-a-table"><h2>Abrir una tabla</h2>
-<p>Expanda el origen de datos en el explorador y haga doble clic en una tabla. Haga clic en el nombre de una columna para ordenar las filas por ella, o doble clic en una celda para editarla. ripgrip guarda los cambios en la base de datos cuando usted los <a href="editing.html#submit">envía</a>.</p></section>
+<p>Para ver los datos de una tabla, expanda el origen de datos en el explorador y haga doble clic en la tabla.</p>
+<ul><li>Para ordenar los datos, haga clic en el nombre de una columna.</li><li>Para editar un valor, haga doble clic en la celda. Los cambios se guardan en la base de datos cuando los <a href="editing.html#submit">envía</a>.</li></ul></section>
 <section id="run-a-query"><h2>Ejecutar una consulta</h2><aside><p>Ejecutar <i>›</i> Ejecutar o enviar</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>Pulse <kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd> para abrir una consola, escriba una consulta y pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>. ripgrip ejecuta la sentencia en la que está el cursor y muestra el resultado debajo de la consola.</p>
+<ol><li>Pulse <kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd> para abrir una consola.</li><li>Escriba una consulta.</li><li>Pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>.</li></ol>
+<p>Se ejecuta la consulta en la que se encuentra el cursor y el resultado se muestra debajo de la consola.</p>
 <picture><source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/overview.webp" width="1040" height="622" alt="Una consola con una consulta y su resultado" loading="lazy"></picture></section>
 <section id="find-a-table-or-command"><h2>Buscar una tabla o un comando</h2><aside><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
-<p>Pulse <kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> y escriba una parte del nombre para buscar una tabla, una columna, una consola o un archivo. Con <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd> puede buscar comandos y ajustes.</p></section>
+<p>Para buscar una tabla, una columna, una consola o un archivo, pulse <kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> y escriba parte del nombre. Para buscar un comando o un ajuste, pulse <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd>.</p></section>
 <footer><a href="index.html" rel="prev">Manual de ripgrip</a><a href="data-sources.html" rel="next">Orígenes de datos</a></footer>
 </main>
 </body>

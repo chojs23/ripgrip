@@ -54,11 +54,11 @@
 <main id="main-text">
 <section><h1>数据库检查</h1><aside><p>右键单击数据源或数据库 <i>›</i> 检查数据库</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
-<p>此检查用于发现索引和键的常见问题，并生成修复这些问题的 SQL。</p>
+<p>数据库检查用于查找索引和键的常见问题，并生成修复这些问题的 SQL。</p>
 <picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="两个没有索引的外键" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>列表</th><th>问题</th></tr></thead><tbody><tr><td><b>缺失的索引</b></td><td>外键没有索引，因此删除和 JOIN 要读取整张表</td></tr><tr><td><b>未使用的索引</b></td><td>索引拖慢写入，但没有查询使用它</td></tr><tr><td><b>重复的索引</b></td><td>另一个索引以相同的列开头</td></tr><tr><td><b>没有主键</b></td><td>表中没有能够标识各行的键</td></tr></tbody></table></div>
-<p>选中列表中的一项，单击<b>创建索引</b>或<b>删除索引</b>。ripgrip 在运行之前显示 SQL。如果勾选<b>不阻塞写操作</b>，其他用户在语句运行期间仍然可以写入该表。</p>
-<p class="note">对于<b>未使用的索引</b>，服务器从右上角显示的日期（例如“自 2026-12-01 起”）开始统计使用次数。MySQL、MariaDB 和 SQL Server 每次重启后重新统计。如果日期较近，列表中可能有实际需要的索引。每个副本只统计自己的次数。</p></section>
+<div class="table"><table><thead><tr><th>列表</th><th>问题</th></tr></thead><tbody><tr><td><b>缺失的索引</b></td><td>外键没有索引，执行删除和 JOIN 时需要读取整张表</td></tr><tr><td><b>未使用的索引</b></td><td>没有查询使用该索引，它只会降低写入速度</td></tr><tr><td><b>重复的索引</b></td><td>另一个索引以相同的列开头</td></tr><tr><td><b>没有主键</b></td><td>表中没有可以标识各行的键</td></tr></tbody></table></div>
+<p>选择一项，然后单击<b>创建索引</b>或<b>删除索引</b>，即可查看将要运行的 SQL。如果勾选<b>不阻塞写操作</b>，在语句运行期间，其他用户仍然可以写入该表。</p>
+<p class="note"><b>未使用的索引</b>列表基于服务器的使用统计信息。右上角的日期（例如“自 2026-12-01 起”）是服务器开始统计的日期。如果该日期较近，列表中可能会包含实际需要的索引。在 MySQL、MariaDB 和 SQL Server 上，每次重启服务器都会重置统计信息。副本上的使用情况单独统计。</p></section>
 <footer><a href="status.html" rel="prev">服务器状态</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
 </main>
 </body>

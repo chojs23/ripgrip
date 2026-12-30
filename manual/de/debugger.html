@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Debugger – ripgrip-Handbuch</title>
-<meta name="description" content="Mit dem Debugger können Sie Funktionen, Prozeduren und Trigger in PL/pgSQL zeilenweise ausführen und ihre Variablen prüfen.">
+<meta name="description" content="Mit dem Debugger können Sie Funktionen, Prozeduren und Trigger in PL/pgSQL Zeile für Zeile ausführen und die Werte der Variablen prüfen.">
 <link rel="alternate" hreflang="en" href="../debugger.html">
 <link rel="alternate" hreflang="es" href="../es/debugger.html">
 <link rel="alternate" hreflang="fr" href="../fr/debugger.html">
@@ -53,18 +53,18 @@
 </nav>
 <main id="main-text">
 <section><h1>Debugger</h1>
-<p>Mit dem Debugger können Sie Funktionen, Prozeduren und Trigger in PL/pgSQL zeilenweise ausführen und ihre Variablen prüfen.</p></section>
+<p>Mit dem Debugger können Sie Funktionen, Prozeduren und Trigger in PL/pgSQL Zeile für Zeile ausführen und die Werte der Variablen prüfen.</p></section>
 <section id="prepare"><h2>Voraussetzungen</h2>
 <p class="for">PostgreSQL</p>
-<p>Der Server braucht die Erweiterung <code>pldbgapi</code>. Auf den meisten Servern benötigen Sie Superuser-Rechte, um sie zu installieren.</p>
+<p>Für den Debugger muss auf dem Server die Erweiterung <code>pldbgapi</code> installiert sein. Um sie zu installieren, führen Sie das folgende SQL aus. Auf den meisten Servern sind dafür Superuser-Rechte erforderlich.</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
-<p>Die meisten Installationsprogramme für PostgreSQL enthalten die Erweiterung. Cloud-Datenbanken unterstützen sie meist nicht.</p></section>
+<p>Die Erweiterung ist in den meisten Installationsprogrammen für PostgreSQL enthalten. Bei den meisten Cloud-Datenbanken ist sie nicht verfügbar.</p></section>
 <section id="debug"><h2>Routine debuggen</h2><aside><p>Rechtsklick auf eine Routine <i>›</i> Debuggen</p><p><kbd>F9</kbd></p></aside>
-<ol><li>Klicken Sie neben eine Zeilennummer, um einen Haltepunkt zu setzen.</li><li>Prüfen Sie das SQL, das die Routine aufruft, und tragen Sie die Argumente ein. Bei einem Trigger geben Sie eine Anweisung ein, die ihn auslöst.</li><li>Drücken Sie <kbd>F9</kbd>.</li></ol>
-<p>Die Routine hält am ersten Haltepunkt an. Unter dem Code sehen Sie die Variablen und die Aufrufliste. Die Werte der Variablen können Sie ändern.</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Zur nächsten Zeile wechseln</td></tr><tr><td><kbd>F7</kbd></td><td>In die aufgerufene Routine wechseln</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Routine verlassen</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Bis zum Cursor ausführen</td></tr><tr><td><kbd>F9</kbd></td><td>Bis zum nächsten Haltepunkt ausführen</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Debugging stoppen</td></tr></tbody></table></div>
-<p>Wenn Sie <b>Änderungen am Ende zurückrollen</b> aktivieren, rollt ripgrip alle Änderungen der Routine zurück.</p>
-<p class="note">Record-Variablen zeigt der Debugger nicht an. Prozeduren, die <code>COMMIT</code> enthalten, können Sie mit dieser Option nicht ausführen.</p></section>
+<ol><li>Klicken Sie neben eine Zeilennummer, um einen Haltepunkt zu setzen.</li><li>Prüfen Sie das SQL, das die Routine aufruft, und geben Sie die Argumente ein. Bei einem Trigger geben Sie eine Anweisung ein, die den Trigger auslöst.</li><li>Drücken Sie <kbd>F9</kbd>.</li></ol>
+<p>Die Ausführung wird am ersten Haltepunkt angehalten. Unter dem Code werden die Variablen und die Aufrufliste angezeigt. Die Werte der Variablen können Sie ändern. Mit den folgenden Tastenkürzeln setzen Sie die Ausführung fort:</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Zur nächsten Zeile wechseln</td></tr><tr><td><kbd>F7</kbd></td><td>In die aufgerufene Routine wechseln</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Aktuelle Routine verlassen</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Bis zum Cursor ausführen</td></tr><tr><td><kbd>F9</kbd></td><td>Bis zum nächsten Haltepunkt ausführen</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Stoppen</td></tr></tbody></table></div>
+<p>Wenn Sie <b>Änderungen am Ende zurückrollen</b> aktivieren, werden beim Beenden des Debuggings alle Änderungen zurückgerollt, die die Routine vorgenommen hat.</p>
+<p class="note">Variablen vom Typ „record“ werden nicht angezeigt. Prozeduren, die <code>COMMIT</code> enthalten, können mit dieser Option nicht ausgeführt werden.</p></section>
 <footer><a href="safe-changes.html" rel="prev">Änderungen bestätigen und zurücknehmen</a><a href="tables.html" rel="next">Tabellen</a></footer>
 </main>
 </body>

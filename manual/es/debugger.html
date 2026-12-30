@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Depurador – Manual de ripgrip</title>
-<meta name="description" content="Con el depurador puede ejecutar funciones, procedimientos y triggers de PL/pgSQL línea por línea y comprobar sus variables.">
+<meta name="description" content="Con el depurador puede ejecutar línea por línea funciones, procedimientos y triggers escritos en PL/pgSQL y comprobar los valores de sus variables.">
 <link rel="alternate" hreflang="en" href="../debugger.html">
 <link rel="alternate" hreflang="de" href="../de/debugger.html">
 <link rel="alternate" hreflang="fr" href="../fr/debugger.html">
@@ -53,18 +53,18 @@
 </nav>
 <main id="main-text">
 <section><h1>Depurador</h1>
-<p>Con el depurador puede ejecutar funciones, procedimientos y triggers de PL/pgSQL línea por línea y comprobar sus variables.</p></section>
+<p>Con el depurador puede ejecutar línea por línea funciones, procedimientos y triggers escritos en PL/pgSQL y comprobar los valores de sus variables.</p></section>
 <section id="prepare"><h2>Requisitos</h2>
 <p class="for">PostgreSQL</p>
-<p>El servidor necesita la extensión <code>pldbgapi</code>. Por lo general, usted necesita permisos de superusuario para instalarla.</p>
+<p>Para usar el depurador, la extensión <code>pldbgapi</code> debe estar instalada en el servidor. Ejecute el siguiente SQL para instalarla. En la mayoría de los servidores se necesitan permisos de superusuario.</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
-<p>La mayoría de los instaladores de PostgreSQL incluyen la extensión. En la nube, la mayoría de las bases de datos no la admiten.</p></section>
+<p>La mayoría de los instaladores de PostgreSQL incluyen esta extensión. No está disponible en la mayoría de las bases de datos en la nube.</p></section>
 <section id="debug"><h2>Depurar una rutina</h2><aside><p>Clic derecho en una rutina <i>›</i> Depurar</p><p><kbd>F9</kbd></p></aside>
-<ol><li>Haga clic junto a un número de línea para poner un punto de interrupción.</li><li>Revise el SQL que llama a la rutina y complete los argumentos. Para un trigger, escriba una sentencia que lo active.</li><li>Pulse <kbd>F9</kbd>.</li></ol>
-<p>La rutina se detiene en el primer punto de interrupción. Debajo verá las variables, cuyos valores puede cambiar, y la pila de llamadas.</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Ir a la línea siguiente</td></tr><tr><td><kbd>F7</kbd></td><td>Entrar en la rutina llamada</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Salir de la rutina</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Ejecutar hasta el cursor</td></tr><tr><td><kbd>F9</kbd></td><td>Ejecutar hasta el siguiente punto de interrupción</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Detener</td></tr></tbody></table></div>
-<p>Si marca <b>Deshacer los cambios al terminar</b>, ripgrip hace rollback de todos los cambios de la rutina.</p>
-<p class="note">El depurador no muestra las variables de tipo record. No puede ejecutar procedimientos que contienen <code>COMMIT</code> con la opción de deshacer.</p></section>
+<ol><li>Haga clic junto a un número de línea para poner un punto de interrupción.</li><li>Revise el SQL que llama a la rutina e introduzca los argumentos. En el caso de un trigger, introduzca una sentencia que lo active.</li><li>Pulse <kbd>F9</kbd>.</li></ol>
+<p>La ejecución se detiene en el primer punto de interrupción, y las variables y la pila de llamadas se muestran debajo del código. Puede cambiar los valores de las variables. Para continuar, use los siguientes atajos:</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Ir a la línea siguiente</td></tr><tr><td><kbd>F7</kbd></td><td>Entrar en la rutina llamada</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Salir de la rutina actual</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Ejecutar hasta el cursor</td></tr><tr><td><kbd>F9</kbd></td><td>Ejecutar hasta el siguiente punto de interrupción</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Detener</td></tr></tbody></table></div>
+<p>Si marca <b>Deshacer los cambios al terminar</b>, al finalizar la depuración se hace rollback de todos los cambios realizados por la rutina.</p>
+<p class="note">Las variables de tipo record no se muestran. Los procedimientos que contienen <code>COMMIT</code> no se pueden ejecutar con la opción de deshacer.</p></section>
 <footer><a href="safe-changes.html" rel="prev">Confirmar y deshacer cambios</a><a href="tables.html" rel="next">Tablas</a></footer>
 </main>
 </body>

@@ -1,32 +1,38 @@
 # Serveur MCP
 
-Les outils d’IA tels que Claude Code et Cursor peuvent accéder à vos bases de données par l’intermédiaire du serveur MCP de ripgrip.
+Le serveur MCP permet à des outils d’IA tels que Claude Code et Cursor d’interroger les bases de données que vous avez ajoutées à ripgrip. Il est désactivé par défaut.
 
-## Activation du serveur
+## Activer le serveur
 menu: Fichier > Serveur MCP
 
 1. Cochez **Activer le serveur MCP**.
-2. Cochez les sources de données que les outils peuvent utiliser. Les outils ne voient pas les autres sources de données.
-3. Cliquez sur **Configurer** à côté de votre outil, puis redémarrez l’outil.
+2. Cochez les sources de données que les outils d’IA peuvent utiliser. Les autres sources de données ne sont pas visibles pour ces outils.
+3. Cliquez sur **Configurer** à côté de votre outil d’IA.
+4. Redémarrez l’outil d’IA.
 
 ![La boîte de dialogue du serveur MCP avec une source de données cochée](mcp)
 
-Le bouton **Configurer** fonctionne avec Claude Code, Codex, Cursor et GitHub Copilot. Pour les autres outils, cliquez sur **Copier la config** et
-collez le texte dans les réglages de l’outil.
+Le bouton **Configurer** est disponible pour Claude Code, Codex, Cursor et GitHub Copilot. Pour connecter un autre outil, cliquez sur **Copier la config** et collez le texte copié dans les réglages de l’outil.
 
-ripgrip doit être ouvert pendant que vous utilisez l’outil.
+ripgrip doit être ouvert pendant que vous utilisez l’outil d’IA.
 
 ## Fonctions disponibles
 
-Les outils peuvent répertorier les sources de données et les tables, lire la structure des tables, exécuter des requêtes et afficher des plans
-d’exécution. Une requête renvoie jusqu’à 1 000 lignes. ripgrip arrête les requêtes qui durent plus de 30 secondes.
+Les outils d’IA peuvent effectuer les opérations suivantes :
 
-ripgrip ne transmet pas les mots de passe. L’outil d’IA envoie les lignes d’une requête à son fournisseur.
+- Répertorier les sources de données et les tables
+- Consulter la structure des tables
+- Exécuter des requêtes
+- Afficher des plans d’exécution
 
-## Autorisation des modifications
+Chaque requête renvoie 1 000 lignes au maximum. Les requêtes qui durent plus de 30 secondes sont arrêtées.
 
-Choisissez **Lecture et écriture** à côté de la source de données. ripgrip affiche chaque instruction et l’exécute après votre confirmation. La touche
-{=enter} ne lance pas l’exécution. Si vous ne répondez pas dans les 40 secondes, ripgrip refuse l’instruction.
+Les mots de passe ne sont pas transmis aux outils d’IA. Les données renvoyées par une requête sont envoyées au fournisseur de l’outil d’IA.
 
-: ripgrip analyse le texte de l’instruction et ne peut donc pas détecter les modifications que fait une fonction. Pour empêcher toute modification,
-connectez-vous avec un utilisateur de base de données sans droit d’écriture.
+## Autoriser les modifications
+
+Par défaut, les outils d’IA peuvent uniquement lire les données. Pour autoriser aussi les modifications, sélectionnez **Lecture et écriture** à côté de la source de données.
+
+Lorsqu’un outil d’IA tente de modifier des données, l’instruction s’affiche dans une boîte de dialogue et n’est exécutée qu’après votre confirmation. La touche {=enter} ne l’exécute pas. Si vous ne répondez pas dans les 40 secondes, la demande est refusée.
+
+: Seul le texte de l’instruction est vérifié. Les modifications effectuées à l’intérieur d’une fonction ne peuvent donc pas être détectées. Pour exclure toute modification, connectez-vous avec un utilisateur de base de données sans droit d’écriture.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MongoDB – ripgrip-Handbuch</title>
-<meta name="description" content="Eine Collection öffnet sich als Tabelle. In den beiden Feldern darüber geben Sie einen Filter und eine Sortierung in der Syntax von find und sort ein. Sie können Zellen bearbeiten, Felder hinzufügen und entfernen und die Änderungen wie bei einer Tabelle übernehmen. Objekte und Arrays öffnen sich im Wert-Panel.">
+<meta name="description" content="Collections werden als Tabellen angezeigt. In den beiden Feldern oben können Sie eine Bedingung und eine Sortierung in der Syntax von find und sort eingeben.">
 <link rel="alternate" hreflang="en" href="../mongodb.html">
 <link rel="alternate" hreflang="es" href="../es/mongodb.html">
 <link rel="alternate" hreflang="fr" href="../fr/mongodb.html">
@@ -55,14 +55,17 @@
 <section><h1>MongoDB</h1>
 </section>
 <section id="collections"><h2>Collections</h2>
-<p>Eine Collection öffnet sich als Tabelle. In den beiden Feldern darüber geben Sie einen Filter und eine Sortierung in der Syntax von <code>find</code> und <code>sort</code> ein. Sie können Zellen bearbeiten, Felder hinzufügen und entfernen und die Änderungen wie bei einer <a href="editing.html">Tabelle</a> übernehmen. Objekte und Arrays öffnen sich im Wert-Panel.</p>
+<p>Collections werden als Tabellen angezeigt. In den beiden Feldern oben können Sie eine Bedingung und eine Sortierung in der Syntax von <code>find</code> und <code>sort</code> eingeben.</p>
+<p>Sie können Zellen bearbeiten sowie Felder hinzufügen und entfernen. Änderungen übernehmen Sie auf die gleiche Weise wie in <a href="editing.html">Tabellen</a>. Objekte und Arrays werden im Wert-Panel geöffnet.</p>
 <picture><source srcset="images/mongodb-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb.webp" width="660" height="256" alt="Eine Collection mit Filter und Sortierung" loading="lazy"></picture>
-<p class="note">MongoDB unterstützt Transaktionen nur bei Replica Sets. Auf anderen Servern speichert ripgrip die Änderungen einzeln nacheinander.</p></section>
+<p class="note">In MongoDB sind Transaktionen nur bei Replica Sets verfügbar. Auf anderen Servern werden Änderungen einzeln nacheinander gespeichert.</p></section>
 <section id="console"><h2>Konsole</h2>
-<p>Sie können Aufrufe der Mongo-Shell wie <code>db.orders.find({status: "new"}).sort({total: -1})</code> und Befehle wie <code>show collections</code> und <code>use store</code> ausführen. Variablen und Schleifen in JavaScript unterstützt ripgrip nicht.</p>
+<p>In einer Konsole können Sie Befehle der Mongo-Shell ausführen, zum Beispiel:</p>
+<ul><li><code>db.orders.find({status: "new"}).sort({total: -1})</code></li><li><code>show collections</code></li><li><code>use store</code></li></ul>
+<p>Variablen und Schleifen in JavaScript werden nicht unterstützt.</p>
 <picture><source srcset="images/mongodb-console-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb-console.webp" width="660" height="612" alt="Eine Aggregation und ihr Ergebnis" loading="lazy"></picture></section>
 <section id="files"><h2>Import und Export</h2>
-<p>JSON-Dateien verwenden das Format von <code>mongoexport</code>, sodass Datumsangaben und IDs ihren Typ behalten.</p></section>
+<p>Für JSON-Dateien wird das gleiche Format wie bei <code>mongoexport</code> verwendet. Dadurch bleiben die Typen von Datumsangaben und IDs erhalten.</p></section>
 <footer><a href="check.html" rel="prev">Datenbankprüfung</a><a href="redis.html" rel="next">Redis</a></footer>
 </main>
 </body>

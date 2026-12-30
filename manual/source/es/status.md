@@ -3,7 +3,7 @@
 ## Vista general
 where: Clic derecho en un origen de datos > Mostrar estado
 
-ripgrip actualiza el estado cada 5 segundos. Para desactivar la actualización, haga clic en el botón del reloj.
+Puede ver la actividad y el uso de un servidor. La información disponible depende de la base de datos.
 
 ![El estado de un servidor PostgreSQL](status)
 
@@ -15,16 +15,18 @@ ripgrip actualiza el estado cada 5 segundos. Para desactivar la actualización, 
 | SQLite | Tamaño del archivo y configuración |
 | DynamoDB | Tablas, índices y capacidad |
 
+El estado se actualiza cada 5 segundos. Para desactivar la actualización automática, haga clic en el botón del reloj.
+
 ## Detener una consulta o una sesión
 
-Seleccione la sesión. El primer botón de la derecha detiene la consulta, y el segundo cierra la conexión. ripgrip muestra la sesión y pide
-confirmación antes de detenerla.
+Puede detener una consulta en curso o cerrar la conexión de una sesión. Seleccione la sesión y haga clic en uno de los botones de la derecha. El primer botón detiene la consulta y el segundo cierra la conexión. Antes se muestra una ventana de confirmación con información sobre la sesión.
 
-: Con un origen de datos de solo lectura no puede detener consultas ni sesiones. En SQL Server solo puede cerrar la conexión.
+: Estos comandos no están disponibles para los orígenes de datos de solo lectura. En SQL Server solo se puede cerrar la conexión.
 
 ## Bloqueos
 
-La lista muestra las sesiones que esperan un bloqueo y las sesiones que lo mantienen. En la imagen, la segunda sesión espera a la primera, y
-la tercera espera a la segunda.
+Puede comprobar si hay sesiones que esperan a otras sesiones. La lista contiene las sesiones que esperan un bloqueo y las sesiones que lo mantienen.
 
 ![Las sesiones que esperan y las que bloquean](locks)
+
+En este ejemplo, la segunda sesión espera a la primera, y la tercera espera a la segunda.

@@ -3,19 +3,18 @@
 ## Tabs
 key: tab.next tab.previous switcher
 
-Drag a tab to change its position. To keep a tab open when you close the others, right-click it and pin it. {tab.reopen}
-opens the last closed tab again.
+Drag a tab to change its position. If you right-click a tab and select **Pin Tab**, it stays open when you close all other tabs. To reopen the last closed tab, press {tab.reopen}.
 
-{switcher} switches between the recently used tabs.
+Press {switcher} to display a list of the recently used tabs.
 
 ![The switcher with three tables](switcher)
 
-At the next start, ripgrip opens the same tabs again.
+When you restart ripgrip, the tabs that were open are opened again.
 
 ## Split the window #splits
 menu: Window > Split
 
-Drag a tab to an edge of the window to split the window there. **Split Right** shows the same tab on both sides.
+You can split the window to view two tabs at the same time. Drag a tab to an edge of the window to split the window at that position. With **Split Right**, the same tab is displayed on both sides.
 
 ![A console beside a table](split)
 
@@ -28,8 +27,7 @@ Drag a tab out of the window to open it in a new window.
 ## Panels
 key: explorer bookmarks problems structure output
 
-Use the buttons at the left and right edges of the window to open panels. {panels.hide} hides all panels. Press it again to
-show them.
+Click the buttons at the left and right edges of the window to open panels. To hide all panels, press {panels.hide}. Press it again to show them.
 
 | Panel | Contents |
 | --- | --- |
@@ -44,7 +42,6 @@ show them.
 ## Focus Mode and zoom #focus
 menu: View > Focus Mode
 
-**Focus Mode** shows only the tabs, in full screen. **Presentation Mode** also makes everything larger.
+In **Focus Mode**, only the tabs are displayed, in full screen. In **Presentation Mode**, text and buttons are also larger.
 
-{zoom.in} and {zoom.out} change the size of the whole window. {text.larger} and {text.smaller} change only the text size of
-SQL and data.
+To zoom the whole window in or out, press {zoom.in} or {zoom.out}. To change only the text size of SQL and data, press {text.larger} or {text.smaller}.

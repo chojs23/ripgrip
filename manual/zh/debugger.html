@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>调试器 – ripgrip 手册</title>
-<meta name="description" content="在调试器中可以逐行运行 PL/pgSQL 函数、存储过程和触发器，并检查其中的变量。">
+<meta name="description" content="使用调试器可以逐行运行以 PL/pgSQL 编写的函数、存储过程和触发器，并检查其中变量的值。">
 <link rel="alternate" hreflang="en" href="../debugger.html">
 <link rel="alternate" hreflang="de" href="../de/debugger.html">
 <link rel="alternate" hreflang="es" href="../es/debugger.html">
@@ -53,18 +53,18 @@
 </nav>
 <main id="main-text">
 <section><h1>调试器</h1>
-<p>在调试器中可以逐行运行 PL/pgSQL 函数、存储过程和触发器，并检查其中的变量。</p></section>
+<p>使用调试器可以逐行运行以 PL/pgSQL 编写的函数、存储过程和触发器，并检查其中变量的值。</p></section>
 <section id="prepare"><h2>前提条件</h2>
 <p class="for">PostgreSQL</p>
-<p>服务器需要 <code>pldbgapi</code> 扩展。在大多数服务器上，安装它需要超级用户权限。</p>
+<p>要使用调试器，服务器上必须安装 <code>pldbgapi</code> 扩展。运行以下 SQL 即可安装。在大多数服务器上，此操作需要超级用户权限。</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
-<p>大多数 PostgreSQL 安装程序自带此扩展。大多数云数据库不支持它。</p></section>
+<p>大多数 PostgreSQL 安装程序都包含此扩展。大多数云数据库不提供此扩展。</p></section>
 <section id="debug"><h2>调试例程</h2><aside><p>右键单击例程 <i>›</i> 调试</p><p><kbd>F9</kbd></p></aside>
-<ol><li>单击行号旁边的位置，设置断点。</li><li>检查调用例程的 SQL，填写参数。对于触发器，输入一条会触发它的语句。</li><li>按 <kbd>F9</kbd>。</li></ol>
-<p>例程在第一个断点处暂停。下方是变量和调用堆栈，变量的值可以更改。</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>转到下一行</td></tr><tr><td><kbd>F7</kbd></td><td>进入调用的例程</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>跳出例程</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>运行到光标处</td></tr><tr><td><kbd>F9</kbd></td><td>运行到下一个断点</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>停止</td></tr></tbody></table></div>
-<p>如果勾选<b>结束时撤销更改</b>，ripgrip 会回滚例程所做的全部更改。</p>
-<p class="note">调试器不显示 record 类型的变量。使用撤销选项时，不能运行包含 <code>COMMIT</code> 的存储过程。</p></section>
+<ol><li>单击行号旁边的位置，设置断点。</li><li>检查调用例程的 SQL，然后输入参数。对于触发器，请输入会触发该触发器的语句。</li><li>按 <kbd>F9</kbd>。</li></ol>
+<p>例程会在第一个断点处暂停，代码下方会显示变量和调用堆栈。变量的值可以更改。要继续运行，请使用以下快捷键：</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>转到下一行</td></tr><tr><td><kbd>F7</kbd></td><td>进入被调用的例程</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>跳出当前例程</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>运行到光标处</td></tr><tr><td><kbd>F9</kbd></td><td>运行到下一个断点</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>停止</td></tr></tbody></table></div>
+<p>如果勾选<b>结束时撤销更改</b>，调试结束时会回滚例程所做的全部更改。</p>
+<p class="note">不显示 record 类型的变量。启用撤销选项时，无法运行包含 <code>COMMIT</code> 的存储过程。</p></section>
 <footer><a href="safe-changes.html" rel="prev">确认和撤销更改</a><a href="tables.html" rel="next">表</a></footer>
 </main>
 </body>

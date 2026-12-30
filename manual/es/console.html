@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Consola de consultas – Manual de ripgrip</title>
-<meta name="description" content="En una consola puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos. ripgrip guarda el texto automáticamente.">
+<meta name="description" content="Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente.">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="fr" href="../fr/console.html">
@@ -53,41 +53,44 @@
 </nav>
 <main id="main-text">
 <section><h1>Consola de consultas</h1>
-<p>En una consola puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos. ripgrip guarda el texto automáticamente.</p>
+<p>Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente.</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Una consola después de tres sentencias, una de ellas con un error" loading="lazy"></picture></section>
 <section id="run"><h2>Ejecutar sentencias</h2><aside><p>Ejecutar <i>›</i> Ejecutar o enviar</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> ejecuta la sentencia en la que está el cursor o el texto seleccionado. La sentencia que se va a ejecutar tiene un marco verde.</p>
-<p>Después de la ejecución, el estado aparece delante de la sentencia y el tiempo transcurrido, detrás. Si una sentencia falla, sitúe el puntero sobre el icono de estado para leer el error. El estado y el tiempo desaparecen al editar la sentencia.</p>
-<p>Si el cursor está en una subconsulta, ripgrip pregunta qué parte desea ejecutar.</p>
+<p>Pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> para ejecutar la sentencia en la que se encuentra el cursor. Si ha seleccionado texto, solo se ejecuta la selección. La sentencia que se va a ejecutar aparece dentro de un marco verde.</p>
+<p>Una vez ejecutada la sentencia, el estado se muestra delante de ella y el tiempo transcurrido, detrás. Si se ha producido un error, sitúe el puntero sobre el icono de estado para ver el mensaje. El estado y el tiempo desaparecen al editar la sentencia.</p>
+<p>Si el cursor está dentro de una subconsulta, puede elegir entre ejecutar la subconsulta o la sentencia completa.</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="La elección entre la subconsulta y la sentencia completa" loading="lazy"></picture>
-<p>Para ejecutar siempre la misma parte, vaya a <b>Configuración</b> &gt; <b>Editor SQL</b> y elija la sentencia completa, la consulta más interna, todo a partir del cursor o el texto completo.</p>
-<p>Para detener una consulta, haga clic en el botón cuadrado situado junto a la flecha verde.</p></section>
+<p>Para ejecutar siempre la misma parte, vaya a <b>Configuración</b> &gt; <b>Editor SQL</b> y seleccione una de las siguientes opciones:</p>
+<ul><li>La sentencia completa en la que se encuentra el cursor</li><li>La consulta más interna en la que se encuentra el cursor</li><li>Todo el texto desde la sentencia del cursor hasta el final</li><li>El texto completo</li></ul>
+<p>Para detener una consulta en curso, haga clic en el botón cuadrado situado junto a la flecha verde.</p></section>
 <section id="results"><h2>Resultados</h2>
-<p>El resultado de cada consulta se abre en una pestaña debajo de la consola. La pestaña lleva el nombre de la tabla. Para usar otro nombre, escriba un comentario encima de la consulta.</p>
+<p>Los resultados de las consultas se muestran en pestañas debajo de la consola. De forma predeterminada, cada pestaña lleva el nombre de la tabla. Si escribe un comentario encima de la consulta, se usa el comentario como nombre.</p>
 <pre><code><span class="c">-- Mejores clientes desde julio</span>
 <span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
 <span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
-<p>Si ejecuta de nuevo la consulta, ripgrip reemplaza el resultado. Para conservar un resultado, haga clic con el botón derecho en su pestaña y elija <b>Anclar pestaña</b>. <b>Abrir en pestaña nueva</b> mueve el resultado a una pestaña propia, y <b>Comparar con…</b> lo compara con otro resultado.</p>
-<p>Si una consulta lee de una sola tabla y el resultado incluye la clave primaria, puede <a href="editing.html">editar</a> las filas.</p></section>
+<p>Si vuelve a ejecutar la consulta, el nuevo resultado reemplaza al anterior. Haga clic con el botón derecho en la pestaña de un resultado para usar los siguientes comandos:</p>
+<ul><li><b>Anclar pestaña</b> conserva el resultado cuando se vuelve a ejecutar la consulta.</li><li><b>Abrir en pestaña nueva</b> mueve el resultado a una pestaña independiente.</li><li><b>Comparar con…</b> compara el resultado con otro.</li></ul>
+<p>Si el resultado procede de una sola tabla e incluye la clave primaria, puede <a href="editing.html">editar</a> los datos directamente en el resultado.</p></section>
 <section id="below"><h2>Resultados debajo de las sentencias</h2><aside><p>Ejecutar <i>›</i> Resultados debajo de sus sentencias</p></aside>
-<p>Con esta opción, ripgrip muestra hasta 10 filas de cada resultado debajo de la sentencia. Para ver el resultado en el panel, haga clic en el botón de la esquina.</p>
+<p>Si activa esta opción, se muestran hasta 10 filas de cada resultado justo debajo de la sentencia. Para ver el resultado en el panel, haga clic en el botón situado en la esquina del resultado.</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="Dos consultas con el resultado debajo de cada una" loading="lazy"></picture></section>
 <section id="transactions"><h2>Transacciones</h2>
-<p>Con <b>Tx: Auto</b>, ripgrip hace commit de cada sentencia después de ejecutarla. Con <b>Tx: Manual</b>, usted hace commit con el botón de la marca de verificación y rollback con el botón de la flecha que está al lado. Si deja una transacción abierta, ripgrip muestra un recordatorio.</p></section>
+<p>De forma predeterminada está seleccionado <b>Tx: Auto</b> y se hace commit de cada sentencia después de ejecutarla. Para ejecutar varias sentencias en una misma transacción, seleccione <b>Tx: Manual</b>. En este caso, puede hacer commit con el botón de la marca de verificación y rollback con el botón de la flecha situado al lado.</p>
+<p>Si una transacción permanece abierta durante mucho tiempo, se muestra una notificación. Si cierra una consola con una transacción abierta, se hace rollback de la transacción.</p></section>
 <section id="session-and-schema"><h2>Sesión y esquema</h2>
-<p>Seleccione el esquema predeterminado en la lista de la parte superior derecha. También puede cambiarlo con <code>USE</code> y <code>SET search_path</code>.</p>
-<p>Haga clic en el nombre del origen de datos para usar la consola con otro origen de datos o con la sesión de otra consola. Las consolas con la misma sesión comparten las tablas temporales y las transacciones.</p></section>
+<p>Seleccione el esquema predeterminado en la lista de la parte superior derecha. El esquema predeterminado también cambia al ejecutar <code>USE</code> o <code>SET search_path</code>.</p>
+<p>Para usar la consola con otro origen de datos, haga clic en el nombre del origen de datos. Allí también puede seleccionar la sesión de otra consola. Las consolas que usan la misma sesión comparten las tablas temporales y las transacciones.</p></section>
 <section id="parameters"><h2>Parámetros</h2>
-<p>Si una consulta contiene <code>:name</code>, <code>?</code> o <code>$1</code>, ripgrip pide los valores cuando usted la ejecuta y propone los de la última ejecución.</p>
+<p>Si una consulta contiene parámetros como <code>:name</code>, <code>?</code> o <code>$1</code>, al ejecutarla se abre una ventana para introducir los valores. Los valores que ya ha introducido en otras ocasiones se rellenan automáticamente.</p>
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Dos parámetros y la consulta con sus valores" loading="lazy"></picture>
-<p>Escriba los valores sin comillas, porque ripgrip las agrega. Para escribir una expresión como <code>now()</code>, marque <b>SQL</b>. Si usa otro formato, como <code>${name}</code>, agregue un ejemplo en la configuración.</p></section>
+<p>Las comillas se agregan automáticamente, por lo que no es necesario escribirlas. Para introducir una expresión SQL como <code>now()</code>, marque <b>SQL</b>. Si desea usar parámetros en otro formato, como <code>${name}</code>, agregue un ejemplo del formato en la configuración.</p></section>
 <section id="history"><h2>Historial</h2><aside><p>Ejecutar <i>›</i> Historial de consultas</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>El historial contiene las consultas que ha ejecutado en el origen de datos, con las más recientes al principio. Pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> para insertar una consulta en la consola.</p>
+<p>Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> para insertarla en la consola.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Consultas anteriores y una vista previa de la seleccionada" loading="lazy"></picture></section>
 <section id="output"><h2>Salida</h2>
-<p>La pestaña <b>Salida</b> muestra las sentencias ejecutadas con el tiempo transcurrido, el número de filas y los mensajes del servidor. Para ver las consultas que envía el propio ripgrip, abra <b>Log de SQL</b> en el menú <b>Ejecutar</b>.</p></section>
+<p>La pestaña <b>Salida</b> muestra las sentencias ejecutadas junto con el tiempo transcurrido, el número de filas y los mensajes del servidor. Para ver las consultas que ripgrip ejecuta internamente, seleccione <b>Log de SQL</b> en el menú <b>Ejecutar</b>.</p></section>
 <footer><a href="explorer.html" rel="prev">Explorador de bases de datos</a><a href="editor.html" rel="next">Editor SQL</a></footer>
 </main>
 </body>

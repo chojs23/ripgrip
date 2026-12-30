@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – ripgrip manual</title>
-<meta name="description" content="Double-click a database in the explorer to see its keys. ripgrip groups the keys by the colons in their names, so user:ada is in the folder user. You can filter the keys with a pattern such as user:* and by type.">
+<meta name="description" content="Double-click a database in the explorer to view its keys. Keys are grouped into folders by the colons in their names. For example, user:ada is displayed in the folder user. You can filter the keys by type and by a pattern such as user:*.">
 <link rel="alternate" hreflang="de" href="de/redis.html">
 <link rel="alternate" hreflang="es" href="es/redis.html">
 <link rel="alternate" hreflang="fr" href="fr/redis.html">
@@ -55,20 +55,21 @@
 <section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>Browse keys</h2>
-<p>Double-click a database in the explorer to see its keys. ripgrip groups the keys by the colons in their names, so <code>user:ada</code> is in the folder <code>user</code>. You can filter the keys with a pattern such as <code>user:*</code> and by type.</p>
+<p>Double-click a database in the explorer to view its keys. Keys are grouped into folders by the colons in their names. For example, <code>user:ada</code> is displayed in the folder <code>user</code>. You can filter the keys by type and by a pattern such as <code>user:*</code>.</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Keys that start with user, and the fields of one" loading="lazy"></picture>
-<p>ripgrip reads the keys in small steps with <code>SCAN</code> and does not block the server.</p></section>
+<p>The keys are read in small steps with the <code>SCAN</code> command, so other operations on the server are not blocked.</p></section>
 <section id="edit"><h2>Edit keys</h2>
-<p>Use the buttons above the list to create a key, change its expiry or delete it. To rename or copy a key, right-click it. Enter the expiry in the format <code>90s</code>, <code>15m</code>, <code>2h</code> or <code>7d</code>.</p>
-<p>You can edit the fields of a hash, the members of a set and the entries of a list <a href="editing.html">like the rows of a table</a>.</p>
-<p class="note">You cannot edit strings larger than 1 MiB. You can add and delete stream entries, but you cannot change them.</p></section>
+<p>With the buttons above the list, you can add and delete keys and change their expiry. Enter the expiry in the format <code>90s</code>, <code>15m</code>, <code>2h</code> or <code>7d</code>. To rename or copy a key, right-click it.</p>
+<p>You can edit the fields of a hash, the members of a set and the entries of a list in the same way as the <a href="editing.html">rows of a table</a>.</p>
+<p class="note">Strings larger than 1 MiB cannot be edited. Stream entries can be added and deleted, but not changed.</p></section>
 <section id="streams"><h2>Streams and channels</h2>
-<p>For a stream, ripgrip also shows the consumer groups. You can create groups, change their position, and acknowledge pending entries or assign them to another consumer.</p>
-<p>To subscribe to channels and send messages, right-click the data source and choose <b>Show Channels</b>.</p></section>
+<p>When you open a stream, its consumer groups are also displayed. You can create consumer groups and change their position. Pending entries can be acknowledged or assigned to another consumer.</p>
+<p>To subscribe to channels or send messages, right-click the data source and select <b>Show Channels</b>.</p></section>
 <section id="memory"><h2>Memory analysis</h2><aside><p>Right-click a database <i>›</i> Analyze Memory</p></aside>
-<p>This lists the largest keys and shows the memory by name pattern, type and expiry. In the picture, the key <code>jobs</code> uses 70% of the memory.</p>
+<p>You can find out which keys use the most memory. The largest keys are listed, along with the memory usage by name pattern, type and expiry.</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="The memory by name pattern" loading="lazy"></picture>
-<p class="note">The result is an estimate based on up to 100,000 keys. Click <b>Read All Keys</b> to include the remaining keys.</p></section>
+<p>In this example, the key <code>jobs</code> uses 70% of the memory.</p>
+<p class="note">The result is an estimate based on up to 100,000 keys. To include the remaining keys, click <b>Read All Keys</b>.</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>
 </body>

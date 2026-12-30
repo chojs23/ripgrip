@@ -4,20 +4,20 @@
 menu: Datei > SQL-Datei öffnen
 key: file.open file.save
 
-Sie können eine Datei in das Fenster ziehen oder sie aus einem Terminal oder Dateimanager öffnen. Die Datenquelle für die Datei wählen Sie oben rechts aus.
+Sie können SQL-Dateien öffnen und wie eine Konsole bearbeiten und ausführen. Alternativ können Sie eine Datei in das Fenster ziehen oder sie aus einem Terminal oder Dateimanager öffnen. Oben rechts wählen Sie die Datenquelle aus, auf der die Datei ausgeführt werden soll.
 
-Wenn ein anderes Programm die Datei ändert, lädt ripgrip sie neu. Haben Sie die Datei ebenfalls geändert, fragt ripgrip, welche Version Sie behalten möchten.
+Wird die Datei von einem anderen Programm geändert, wird sie automatisch neu geladen. Haben Sie die Datei auch in ripgrip geändert, können Sie auswählen, welche Version Sie behalten möchten.
 
-Die Statusleiste zeigt die Kodierung und die Zeilenenden. Klicken Sie darauf, um sie zu ändern.
+Die Kodierung und die Zeilenenden der Datei werden in der Statusleiste angezeigt. Klicken Sie darauf, um sie zu ändern.
 
 ## Ordner
 menu: Datei > Ordner hinzufügen
 
-Hinzugefügte Ordner erscheinen im Panel **Dateien**. Dort können Sie Dateien erstellen, umbenennen und löschen.
+Wenn Sie einen Ordner mit SQL-Dateien hinzufügen, wird er im Panel **Dateien** angezeigt. Dort können Sie Dateien erstellen, umbenennen und löschen.
 
 ## Frühere Versionen
 menu: Bearbeiten > Frühere Versionen
 
-ripgrip bewahrt frühere Versionen von Konsolen und Dateien 30 Tage lang auf, höchstens eine pro Minute. Sie können eine Version mit dem aktuellen Text vergleichen und einzelne Zeilen oder den ganzen Text wiederherstellen.
+Sie können frühere Versionen von Konsolen und Dateien wiederherstellen. Die Versionen werden 30 Tage lang aufbewahrt, wobei höchstens eine Version pro Minute gespeichert wird. Vergleichen Sie eine frühere Version mit dem aktuellen Text und stellen Sie einzelne Zeilen oder den ganzen Text wieder her.
 
 Um eine gelöschte Datei wiederherzustellen, erstellen Sie eine leere Datei mit demselben Namen und öffnen Sie deren frühere Versionen.

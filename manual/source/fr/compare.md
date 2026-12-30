@@ -1,36 +1,35 @@
 # Comparaison
 
-## Comparaison de la structure
+## Comparer la structure
 where: Clic droit sur un schéma > Comparer la structure
 
-Choisissez le schéma à modifier. Le SQL en dessous contient les modifications pour toutes les différences cochées. Au départ, ripgrip ne coche pas les
-différences qui supprimeraient des données.
+Vous pouvez afficher les différences entre deux schémas et modifier l’un d’eux pour qu’il corresponde à l’autre.
+
+1. Sélectionnez le schéma à modifier.
+2. Cochez les différences à appliquer. Les différences qui supprimeraient des données ne sont pas cochées par défaut.
+3. Vérifiez le SQL en bas et cliquez sur **Appliquer…**. Pour modifier le SQL avant de l’exécuter, cliquez sur **Ouvrir dans la console**.
 
 ![Modification de staging d’après shop](compare-structure)
 
-Cliquez sur **Appliquer…** pour exécuter le SQL, ou sur **Ouvrir dans la console** pour le modifier au préalable.
+: Les deux schémas doivent appartenir au même type de base de données. L’ordre des colonnes n’est pas comparé.
 
-: Les deux schémas doivent appartenir au même type de base de données. ripgrip ne compare pas l’ordre des colonnes.
-
-## Comparaison des données
+## Comparer les données
 where: Clic droit sur une table > Comparer les données
 
-ripgrip associe les lignes d’après la clé primaire. Les nouvelles lignes sont vertes, les lignes supprimées grises. Dans les cellules modifiées, vous
-voyez les deux valeurs. Vérifiez le SQL et envoyez-le comme pour la [modification des données](editing#submit).
+Les lignes de deux tables qui ont la même clé primaire sont comparées entre elles. Les lignes ajoutées s’affichent en vert et les lignes supprimées en gris. Les cellules dont les valeurs diffèrent affichent les deux valeurs.
 
 ![Les lignes différentes, avec les anciennes et les nouvelles valeurs](compare-data)
 
-Pour ne comparer qu’une partie des lignes, saisissez une condition. La liste contient jusqu’à 10 000 différences.
+Pour appliquer les différences à une table, vérifiez le SQL et envoyez-le comme lorsque vous [modifiez des données](editing#submit). Pour ne comparer qu’une partie des lignes, saisissez une condition. Jusqu’à 10 000 différences sont affichées.
 
-## Comparaison des résultats
+## Comparer des résultats
 where: Clic droit sur l’onglet d’un résultat > Comparer avec
 
-Cette commande compare les lignes chargées de deux résultats, même s’ils proviennent de sources de données différentes.
+Vous pouvez comparer deux résultats de requêtes, même s’ils proviennent de sources de données différentes. Seules les lignes chargées sont comparées.
 
-## Comparaison des textes
+## Comparer des textes
 menu: Modifier > Comparer avec
 
-Vous pouvez comparer une console ou un fichier avec une autre console, un autre fichier ou le presse-papiers. Cliquez sur une flèche pour copier une
-ligne de l’autre côté.
+Vous pouvez comparer le texte d’une console ou d’un fichier avec une autre console, un autre fichier ou le presse-papiers. Cliquez sur une flèche pour copier la ligne de l’autre côté.
 
 ![Une console et le presse-papiers](compare-texts)

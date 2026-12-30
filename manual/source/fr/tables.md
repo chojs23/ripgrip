@@ -1,71 +1,74 @@
 # Tables
 
-Double-cliquez sur une table dans l’explorateur pour l’ouvrir. Chaque page affiche 500 lignes.
+Double-cliquez sur une table dans l’explorateur pour afficher ses données. Par défaut, chaque page contient 500 lignes.
 
-## Filtrage et tri
+## Filtrer et trier
 
-Saisissez une condition SQL dans le champ `WHERE`. ripgrip complète les noms des colonnes et des fonctions. Le bouton en forme d’horloge affiche les
-20 dernières conditions de cette table.
+Pour n’afficher que certaines lignes, saisissez une condition SQL telle que `status = 'paid'` dans le champ `WHERE`. Les noms de colonnes et de fonctions sont suggérés au cours de la saisie. Cliquez sur le bouton en forme d’horloge pour afficher les 20 dernières conditions utilisées pour cette table.
 
 ![Le champ WHERE avec des suggestions](table-filter)
 
-Cliquez sur le nom d’une colonne pour trier selon cette colonne, et cliquez de nouveau pour inverser l’ordre. Pour trier selon plusieurs colonnes,
-maintenez la touche {=shift} enfoncée et cliquez sur la colonne suivante.
+Cliquez sur le nom d’une colonne pour trier les lignes par ordre croissant. Cliquez une deuxième fois pour les trier par ordre décroissant, et une troisième fois pour supprimer le tri. Pour trier selon plusieurs colonnes, maintenez la touche {=shift} enfoncée et cliquez sur la colonne suivante.
 
-Vous pouvez aussi filtrer avec le menu contextuel :
+Vous pouvez aussi filtrer sans saisir de condition :
 
-- Pour n’afficher que les lignes qui ont la même valeur, faites un clic droit sur une cellule et choisissez **Filtrer par**.
-- Pour choisir dans une liste de valeurs, faites un clic droit sur le nom d’une colonne et choisissez **Filtrer…**.
+- Pour n’afficher que les lignes qui ont la même valeur, faites un clic droit sur une cellule et sélectionnez **Filtrer par**.
+- Pour sélectionner des valeurs dans une liste, faites un clic droit sur le nom d’une colonne et sélectionnez **Filtrer…**.
 
 ![Les valeurs d’une colonne avec le nombre de lignes](table-values)
 
-Les résultats de requêtes ont aussi un champ de filtre, qui ne cherche que dans les lignes chargées.
+Les résultats de requêtes disposent aussi d’un champ de filtre. Ce filtre ne s’applique qu’aux lignes déjà chargées.
 
 ## Pages
 
-Changez de page avec les flèches en haut à gauche. Cliquez sur le nombre de lignes pour compter toutes les lignes. Le nombre de lignes par page se
-règle dans **Réglages** > **Données**.
+Pour changer de page, cliquez sur les flèches en haut à gauche. Pour connaître le nombre total de lignes de la table, cliquez sur le nombre de lignes. Vous pouvez modifier le nombre de lignes par page dans **Réglages** > **Données**.
 
-## Navigation par les clés étrangères
+## Suivre les clés étrangères
 key: data.follow data.peek
 
-{data.peek} ouvre sous la cellule la ligne à laquelle une clé étrangère fait référence. {data.follow} l’ouvre dans sa table. Les deux raccourcis
-fonctionnent aussi dans l’autre sens, par exemple d’un client vers ses commandes.
+Vous pouvez afficher la ligne à laquelle une clé étrangère fait référence.
+
+- Appuyez sur {data.peek} pour afficher la ligne référencée sous la cellule.
+- Appuyez sur {data.follow} pour ouvrir la ligne dans la table référencée.
+
+Cela fonctionne aussi dans l’autre sens. Par exemple, vous pouvez afficher les commandes d’un client à partir de la ligne de ce client.
 
 ![Le client d’une commande, affiché sous la cellule](table-peek)
 
-Si la base de données n’a pas de clés étrangères, faites un clic droit sur la table dans l’explorateur et choisissez **Ajouter une clé étrangère
-virtuelle…**. ripgrip enregistre lui-même les clés étrangères virtuelles et ne modifie pas la base de données. La complétion et les diagrammes les
-utilisent aussi.
+Si la base de données ne contient pas de clés étrangères, vous pouvez ajouter des clés étrangères virtuelles. Faites un clic droit sur la table dans l’explorateur et sélectionnez **Ajouter une clé étrangère virtuelle…**. Les clés étrangères virtuelles sont enregistrées uniquement dans ripgrip et ne modifient pas la base de données. Elles sont également utilisées par la complétion et dans les diagrammes.
 
 ## Panneau de valeur et enregistrement
 
-Les boutons en haut à droite ouvrent deux panneaux. **Afficher le panneau de valeur** montre la valeur complète de la cellule sélectionnée, met le
-JSON en forme et affiche les images. **Afficher l’enregistrement** présente les colonnes de la ligne sélectionnée les unes sous les autres.
+Cliquez sur les boutons en haut à droite pour ouvrir les panneaux suivants :
+
+- **Afficher le panneau de valeur** affiche la valeur complète de la cellule sélectionnée. Le JSON est mis en forme, et les images sont affichées directement.
+- **Afficher l’enregistrement** présente les colonnes de la ligne sélectionnée les unes sous les autres.
 
 ![L’enregistrement de la deuxième ligne](table-record)
 
-**Transposer** intervertit les lignes et les colonnes de la table.
+Pour intervertir les lignes et les colonnes de toute la table, sélectionnez **Transposer**.
 
 ## Colonnes
 
-Faites glisser le nom d’une colonne pour la déplacer, ou son bord pour changer sa largeur. Un double-clic sur le bord adapte la largeur au contenu.
-Pour épingler ou masquer une colonne, faites un clic droit sur son nom. ripgrip enregistre cette disposition pour chaque table.
+Vous pouvez modifier l’affichage des colonnes. Les changements sont enregistrés pour chaque table.
+
+- Pour modifier l’ordre, faites glisser le nom d’une colonne.
+- Pour modifier la largeur, faites glisser le bord de la colonne. Double-cliquez sur le bord pour adapter la largeur au contenu.
+- Pour épingler ou masquer une colonne, faites un clic droit sur son nom.
 
 ## Couleur des lignes
 
-Faites un clic droit sur une cellule et choisissez **Couleur de la ligne** pour colorer toutes les lignes qui ont la même valeur.
+Vous pouvez mettre en évidence les lignes qui contiennent une certaine valeur. Faites un clic droit sur une cellule et sélectionnez **Couleur de la ligne** pour appliquer une couleur à toutes les lignes qui ont la même valeur.
 
 ![Des commandes avec une couleur par statut et quatre cellules sélectionnées](table-colors)
 
-Pour colorer les nombres, cliquez sur le bouton en forme d’œil et choisissez **Colorer les nombres selon leur valeur**.
+Pour colorer les nombres en fonction de leur valeur, cliquez sur le bouton en forme d’œil et sélectionnez **Colorer les nombres selon leur valeur**.
 
 ## Totaux
 
-Sélectionnez plusieurs cellules pour voir leur nombre, leur somme, leur moyenne, leur minimum et leur maximum dans la barre d’outils.
+Si vous sélectionnez plusieurs cellules, leur nombre, leur somme, leur moyenne, leur minimum et leur maximum s’affichent dans la barre d’outils.
 
-## Rechargement
+## Recharger une table
 key: reload
 
-Pour recharger la table à intervalles réguliers, cliquez sur le bouton en forme d’œil et choisissez l’intervalle dans **Actualiser automatiquement**.
-ripgrip ne recharge pas la table tant qu’elle contient des modifications que vous n’avez pas envoyées.
+Pour recharger une table à intervalles réguliers, cliquez sur le bouton en forme d’œil et sélectionnez un intervalle dans **Actualiser automatiquement**. La table n’est pas rechargée tant qu’elle contient des modifications que vous n’avez pas envoyées.

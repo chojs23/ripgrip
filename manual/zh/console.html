@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>查询控制台 – ripgrip 手册</title>
-<meta name="description" content="在控制台中编写和运行 SQL。每个控制台属于一个数据源，ripgrip 会自动保存其中的文本。">
+<meta name="description" content="控制台是用于编写和运行 SQL 的编辑器。每个控制台都属于一个数据源，其中的文本会自动保存。">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="es" href="../es/console.html">
@@ -53,41 +53,44 @@
 </nav>
 <main id="main-text">
 <section><h1>查询控制台</h1>
-<p>在控制台中编写和运行 SQL。每个控制台属于一个数据源，ripgrip 会自动保存其中的文本。</p>
+<p>控制台是用于编写和运行 SQL 的编辑器。每个控制台都属于一个数据源，其中的文本会自动保存。</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="运行三条语句后的控制台，其中一条语句出错" loading="lazy"></picture></section>
 <section id="run"><h2>运行语句</h2><aside><p>运行 <i>›</i> 执行或写入</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 运行光标处的语句或选中的文本。将要运行的语句带有绿色边框。</p>
-<p>运行后，语句前面显示状态，后面显示用时。如果语句出错，将鼠标悬停在状态图标上查看错误信息。编辑语句后，状态和用时会消失。</p>
-<p>如果光标在子查询中，ripgrip 会询问要运行哪一部分。</p>
+<p>按 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 可以运行光标处的语句。如果选中了文本，则只运行选中的部分。将要运行的语句会以绿色边框标出。</p>
+<p>语句运行后，其前面会显示状态，后面会显示用时。如果出错，将鼠标悬停在状态图标上即可查看错误信息。编辑该语句后，状态和用时会消失。</p>
+<p>如果光标位于子查询中，可以选择运行子查询还是整条语句。</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="选择运行子查询或整条语句" loading="lazy"></picture>
-<p>要固定运行同一部分，打开<b>设置</b> &gt; <b>SQL 编辑器</b>，选择整条语句、最内层的查询、从光标到末尾，或全部文本。</p>
-<p>要停止查询，单击绿色箭头旁边的方形按钮。</p></section>
+<p>如果希望每次都运行同一范围，请转到<b>设置</b> &gt; <b>SQL 编辑器</b>，然后选择以下选项之一：</p>
+<ul><li>光标处的整条语句</li><li>光标处最内层的查询</li><li>从光标处的语句到末尾的全部内容</li><li>全部文本</li></ul>
+<p>要停止正在运行的查询，请单击绿色箭头旁边的方形按钮。</p></section>
 <section id="results"><h2>结果</h2>
-<p>每条查询的结果在控制台下方的标签页中打开，标签页的名称就是表名。要使用其他名称，在查询上方写上注释。</p>
+<p>查询结果显示在控制台下方的标签页中。默认情况下，标签页以表名命名。如果在查询上方写有注释，则使用该注释作为名称。</p>
 <pre><code><span class="c">-- 7 月以来的优质客户</span>
 <span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
 <span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
-<p>再次运行查询会替换原来的结果。要保留结果，右键单击它的标签页，选择<b>固定标签页</b>。<b>在新标签页中打开</b>将结果移到单独的标签页，<b>与其他内容对比</b>将它与另一个结果对比。</p>
-<p>如果查询只读取一张表，而且结果包含主键，就可以<a href="editing.html">编辑</a>其中的行。</p></section>
+<p>再次运行查询时，新结果会替换之前的结果。右键单击结果标签页，可以使用以下命令：</p>
+<ul><li><b>固定标签页</b>：再次运行查询时保留该结果。</li><li><b>在新标签页中打开</b>：将结果移到单独的标签页中。</li><li><b>与其他内容对比</b>：将该结果与另一个结果进行对比。</li></ul>
+<p>如果结果来自单张表并且包含主键，则可以直接在结果中<a href="editing.html">编辑</a>数据。</p></section>
 <section id="below"><h2>在语句下方显示结果</h2><aside><p>运行 <i>›</i> 在语句下方显示结果</p></aside>
-<p>启用此选项后，ripgrip 在语句下方显示每个结果的前 10 行。要改在面板中显示，单击结果角上的按钮。</p>
+<p>启用此选项后，每个结果最多会有 10 行直接显示在对应语句的下方。要在面板中查看结果，请单击结果角上的按钮。</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="两条查询，结果分别显示在各自下方" loading="lazy"></picture></section>
 <section id="transactions"><h2>事务</h2>
-<p>使用<b>事务：自动</b>时，ripgrip 在每条语句运行后提交。使用<b>事务：手动</b>时，单击对勾按钮提交，单击旁边的箭头按钮回滚。如果有事务没有结束，ripgrip 会显示提醒。</p></section>
+<p>默认选择<b>事务：自动</b>，每条语句运行后都会自动提交。要在一个事务中运行多条语句，请选择<b>事务：手动</b>。之后可以单击对勾按钮提交，或单击旁边的箭头按钮回滚。</p>
+<p>如果事务长时间未结束，则会显示通知。如果关闭控制台时仍有未结束的事务，该事务会被回滚。</p></section>
 <section id="session-and-schema"><h2>会话和 Schema</h2>
-<p>在右上角的列表中选择默认 Schema。<code>USE</code> 和 <code>SET search_path</code> 也会更改它。</p>
-<p>单击数据源的名称，让控制台改用另一个数据源，或另一个控制台的会话。会话相同的控制台共享临时表和事务。</p></section>
+<p>可以在右上角的列表中选择默认 Schema。运行 <code>USE</code> 或 <code>SET search_path</code> 也会更改默认 Schema。</p>
+<p>要将控制台用于另一个数据源，请单击数据源的名称。在此处还可以选择另一个控制台的会话。使用同一会话的控制台共享临时表和事务。</p></section>
 <section id="parameters"><h2>参数</h2>
-<p>如果查询包含 <code>:name</code>、<code>?</code> 或 <code>$1</code>，ripgrip 会在运行时询问参数值，并填入上次使用的值。</p>
+<p>如果查询包含 <code>:name</code>、<code>?</code> 或 <code>$1</code> 等参数，运行时会打开用于输入参数值的窗口。以前输入过的值会自动填入。</p>
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="两个参数，以及填入参数值的查询" loading="lazy"></picture>
-<p>引号由 ripgrip 添加。要输入 <code>now()</code> 等表达式，勾选 <b>SQL</b>。如果使用 <code>${name}</code> 等其他格式，在设置中添加一个示例。</p></section>
+<p>引号会自动添加，无需手动输入。要输入 <code>now()</code> 等 SQL 表达式，请勾选 <b>SQL</b>。要使用 <code>${name}</code> 等其他格式的参数，请在设置中添加该格式的示例。</p></section>
 <section id="history"><h2>查询历史</h2><aside><p>运行 <i>›</i> 查询历史</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>查询历史列出在该数据源上运行过的查询，最新的在最前面。按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 将查询插入控制台。</p>
+<p>查询历史列出在某个数据源上运行过的查询，最近的查询排在最前面。选择一条查询并按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>，即可将其插入控制台。</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="历史查询，以及所选查询的预览" loading="lazy"></picture></section>
 <section id="output"><h2>输出</h2>
-<p><b>输出</b>标签页列出运行过的语句，以及用时、行数和服务器的消息。要查看 ripgrip 自己发送的查询，在<b>运行</b>菜单中打开 <b>SQL 日志</b>。</p></section>
+<p><b>输出</b>标签页显示运行过的语句，以及用时、行数和服务器消息。要查看 ripgrip 在内部运行的查询，请在<b>运行</b>菜单中选择 <b>SQL 日志</b>。</p></section>
 <footer><a href="explorer.html" rel="prev">数据库资源管理器</a><a href="editor.html" rel="next">SQL 编辑器</a></footer>
 </main>
 </body>

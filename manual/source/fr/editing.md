@@ -1,53 +1,56 @@
-# Modification des données
+# Modifier des données
 
-ripgrip enregistre vos modifications dans la base de données lorsque vous les envoyez.
+Vous pouvez modifier les données directement dans les tables et les résultats de requêtes. Vos modifications ne sont enregistrées dans la base de données que lorsque vous les envoyez.
 
 ![Une ligne modifiée, une ligne supprimée et une nouvelle ligne](edit-pending)
 
-Les cellules modifiées sont bleues, les lignes supprimées grises et les nouvelles lignes vertes.
+Les cellules modifiées s’affichent en bleu, les lignes supprimées en gris et les nouvelles lignes en vert.
 
-## Modification des cellules
+## Modifier des cellules
 
-Double-cliquez sur une cellule, ou sélectionnez-la et appuyez sur {=enter}. Appuyez sur {=tab} pour passer à la cellule suivante. Si vous sélectionnez
-plusieurs cellules et saisissez une valeur, ripgrip l’inscrit dans toutes ces cellules.
+Double-cliquez sur une cellule, ou sélectionnez-la et appuyez sur {=enter}. Saisissez une valeur et appuyez sur {=tab} pour passer à la cellule suivante. Si vous sélectionnez plusieurs cellules et saisissez une valeur, elle est appliquée à toutes les cellules sélectionnées.
+
+Vous pouvez aussi sélectionner des cellules ou des lignes et utiliser les raccourcis suivants :
 
 | | |
 | --- | --- |
-| {data.null} | Mettre à NULL |
-| {data.default} | Mettre à la valeur par défaut de la colonne |
-| {data.choose} | Choisir dans une liste, pour les clés étrangères, les énumérations et les booléens |
+| {data.null} | Définir la valeur NULL |
+| {data.default} | Définir la valeur par défaut de la colonne |
+| {data.choose} | Sélectionner dans une liste (clés étrangères, énumérations, booléens) |
 | {data.sql} | Saisir une expression SQL telle que `now()` |
 | {data.clone} | Cloner la ligne |
 | {data.delete} | Supprimer les lignes sélectionnées |
 | {=secondary-z} | Annuler la dernière modification |
 
-Avec le menu contextuel, vous pouvez générer un UUID, enregistrer une cellule dans un fichier ou la charger depuis un fichier.
+Faites un clic droit sur une cellule pour générer un UUID, enregistrer la valeur dans un fichier ou charger une valeur depuis un fichier.
 
-## Collage depuis un tableur
+## Coller depuis un tableur
 
-Copiez des cellules dans Excel ou dans un autre programme et appuyez sur {=secondary-v}. ripgrip remplit la table à partir de la cellule sélectionnée
-et ajoute des lignes s’il en manque.
+Vous pouvez coller des cellules copiées dans Excel ou dans un programme similaire. Sélectionnez la première cellule de la plage de destination et appuyez sur {=secondary-v}. S’il n’y a pas assez de lignes, de nouvelles lignes sont ajoutées.
 
-## Envoi des modifications
+## Envoyer les modifications
 key: run
 
-Cliquez sur **Aperçu des modifications en attente** pour vérifier le SQL. Pour envoyer les modifications, cliquez sur la flèche verte ou appuyez sur
-{run}. ripgrip les envoie toutes dans une seule transaction.
+1. Cliquez sur **Aperçu des modifications en attente** et vérifiez le SQL.
+2. Cliquez sur la flèche verte ou appuyez sur {run}.
+
+Toutes les modifications sont enregistrées dans une seule transaction.
 
 ![Les instructions qui correspondent aux modifications ci-dessus](edit-preview)
 
-Si quelqu’un d’autre a modifié la même cellule depuis que vous l’avez chargée, ripgrip demande quelle valeur conserver.
+Si un autre utilisateur a modifié la même cellule depuis le chargement des données, ripgrip vous demande quelle valeur enregistrer.
 
 ![Une cellule avec deux nouvelles valeurs](edit-newer)
 
-**Annuler les modifications** abandonne toutes les modifications que vous n’avez pas envoyées.
+Pour abandonner toutes les modifications que vous n’avez pas envoyées, cliquez sur **Annuler les modifications**.
 
 ## Limites
 
-Vous ne pouvez pas modifier :
+Vous ne pouvez pas modifier les données suivantes :
 
-- les vues, ainsi que les résultats issus de plusieurs tables
-- les résultats sans la clé primaire de la table
-- les colonnes calculées
+- Les vues
+- Les résultats qui proviennent de plusieurs tables
+- Les résultats qui ne contiennent pas la clé primaire de la table
+- Les colonnes calculées
 
-Vous pouvez modifier une table sans clé primaire si ripgrip peut distinguer ses lignes.
+Une table sans clé primaire n’est modifiable que si ses lignes peuvent être distinguées les unes des autres.

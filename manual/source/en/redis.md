@@ -2,35 +2,33 @@
 
 ## Browse keys #browse
 
-Double-click a database in the explorer to see its keys. ripgrip groups the keys by the colons in their names, so `user:ada` is in the
-folder `user`. You can filter the keys with a pattern such as `user:*` and by type.
+Double-click a database in the explorer to view its keys. Keys are grouped into folders by the colons in their names. For example, `user:ada` is displayed in the folder `user`. You can filter the keys by type and by a pattern such as `user:*`.
 
 ![Keys that start with user, and the fields of one](redis)
 
-ripgrip reads the keys in small steps with `SCAN` and does not block the server.
+The keys are read in small steps with the `SCAN` command, so other operations on the server are not blocked.
 
 ## Edit keys #edit
 
-Use the buttons above the list to create a key, change its expiry or delete it. To rename or copy a key, right-click it. Enter
-the expiry in the format `90s`, `15m`, `2h` or `7d`.
+With the buttons above the list, you can add and delete keys and change their expiry. Enter the expiry in the format `90s`, `15m`, `2h` or `7d`. To rename or copy a key, right-click it.
 
-You can edit the fields of a hash, the members of a set and the entries of a list [like the rows of a table](editing).
+You can edit the fields of a hash, the members of a set and the entries of a list in the same way as the [rows of a table](editing).
 
-: You cannot edit strings larger than 1 MiB. You can add and delete stream entries, but you cannot change them.
+: Strings larger than 1 MiB cannot be edited. Stream entries can be added and deleted, but not changed.
 
 ## Streams and channels #streams
 
-For a stream, ripgrip also shows the consumer groups. You can create groups, change their position, and acknowledge pending
-entries or assign them to another consumer.
+When you open a stream, its consumer groups are also displayed. You can create consumer groups and change their position. Pending entries can be acknowledged or assigned to another consumer.
 
-To subscribe to channels and send messages, right-click the data source and choose **Show Channels**.
+To subscribe to channels or send messages, right-click the data source and select **Show Channels**.
 
 ## Memory analysis #memory
 where: Right-click a database > Analyze Memory
 
-This lists the largest keys and shows the memory by name pattern, type and expiry. In the picture, the key `jobs` uses 70% of
-the memory.
+You can find out which keys use the most memory. The largest keys are listed, along with the memory usage by name pattern, type and expiry.
 
 ![The memory by name pattern](redis-memory)
 
-: The result is an estimate based on up to 100,000 keys. Click **Read All Keys** to include the remaining keys.
+In this example, the key `jobs` uses 70% of the memory.
+
+: The result is an estimate based on up to 100,000 keys. To include the remaining keys, click **Read All Keys**.

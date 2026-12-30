@@ -4,7 +4,7 @@
 menu: Navegar > Ir a
 key: go-to
 
-{go-to} busca tablas, columnas, consolas, archivos recientes, comandos y ajustes por una parte del nombre.
+Puede buscar por nombre tablas, columnas, consolas, archivos recientes, comandos y ajustes. Pulse {go-to}, escriba parte del nombre y seleccione un elemento de la lista.
 
 ![Tablas y columnas con cust en el nombre](go-to)
 
@@ -12,35 +12,35 @@ key: go-to
 menu: Ayuda > Buscar comando
 key: commands
 
-La lista contiene todos los comandos de ripgrip, incluidos los que no tienen atajo ni botón.
+Puede buscar cualquier comando de ripgrip por su nombre y ejecutarlo. La lista también contiene los comandos que no tienen atajo ni botón.
 
 ## Texto en archivos
 menu: Editar > Buscar en archivos
 key: find-in-files
 
-La búsqueda abarca las consolas y las carpetas del panel **Archivos**. Puede usar expresiones regulares. {replace-in-files} abre la misma
-ventana para reemplazar texto. ripgrip muestra antes todas las coincidencias, y usted puede excluir las que no desee reemplazar.
+Puede buscar texto en todas las consolas y en las carpetas del panel **Archivos**. Se admiten expresiones regulares.
+
+Para reemplazar texto, pulse {replace-in-files}. Antes del reemplazo se muestran todas las coincidencias, y puede excluir las que no desee reemplazar.
 
 ## Valores en tablas
 menu: Editar > Buscar en los datos
 key: find-in-data
 
-Este comando busca un valor en las filas de todas las tablas.
+Si no sabe qué tabla contiene un valor, puede buscarlo en los datos de todas las tablas.
 
 ![Tres productos con la palabra lamp](find-in-data)
 
-ripgrip ejecuta una consulta para cada tabla. Limita el tiempo y el número de filas por tabla, por lo que puede omitir coincidencias en
-tablas grandes.
+La búsqueda ejecuta una consulta para cada tabla. El tiempo y el número de filas por tabla están limitados, por lo que es posible que no se muestren algunas coincidencias de las tablas grandes.
 
-: La búsqueda funciona solo con bases de datos SQL y omite las columnas binarias.
+: Esta función solo está disponible para bases de datos SQL. No se busca en las columnas binarias.
 
 ## Ir atrás y adelante
 key: back forward
 
-{back} vuelve a la posición anterior y {forward} avanza a la siguiente. {last-edit} va a la posición de la última edición.
+Para volver a la posición anterior, pulse {back}. Para avanzar de nuevo, pulse {forward}. Para ir a la posición de la última edición, pulse {last-edit}.
 
 ## Marcadores
 menu: Navegar > Alternar marcador
 key: bookmark
 
-Puede poner un marcador en una línea o en una pestaña. Los encontrará en el panel **Marcadores**, donde puede agregarles notas.
+Puede agregar marcadores a líneas y pestañas. Los marcadores se muestran en el panel **Marcadores**, donde también puede agregar una nota a cada uno.

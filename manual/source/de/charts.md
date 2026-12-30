@@ -3,30 +3,40 @@
 ## Diagramm
 where: Balkensymbol über einer Tabelle oder einem Ergebnis
 
-Wählen Sie die Spalten für X und Y aus. ripgrip fasst Zeilen mit demselben X-Wert als Summe, Durchschnitt oder Anzahl zusammen. Datumsangaben können Sie nach Tag, Woche, Monat oder Jahr gruppieren. Wenn Sie unter **Aufteilen nach** eine Spalte auswählen, enthält das Diagramm für jeden Wert dieser Spalte eine eigene Linie.
+Sie können eine Tabelle oder ein Abfrageergebnis als Diagramm darstellen. Wählen Sie dazu die Spalten für die X- und die Y-Achse aus.
+
+- Zeilen mit demselben X-Wert können als Summe, Durchschnitt oder Anzahl zusammengefasst werden.
+- Datumsangaben können nach Tag, Woche, Monat oder Jahr gruppiert werden.
+- Wenn Sie unter **Aufteilen nach** eine Spalte auswählen, wird für jeden Wert der Spalte eine eigene Linie angezeigt.
 
 ![Bestellungen mit einer Linie für jeden Status](chart)
 
-Zur Auswahl stehen Balken, Linien und Punkte. Für ein Histogramm wählen Sie bei X **Bereiche (Histogramm)** aus.
+Als Darstellung stehen Balken, Linien und Punkte zur Auswahl. Für ein Histogramm wählen Sie für die X-Achse **Bereiche (Histogramm)** aus.
 
-Über die Schaltfläche rechts können Sie das Diagramm als PNG oder SVG speichern oder in die Zwischenablage kopieren.
+Über die Schaltfläche rechts können Sie das Diagramm als PNG- oder SVG-Datei speichern oder in die Zwischenablage kopieren.
 
-: Das Diagramm zeigt nur die geladenen Zeilen. Es enthält höchstens 8 Linien und fasst die übrigen Werte als „Andere“ zusammen. Unter Linux können Sie Diagramme nicht kopieren.
+: Diagramme enthalten nur die geladenen Zeilen. Es werden bis zu 8 Linien angezeigt, die übrigen Werte werden als „Andere“ zusammengefasst. Unter Linux können Diagramme nicht in die Zwischenablage kopiert werden.
 
 ## Karte
 where: Kartensymbol über einer Tabelle oder einem Ergebnis
 
-Das Symbol erscheint, wenn die Tabelle eine Spalte mit Ortsangaben enthält. ripgrip unterstützt Geometrien aus PostGIS und MySQL, GeoJSON, WKT sowie Breiten- und Längengrad in zwei Spalten. Klicken Sie auf einen Punkt, um seine Zeile auszuwählen.
+Tabellen und Ergebnisse, die Ortsangaben enthalten, können auf einer Karte angezeigt werden. Das Kartensymbol ist nur bei den folgenden Arten von Ortsangaben verfügbar:
+
+- Geometrien aus PostGIS und MySQL
+- GeoJSON und WKT
+- Spalten mit Breiten- und Längengrad
+
+Klicken Sie auf einen Punkt auf der Karte, um die zugehörige Zeile auszuwählen.
 
 ![Neun Filialen auf der Karte](map)
 
-Die Karte zeigt Küsten, Grenzen und Städte, aber keine Straßen. Sie funktioniert ohne Internetverbindung.
+Auf der Karte sind Küsten, Grenzen und Städte eingezeichnet, aber keine Straßen. Sie können die Karte ohne Internetverbindung verwenden.
 
 ## Spaltenübersicht
 where: Rechtsklick auf einen Spaltennamen > Spaltenübersicht
 
-Die Übersicht zeigt die Anzahl der leeren und der verschiedenen Werte, das Minimum und Maximum sowie die Verteilung. Bei Textspalten zeigt sie die häufigsten Werte. Klicken Sie auf einen Wert, um danach zu filtern.
+In der Spaltenübersicht sehen Sie eine Zusammenfassung der Werte einer Spalte. Dazu gehören die Anzahl der leeren und der unterschiedlichen Werte, das Minimum, das Maximum und die Verteilung. Bei Textspalten werden zusätzlich die häufigsten Werte aufgelistet. Klicken Sie auf einen Wert, um nur die Zeilen mit diesem Wert anzuzeigen.
 
 ![Die Übersicht einer Spalte mit Zahlen](summary)
 
-: Bei einer Tabelle liest ripgrip bis zu 1.000.000 Zeilen. Mit **Alle Zeilen lesen** liest es auch die übrigen.
+: Bei Tabellen werden bis zu 1.000.000 Zeilen gelesen. Um auch die übrigen Zeilen einzubeziehen, klicken Sie auf **Alle Zeilen lesen**.

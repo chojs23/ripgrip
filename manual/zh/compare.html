@@ -55,18 +55,18 @@
 <section><h1>对比</h1>
 </section>
 <section id="structure"><h2>对比结构</h2><aside><p>右键单击 Schema <i>›</i> 对比结构</p></aside>
-<p>选择要更改的 Schema。下方的 SQL 包含已勾选差异的更改。对于会删除数据的差异，ripgrip 默认不勾选。</p>
+<p>可以查看两个 Schema 之间的差异，并更改其中一个，使其与另一个一致。</p>
+<ol><li>选择要更改的 Schema。</li><li>勾选要应用的差异。会删除数据的差异默认不勾选。</li><li>检查底部的 SQL，然后单击<b>应用</b>。如果要在运行之前编辑 SQL，请单击<b>在控制台中打开</b>。</li></ol>
 <picture><source srcset="images/compare-structure-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-structure.webp" width="660" height="612" alt="更改 staging，使其与 shop 一致" loading="lazy"></picture>
-<p>单击<b>应用</b>运行 SQL。要先编辑 SQL，单击<b>在控制台中打开</b>。</p>
-<p class="note">两个 Schema 的数据库类型必须相同。ripgrip 不对比列的顺序。</p></section>
+<p class="note">两个 Schema 必须属于同一类型的数据库。列的顺序不参与对比。</p></section>
 <section id="data"><h2>对比数据</h2><aside><p>右键单击表 <i>›</i> 对比数据</p></aside>
-<p>ripgrip 按主键匹配行。新行为绿色，已删除的行为灰色，更改过的单元格同时显示两个值。预览 SQL 和写入的方法与<a href="editing.html#submit">编辑数据</a>相同。</p>
+<p>此功能对比两张表中主键相同的行。新增的行显示为绿色，已删除的行显示为灰色。值不同的单元格会同时显示两个值。</p>
 <picture><source srcset="images/compare-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-data.webp" width="660" height="320" alt="存在差异的行，以及旧值和新值" loading="lazy"></picture>
-<p>要只对比部分行，输入一个条件。列表最多显示 10,000 处差异。</p></section>
+<p>要将差异应用到表中，请检查 SQL 并写入更改，方法与<a href="editing.html#submit">编辑数据</a>时相同。如果只想对比部分行，请输入条件。最多显示 10,000 处差异。</p></section>
 <section id="results"><h2>对比结果</h2><aside><p>右键单击结果的标签页 <i>›</i> 与其他内容对比</p></aside>
-<p>此命令对比两个结果中已加载的行，两个结果可以来自不同的数据源。</p></section>
+<p>两个查询结果可以相互对比，即使它们来自不同的数据源。对比时只包含已加载的行。</p></section>
 <section id="texts"><h2>对比文本</h2><aside><p>编辑 <i>›</i> 与其他内容对比</p></aside>
-<p>控制台和文件可以互相对比，也可以与剪贴板对比。单击箭头，将一行复制到另一侧。</p>
+<p>可以将控制台或文件中的文本与另一个控制台、另一个文件或剪贴板进行对比。单击箭头，可以将该行复制到另一侧。</p>
 <picture><source srcset="images/compare-texts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-texts.webp" width="1008" height="196" alt="控制台和剪贴板的对比" loading="lazy"></picture></section>
 <footer><a href="schemas.html" rel="prev">表和 Schema</a><a href="diagrams.html" rel="next">关系图</a></footer>
 </main>

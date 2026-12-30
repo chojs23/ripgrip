@@ -2,14 +2,17 @@
 
 where: Rechtsklick auf ein Schema oder eine Tabelle > ER-Diagramm anzeigen
 
-Ein ER-Diagramm stellt Tabellen als Kästen und Fremdschlüssel als Linien dar.
+In einem ER-Diagramm sehen Sie die Beziehungen zwischen Tabellen. Tabellen werden als Kästen und Fremdschlüssel als Linien dargestellt.
 
 ![Die Tabellen eines Shops](diagram)
 
-Das Diagramm eines Schemas enthält alle Tabellen des Schemas. Das Diagramm einer Tabelle enthält die Tabelle und alle Tabellen, die direkt mit ihr verknüpft sind.
+Das Diagramm eines Schemas enthält alle Tabellen des Schemas. Das Diagramm einer Tabelle enthält die Tabelle selbst und alle Tabellen, die direkt mit ihr verknüpft sind.
 
-Ziehen Sie einen Kasten, um ihn zu verschieben, oder den Hintergrund, um das ganze Diagramm zu verschieben. Zum Zoomen halten Sie {=secondary} gedrückt und scrollen Sie. Ein Doppelklick auf einen Kasten öffnet die Tabelle.
+- Um einen Kasten zu verschieben, ziehen Sie ihn an die gewünschte Position.
+- Um das ganze Diagramm zu verschieben, ziehen Sie den Hintergrund.
+- Um die Ansicht zu vergrößern oder zu verkleinern, halten Sie {=secondary} gedrückt und scrollen Sie.
+- Um eine Tabelle zu öffnen, doppelklicken Sie auf ihren Kasten.
 
-Mit den Schaltflächen oben können Sie die Kästen neu anordnen, nur die Schlüssel anzeigen und das Diagramm als SVG speichern.
+Mit den Schaltflächen oben können Sie die Kästen neu anordnen, nur Schlüsselspalten anzeigen und das Diagramm als SVG-Datei speichern.
 
-: Wenn Sie den Tab schließen, speichert ripgrip die Position der Kästen nicht. ER-Diagramme enthalten keine Views.
+: Die Positionen der Kästen werden beim Schließen des Tabs nicht gespeichert. Views sind in ER-Diagrammen nicht enthalten.

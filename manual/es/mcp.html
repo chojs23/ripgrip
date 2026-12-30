@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Servidor MCP – Manual de ripgrip</title>
-<meta name="description" content="Las herramientas de IA, como Claude Code y Cursor, pueden acceder a las bases de datos a través del servidor MCP de ripgrip.">
+<meta name="description" content="Con el servidor MCP, las herramientas de IA como Claude Code y Cursor pueden consultar las bases de datos que ha agregado a ripgrip. El servidor MCP está desactivado de forma predeterminada.">
 <link rel="alternate" hreflang="en" href="../mcp.html">
 <link rel="alternate" hreflang="de" href="../de/mcp.html">
 <link rel="alternate" hreflang="fr" href="../fr/mcp.html">
@@ -53,18 +53,21 @@
 </nav>
 <main id="main-text">
 <section><h1>Servidor MCP</h1>
-<p>Las herramientas de IA, como Claude Code y Cursor, pueden acceder a las bases de datos a través del servidor MCP de ripgrip.</p></section>
+<p>Con el servidor MCP, las herramientas de IA como Claude Code y Cursor pueden consultar las bases de datos que ha agregado a ripgrip. El servidor MCP está desactivado de forma predeterminada.</p></section>
 <section id="on"><h2>Activar el servidor</h2><aside><p>Archivo <i>›</i> Servidor MCP</p></aside>
-<ol><li>Marque <b>Activar servidor MCP</b>.</li><li>Marque los orígenes de datos que pueden usar las herramientas. Las herramientas no ven los demás orígenes de datos.</li><li>Haga clic en <b>Autoconfigurar</b> junto a la herramienta que utiliza y reiníciela.</li></ol>
+<ol><li>Marque <b>Activar servidor MCP</b>.</li><li>Marque los orígenes de datos que pueden usar las herramientas de IA. Los demás orígenes de datos no son visibles para las herramientas.</li><li>Haga clic en <b>Autoconfigurar</b> junto a su herramienta de IA.</li><li>Reinicie la herramienta de IA.</li></ol>
 <picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="La ventana del servidor MCP con un origen de datos marcado" loading="lazy"></picture>
-<p><b>Autoconfigurar</b> funciona con Claude Code, Codex, Cursor y GitHub Copilot. Para otras herramientas, haga clic en <b>Copiar configuración</b> y pegue el texto en la configuración de la herramienta.</p>
-<p>Mantenga ripgrip abierto mientras usa la herramienta.</p></section>
+<p><b>Autoconfigurar</b> está disponible para Claude Code, Codex, Cursor y GitHub Copilot. Para conectar otra herramienta, haga clic en <b>Copiar configuración</b> y pegue el texto copiado en la configuración de la herramienta.</p>
+<p>ripgrip debe estar abierto mientras usa la herramienta de IA.</p></section>
 <section id="tools"><h2>Funciones disponibles</h2>
-<p>Las herramientas pueden obtener la lista de orígenes de datos y de tablas, leer la estructura de las tablas, ejecutar consultas y mostrar planes de ejecución. Una consulta devuelve hasta 1000 filas. ripgrip detiene las consultas que tardan más de 30 segundos.</p>
-<p>ripgrip no envía las contraseñas. La herramienta de IA envía a su proveedor las filas que devuelve una consulta.</p></section>
+<p>Las herramientas de IA pueden hacer lo siguiente:</p>
+<ul><li>Obtener la lista de los orígenes de datos y las tablas</li><li>Ver la estructura de las tablas</li><li>Ejecutar consultas</li><li>Ver planes de ejecución</li></ul>
+<p>Cada consulta devuelve un máximo de 1000 filas. Las consultas que tardan más de 30 segundos se detienen.</p>
+<p>Las contraseñas no se transmiten a las herramientas de IA. Los datos que devuelve una consulta se envían al proveedor de la herramienta de IA.</p></section>
 <section id="write"><h2>Permitir cambios</h2>
-<p>Elija <b>Lectura y escritura</b> junto al origen de datos. ripgrip muestra cada sentencia y la ejecuta cuando usted la confirma. La tecla <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> no ejecuta la sentencia. Si no responde en 40 segundos, ripgrip rechaza la sentencia.</p>
-<p class="note">ripgrip comprueba el texto de la sentencia, por lo que no puede detectar los cambios que hace una función. Para bloquear todos los cambios, use un usuario de base de datos sin permisos de escritura.</p></section>
+<p>De forma predeterminada, las herramientas de IA solo pueden leer datos. Para permitir también cambios, seleccione <b>Lectura y escritura</b> junto al origen de datos.</p>
+<p>Cuando una herramienta de IA intenta modificar datos, la sentencia se muestra en una ventana de confirmación y solo se ejecuta si la confirma. Si pulsa <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>, la sentencia no se ejecuta. Si no responde en 40 segundos, la solicitud se rechaza.</p>
+<p class="note">Solo se comprueba el texto de la sentencia, por lo que no se pueden detectar los cambios que se realizan dentro de una función. Para impedir los cambios por completo, conéctese con un usuario de base de datos que no tenga permiso de escritura.</p></section>
 <footer><a href="settings.html" rel="prev">Configuración</a><a href="shortcuts.html" rel="next">Atajos de teclado</a></footer>
 </main>
 </body>

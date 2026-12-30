@@ -1,6 +1,6 @@
 # 対応データベース
 
-データの閲覧と編集、クエリ、グラフ、エクスポートは、対応しているすべてのデータベースで使用できます。その他の機能を使用できるデータベースは、次の表で確認できます。[MongoDB](mongodb)、[Redis](redis)、[DynamoDB](dynamodb)については、各ページを参照してください。
+データの表示と編集、クエリの実行、グラフの作成、データのエクスポートは、対応しているすべてのデータベースで行えます。その他の機能は、次の表に示すように、データベースによって異なります。[MongoDB](mongodb)、[Redis](redis)、[DynamoDB](dynamodb)については、それぞれのページを参照してください。
 
 | | PostgreSQL | CockroachDB | Redshift | MySQL、MariaDB | SQLite | SQL Server |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -22,8 +22,15 @@
 
 PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6と11.8、SQL Server 2022、MongoDB 8、Redis 5～8、DynamoDB Localで動作を確認しています。
 
-Redshiftへの対応は、Redshiftのドキュメントをもとに開発したもので、実際のクラスターではまだ動作を確認していません。
+Redshiftには、Redshiftのドキュメントに基づいて対応しています。実際のクラスターでの動作は、まだ確認していません。
 
 ## 認証方式
 
-ユーザー名とパスワードでログインします。サーバーが対応している場合は、証明書も使用できます。SSH接続は、すべてのデータベースで使用できます。Windows認証、Kerberos認証、Microsoft Entra、およびRDSとRedshiftのIAM認証には対応していません。
+ユーザー名とパスワードでログインできます。サーバーが対応している場合は、証明書も使用できます。SSH経由の接続は、すべてのデータベースで使用できます。
+
+次の認証方式には対応していません。
+
+- Windows認証
+- Kerberos
+- Microsoft Entra
+- RDSとRedshiftのIAM認証

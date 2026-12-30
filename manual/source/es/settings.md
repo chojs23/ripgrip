@@ -6,40 +6,36 @@
 menu: ripgrip > Configuración
 key: settings
 
-Escriba una palabra, como “oscuro” o “fuente”, en el campo de búsqueda.
+Para buscar un ajuste, escriba una palabra como “oscuro” o “fuente” en el campo de búsqueda.
 
 ## Apariencia
 
-Puede elegir un tema claro, un tema oscuro o el ajuste del sistema. También puede cambiar los colores de cada tema y elegir las fuentes.
-ripgrip está disponible en inglés, alemán, español, francés, coreano, japonés y chino.
+Puede elegir entre el tema claro, el tema oscuro y el ajuste del sistema. También puede cambiar los colores de cada tema y las fuentes.
+
+ripgrip está disponible en inglés, alemán, español, francés, coreano, japonés y chino. De forma predeterminada, se usa el idioma del sistema operativo.
 
 ## Atajos
 
-Haga clic en un atajo y pulse las teclas nuevas. Un comando puede tener varios atajos. Si otro comando ya usa esas teclas, ripgrip muestra un
-mensaje.
+Para cambiar un atajo, haga clic en él y pulse las teclas nuevas. Puede asignar varios atajos a un comando. Si otro comando ya usa esas teclas, se muestra un mensaje.
 
 ![La página Atajos](settings-shortcuts)
 
-También puede usar los atajos de DataGrip o de VS Code. Elíjalos en la parte superior de la página.
+Para usar los atajos de DataGrip o de VS Code, selecciónelos en la parte superior de la página.
 
 ## Fechas y números
 
-En la página **Datos** puede elegir cómo muestra ripgrip las fechas, los números y NULL. La edición y la copia usan los valores
-originales.
+En la página **Datos** puede elegir cómo se muestran las fechas, los números y NULL. Al editar o copiar datos se usan los valores originales.
 
 ## Proxy
 
-En la página **Red** puede configurar un proxy SOCKS5 o HTTP para todas las conexiones. ripgrip no lo usa para `localhost`. Las conexiones
-por SSH usan la configuración de `~/.ssh/config`.
+En la página **Red** puede configurar un proxy SOCKS5 o HTTP. El proxy se usa para todas las conexiones, excepto las conexiones a `localhost`. Las conexiones por SSH usan la configuración de `~/.ssh/config`.
 
 ## Exportar la configuración
 menu: Archivo > Exportar configuración
 
-Este comando guarda la configuración, las plantillas, los orígenes de datos y las consolas en un archivo que puede importar en otro
-equipo. El archivo no contiene contraseñas.
+Puede guardar la configuración en un archivo e importarla en otro equipo. El archivo contiene la configuración, las plantillas, los orígenes de datos y las consolas. Las contraseñas no se incluyen.
 
 ## Informe de diagnóstico
 menu: Ayuda > Guardar informe de diagnóstico
 
-El informe contiene las versiones de ripgrip y del sistema y los mensajes recientes. No contiene SQL ni valores. ripgrip lo guarda como
-archivo y no lo envía.
+Puede guardar en un archivo información que ayuda a encontrar la causa de un problema. El informe contiene las versiones de ripgrip y del sistema operativo, así como los mensajes recientes. No se incluyen SQL ni valores de los datos. El informe no se envía a ningún sitio.

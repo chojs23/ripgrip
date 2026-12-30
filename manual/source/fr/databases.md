@@ -1,8 +1,6 @@
 # Bases de données prises en charge
 
-L’exploration, les requêtes, la modification des données, les graphiques et l’export fonctionnent avec toutes les bases de données prises en charge.
-Pour les autres fonctions, le tableau indique les bases de données compatibles. [MongoDB](mongodb), [Redis](redis) et [DynamoDB](dynamodb) ont leur
-propre page.
+Avec toutes les bases de données prises en charge, vous pouvez consulter et modifier des données, exécuter des requêtes, créer des graphiques et exporter des données. Les autres fonctions dépendent de la base de données, comme l’indique le tableau suivant. [MongoDB](mongodb), [Redis](redis) et [DynamoDB](dynamodb) sont décrits sur des pages distinctes.
 
 | | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | SQL Server |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -22,11 +20,17 @@ propre page.
 
 ## Versions testées
 
-Nous testons ripgrip avec PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 et 11.8, SQL Server 2022, MongoDB 8, Redis 5 à 8 et DynamoDB Local.
+ripgrip est testé avec PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 et 11.8, SQL Server 2022, MongoDB 8, Redis 5 à 8 et DynamoDB Local.
 
-Nous avons développé la prise en charge de Redshift d’après sa documentation et ne l’avons pas encore testée sur un véritable cluster.
+La prise en charge de Redshift s’appuie sur la documentation de Redshift. Elle n’a pas encore été testée avec un cluster réel.
 
 ## Authentification
 
-Vous pouvez vous connecter avec un nom d’utilisateur et un mot de passe, ou avec un certificat si le serveur le permet. SSH fonctionne avec toutes les
-bases de données. ripgrip ne prend pas en charge l’authentification par Windows, Kerberos, Microsoft Entra ou IAM (pour RDS et Redshift).
+Vous pouvez vous connecter avec un nom d’utilisateur et un mot de passe. Si le serveur le permet, vous pouvez aussi utiliser un certificat. Les connexions SSH sont disponibles pour toutes les bases de données.
+
+Les méthodes d’authentification suivantes ne sont pas prises en charge :
+
+- Authentification Windows
+- Kerberos
+- Microsoft Entra
+- Authentification IAM pour RDS et Redshift

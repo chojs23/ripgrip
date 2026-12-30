@@ -3,7 +3,7 @@
 ## Vue d’ensemble
 where: Clic droit sur une source de données > Afficher l’état
 
-ripgrip actualise l’état toutes les 5 secondes. Cliquez sur le bouton en forme de chronomètre pour désactiver l’actualisation.
+Vous pouvez consulter l’activité et l’utilisation d’un serveur. Les informations affichées dépendent de la base de données.
 
 ![L’état d’un serveur PostgreSQL](status)
 
@@ -12,20 +12,21 @@ ripgrip actualise l’état toutes les 5 secondes. Cliquez sur le bouton en form
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, verrous, instructions les plus lourdes |
 | Redis | Mémoire, clients, commandes lentes |
 | MongoDB | Opérations en cours |
-| SQLite | Taille et réglages du fichier |
+| SQLite | Taille du fichier et réglages |
 | DynamoDB | Tables, index et capacité |
 
-## Arrêt d’une requête ou d’une session
+L’état est actualisé toutes les 5 secondes. Pour désactiver l’actualisation automatique, cliquez sur le bouton en forme de chronomètre.
 
-Sélectionnez la session. Le premier bouton à droite arrête la requête, le second ferme la connexion. ripgrip affiche la session et demande une
-confirmation avant de l’arrêter.
+## Arrêter une requête ou une session
 
-: Si la source de données est en lecture seule, vous ne pouvez arrêter ni requête ni session. Avec SQL Server, vous pouvez seulement fermer la
-connexion.
+Vous pouvez arrêter une requête en cours ou fermer la connexion d’une session. Sélectionnez la session, puis cliquez sur l’un des boutons à droite. Le premier arrête la requête, le second ferme la connexion. Une boîte de dialogue de confirmation affiche d’abord des informations sur la session.
+
+: Ces commandes ne sont pas disponibles pour les sources de données en lecture seule. Avec SQL Server, vous pouvez uniquement fermer la connexion.
 
 ## Verrous
 
-La liste contient les sessions qui attendent un verrou et celles qui le détiennent. Sur l’image, la deuxième session attend la première, et la
-troisième attend la deuxième.
+Vous pouvez vérifier si des sessions en attendent d’autres. La liste contient les sessions qui attendent un verrou et celles qui le détiennent.
 
 ![Les sessions en attente et celles qui les bloquent](locks)
+
+Dans cet exemple, la deuxième session attend la première, et la troisième attend la deuxième.

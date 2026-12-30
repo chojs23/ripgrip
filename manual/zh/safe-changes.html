@@ -40,7 +40,7 @@
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
 <h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html" aria-current=page>确认和撤销更改</a><ul><li><a href="#ask">只读和更改前询问</a></li><li><a href="#risky">风险语句警告</a></li><li><a href="#undo">撤销已执行的更改</a></li></ul></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html" aria-current=page>确认和撤销更改</a><ul><li><a href="#ask">只读和更改前询问</a></li><li><a href="#risky">高风险语句警告</a></li><li><a href="#undo">撤销已执行的更改</a></li></ul></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
@@ -55,22 +55,23 @@
 <section><h1>确认和撤销更改</h1>
 </section>
 <section id="ask"><h2>只读和更改前询问</h2><aside><p>数据源 <i>›</i> 选项</p></aside>
-<p><b>只读</b>阻止一切更改。<b>更改前询问</b>先显示每项更改，确认后才运行。按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 不会运行更改。</p>
+<p>为防止意外更改，可以为数据源设置以下选项。建议为生产数据库启用其中一个选项。</p>
+<ul><li><b>只读</b>：阻止所有更改。</li><li><b>更改前询问</b>：显示每项更改，确认后才会运行。</li></ul>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="运行 UPDATE 之前的确认对话框" loading="lazy"></picture>
-<p>建议为生产数据库启用其中一个选项。</p></section>
-<section id="risky"><h2>风险语句警告</h2><aside><p class="mac">ripgrip <i>›</i> 设置</p><p class="pc">文件 <i>›</i> 设置</p></aside>
-<p>无论数据源如何设置，ripgrip 在运行以下语句之前都会询问：</p>
+<p>在确认对话框中按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 不会运行语句。</p></section>
+<section id="risky"><h2>高风险语句警告</h2><aside><p class="mac">ripgrip <i>›</i> 设置</p><p class="pc">文件 <i>›</i> 设置</p></aside>
+<p>无论数据源的选项如何设置，运行以下语句之前都会显示确认对话框：</p>
 <ul><li>没有 <code>WHERE</code> 的 <code>UPDATE</code> 和 <code>DELETE</code></li><li>删除数据的语句，例如 <code>DROP</code> 和 <code>TRUNCATE</code></li><li>会锁定大表的结构更改</li></ul>
 <picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="删除表之前的确认对话框" loading="lazy"></picture>
-<p>将鼠标悬停在 <b>?</b> 上，查看详细信息和替代方法，例如 <code>CREATE INDEX CONCURRENTLY</code>。要关闭警告，在设置中取消勾选<b>有风险的结构更改前询问</b>。</p>
-<p class="note">锁定警告适用于 PostgreSQL、MySQL 和 SQL Server。对于其他数据库，ripgrip 只警告数据丢失。运行整个 <code>.sql</code> 文件时没有警告。</p></section>
+<p>将鼠标悬停在 <b>?</b> 上，可以查看详细信息和替代方法，例如 <code>CREATE INDEX CONCURRENTLY</code>。如果不想显示这些警告，请在设置中取消勾选<b>有风险的结构更改前询问</b>。</p>
+<p class="note">有关锁定的警告仅适用于 PostgreSQL、MySQL 和 SQL Server。对于其他数据库，只有在数据会被删除时才显示警告。运行整个 <code>.sql</code> 文件时不显示警告。</p></section>
 <section id="undo"><h2>撤销已执行的更改</h2><aside><p>运行 <i>›</i> 撤销已执行的更改</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
-<p>ripgrip 将 <code>UPDATE</code> 或 <code>DELETE</code> 语句的旧行保留 7 天。在列表中选择语句，检查其中的行，然后撤销更改。</p>
+<p>可以撤销已经运行的 <code>UPDATE</code> 和 <code>DELETE</code> 语句。更改前的行会保留 7 天。在列表中选择语句，检查其中的行，然后撤销更改。</p>
 <picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="一条 UPDATE 语句更改的三行，撤销后将恢复原来的城市" loading="lazy"></picture>
-<p>对于在此之后又改过的行，只有勾选对应的选项，ripgrip 才会恢复。</p>
-<p class="note">可以撤销在有主键的表上运行的单条语句，最多 10,000 行或 32 MB。<code>TRUNCATE</code>、<code>DROP</code> 和通过外键删除的行无法撤销。如果 ripgrip 未能保留旧行，输出中会有一条消息。</p>
-<p>ripgrip 将旧行保存在本机的文件中，只有当前用户可以读取。在设置中取消勾选<b>保留旧行以便撤销</b>后，ripgrip 会删除这些旧行。</p></section>
+<p>在此之后又更改过的行不会恢复。如果也要恢复这些行，请勾选相应的选项。</p>
+<p class="note">只能撤销在有主键的表上运行的单条语句。最多保留 10,000 行或 32 MB。<code>TRUNCATE</code>、<code>DROP</code> 以及通过外键删除的行无法撤销。如果未能保留更改前的行，输出中会显示一条消息。</p>
+<p>更改前的行保存在本机的一个文件中，只有当前用户可以读取。如果在设置中取消勾选<b>保留旧行以便撤销</b>，已保存的行会被删除。</p></section>
 <footer><a href="plans.html" rel="prev">执行计划</a><a href="debugger.html" rel="next">调试器</a></footer>
 </main>
 </body>

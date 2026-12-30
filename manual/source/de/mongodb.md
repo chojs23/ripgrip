@@ -2,18 +2,26 @@
 
 ## Collections
 
-Eine Collection öffnet sich als Tabelle. In den beiden Feldern darüber geben Sie einen Filter und eine Sortierung in der Syntax von `find` und `sort` ein. Sie können Zellen bearbeiten, Felder hinzufügen und entfernen und die Änderungen wie bei einer [Tabelle](editing) übernehmen. Objekte und Arrays öffnen sich im Wert-Panel.
+Collections werden als Tabellen angezeigt. In den beiden Feldern oben können Sie eine Bedingung und eine Sortierung in der Syntax von `find` und `sort` eingeben.
+
+Sie können Zellen bearbeiten sowie Felder hinzufügen und entfernen. Änderungen übernehmen Sie auf die gleiche Weise wie in [Tabellen](editing). Objekte und Arrays werden im Wert-Panel geöffnet.
 
 ![Eine Collection mit Filter und Sortierung](mongodb)
 
-: MongoDB unterstützt Transaktionen nur bei Replica Sets. Auf anderen Servern speichert ripgrip die Änderungen einzeln nacheinander.
+: In MongoDB sind Transaktionen nur bei Replica Sets verfügbar. Auf anderen Servern werden Änderungen einzeln nacheinander gespeichert.
 
 ## Konsole
 
-Sie können Aufrufe der Mongo-Shell wie `db.orders.find({status: "new"}).sort({total: -1})` und Befehle wie `show collections` und `use store` ausführen. Variablen und Schleifen in JavaScript unterstützt ripgrip nicht.
+In einer Konsole können Sie Befehle der Mongo-Shell ausführen, zum Beispiel:
+
+- `db.orders.find({status: "new"}).sort({total: -1})`
+- `show collections`
+- `use store`
+
+Variablen und Schleifen in JavaScript werden nicht unterstützt.
 
 ![Eine Aggregation und ihr Ergebnis](mongodb-console)
 
 ## Import und Export
 
-JSON-Dateien verwenden das Format von `mongoexport`, sodass Datumsangaben und IDs ihren Typ behalten.
+Für JSON-Dateien wird das gleiche Format wie bei `mongoexport` verwendet. Dadurch bleiben die Typen von Datumsangaben und IDs erhalten.

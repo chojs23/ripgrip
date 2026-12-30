@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Editar datos – Manual de ripgrip</title>
-<meta name="description" content="ripgrip guarda los cambios en la base de datos cuando usted los envía.">
+<meta name="description" content="Puede editar los datos directamente en las tablas y en los resultados de las consultas. Los cambios no se guardan en la base de datos hasta que los envía.">
 <link rel="alternate" hreflang="en" href="../editing.html">
 <link rel="alternate" hreflang="de" href="../de/editing.html">
 <link rel="alternate" hreflang="fr" href="../fr/editing.html">
@@ -53,25 +53,27 @@
 </nav>
 <main id="main-text">
 <section><h1>Editar datos</h1>
-<p>ripgrip guarda los cambios en la base de datos cuando usted los envía.</p>
+<p>Puede editar los datos directamente en las tablas y en los resultados de las consultas. Los cambios no se guardan en la base de datos hasta que los envía.</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="Una fila modificada, una eliminada y una nueva" loading="lazy"></picture>
-<p>Las celdas modificadas aparecen en azul, las filas eliminadas en gris y las filas nuevas en verde.</p></section>
+<p>Las celdas modificadas se muestran en azul, las filas eliminadas en gris y las filas nuevas en verde.</p></section>
 <section id="cells"><h2>Editar celdas</h2>
-<p>Haga doble clic en una celda, o selecciónela y pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Para pasar a la celda siguiente, pulse <kbd>Tab</kbd>. Si selecciona varias celdas y escribe un valor, ripgrip lo introduce en todas.</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>Asignar NULL</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>Asignar el valor predeterminado de la columna</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Elegir de una lista, para claves foráneas, enumeraciones y booleanos</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>Escribir una expresión SQL, como <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Clonar la fila</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>Eliminar las filas seleccionadas</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>Deshacer el último cambio</td></tr></tbody></table></div>
-<p>Con el menú contextual puede generar un UUID, guardar una celda en un archivo o cargarla desde un archivo.</p></section>
+<p>Haga doble clic en una celda, o selecciónela y pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Introduzca un valor y pulse <kbd>Tab</kbd> para pasar a la celda siguiente. Si selecciona varias celdas y escribe un valor, este se introduce en todas las celdas seleccionadas.</p>
+<p>También puede seleccionar celdas o filas y usar los siguientes atajos:</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>Asignar NULL</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>Asignar el valor predeterminado de la columna</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Seleccionar de una lista (claves foráneas, enumeraciones, booleanos)</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>Introducir una expresión SQL como <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Clonar la fila</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>Eliminar las filas seleccionadas</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>Deshacer el último cambio</td></tr></tbody></table></div>
+<p>Haga clic con el botón derecho en una celda para generar un UUID, guardar el valor en un archivo o cargar un valor desde un archivo.</p></section>
 <section id="paste"><h2>Pegar desde una hoja de cálculo</h2>
-<p>Copie las celdas en Excel o en otro programa y pulse <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. ripgrip rellena las celdas a partir de la seleccionada y agrega filas nuevas si no hay suficientes.</p></section>
+<p>Puede pegar celdas que haya copiado en Excel o en un programa similar. Seleccione la primera celda del rango de destino y pulse <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. Si no hay suficientes filas, se agregan filas nuevas.</p></section>
 <section id="submit"><h2>Enviar cambios</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>Haga clic en <b>Previsualizar cambios pendientes</b> para revisar el SQL. Para enviar los cambios, haga clic en la flecha verde o pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>. ripgrip los envía todos en una sola transacción.</p>
+<ol><li>Haga clic en <b>Previsualizar cambios pendientes</b> y revise el SQL.</li><li>Haga clic en la flecha verde o pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>.</li></ol>
+<p>Todos los cambios se guardan en una sola transacción.</p>
 <picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="Las sentencias de los cambios anteriores" loading="lazy"></picture>
-<p>Si otra persona ha modificado la misma celda después de que usted la cargara, ripgrip pregunta qué valor desea conservar.</p>
+<p>Si otro usuario ha modificado la misma celda después de que se cargaran los datos, se le pregunta qué valor desea guardar.</p>
 <picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="Una celda con dos valores nuevos" loading="lazy"></picture>
-<p><b>Revertir cambios</b> descarta todos los cambios sin enviar.</p></section>
+<p>Para descartar todos los cambios que no ha enviado, haga clic en <b>Revertir cambios</b>.</p></section>
 <section id="limits"><h2>Limitaciones</h2>
-<p>No puede editar:</p>
-<ul><li>las vistas y los resultados que leen de varias tablas</li><li>los resultados que no contienen la clave primaria de la tabla</li><li>las columnas calculadas</li></ul>
-<p>Puede editar una tabla sin clave primaria siempre que ripgrip pueda distinguir sus filas.</p></section>
+<p>No se pueden editar los siguientes datos:</p>
+<ul><li>Vistas</li><li>Resultados que leen de varias tablas</li><li>Resultados que no incluyen la clave primaria de la tabla</li><li>Columnas calculadas</li></ul>
+<p>Una tabla sin clave primaria solo se puede editar si es posible distinguir sus filas entre sí.</p></section>
 <footer><a href="tables.html" rel="prev">Tablas</a><a href="charts.html" rel="next">Gráficos, mapas y resumen de columnas</a></footer>
 </main>
 </body>

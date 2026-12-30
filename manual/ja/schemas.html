@@ -42,7 +42,7 @@
 <h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
 <h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
 <h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
-<h2>構造</h2><ul><li><a href="schemas.html" aria-current=page>テーブルとスキーマ</a><ul><li><a href="#modify">テーブルの変更</a></li><li><a href="#drop">名前の変更、空にする操作、削除</a></li><li><a href="#routines">ビューとルーチン</a></li><li><a href="#locks">大きいテーブルの変更</a></li></ul></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html" aria-current=page>テーブルとスキーマ</a><ul><li><a href="#modify">テーブルの変更</a></li><li><a href="#drop">名前の変更、データの消去、オブジェクトの削除</a></li><li><a href="#routines">ビューとルーチン</a></li><li><a href="#locks">大きいテーブルの変更</a></li></ul></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
 <h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
@@ -55,16 +55,19 @@
 <section><h1>テーブルとスキーマ</h1>
 </section>
 <section id="modify"><h2>テーブルの変更</h2><aside><p>テーブルを右クリック <i>›</i> テーブルを変更</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>ダイアログには、列、インデックス、外部キーのタブがあります。変更を行うSQLは、下部で確認できます。テーブルを作成するには、スキーマを右クリックして<b>新しいテーブル…</b>を選択します。同じダイアログが開きます。</p>
+<p>SQLを書かずに、テーブルの構造を変更できます。列、インデックス、外部キーの各タブで変更を行います。実行されるSQLは、下部に表示されます。</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="新しい列と、列を追加するSQL文" loading="lazy"></picture>
-<p>SQLiteの既存のテーブルには、変更できない部分があります。その部分を変更する場合は、ripgripが新しいテーブルを作成して行をコピーし、元のテーブルと置き換えます。</p></section>
-<section id="drop"><h2>名前の変更、空にする操作、削除</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>ripgripは、SQLを表示し、実行前に確認を求めます。複数のオブジェクトを削除する場合は、先にまとめて選択します。外部キーに合わせた順序で削除します。</p></section>
+<p>テーブルを作成するには、スキーマを右クリックし、<b>新しいテーブル…</b>を選択します。テーブルを変更するときと同じウィンドウが開きます。</p>
+<p>SQLiteでは、既存のテーブルの一部の項目を変更できません。そのような項目を変更する場合は、新しいテーブルが作成され、データがコピーされた後に、元のテーブルと置き換えられます。</p></section>
+<section id="drop"><h2>名前の変更、データの消去、オブジェクトの削除</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
+<p>オブジェクトの名前を変更したり、テーブルを空にしたり、オブジェクトを削除したりする場合は、実行する前に、SQLを示す確認画面が表示されます。</p>
+<p>複数のオブジェクトを選択して、まとめて削除することもできます。この場合は、外部キーに応じた順序で削除されます。</p></section>
 <section id="routines"><h2>ビューとルーチン</h2>
-<p><b>コンソールでビューを作成</b>を選択すると、ビューを作成するSQL文の入ったコンソールが開きます。<b>コンソールで呼び出す</b>は、ルーチンを呼び出すSQL文を作成します。引数は実行時に入力します。</p>
-<p>ビューまたはルーチンを変更するには、<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>キーを押してDDLを開き、<b>DDLをコンソールへ</b>を選択します。コンソールでSQL文を編集し、実行します。</p></section>
+<p>ビューとルーチンは、コンソールでSQLを使用して作成します。エクスプローラーで右クリックすると、次のコマンドを使用できます。</p>
+<ul><li><b>コンソールでビューを作成</b>: ビューを作成するSQL文をコンソールに挿入します。</li><li><b>コンソールで呼び出す</b>: ルーチンを呼び出すSQL文をコンソールに挿入します。引数は実行時に入力します。</li></ul>
+<p>既存のビューまたはルーチンを変更するには、<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>キーを押してDDLを開き、<b>DDLをコンソールへ</b>を選択します。コンソールでSQLを編集し、実行します。</p></section>
 <section id="locks"><h2>大きいテーブルの変更</h2>
-<p>ほかのユーザーの処理をブロックする変更では、ripgripが実行前に<a href="safe-changes.html#risky">警告</a>します。</p></section>
+<p>大きいテーブルの構造を変更すると、変更が完了するまで、ほかのユーザーがそのテーブルを使用できなくなることがあります。このような変更を実行する前には、<a href="safe-changes.html#risky">警告</a>が表示されます。</p></section>
 <footer><a href="test-data.html" rel="prev">テストデータ</a><a href="compare.html" rel="next">比較</a></footer>
 </main>
 </body>

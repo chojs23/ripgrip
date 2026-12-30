@@ -1,6 +1,6 @@
 # Consola de consultas
 
-En una consola puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos. ripgrip guarda el texto automáticamente.
+Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente.
 
 ![Una consola después de tres sentencias, una de ellas con un error](console-ran)
 
@@ -8,24 +8,26 @@ En una consola puede escribir y ejecutar SQL. Cada consola pertenece a un origen
 menu: Ejecutar > Ejecutar o enviar
 key: run
 
-{run} ejecuta la sentencia en la que está el cursor o el texto seleccionado. La sentencia que se va a ejecutar tiene un marco verde.
+Pulse {run} para ejecutar la sentencia en la que se encuentra el cursor. Si ha seleccionado texto, solo se ejecuta la selección. La sentencia que se va a ejecutar aparece dentro de un marco verde.
 
-Después de la ejecución, el estado aparece delante de la sentencia y el tiempo transcurrido, detrás. Si una sentencia falla, sitúe el
-puntero sobre el icono de estado para leer el error. El estado y el tiempo desaparecen al editar la sentencia.
+Una vez ejecutada la sentencia, el estado se muestra delante de ella y el tiempo transcurrido, detrás. Si se ha producido un error, sitúe el puntero sobre el icono de estado para ver el mensaje. El estado y el tiempo desaparecen al editar la sentencia.
 
-Si el cursor está en una subconsulta, ripgrip pregunta qué parte desea ejecutar.
+Si el cursor está dentro de una subconsulta, puede elegir entre ejecutar la subconsulta o la sentencia completa.
 
 ![La elección entre la subconsulta y la sentencia completa](console-choose)
 
-Para ejecutar siempre la misma parte, vaya a **Configuración** > **Editor SQL** y elija la sentencia completa, la consulta más interna,
-todo a partir del cursor o el texto completo.
+Para ejecutar siempre la misma parte, vaya a **Configuración** > **Editor SQL** y seleccione una de las siguientes opciones:
 
-Para detener una consulta, haga clic en el botón cuadrado situado junto a la flecha verde.
+- La sentencia completa en la que se encuentra el cursor
+- La consulta más interna en la que se encuentra el cursor
+- Todo el texto desde la sentencia del cursor hasta el final
+- El texto completo
+
+Para detener una consulta en curso, haga clic en el botón cuadrado situado junto a la flecha verde.
 
 ## Resultados
 
-El resultado de cada consulta se abre en una pestaña debajo de la consola. La pestaña lleva el nombre de la tabla. Para usar otro nombre,
-escriba un comentario encima de la consulta.
+Los resultados de las consultas se muestran en pestañas debajo de la consola. De forma predeterminada, cada pestaña lleva el nombre de la tabla. Si escribe un comentario encima de la consulta, se usa el comentario como nombre.
 
 ```sql
 -- Mejores clientes desde julio
@@ -35,52 +37,49 @@ escriba un comentario encima de la consulta.
 > GROUP BY customer_id;|>
 ```
 
-Si ejecuta de nuevo la consulta, ripgrip reemplaza el resultado. Para conservar un resultado, haga clic con el botón derecho en su pestaña
-y elija **Anclar pestaña**. **Abrir en pestaña nueva** mueve el resultado a una pestaña propia, y **Comparar con…** lo compara con otro
-resultado.
+Si vuelve a ejecutar la consulta, el nuevo resultado reemplaza al anterior. Haga clic con el botón derecho en la pestaña de un resultado para usar los siguientes comandos:
 
-Si una consulta lee de una sola tabla y el resultado incluye la clave primaria, puede [editar](editing) las filas.
+- **Anclar pestaña** conserva el resultado cuando se vuelve a ejecutar la consulta.
+- **Abrir en pestaña nueva** mueve el resultado a una pestaña independiente.
+- **Comparar con…** compara el resultado con otro.
+
+Si el resultado procede de una sola tabla e incluye la clave primaria, puede [editar](editing) los datos directamente en el resultado.
 
 ## Resultados debajo de las sentencias
 menu: Ejecutar > Resultados debajo de sus sentencias
 
-Con esta opción, ripgrip muestra hasta 10 filas de cada resultado debajo de la sentencia. Para ver el resultado en el panel, haga clic en
-el botón de la esquina.
+Si activa esta opción, se muestran hasta 10 filas de cada resultado justo debajo de la sentencia. Para ver el resultado en el panel, haga clic en el botón situado en la esquina del resultado.
 
 ![Dos consultas con el resultado debajo de cada una](console-below)
 
 ## Transacciones
 
-Con **Tx: Auto**, ripgrip hace commit de cada sentencia después de ejecutarla. Con **Tx: Manual**, usted hace commit con el botón de la
-marca de verificación y rollback con el botón de la flecha que está al lado. Si deja una transacción abierta, ripgrip muestra un
-recordatorio.
+De forma predeterminada está seleccionado **Tx: Auto** y se hace commit de cada sentencia después de ejecutarla. Para ejecutar varias sentencias en una misma transacción, seleccione **Tx: Manual**. En este caso, puede hacer commit con el botón de la marca de verificación y rollback con el botón de la flecha situado al lado.
+
+Si una transacción permanece abierta durante mucho tiempo, se muestra una notificación. Si cierra una consola con una transacción abierta, se hace rollback de la transacción.
 
 ## Sesión y esquema
 
-Seleccione el esquema predeterminado en la lista de la parte superior derecha. También puede cambiarlo con `USE` y `SET search_path`.
+Seleccione el esquema predeterminado en la lista de la parte superior derecha. El esquema predeterminado también cambia al ejecutar `USE` o `SET search_path`.
 
-Haga clic en el nombre del origen de datos para usar la consola con otro origen de datos o con la sesión de otra consola. Las consolas con
-la misma sesión comparten las tablas temporales y las transacciones.
+Para usar la consola con otro origen de datos, haga clic en el nombre del origen de datos. Allí también puede seleccionar la sesión de otra consola. Las consolas que usan la misma sesión comparten las tablas temporales y las transacciones.
 
 ## Parámetros
 
-Si una consulta contiene `:name`, `?` o `$1`, ripgrip pide los valores cuando usted la ejecuta y propone los de la última ejecución.
+Si una consulta contiene parámetros como `:name`, `?` o `$1`, al ejecutarla se abre una ventana para introducir los valores. Los valores que ya ha introducido en otras ocasiones se rellenan automáticamente.
 
 ![Dos parámetros y la consulta con sus valores](console-parameters)
 
-Escriba los valores sin comillas, porque ripgrip las agrega. Para escribir una expresión como `now()`, marque **SQL**. Si usa otro
-formato, como `${name}`, agregue un ejemplo en la configuración.
+Las comillas se agregan automáticamente, por lo que no es necesario escribirlas. Para introducir una expresión SQL como `now()`, marque **SQL**. Si desea usar parámetros en otro formato, como `${name}`, agregue un ejemplo del formato en la configuración.
 
 ## Historial
 menu: Ejecutar > Historial de consultas
 key: history
 
-El historial contiene las consultas que ha ejecutado en el origen de datos, con las más recientes al principio. Pulse {=enter} para
-insertar una consulta en la consola.
+Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse {=enter} para insertarla en la consola.
 
 ![Consultas anteriores y una vista previa de la seleccionada](console-history)
 
 ## Salida
 
-La pestaña **Salida** muestra las sentencias ejecutadas con el tiempo transcurrido, el número de filas y los mensajes del servidor. Para
-ver las consultas que envía el propio ripgrip, abra **Log de SQL** en el menú **Ejecutar**.
+La pestaña **Salida** muestra las sentencias ejecutadas junto con el tiempo transcurrido, el número de filas y los mensajes del servidor. Para ver las consultas que ripgrip ejecuta internamente, seleccione **Log de SQL** en el menú **Ejecutar**.

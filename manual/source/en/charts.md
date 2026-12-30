@@ -3,32 +3,40 @@
 ## Chart
 where: Button with bars, above a table or result
 
-Choose the columns for X and Y. ripgrip combines rows with the same X value as a sum, average or count. You can group dates by day, week, month or year. If you choose a column in **Split by**, the chart shows one line for each of its values.
+You can display a table or a query result as a chart. Select the columns for the X and Y axes to create the chart.
+
+- Rows with the same X value can be combined as a sum, average or count.
+- Dates can be grouped by day, week, month or year.
+- If you select a column in **Split by**, a separate line is displayed for each value of the column.
 
 ![Orders as a line for each status](chart)
 
-You can choose between bars, lines and points. For a histogram, set X to **Ranges (histogram)**.
+You can choose between bars, lines and points. For a histogram, select **Ranges (histogram)** for the X axis.
 
-With the button on the right, you can save the chart as PNG or SVG, or copy it to the clipboard.
+Click the button on the right to save the chart as a PNG or SVG file, or to copy it to the clipboard.
 
-: The chart shows only the loaded rows. It has up to 8 lines and combines the other values as “Others”. You cannot copy a chart on Linux.
+: Charts only include the rows that are loaded. Up to 8 lines are displayed, and the remaining values are combined as “Others”. On Linux, charts cannot be copied to the clipboard.
 
 ## Map
 where: Button with a map, above a table or result
 
-The button appears if the table has a column with locations. ripgrip supports PostGIS and MySQL geometry, GeoJSON, WKT, and
-latitude and longitude in two columns. Click a point to select its row.
+Tables and results that contain locations can be displayed on a map. The map button is only available for the following kinds of locations:
+
+- PostGIS and MySQL geometry
+- GeoJSON and WKT
+- Columns with latitude and longitude
+
+Click a point on the map to select its row.
 
 ![Nine stores on the map](map)
 
-The map shows coastlines, borders and cities, but no streets. It works without an internet connection.
+The map shows coastlines, borders and cities, but no streets. You can use it without an internet connection.
 
 ## Column summary
 where: Right-click a column name > Column Summary
 
-The summary shows the number of empty and distinct values, the minimum and maximum, and the distribution. For text columns, it
-shows the most frequent values. Click a value to filter by it.
+You can view a summary of the values in a column. It includes the number of empty and distinct values, the minimum, the maximum and the distribution. For text columns, the most frequent values are also listed. Click a value to view only the rows with this value.
 
 ![The summary of a column with numbers](summary)
 
-: For a table, ripgrip reads up to 1,000,000 rows. Click **Read All Rows** to read the remaining rows.
+: Up to 1,000,000 rows of a table are read. To include the remaining rows, click **Read All Rows**.

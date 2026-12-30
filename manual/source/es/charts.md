@@ -3,35 +3,40 @@
 ## Gráfico
 where: Botón con barras, encima de una tabla o un resultado
 
-Elija las columnas para X e Y. ripgrip combina las filas con el mismo valor de X mediante la suma, el promedio o el recuento. Puede
-agrupar las fechas por día, semana, mes o año. Si elige una columna en **Separar por**, el gráfico muestra una línea para cada uno de sus
-valores.
+Puede mostrar una tabla o el resultado de una consulta como gráfico. Para crear el gráfico, seleccione las columnas de los ejes X e Y.
+
+- Las filas con el mismo valor de X se pueden combinar mediante la suma, el promedio o el recuento.
+- Las fechas se pueden agrupar por día, semana, mes o año.
+- Si selecciona una columna en **Separar por**, se muestra una línea distinta para cada valor de la columna.
 
 ![Pedidos con una línea para cada estado](chart)
 
-Puede elegir entre barras, líneas y puntos. Para crear un histograma, elija **Rangos (histograma)** en X.
+Puede elegir entre barras, líneas y puntos. Para crear un histograma, seleccione **Rangos (histograma)** en el eje X.
 
-Con el botón de la derecha puede guardar el gráfico como PNG o SVG, o copiarlo al portapapeles.
+Haga clic en el botón de la derecha para guardar el gráfico como archivo PNG o SVG, o para copiarlo al portapapeles.
 
-: El gráfico muestra solo las filas cargadas. Tiene hasta 8 líneas y agrupa los demás valores en “Otros”. En Linux no puede copiar el
-gráfico.
+: Los gráficos solo incluyen las filas cargadas. Se muestran hasta 8 líneas, y los valores restantes se agrupan en “Otros”. En Linux, los gráficos no se pueden copiar al portapapeles.
 
 ## Mapa
 where: Botón con un mapa, encima de una tabla o un resultado
 
-El botón aparece si la tabla tiene una columna con ubicaciones. ripgrip admite geometrías de PostGIS y MySQL, GeoJSON, WKT, y la latitud y
-la longitud en dos columnas. Haga clic en un punto para seleccionar su fila.
+Las tablas y los resultados que contienen ubicaciones se pueden mostrar en un mapa. El botón del mapa solo está disponible para los siguientes tipos de ubicaciones:
+
+- Geometrías de PostGIS y MySQL
+- GeoJSON y WKT
+- Columnas con latitud y longitud
+
+Haga clic en un punto del mapa para seleccionar su fila.
 
 ![Nueve tiendas en el mapa](map)
 
-El mapa muestra costas, fronteras y ciudades, pero no calles. Funciona sin conexión a internet.
+El mapa muestra costas, fronteras y ciudades, pero no calles. Se puede usar sin conexión a internet.
 
 ## Resumen de la columna
 where: Clic derecho en el nombre de una columna > Resumen de la columna
 
-El resumen muestra el número de valores vacíos y de valores distintos, el mínimo, el máximo y la distribución. En las columnas de texto
-muestra los valores más frecuentes. Haga clic en un valor para filtrar por él.
+Puede ver un resumen de los valores de una columna. Este incluye el número de valores vacíos y de valores distintos, el mínimo, el máximo y la distribución. En las columnas de texto también se enumeran los valores más frecuentes. Haga clic en un valor para ver solo las filas que lo contienen.
 
 ![El resumen de una columna con números](summary)
 
-: En una tabla, ripgrip lee hasta 1 000 000 de filas. Haga clic en **Leer todas las filas** para leer las restantes.
+: Se leen hasta 1 000 000 de filas de una tabla. Para incluir las filas restantes, haga clic en **Leer todas las filas**.

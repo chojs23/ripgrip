@@ -56,12 +56,13 @@
 </section>
 <section id="object"><h2>テーブルとスキーマの権限</h2><aside><p>テーブルまたはスキーマを右クリック <i>›</i> 権限</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server</p>
-<p>左側でユーザーまたはロールを選択し、付与する権限にチェックを付けます。下部のSQLを確認し、<b>適用</b>をクリックして実行します。</p>
+<p>テーブルやスキーマに対する権限を、ユーザーやロールに付与できます。</p>
+<ol><li>左側でユーザーまたはロールを選択します。</li><li>付与する権限にチェックを付けます。権限を取り消すには、チェックを外します。</li><li>下部に表示されるSQLを確認し、<b>適用</b>をクリックします。</li></ol>
 <picture><source srcset="images/permissions-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/permissions.webp" width="820" height="532" alt="ordersに対するロールreportingの権限" loading="lazy"></picture>
-<p>ロール、スキーマ、所有権に基づく権限の場合は、その付与元が横に表示されます。</p></section>
+<p>ロール、スキーマ、所有権によって付与されている権限の場合は、その付与元が横に表示されます。</p></section>
 <section id="users"><h2>ユーザーとロール</h2><aside><p>データソースを右クリック <i>›</i> ユーザーとロール</p></aside>
 <p>ユーザーの作成、パスワードの変更、ロールの割り当てができます。</p>
-<p class="note">ripgripは、列単位の権限を表示しません。ユーザー名は変更できません。データソースの接続に使用しているユーザーのパスワードを変更した場合は、データソースのパスワードも変更してください。</p></section>
+<p class="note">列ごとの権限は表示されません。また、ユーザー名は変更できません。データソースの接続に使用しているユーザーのパスワードを変更した場合は、データソースのパスワードも変更してください。</p></section>
 <footer><a href="diagrams.html" rel="prev">ER図</a><a href="status.html" rel="next">サーバーの状態</a></footer>
 </main>
 </body>

@@ -1,31 +1,38 @@
 # MCP server
 
-AI tools such as Claude Code and Cursor can access your databases through the MCP server of ripgrip.
+With the MCP server, AI tools such as Claude Code and Cursor can query the databases that you have added to ripgrip. The MCP server is turned off by default.
 
 ## Turn on the server #on
 menu: File > MCP Server
 
-1. Tick **Enable MCP server**.
-2. Tick the data sources that the tools may use. The tools cannot see the other data sources.
-3. Click **Auto-Configure** beside your tool and restart the tool.
+1. Select **Enable MCP server**.
+2. Select the data sources that AI tools may use. The other data sources are not visible to the tools.
+3. Click **Auto-Configure** beside your AI tool.
+4. Restart the AI tool.
 
 ![The window of the MCP server, with one data source ticked](mcp)
 
-**Auto-Configure** works with Claude Code, Codex, Cursor and GitHub Copilot. For other tools, click **Copy Config** and paste the
-text into the settings of the tool.
+**Auto-Configure** is available for Claude Code, Codex, Cursor and GitHub Copilot. To connect another tool, click **Copy Config** and paste the copied text into the settings of the tool.
 
-ripgrip must be running while you use the tool.
+ripgrip must be running while you use the AI tool.
 
 ## Available functions #tools
 
-The tools can list data sources and tables, read the structure of tables, run queries and show query plans. A query returns up to 1,000 rows. ripgrip stops queries that take longer than 30 seconds.
+AI tools can do the following:
 
-ripgrip does not send passwords. The AI tool sends the rows of a query to its provider.
+- List data sources and tables
+- View the structure of tables
+- Run queries
+- View query plans
+
+Up to 1,000 rows are returned for each query. Queries that take longer than 30 seconds are stopped.
+
+Passwords are not passed to AI tools. The data returned by a query is sent to the provider of the AI tool.
 
 ## Allow changes #write
 
-Choose **Read and write** beside the data source. ripgrip shows each statement and runs it after you confirm. Pressing
-{=enter} does not run it. If you do not answer within 40 seconds, ripgrip rejects the statement.
+By default, AI tools can only read data. To allow changes as well, select **Read and write** beside the data source.
 
-: ripgrip checks the text of the statement, so it cannot detect changes that a function makes. To block all changes, use a
-database user without write permission.
+When an AI tool tries to change data, the statement is displayed in a confirmation window and only runs after you confirm it. Pressing {=enter} does not run it. If you do not respond within 40 seconds, the request is rejected.
+
+: Only the text of a statement is checked, so changes that are made inside a function cannot be detected. To rule out changes completely, connect as a database user without write permission.

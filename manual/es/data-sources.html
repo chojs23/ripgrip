@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orígenes de datos – Manual de ripgrip</title>
-<meta name="description" content="Un origen de datos es una conexión guardada con una base de datos.">
+<meta name="description" content="Un origen de datos contiene la información necesaria para conectarse a una base de datos, como la dirección, el usuario y las opciones de conexión. Antes de trabajar con una base de datos, debe agregar un origen de datos para ella.">
 <link rel="alternate" hreflang="en" href="../data-sources.html">
 <link rel="alternate" hreflang="de" href="../de/data-sources.html">
 <link rel="alternate" hreflang="fr" href="../fr/data-sources.html">
@@ -53,38 +53,40 @@
 </nav>
 <main id="main-text">
 <section><h1>Orígenes de datos</h1>
-<p>Un origen de datos es una conexión guardada con una base de datos.</p>
+<p>Un origen de datos contiene la información necesaria para conectarse a una base de datos, como la dirección, el usuario y las opciones de conexión. Antes de trabajar con una base de datos, debe agregar un origen de datos para ella.</p>
 <picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="La ventana con todos los orígenes de datos, abierta en la página General" loading="lazy"></picture></section>
 <section id="add-a-data-source"><h2>Agregar un origen de datos</h2><aside><p>Archivo <i>›</i> Orígenes de datos</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<p>Haga clic en <b>+</b> y elija el tipo de base de datos. Si tiene una URL de conexión, péguela en <b>URL</b> y ripgrip completará los demás campos. También funcionan las URL de JDBC y las URL <code>mongodb+srv</code>.</p>
-<p>ripgrip guarda las contraseñas en el llavero del sistema: Acceso a Llaveros en macOS, el Administrador de credenciales en Windows, y GNOME Keyring o KWallet en Linux. Si desmarca <b>Guardar contraseñas en el llavero del sistema</b>, ripgrip pide la contraseña después de cada inicio.</p>
-<p>Puede asignar un color a cada origen de datos, por ejemplo el rojo a las bases de datos de producción. ripgrip marca con ese color todo lo que pertenece al origen de datos.</p></section>
+<ol><li>Haga clic en <b>+</b> y seleccione el tipo de base de datos.</li><li>Introduzca los datos de conexión. Si pega una URL de conexión en <b>URL</b>, los demás campos se rellenan automáticamente. También se admiten las URL de JDBC y las URL <code>mongodb+srv</code>.</li><li>Haga clic en <b>Probar conexión</b> para comprobar la conexión y, a continuación, en <b>Aceptar</b>.</li></ol>
+<p>Las contraseñas se guardan en el llavero del sistema operativo: Acceso a Llaveros en macOS, el Administrador de credenciales en Windows, y GNOME Keyring o KWallet en Linux. Si desmarca <b>Guardar contraseñas en el llavero del sistema</b>, deberá introducir la contraseña cada vez que inicie ripgrip.</p>
+<p>Puede asignar un color a cada origen de datos. El color se muestra en todos los elementos que pertenecen al origen de datos. Por ejemplo, puede usar el rojo para una base de datos de producción y así distinguirla de una base de datos de prueba.</p></section>
 <section id="ssh"><h2>SSH y TLS</h2>
-<p>Si solo puede acceder a la base de datos a través de otro servidor, indíquelo en <b>Servidor SSH</b>. ripgrip usa las mismas claves, el mismo agente y el mismo archivo <code>~/.ssh/config</code> que el comando <code>ssh</code>. El servidor debe estar entre los hosts conocidos. Si no lo está, conéctese a él una vez con <code>ssh</code> desde la línea de comandos.</p>
+<p>Si solo se puede acceder a la base de datos a través de otro servidor, indique ese servidor en <b>Servidor SSH</b>. Para la conexión se usan las claves, el agente y el archivo <code>~/.ssh/config</code> del comando <code>ssh</code>. Si deja vacío el puerto SSH o el puerto local, el puerto se selecciona automáticamente.</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="La página SSH/TLS" loading="lazy"></picture>
-<p>Si deja vacío el puerto SSH o el puerto local, ripgrip elige uno.</p>
-<p>En <b>TLS</b>, elija el modo de cifrado y si ripgrip debe verificar el certificado del servidor. También puede indicar un certificado de CA, un certificado de cliente y una clave de cliente. ripgrip no admite claves protegidas con frase de contraseña.</p></section>
+<p>Solo es posible conectarse a un servidor SSH cuya clave de host sea conocida. Si todavía no lo es, conéctese una vez al servidor con <code>ssh</code> desde un terminal.</p>
+<p>En <b>TLS</b>, seleccione el modo de cifrado e indique si se debe verificar el certificado del servidor. Si es necesario, especifique un certificado de CA, un certificado de cliente y una clave de cliente. No se admiten claves de cliente protegidas con frase de contraseña.</p></section>
 <section id="options"><h2>Opciones</h2>
-<p>Cada origen de datos tiene sus propias opciones.</p>
+<p>En la página Opciones puede configurar los siguientes ajustes para cada origen de datos.</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="La página Opciones" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Opción</th><th>Descripción</th></tr></thead><tbody><tr><td><b>Solo lectura</b></td><td>Bloquea todas las sentencias que modifican los datos o la estructura</td></tr><tr><td><b>Preguntar antes de cambiar</b></td><td>Muestra cada cambio y lo ejecuta cuando usted lo confirma</td></tr><tr><td><b>Transacciones</b></td><td>Indica si ripgrip hace commit de cada sentencia o si lo hace usted</td></tr><tr><td><b>Espera de conexión</b></td><td>Tiempo de espera cuando un servidor no responde</td></tr><tr><td><b>Límite de tiempo</b></td><td>Detiene las consultas que tardan más. Las exportaciones y las importaciones no tienen límite</td></tr><tr><td><b>Mantener conexión</b></td><td>Envía una consulta a intervalos regulares para que los firewalls no cierren la conexión</td></tr><tr><td><b>Desconexión automática</b></td><td>Cierra la conexión tras el tiempo de inactividad definido</td></tr><tr><td><b>Zona horaria</b></td><td>Zona horaria con la que ripgrip muestra las horas</td></tr><tr><td><b>SQL de inicio</b></td><td>SQL que se ejecuta al comienzo de cada sesión, por ejemplo <code>SET ROLE reader</code></td></tr></tbody></table></div>
-<p class="note">La opción de solo lectura evita cambios accidentales. Para bloquear todos los cambios, use un usuario de base de datos sin permisos de escritura. ripgrip guarda el SQL de inicio sin cifrar, así que no escriba contraseñas en él.</p></section>
+<div class="table"><table><thead><tr><th>Opción</th><th>Descripción</th></tr></thead><tbody><tr><td><b>Solo lectura</b></td><td>Bloquea todas las sentencias que modifican los datos o la estructura</td></tr><tr><td><b>Preguntar antes de cambiar</b></td><td>Muestra las sentencias que modifican algo y solicita confirmación antes de ejecutarlas</td></tr><tr><td><b>Transacciones</b></td><td>Determina si se hace commit de cada sentencia automáticamente o de forma manual</td></tr><tr><td><b>Espera de conexión</b></td><td>Tiempo que se espera a un servidor que no responde</td></tr><tr><td><b>Límite de tiempo</b></td><td>Las consultas que tardan más se detienen. El límite no se aplica a las exportaciones ni a las importaciones</td></tr><tr><td><b>Mantener conexión</b></td><td>Envía una consulta a intervalos regulares para que los firewalls no cierren la conexión</td></tr><tr><td><b>Desconexión automática</b></td><td>Cierra las conexiones que no se han usado durante este tiempo</td></tr><tr><td><b>Zona horaria</b></td><td>Zona horaria en la que se muestran las horas</td></tr><tr><td><b>SQL de inicio</b></td><td>SQL que se ejecuta al comienzo de cada sesión, por ejemplo, <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<p class="note">La opción de solo lectura evita cambios accidentales. Para impedir los cambios por completo, conéctese con un usuario de base de datos que no tenga permiso de escritura. El SQL de inicio se guarda sin cifrar, por lo que no debe incluir contraseñas en él.</p></section>
 <section id="several-databases-on-one-server"><h2>Varias bases de datos en un servidor</h2>
-<p>Un solo origen de datos basta para un servidor PostgreSQL o SQL Server con varias bases de datos. Elija <a href="explorer.html#choose-schemas">en el explorador</a> las que desea ver.</p></section>
+<p>Si un servidor PostgreSQL o SQL Server tiene varias bases de datos, basta con agregar un solo origen de datos. Después, puede <a href="explorer.html#choose-schemas">seleccionar las bases de datos</a> que se muestran en el explorador.</p></section>
 <section id="joined"><h2>Consultar varios orígenes de datos</h2><aside><p>+ <i>›</i> Varios orígenes de datos</p></aside>
 <p class="for">Bases de datos SQL, solo lectura</p>
-<p>Un origen de datos combinado lee de otros orígenes de datos, de modo que una sola consulta puede usar tablas de todos ellos.</p>
+<p>Puede consultar tablas de distintos orígenes de datos en una sola consulta. Haga clic en <b>+</b>, seleccione <b>Varios orígenes de datos</b> y agregue los orígenes de datos. A continuación, ejecute la consulta en una consola del nuevo origen de datos.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
 <span class="k">FROM</span> shop.customers c
   <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
 <picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="Un origen de datos combinado llamado all y una consulta sobre dos bases de datos" loading="lazy"></picture>
-<p>Escriba el nombre del origen de datos delante del nombre de la tabla. Si un origen de datos de MySQL no tiene definida una base de datos, escriba <code>crm.db.table</code>.</p>
-<p class="note">El servidor de cada tabla evalúa las condiciones que solo afectan a esa tabla. ripgrip carga hasta 2 000 000 de filas de cada tabla y convierte los números decimales en números de coma flotante.</p></section>
+<p>Escriba el nombre del origen de datos delante del nombre de la tabla. Si un origen de datos de MySQL no tiene ninguna base de datos especificada, agregue también el nombre de la base de datos, por ejemplo, <code>crm.db.table</code>.</p>
+<p class="note">Las condiciones que afectan a una sola tabla se procesan en el servidor de esa tabla. Se leen hasta 2 000 000 de filas de cada tabla y los números decimales se convierten en números de coma flotante.</p></section>
 <section id="aws"><h2>Bases de datos en AWS</h2><aside><p>+ <i>›</i> Buscar en cuenta de AWS</p></aside>
-<p>Elija un perfil de AWS y las regiones en las que desea buscar. ripgrip muestra las bases de datos de RDS, Aurora, ElastiCache y DynamoDB que encuentra y agrega las que usted marque. AWS no proporciona contraseñas ni servidores SSH, por lo que debe introducirlos usted.</p></section>
+<p>Puede buscar bases de datos de RDS, Aurora, ElastiCache y DynamoDB en su cuenta de AWS y agregarlas como orígenes de datos.</p>
+<ol><li>Seleccione un perfil de AWS y las regiones en las que desea buscar.</li><li>En la lista, seleccione las bases de datos que desea agregar.</li></ol>
+<p>AWS no proporciona contraseñas ni servidores SSH, por lo que debe introducirlos manualmente.</p></section>
 <section id="folders-and-order"><h2>Carpetas y orden</h2>
-<p>Puede crear carpetas con el botón <b>+</b> del explorador. Arrastre un origen de datos a una carpeta para colocarlo en ella, o hacia arriba o hacia abajo para cambiar el orden.</p>
-<p>Para compartir un origen de datos, selecciónelo y pulse <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>. La otra persona puede pegar el texto copiado en su explorador. El texto no contiene la contraseña.</p></section>
+<p>Puede organizar los orígenes de datos en carpetas. Haga clic en el botón <b>+</b> del explorador para crear una carpeta y, a continuación, arrastre los orígenes de datos a ella. Para cambiar el orden, arrastre un origen de datos hacia arriba o hacia abajo.</p>
+<p>Para compartir la configuración de un origen de datos con otra persona, seleccione el origen de datos y pulse <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>. Cuando la otra persona pega el texto copiado en su explorador, se agrega el mismo origen de datos. La contraseña no se copia.</p></section>
 <footer><a href="start.html" rel="prev">Primeros pasos</a><a href="explorer.html" rel="next">Explorador de bases de datos</a></footer>
 </main>
 </body>

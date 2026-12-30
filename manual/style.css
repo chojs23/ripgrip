@@ -90,7 +90,7 @@ aside kbd { margin-right: 6px }
 .for { margin-bottom: 8px }
 picture { grid-column: 1 / -1; display: block; margin: 8px 0 22px }
 picture img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 11px }
-kbd { font: inherit; font-size: .9em; white-space: nowrap; padding: .05em .4em; border: 1px solid var(--line); border-radius: 4px; color: var(--text) }
+kbd { font: .9em Next, system-ui, sans-serif; white-space: nowrap; padding: .05em .4em; border: 1px solid var(--line); border-radius: 4px; color: var(--text) }
 code { font: .9em/1.5 Mono, ui-monospace, monospace; overflow-wrap: anywhere }
 pre { background: var(--sample); border-radius: 6px; padding: 14px 18px; overflow-x: auto; font-size: 16px; line-height: 1.65 }
 pre code { overflow-wrap: normal; line-height: inherit }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MongoDB – ripgripマニュアル</title>
-<meta name="description" content="コレクションは、テーブルとして開きます。上にある2つの入力欄に、フィルターの条件と並べ替えの順序をfindとsortの構文で入力します。テーブルと同じように、セルの編集、フィールドの追加と削除、変更の反映ができます。オブジェクトと配列は、値パネルで開きます。">
+<meta name="description" content="コレクションは、テーブルとして表示されます。上部にある2つの入力欄に、条件と並べ替えの順序をfindとsortの構文で入力できます。">
 <link rel="alternate" hreflang="en" href="../mongodb.html">
 <link rel="alternate" hreflang="de" href="../de/mongodb.html">
 <link rel="alternate" hreflang="es" href="../es/mongodb.html">
@@ -55,14 +55,17 @@
 <section><h1>MongoDB</h1>
 </section>
 <section id="collections"><h2>コレクション</h2>
-<p>コレクションは、テーブルとして開きます。上にある2つの入力欄に、フィルターの条件と並べ替えの順序を<code>find</code>と<code>sort</code>の構文で入力します。<a href="editing.html">テーブル</a>と同じように、セルの編集、フィールドの追加と削除、変更の反映ができます。オブジェクトと配列は、値パネルで開きます。</p>
+<p>コレクションは、テーブルとして表示されます。上部にある2つの入力欄に、条件と並べ替えの順序を<code>find</code>と<code>sort</code>の構文で入力できます。</p>
+<p>セルを編集したり、フィールドを追加または削除したりできます。変更は、<a href="editing.html">テーブル</a>と同じ方法で反映します。オブジェクトと配列は、値パネルで開きます。</p>
 <picture><source srcset="images/mongodb-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb.webp" width="660" height="256" alt="フィルターと並べ替えを指定したコレクション" loading="lazy"></picture>
-<p class="note">MongoDBのトランザクションは、レプリカセットでのみ使用できます。その他のサーバーでは、変更を1つずつ保存します。</p></section>
+<p class="note">MongoDBでトランザクションを使用できるのは、レプリカセットだけです。その他のサーバーでは、変更が1つずつ保存されます。</p></section>
 <section id="console"><h2>コンソール</h2>
-<p><code>db.orders.find({status: "new"}).sort({total: -1})</code>などのMongoシェルの呼び出しと、<code>show collections</code>や<code>use store</code>などのコマンドを実行できます。JavaScriptの変数とループには対応していません。</p>
+<p>コンソールでは、次のようなMongoシェルのコマンドを実行できます。</p>
+<ul><li><code>db.orders.find({status: "new"}).sort({total: -1})</code></li><li><code>show collections</code></li><li><code>use store</code></li></ul>
+<p>JavaScriptの変数とループには対応していません。</p>
 <picture><source srcset="images/mongodb-console-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb-console.webp" width="660" height="612" alt="集計とその結果" loading="lazy"></picture></section>
 <section id="files"><h2>インポートとエクスポート</h2>
-<p>JSONファイルは<code>mongoexport</code>と同じ形式で、日付とIDの型を維持します。</p></section>
+<p>JSONファイルでは<code>mongoexport</code>と同じ形式が使用されるため、日付とIDの型が保持されます。</p></section>
 <footer><a href="check.html" rel="prev">データベースの診断</a><a href="redis.html" rel="next">Redis</a></footer>
 </main>
 </body>

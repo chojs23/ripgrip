@@ -2,15 +2,17 @@
 
 where: Clic droit sur un schéma ou une table > Afficher le diagramme
 
-Un diagramme représente les tables par des boîtes et les clés étrangères par des traits.
+Vous pouvez afficher les relations entre les tables dans un diagramme. Les tables sont représentées par des cadres et les clés étrangères par des traits.
 
 ![Les tables d’une boutique](diagram)
 
-Le diagramme d’un schéma contient toutes ses tables. Celui d’une table contient cette table et celles qui ont un lien direct avec elle.
+Le diagramme d’un schéma contient toutes les tables du schéma. Celui d’une table contient cette table et toutes celles qui lui sont directement liées.
 
-Faites glisser une boîte pour la déplacer, ou l’arrière-plan pour déplacer tout le diagramme. Pour zoomer, maintenez la touche {=secondary} enfoncée
-et faites défiler. Double-cliquez sur une boîte pour ouvrir la table.
+- Pour déplacer un cadre, faites-le glisser.
+- Pour déplacer tout le diagramme, faites glisser l’arrière-plan.
+- Pour effectuer un zoom avant ou arrière, maintenez la touche {=secondary} enfoncée et faites défiler.
+- Pour ouvrir une table, double-cliquez sur son cadre.
 
-Avec les boutons en haut, vous pouvez réorganiser les boîtes, n’afficher que les clés et enregistrer le diagramme au format SVG.
+Les boutons en haut vous permettent de réorganiser les cadres, de n’afficher que les colonnes de clé et d’enregistrer le diagramme dans un fichier SVG.
 
-: ripgrip n’enregistre pas la position des boîtes lorsque vous fermez l’onglet. Les diagrammes ne contiennent pas les vues.
+: La position des cadres n’est pas conservée lorsque vous fermez l’onglet. Les vues ne figurent pas dans les diagrammes.

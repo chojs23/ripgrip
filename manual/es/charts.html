@@ -55,19 +55,22 @@
 <section><h1>Gráficos, mapas y resumen de columnas</h1>
 </section>
 <section id="chart"><h2>Gráfico</h2><aside><p>Botón con barras, encima de una tabla o un resultado</p></aside>
-<p>Elija las columnas para X e Y. ripgrip combina las filas con el mismo valor de X mediante la suma, el promedio o el recuento. Puede agrupar las fechas por día, semana, mes o año. Si elige una columna en <b>Separar por</b>, el gráfico muestra una línea para cada uno de sus valores.</p>
+<p>Puede mostrar una tabla o el resultado de una consulta como gráfico. Para crear el gráfico, seleccione las columnas de los ejes X e Y.</p>
+<ul><li>Las filas con el mismo valor de X se pueden combinar mediante la suma, el promedio o el recuento.</li><li>Las fechas se pueden agrupar por día, semana, mes o año.</li><li>Si selecciona una columna en <b>Separar por</b>, se muestra una línea distinta para cada valor de la columna.</li></ul>
 <picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Pedidos con una línea para cada estado" loading="lazy"></picture>
-<p>Puede elegir entre barras, líneas y puntos. Para crear un histograma, elija <b>Rangos (histograma)</b> en X.</p>
-<p>Con el botón de la derecha puede guardar el gráfico como PNG o SVG, o copiarlo al portapapeles.</p>
-<p class="note">El gráfico muestra solo las filas cargadas. Tiene hasta 8 líneas y agrupa los demás valores en “Otros”. En Linux no puede copiar el gráfico.</p></section>
+<p>Puede elegir entre barras, líneas y puntos. Para crear un histograma, seleccione <b>Rangos (histograma)</b> en el eje X.</p>
+<p>Haga clic en el botón de la derecha para guardar el gráfico como archivo PNG o SVG, o para copiarlo al portapapeles.</p>
+<p class="note">Los gráficos solo incluyen las filas cargadas. Se muestran hasta 8 líneas, y los valores restantes se agrupan en “Otros”. En Linux, los gráficos no se pueden copiar al portapapeles.</p></section>
 <section id="map"><h2>Mapa</h2><aside><p>Botón con un mapa, encima de una tabla o un resultado</p></aside>
-<p>El botón aparece si la tabla tiene una columna con ubicaciones. ripgrip admite geometrías de PostGIS y MySQL, GeoJSON, WKT, y la latitud y la longitud en dos columnas. Haga clic en un punto para seleccionar su fila.</p>
+<p>Las tablas y los resultados que contienen ubicaciones se pueden mostrar en un mapa. El botón del mapa solo está disponible para los siguientes tipos de ubicaciones:</p>
+<ul><li>Geometrías de PostGIS y MySQL</li><li>GeoJSON y WKT</li><li>Columnas con latitud y longitud</li></ul>
+<p>Haga clic en un punto del mapa para seleccionar su fila.</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Nueve tiendas en el mapa" loading="lazy"></picture>
-<p>El mapa muestra costas, fronteras y ciudades, pero no calles. Funciona sin conexión a internet.</p></section>
+<p>El mapa muestra costas, fronteras y ciudades, pero no calles. Se puede usar sin conexión a internet.</p></section>
 <section id="column-summary"><h2>Resumen de la columna</h2><aside><p>Clic derecho en el nombre de una columna <i>›</i> Resumen de la columna</p></aside>
-<p>El resumen muestra el número de valores vacíos y de valores distintos, el mínimo, el máximo y la distribución. En las columnas de texto muestra los valores más frecuentes. Haga clic en un valor para filtrar por él.</p>
+<p>Puede ver un resumen de los valores de una columna. Este incluye el número de valores vacíos y de valores distintos, el mínimo, el máximo y la distribución. En las columnas de texto también se enumeran los valores más frecuentes. Haga clic en un valor para ver solo las filas que lo contienen.</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="El resumen de una columna con números" loading="lazy"></picture>
-<p class="note">En una tabla, ripgrip lee hasta 1 000 000 de filas. Haga clic en <b>Leer todas las filas</b> para leer las restantes.</p></section>
+<p class="note">Se leen hasta 1 000 000 de filas de una tabla. Para incluir las filas restantes, haga clic en <b>Leer todas las filas</b>.</p></section>
 <footer><a href="editing.html" rel="prev">Editar datos</a><a href="import-export.html" rel="next">Importar y exportar</a></footer>
 </main>
 </body>

@@ -40,8 +40,8 @@
 <div id="nav-found" role="status" data-nothing="Aucun résultat" hidden></div>
 <div id="nav-pages">
 <h2>Prise en main</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Confirmation et annulation des modifications</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
-<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modification des données</a></li><li><a href="charts.html">Graphiques, cartes et résumé de colonne</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Confirmer et annuler des modifications</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
+<h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modifier des données</a></li><li><a href="charts.html">Graphiques, cartes et résumé de colonne</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
 <h2>Structure</h2><ul><li><a href="schemas.html">Tables et schémas</a></li><li><a href="compare.html">Comparaison</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
 <h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification de la base de données</a></li></ul>
 <h2>Autres bases de données</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
@@ -55,21 +55,22 @@
 <section><h1>Recherche</h1>
 </section>
 <section id="go-to"><h2>Tables, consoles et fichiers</h2><aside><p>Navigation <i>›</i> Aller à</p><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd></p></aside>
-<p>Avec <kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>, vous trouvez une table, une colonne, une console, un fichier récent, une commande ou un réglage à partir d’une partie de son nom.</p>
+<p>Vous pouvez rechercher par nom des tables, des colonnes, des consoles, des fichiers récents, des commandes et des réglages. Appuyez sur <kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>, saisissez une partie du nom et sélectionnez un élément dans la liste.</p>
 <picture><source srcset="images/go-to-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/go-to.webp" width="680" height="190" alt="Les tables et les colonnes dont le nom contient cust" loading="lazy"></picture></section>
 <section id="command"><h2>Commandes</h2><aside><p>Aide <i>›</i> Rechercher une commande</p><p><kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
-<p>La liste contient toutes les commandes de ripgrip, y compris celles sans raccourci ni bouton.</p></section>
+<p>Vous pouvez rechercher par nom n’importe quelle commande de ripgrip et l’exécuter. La liste contient aussi les commandes sans raccourci ni bouton.</p></section>
 <section id="in-files"><h2>Texte dans les fichiers</h2><aside><p>Modifier <i>›</i> Rechercher dans les fichiers</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
-<p>Cette commande parcourt vos consoles et les dossiers du panneau <b>Fichiers</b>. Vous pouvez utiliser des expressions régulières. Pour remplacer du texte, ouvrez la même fenêtre avec <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. ripgrip affiche d’abord toutes les occurrences, et vous pouvez en exclure une partie.</p></section>
+<p>Vous pouvez rechercher du texte dans toutes les consoles et dans les dossiers du panneau <b>Fichiers</b>. Les expressions régulières sont prises en charge.</p>
+<p>Pour remplacer du texte, appuyez sur <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. Toutes les occurrences s’affichent avant le remplacement, et vous pouvez en exclure certaines.</p></section>
 <section id="in-data"><h2>Valeurs dans les tables</h2><aside><p>Modifier <i>›</i> Rechercher dans les données</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
-<p>Cette commande recherche une valeur dans les lignes de toutes les tables.</p>
+<p>Si vous ne savez pas quelle table contient une valeur, vous pouvez la rechercher dans les données de toutes les tables.</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="Trois produits avec le mot lamp" loading="lazy"></picture>
-<p>ripgrip exécute une requête par table. Il limite la durée et le nombre de lignes par table et peut donc manquer des occurrences dans les grandes tables.</p>
-<p class="note">Cette recherche ne fonctionne qu’avec les bases de données SQL et ignore les colonnes binaires.</p></section>
+<p>La recherche exécute une requête par table. La durée et le nombre de lignes sont limités pour chaque table. Certaines occurrences peuvent donc manquer dans les résultats des grandes tables.</p>
+<p class="note">Cette fonction n’est disponible que pour les bases de données SQL. La recherche ne porte pas sur les colonnes binaires.</p></section>
 <section id="back"><h2>Positions précédente et suivante</h2><aside><p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd></p></aside>
-<p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> vous ramène à la position précédente, et <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd> à la suivante. <kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd> mène à l’endroit de votre dernière modification.</p></section>
+<p>Pour revenir à la position précédente, appuyez sur <kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd>. Pour passer à la position suivante, appuyez sur <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd>. Pour aller à l’endroit de votre dernière modification, appuyez sur <kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd>.</p></section>
 <section id="bookmarks"><h2>Signets</h2><aside><p>Navigation <i>›</i> Basculer le signet</p><p><kbd class="mac">F3</kbd><kbd class="pc">Ctrl+F2</kbd></p></aside>
-<p>Vous pouvez placer des signets sur des lignes et des onglets. Le panneau <b>Signets</b> en contient la liste, et vous pouvez y ajouter des notes.</p></section>
+<p>Vous pouvez ajouter des signets à des lignes et à des onglets. Ils sont répertoriés dans le panneau <b>Signets</b>, où vous pouvez aussi ajouter une note à chacun d’eux.</p></section>
 <footer><a href="window.html" rel="prev">Fenêtres, onglets et panneaux</a><a href="files.html" rel="next">Fichiers</a></footer>
 </main>
 </body>

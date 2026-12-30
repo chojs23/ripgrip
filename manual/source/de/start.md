@@ -6,9 +6,9 @@
 | --- | --- | --- |
 | macOS | `.dmg` | Öffnen Sie die Datei und ziehen Sie ripgrip in den Ordner „Programme“ |
 | Windows | `setup.exe` | Führen Sie das Installationsprogramm aus |
-| Linux | `.deb` oder `.AppImage` | Installieren Sie das Paket, oder machen Sie das AppImage ausführbar und starten Sie es |
+| Linux | `.deb` oder `.AppImage` | Installieren Sie das Paket oder machen Sie das AppImage ausführbar und starten Sie es |
 
-Wenn Sie ripgrip selbst kompilieren möchten, installieren Sie [rustup](https://rustup.rs) und führen Sie im Quellcodeordner folgenden Befehl aus:
+Wenn Sie ripgrip aus dem Quellcode erstellen möchten, installieren Sie [rustup](https://rustup.rs) und führen Sie im Quellcodeordner den folgenden Befehl aus:
 
 ```
 cargo run --release
@@ -18,30 +18,38 @@ cargo run --release
 menu: Datei > Datenquellen
 key: sources
 
+Um eine Verbindung zu einer Datenbank herzustellen, legen Sie die Verbindungsdaten als Datenquelle an.
+
 1. Klicken Sie auf **Neue Datenquelle**.
-2. Wählen Sie den Datenbanktyp aus und geben Sie Host, Benutzer und Passwort ein. Sie können auch eine Verbindungs-URL einfügen.
-3. Klicken Sie auf **Verbindung testen**. ripgrip zeigt die Version des Servers an oder, wenn die Verbindung fehlschlägt, den Fehler.
-4. Klicken Sie auf **OK**.
+2. Wählen Sie den Datenbanktyp aus.
+3. Geben Sie Host, Benutzer und Passwort ein. Wenn Sie eine Verbindungs-URL haben, können Sie diese stattdessen in das Feld **URL** einfügen.
+4. Klicken Sie auf **Verbindung testen**. Wenn die Verbindung funktioniert, wird die Version des Servers angezeigt. Andernfalls sehen Sie die Fehlermeldung.
+5. Klicken Sie auf **OK**.
 
-Für SQLite-Dateien müssen Sie vorher keine Datenquelle hinzufügen. Ziehen Sie die Datei in das Fenster oder öffnen Sie sie mit ripgrip.
+SQLite-Dateien können Sie auch ohne Datenquelle öffnen. Ziehen Sie die Datei dazu in das Fenster oder öffnen Sie sie mit ripgrip.
 
-: Informationen zu SSH, TLS und den weiteren Optionen finden Sie unter [Datenquellen](data-sources).
+: Informationen zu SSH, TLS und weiteren Verbindungsoptionen finden Sie unter [Datenquellen](data-sources).
 
 ## Tabelle öffnen
 
-Klappen Sie im Explorer die Datenquelle aus und doppelklicken Sie auf eine Tabelle. Ein Klick auf einen Spaltennamen sortiert die Zeilen nach dieser Spalte.
+Klappen Sie die Datenquelle im Explorer auf und doppelklicken Sie auf eine Tabelle, um deren Daten anzuzeigen.
 
-Zum Bearbeiten doppelklicken Sie auf eine Zelle. ripgrip speichert Änderungen in der Datenbank, wenn Sie sie [übernehmen](editing#submit).
+- Um die Daten zu sortieren, klicken Sie auf einen Spaltennamen.
+- Um einen Wert zu bearbeiten, doppelklicken Sie auf die Zelle. Ihre Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie [übernehmen](editing#submit).
 
 ## Abfrage ausführen
 menu: Ausführen > Ausführen oder übernehmen
 key: run
 
-Öffnen Sie mit {console.new} eine Konsole, geben Sie eine Abfrage ein und drücken Sie {run}. ripgrip führt die Anweisung am Cursor aus und öffnet das Ergebnis unter der Konsole.
+1. Drücken Sie {console.new}, um eine Konsole zu öffnen.
+2. Geben Sie eine Abfrage ein.
+3. Drücken Sie {run}.
+
+Die Abfrage am Cursor wird ausgeführt und das Ergebnis unter der Konsole angezeigt.
 
 ![Eine Konsole mit einer Abfrage und dem Ergebnis](overview)
 
 ## Tabellen und Befehle suchen
 key: go-to commands
 
-Um eine Tabelle, Spalte, Konsole oder Datei zu suchen, drücken Sie {go-to} und geben Sie einen Teil des Namens ein. Befehle und Einstellungen finden Sie mit {commands}.
+Wenn Sie eine Tabelle, Spalte, Konsole oder Datei suchen, drücken Sie {go-to} und geben Sie einen Teil des Namens ein. Befehle und Einstellungen finden Sie mit {commands}.

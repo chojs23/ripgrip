@@ -4,7 +4,7 @@
 menu: Navigation > Gehe zu
 key: go-to
 
-Mit {go-to} suchen Sie nach Tabellen, Spalten, Konsolen, zuletzt verwendeten Dateien, Befehlen und Einstellungen. Geben Sie dazu einen Teil des Namens ein.
+Sie können Tabellen, Spalten, Konsolen, zuletzt verwendete Dateien, Befehle und Einstellungen nach Namen suchen. Drücken Sie {go-to}, geben Sie einen Teil des Namens ein und wählen Sie einen Eintrag aus der Liste aus.
 
 ![Tabellen und Spalten mit „cust“ im Namen](go-to)
 
@@ -12,33 +12,35 @@ Mit {go-to} suchen Sie nach Tabellen, Spalten, Konsolen, zuletzt verwendeten Dat
 menu: Hilfe > Befehl suchen
 key: commands
 
-Die Liste enthält alle Befehle von ripgrip, auch Befehle ohne Tastenkürzel oder Schaltfläche.
+Sie können jeden Befehl von ripgrip nach Namen suchen und ausführen. Die Liste enthält auch Befehle, für die es kein Tastenkürzel und keine Schaltfläche gibt.
 
 ## Text in Dateien suchen
 menu: Bearbeiten > In Dateien suchen
 key: find-in-files
 
-Der Befehl durchsucht Ihre Konsolen und die Ordner im Panel **Dateien**. Sie können reguläre Ausdrücke verwenden. {replace-in-files} öffnet dasselbe Fenster zum Ersetzen. ripgrip listet zuerst alle Treffer auf, und Sie können einzelne Treffer ausschließen.
+Sie können Text in allen Konsolen und in den Ordnern des Panels **Dateien** suchen. Reguläre Ausdrücke werden unterstützt.
+
+Um Text zu ersetzen, drücken Sie {replace-in-files}. Vor dem Ersetzen werden alle Treffer angezeigt. Einzelne Treffer können Sie ausschließen.
 
 ## Werte in Tabellen suchen
 menu: Bearbeiten > In Daten suchen
 key: find-in-data
 
-Der Befehl sucht in den Zeilen aller Tabellen nach einem Wert.
+Wenn Sie nicht wissen, in welcher Tabelle ein Wert enthalten ist, können Sie die Daten aller Tabellen danach durchsuchen.
 
 ![Drei Produkte mit dem Wort „lamp“](find-in-data)
 
-ripgrip führt für jede Tabelle eine Abfrage aus. Es begrenzt die Zeit und die Anzahl der Zeilen pro Tabelle und kann deshalb in großen Tabellen Treffer übersehen.
+Bei der Suche wird für jede Tabelle eine Abfrage ausgeführt. Da die Zeit und die Anzahl der Zeilen pro Tabelle begrenzt sind, werden in großen Tabellen möglicherweise nicht alle Treffer angezeigt.
 
-: Die Suche funktioniert nur mit SQL-Datenbanken und überspringt Binärspalten.
+: Diese Funktion ist nur für SQL-Datenbanken verfügbar. Binärspalten werden nicht durchsucht.
 
 ## Zurück und vorwärts navigieren
 key: back forward
 
-{back} springt zur vorherigen Position und {forward} wieder vorwärts. {last-edit} springt zur Position der letzten Änderung.
+Um zur vorherigen Position zurückzukehren, drücken Sie {back}. Mit {forward} gelangen Sie wieder nach vorn. Um zur Position Ihrer letzten Änderung zu wechseln, drücken Sie {last-edit}.
 
 ## Lesezeichen
 menu: Navigation > Lesezeichen umschalten
 key: bookmark
 
-Sie können für eine Zeile oder einen Tab ein Lesezeichen setzen. Das Panel **Lesezeichen** listet sie auf. Dort können Sie auch Notizen hinzufügen.
+Sie können Lesezeichen für Zeilen und Tabs setzen. Alle Lesezeichen werden im Panel **Lesezeichen** aufgelistet. Dort können Sie zu jedem Lesezeichen auch eine Notiz hinzufügen.

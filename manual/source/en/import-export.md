@@ -3,13 +3,15 @@
 ## Export rows #export
 where: Button with an arrow, above a table or result
 
-Choose a format and a file. ripgrip exports all rows of the query, including the rows it has not loaded yet. The formats are CSV, TSV, Excel,
-JSON, SQL INSERT, Markdown, HTML and XML.
+You can save a table or a query result as a file. Select a format and a file to export all rows, including rows that have not been loaded yet.
+
+The supported formats are CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML and XML.
 
 ## Copy rows #copy
 
-{=secondary-c} copies the selected cells in a format that you can paste into a spreadsheet. For other formats, right-click
-and choose **Copy Rows As**. **Copy for IN** copies the values as a list for an `IN` condition:
+Select cells and press {=secondary-c} to copy them in a format that you can paste into a spreadsheet. To copy them in another format, right-click and select **Copy Rows As**.
+
+If you select **Copy for IN**, the values are copied as a list that you can use in an `IN` condition.
 
 ```sql
 ('Seoul', 'Lyon', 'Osaka')
@@ -18,43 +20,46 @@ and choose **Copy Rows As**. **Copy for IN** copies the values as a list for an 
 ## Import a file #import
 where: Right-click a table > Import File
 
-You can import CSV files and Excel or LibreOffice sheets. ripgrip matches columns by name, and you can assign the others yourself. If a line has an error, ripgrip shows you the line and imports no rows.
+You can add data from a CSV file or an Excel or LibreOffice sheet to a table. Columns with the same name are matched automatically. You can assign the remaining columns manually.
 
 ![A CSV file, with a column of the table for each field](import)
 
-To create a new table from a file, right-click a schema and choose **Import File as New Table…**. ripgrip takes the column names and types from the file.
+If the file contains an error, the line number is displayed and no rows are added.
+
+To create a new table from a file, right-click a schema and select **Import File as New Table…**. The names and types of the columns are determined from the contents of the file.
 
 ## CSV formats #csv
 menu: File > CSV Formats
 
-You can create formats with a different delimiter, quote character or encoding. The example shows the result of the current
-settings.
+You can add CSV formats with a specific delimiter, quote character and encoding. An example shows how a file is saved with the current settings.
 
 ![A format with semicolons](csv-formats)
 
 ## Copy a table to another database #copy-table
 where: Right-click a table > Copy Table to
 
-The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to the other data
-source.
+You can copy a table to another database. The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to another data source in the explorer.
 
-ripgrip copies the columns, the primary key and the indexes. It does not copy foreign keys, check constraints or triggers.
+The columns, the primary key and the indexes are copied along with the data. Foreign keys, check constraints and triggers are not copied.
 
-To copy a query result, open its export menu and choose **Table of a Data Source…**.
+To copy a query result to another database, select **Table of a Data Source…** from the export menu of the result.
 
 ## Dumps
 where: Right-click a schema or table > Dump to SQL File
 
-A dump saves the structure, the rows or both as a `.sql` file. If you have installed `pg_dump` or `mysqldump`, you can use it for the dump. To restore a dump, choose **Restore a Backup…**. To run other scripts, choose **Run SQL File…**.
+You can save the structure and data of a database as a `.sql` file. It is also possible to save only the structure or only the data. If `pg_dump` or `mysqldump` is installed, you can use it to create the dump.
+
+To restore a dump, select **Restore a Backup…**. To run other SQL scripts, select **Run SQL File…**.
 
 ## Export with related rows #related
 where: Right-click a row > Export with Related Rows
 
-This exports the selected rows together with the rows that foreign keys link to them. For an order, these are the
-customer, the order items and the products. You can use it to copy a small part of a production database to a test database.
+When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well. You can use this to copy part of a production database to a test database.
 
 ![One order, with rows of three more tables](related)
 
-You cannot leave out tables with a pale tick, because other rows refer to them. You can choose the other tables. ripgrip replaces the values of the columns in **Mask Values** with made-up names, emails or other data.
+Select the tables to include from the list. Tables with a pale check mark cannot be excluded because other rows refer to them.
 
-: This works for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server and SQLite. ripgrip follows only foreign keys.
+If you do not want to export values such as names or email addresses, select the columns in **Mask Values**. Made-up values are then saved instead of the real ones.
+
+: This feature is available for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server and SQLite. Only rows that are linked by foreign keys are included.

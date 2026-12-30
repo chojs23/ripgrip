@@ -56,12 +56,13 @@
 </section>
 <section id="object"><h2>Permisos sobre tablas y esquemas</h2><aside><p>Clic derecho en una tabla o un esquema <i>›</i> Permisos</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>Seleccione un usuario o un rol a la izquierda y marque los permisos que desea conceder. Revise el SQL de la parte inferior y haga clic en <b>Aplicar</b> para ejecutarlo.</p>
+<p>Puede conceder a usuarios y roles permisos sobre una tabla o un esquema.</p>
+<ol><li>Seleccione un usuario o un rol a la izquierda.</li><li>Marque los permisos que desea conceder. Para revocar un permiso, desmarque su casilla.</li><li>Revise el SQL de la parte inferior y haga clic en <b>Aplicar</b>.</li></ol>
 <picture><source srcset="images/permissions-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/permissions.webp" width="820" height="532" alt="Los permisos del rol reporting sobre orders" loading="lazy"></picture>
-<p>Si un permiso procede de un rol, del esquema o de la propiedad del objeto, verá el origen junto a él.</p></section>
+<p>Si un permiso procede de un rol, del esquema o de la propiedad del objeto, su origen se muestra junto a él.</p></section>
 <section id="users"><h2>Usuarios y roles</h2><aside><p>Clic derecho en un origen de datos <i>›</i> Usuarios y roles</p></aside>
 <p>Puede crear usuarios, cambiar contraseñas y asignar roles.</p>
-<p class="note">ripgrip no muestra los permisos sobre columnas individuales ni permite renombrar usuarios. Si cambia la contraseña del usuario con el que se conecta el origen de datos, cámbiela también en el origen de datos.</p></section>
+<p class="note">Los permisos sobre columnas individuales no se muestran, y los usuarios no se pueden renombrar. Si cambia la contraseña del usuario con el que se conecta un origen de datos, cámbiela también en el origen de datos.</p></section>
 <footer><a href="diagrams.html" rel="prev">Diagramas</a><a href="status.html" rel="next">Estado del servidor</a></footer>
 </main>
 </body>

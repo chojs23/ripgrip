@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DynamoDB – Manual de ripgrip</title>
-<meta name="description" content="Elija un perfil de AWS y una región, o indique una clave de acceso. Para DynamoDB Local, escriba el endpoint http://localhost:8000.">
+<meta name="description" content="Seleccione un perfil de AWS y una región, o introduzca una clave de acceso. Para conectarse a DynamoDB Local, introduzca http://localhost:8000 como endpoint.">
 <link rel="alternate" hreflang="en" href="../dynamodb.html">
 <link rel="alternate" hreflang="de" href="../de/dynamodb.html">
 <link rel="alternate" hreflang="fr" href="../fr/dynamodb.html">
@@ -55,16 +55,16 @@
 <section><h1>DynamoDB</h1>
 </section>
 <section id="connect"><h2>Conectarse</h2>
-<p>Elija un perfil de AWS y una región, o indique una clave de acceso. Para DynamoDB Local, escriba el endpoint <code>http://localhost:8000</code>.</p></section>
+<p>Seleccione un perfil de AWS y una región, o introduzca una clave de acceso. Para conectarse a DynamoDB Local, introduzca <code>http://localhost:8000</code> como endpoint.</p></section>
 <section id="items"><h2>Elementos</h2>
-<p>Puede editar los elementos como las filas de una <a href="editing.html">tabla</a>. Haga clic en <b>Nuevo atributo…</b> para agregar un atributo. Para quitar uno, vacíe su celda.</p>
-<p class="note">Puede enviar hasta 100 elementos a la vez. Los atributos de la clave no se pueden modificar.</p></section>
+<p>Los elementos se editan del mismo modo que las filas de una <a href="editing.html">tabla</a>. Para agregar un atributo, haga clic en <b>Nuevo atributo</b>. Para quitar un atributo, vacíe su celda.</p>
+<p class="note">Puede enviar hasta 100 elementos a la vez. Los atributos de clave no se pueden modificar.</p></section>
 <section id="console"><h2>Consola</h2>
-<p>La consola usa PartiQL.</p>
+<p>Las consultas de la consola se escriben en PartiQL.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>Si la condición no incluye la clave de la tabla o de un índice, DynamoDB lee la tabla completa. AWS cobra por todos los datos leídos.</p>
-<p>El <a href="status.html">estado del servidor</a> muestra el tamaño, los índices y la capacidad de las tablas.</p></section>
+<p>Si la condición no incluye la clave de la tabla o de un índice, DynamoDB lee toda la tabla. En este caso, AWS cobra por todos los datos leídos.</p>
+<p>Puede ver el tamaño, los índices y la capacidad de las tablas en el <a href="status.html">estado del servidor</a>.</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">Ventanas, pestañas y paneles</a></footer>
 </main>
 </body>

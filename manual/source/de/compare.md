@@ -3,31 +3,33 @@
 ## Struktur vergleichen
 where: Rechtsklick auf ein Schema > Struktur vergleichen
 
-Wählen Sie das Schema aus, das Sie ändern möchten. Das SQL darunter enthält die Änderungen für alle ausgewählten Unterschiede. Unterschiede, die Daten löschen würden, wählt ripgrip anfangs nicht aus.
+Sie können sich die Unterschiede zwischen zwei Schemas anzeigen lassen und eines der beiden an das andere anpassen.
+
+1. Wählen Sie das Schema aus, das geändert werden soll.
+2. Wählen Sie die Unterschiede aus, die angewendet werden sollen. Unterschiede, bei denen Daten gelöscht würden, sind standardmäßig nicht ausgewählt.
+3. Prüfen Sie das SQL unten und klicken Sie auf **Anwenden…**. Wenn Sie das SQL vor dem Ausführen bearbeiten möchten, klicken Sie auf **In Konsole öffnen**.
 
 ![Das Schema staging würde an shop angepasst](compare-structure)
 
-Klicken Sie auf **Anwenden**, um das SQL auszuführen, oder auf **In Konsole öffnen**, um es vorher zu bearbeiten.
-
-: Beide Schemas müssen denselben Datenbanktyp haben. Die Reihenfolge der Spalten vergleicht ripgrip nicht.
+: Beide Schemas müssen denselben Datenbanktyp haben. Die Reihenfolge der Spalten wird nicht verglichen.
 
 ## Daten vergleichen
 where: Rechtsklick auf eine Tabelle > Daten vergleichen
 
-ripgrip ordnet die Zeilen über den Primärschlüssel einander zu. Neue Zeilen sind grün und gelöschte Zeilen grau markiert. Geänderte Zellen zeigen beide Werte. Das SQL können Sie wie [beim Bearbeiten von Daten](editing#submit) in der Vorschau prüfen und übernehmen.
+Sie können die Zeilen zweier Tabellen miteinander vergleichen. Dabei werden jeweils die Zeilen mit demselben Primärschlüssel verglichen. Hinzugefügte Zeilen werden grün und gelöschte Zeilen grau dargestellt. In Zellen mit unterschiedlichen Werten werden beide Werte angezeigt.
 
 ![Die abweichenden Zeilen mit alten und neuen Werten](compare-data)
 
-Um nur einen Teil der Zeilen zu vergleichen, geben Sie eine Bedingung ein. Die Liste zeigt bis zu 10.000 Unterschiede.
+Um die Unterschiede auf eine Tabelle anzuwenden, prüfen Sie das SQL und übernehmen Sie die Änderungen wie beim [Bearbeiten von Daten](editing#submit). Wenn Sie nur einen Teil der Zeilen vergleichen möchten, geben Sie eine Bedingung ein. Es werden bis zu 10.000 Unterschiede angezeigt.
 
 ## Ergebnisse vergleichen
 where: Rechtsklick auf den Tab eines Ergebnisses > Vergleichen mit
 
-Der Befehl vergleicht die geladenen Zeilen von zwei Ergebnissen. Die Ergebnisse können aus verschiedenen Datenquellen stammen.
+Sie können zwei Abfrageergebnisse miteinander vergleichen, auch wenn sie aus verschiedenen Datenquellen stammen. Es werden nur die geladenen Zeilen verglichen.
 
 ## Texte vergleichen
 menu: Bearbeiten > Vergleichen mit
 
-Sie können eine Konsole oder Datei mit einer anderen oder mit der Zwischenablage vergleichen. Klicken Sie auf einen Pfeil, um eine Zeile auf die andere Seite zu kopieren.
+Sie können den Text einer Konsole oder Datei mit einer anderen Konsole, einer anderen Datei oder der Zwischenablage vergleichen. Klicken Sie auf einen Pfeil, um die Zeile auf die andere Seite zu kopieren.
 
 ![Eine Konsole und die Zwischenablage](compare-texts)

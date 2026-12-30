@@ -1,19 +1,20 @@
 # Query plans
 
+A query plan describes the order and the methods in which the database processes a query. You can use it to find out why a query is slow.
+
 ## Show a plan #explain
 menu: Run > Explain Plan
 key: explain
 
-This shows the plan of the statement at the caret as a tree. The database does not execute the query, so all numbers are estimates.
+The plan of the statement at the caret is displayed as a tree. The query itself does not run, so all numbers are estimates.
 
 ![The plan of a query in SQLite](plan)
 
-The steps at the deepest level run first. For most databases, the tree also shows the cost, the number of rows and the share
-of the total for each step.
+The innermost steps of the tree run first. For most databases, the cost, the number of rows and the share of the total are also displayed for each step.
 
 ## Measure a query #measure
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
 
-Click the arrow beside the plan button and choose **Run and Measure, Then Undo**. ripgrip runs the statement, measures the actual rows and times, and rolls it back. You can also use this for `UPDATE` and `DELETE`.
+To see the actual number of rows and the actual times, click the arrow beside the plan button and select **Run and Measure, Then Undo**. The statement is run, measured and then rolled back, so you can also use this command for `UPDATE` and `DELETE`.
 
-: A rollback does not return sequence values, and it does not undo what a function has done outside the database.
+: Sequence values are not reset by the rollback. Actions that a function performs outside the database are not undone either.

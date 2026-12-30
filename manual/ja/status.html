@@ -55,15 +55,17 @@
 <section><h1>サーバーの状態</h1>
 </section>
 <section id="overview"><h2>概要</h2><aside><p>データソースを右クリック <i>›</i> 状態を表示</p></aside>
-<p>ripgripは、サーバーの状態を5秒ごとに更新します。自動更新をオフにするには、時計のボタンをクリックします。</p>
+<p>サーバーの動作状況と使用状況を確認できます。表示される情報は、データベースによって異なります。</p>
 <picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="PostgreSQLサーバーの状態" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>データベース</th><th>表示内容</th></tr></thead><tbody><tr><td>PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server</td><td>セッション、ロック、最も遅いSQL文</td></tr><tr><td>Redis</td><td>メモリ、クライアント、遅いコマンド</td></tr><tr><td>MongoDB</td><td>実行中の操作</td></tr><tr><td>SQLite</td><td>ファイルサイズと設定</td></tr><tr><td>DynamoDB</td><td>テーブル、インデックス、キャパシティ</td></tr></tbody></table></div></section>
+<div class="table"><table><thead><tr><th>データベース</th><th>表示内容</th></tr></thead><tbody><tr><td>PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server</td><td>セッション、ロック、最も遅いSQL文</td></tr><tr><td>Redis</td><td>メモリ、クライアント、遅いコマンド</td></tr><tr><td>MongoDB</td><td>実行中の操作</td></tr><tr><td>SQLite</td><td>ファイルサイズと設定</td></tr><tr><td>DynamoDB</td><td>テーブル、インデックス、キャパシティ</td></tr></tbody></table></div>
+<p>状態は5秒ごとに更新されます。自動更新をオフにするには、時計のボタンをクリックします。</p></section>
 <section id="stop"><h2>クエリの中止とセッションの切断</h2>
-<p>セッションを選択し、右側のボタンをクリックします。1つ目のボタンはクエリを中止し、2つ目のボタンは接続を切断します。ripgripは、セッションの情報を表示し、実行前に確認を求めます。</p>
-<p class="note">読み取り専用のデータソースでは使用できません。SQL Serverでは、接続の切断だけができます。</p></section>
+<p>実行中のクエリを中止したり、セッションの接続を切断したりできます。セッションを選択し、右側のボタンをクリックします。1つ目のボタンをクリックするとクエリが中止され、2つ目のボタンをクリックすると接続が切断されます。どちらの場合も、最初にセッションの情報を示す確認画面が表示されます。</p>
+<p class="note">これらのコマンドは、読み取り専用のデータソースでは使用できません。SQL Serverでは、接続の切断のみ可能です。</p></section>
 <section id="locks"><h2>ロック</h2>
-<p>一覧には、ロックを待っているセッションと、ロックを保持しているセッションがあります。図の例では、2番目のセッションが1番目のセッションを、3番目のセッションが2番目のセッションを待っています。</p>
-<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="ロックを待っているセッションと保持しているセッション" loading="lazy"></picture></section>
+<p>ほかのセッションを待っているセッションがあるかどうかを確認できます。一覧には、ロックを待っているセッションと、ロックを保持しているセッションが表示されます。</p>
+<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="ロックを待っているセッションと保持しているセッション" loading="lazy"></picture>
+<p>この例では、2番目のセッションが1番目のセッションを待ち、3番目のセッションが2番目のセッションを待っています。</p></section>
 <footer><a href="permissions.html" rel="prev">ユーザーと権限</a><a href="check.html" rel="next">データベースの診断</a></footer>
 </main>
 </body>

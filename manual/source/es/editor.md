@@ -3,31 +3,31 @@
 ## Sugerencias
 key: editor.complete
 
-La lista de sugerencias se abre al escribir. Seleccione una sugerencia con las teclas de flecha o con {=ctrl-n} y {=ctrl-p}, y pulse
-{=enter} o {=tab} para insertarla.
+Las sugerencias se muestran a medida que escribe. Seleccione un elemento con las teclas de flecha o con {=ctrl-n} y {=ctrl-p}, y pulse {=enter} o {=tab} para insertarlo.
 
 ![Joins sugeridos después de JOIN](completion)
 
-Además de nombres y palabras clave, la lista contiene:
+Además de nombres de tablas, nombres de columnas y palabras clave, se sugieren los siguientes elementos:
 
-- joins completos basados en las claves foráneas
-- todas las columnas, después de un alias y un punto
-- una fila completa, después de `INSERT INTO customers`
-- nombres de bases de datos, después de `USE`
+- Joins completos basados en las claves foráneas
+- Después de un alias y un punto: todas las columnas
+- Después de `INSERT INTO customers`: todos los valores de una fila
+- Después de `USE`: nombres de bases de datos
 
 ## Plantillas
 menu: Código > Plantillas de sentencias
 
-Una plantilla inserta un fragmento de SQL al escribir su nombre. Por ejemplo, `sel` inserta `SELECT * FROM`. Pulse {=tab} para pasar al
-siguiente marcador de posición.
+Con las plantillas puede insertar fragmentos de SQL de uso frecuente escribiendo un nombre corto. Por ejemplo, escriba `sel` y seleccione la plantilla en la lista para insertar `SELECT * FROM`. Si la plantilla contiene marcadores de posición, pulse {=tab} para pasar al siguiente.
 
 ![La lista de plantillas](templates)
 
-Para crear una plantilla, seleccione el SQL y elija **Guardar como plantilla…** en el menú **Código**. Escriba los marcadores de posición
-como `${name}`. `${selected}` representa el texto seleccionado.
+También puede crear sus propias plantillas.
 
-Algunas plantillas se escriben después de un nombre. `orders.from` se convierte en `SELECT * FROM orders`, y `total.between`, en una
-condición sobre `total`.
+1. Seleccione el SQL que desea usar como plantilla.
+2. Seleccione **Guardar como plantilla…** en el menú **Código**.
+3. Escriba los marcadores de posición con el formato `${name}`. `${selected}` se reemplaza por el texto que esté seleccionado al usar la plantilla.
+
+Algunas plantillas se escriben después del nombre de una tabla o de una columna, separadas por un punto. Por ejemplo, `orders.from` se reemplaza por `SELECT * FROM orders`, y `total.between`, por una condición sobre la columna `total`.
 
 | Después de | Plantillas |
 | --- | --- |
@@ -37,37 +37,45 @@ condición sobre `total`.
 ## Revisión y correcciones
 key: editor.changes editor.next-problem
 
-ripgrip subraya los problemas del SQL, como los nombres desconocidos, `= NULL` o `DELETE` sin `WHERE`. Realiza 38 comprobaciones. Pulse
-{editor.changes} para ver las correcciones o {editor.next-problem} para ir al problema siguiente.
+Los problemas del SQL aparecen subrayados. Hay 38 comprobaciones, por ejemplo, para nombres que no existen, para `= NULL` y para `DELETE` sin `WHERE`.
+
+- Para ver las correcciones disponibles, pulse {editor.changes}.
+- Para ir al problema siguiente, pulse {editor.next-problem}.
 
 ![Un nombre incorrecto y la sugerencia para cambiarlo](editor-fixes)
 
-Con {editor.changes} también puede reemplazar `*` por todas las columnas, mover una subconsulta a `WITH` y combinar varias condiciones
-`OR` en `IN`.
+También puede pulsar {editor.changes} para modificar SQL que no tiene problemas, por ejemplo:
 
-Puede desactivar cada comprobación en **Configuración** > **Revisión de SQL**. El panel **Problemas** muestra los problemas de la pestaña
-abierta.
+- Reemplazar `*` por los nombres de todas las columnas
+- Mover una subconsulta a `WITH`
+- Combinar varias condiciones `OR` en `IN`
+
+Puede desactivar comprobaciones individuales en **Configuración** > **Revisión de SQL**. Los problemas de la pestaña abierta se enumeran en el panel **Problemas**.
 
 ## Información y navegación
 key: editor.describe editor.definition
 
-Sitúe el puntero sobre un nombre o pulse {editor.describe} para ver las columnas de una tabla, el tipo de una columna o los argumentos de
-una función. {editor.definition} va a la definición, y {editor.data} abre los datos de la tabla.
+Sitúe el puntero sobre un nombre para ver las columnas de una tabla, el tipo de una columna o los argumentos de una función. Para el nombre en el que se encuentra el cursor, puede usar los siguientes atajos:
 
-{editor.next-usage} va a la siguiente aparición del nombre. {editor.rename} renombra un alias, una columna o una tabla en la sentencia. No
-modifica la base de datos.
+- {editor.describe}: mostrar información
+- {editor.definition}: ir a la definición
+- {editor.data}: abrir los datos de la tabla
+- {editor.next-usage}: ir al siguiente lugar en el que se usa el nombre
+- {editor.rename}: renombrar
+
+Al renombrar un alias, una columna o una tabla, se cambian todas sus apariciones en la sentencia. Los nombres de la base de datos no se modifican.
 
 ## Formatear SQL
 menu: Código > Formatear SQL
 key: editor.format
 
-Este comando da formato a las sentencias seleccionadas o, si no ha seleccionado nada, a todo el texto.
+Puede aplicar saltos de línea y sangrías uniformes al SQL. Si ha seleccionado sentencias, solo se da formato a la selección. De lo contrario, se da formato a todo el texto.
 
 ```sql
 select id,total from orders where status='paid' and total>100
 ```
 
-Resultado:
+El SQL anterior queda de la siguiente manera:
 
 ```sql
 SELECT id, total
@@ -77,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![La página Formato SQL de la configuración](settings-format)
 
-Puede cambiar el formato en **Configuración** > **Formato SQL**. La página tiene 19 opciones y un ejemplo que muestra su efecto.
+Puede cambiar el formato en **Configuración** > **Formato SQL**. Hay 19 opciones disponibles, y un ejemplo muestra el resultado de la configuración.
 
 ## Atajos de edición
 
@@ -90,11 +98,11 @@ Puede cambiar el formato en **Configuración** > **Formato SQL**. La página tie
 | {editor.next-occurrence} | Agregar a la selección la siguiente aparición de la palabra |
 | {editor.columns} | Selección en columna |
 | {editor.extend} {editor.shrink} | Ampliar o reducir la selección |
-| {editor.surround} | Rodear la selección, por ejemplo con `coalesce( )` o `CASE` |
-| {paste-earlier} | Pegar del historial del portapapeles |
+| {editor.surround} | Rodear la selección, por ejemplo, con `coalesce( )` o `CASE` |
+| {paste-earlier} | Pegar texto copiado anteriormente |
 
 ## Scripts largos
 
-{editor.statements} muestra una lista de las sentencias del script, y {editor.next-statement} va a la sentencia siguiente. Para contraer
-una sentencia, haga clic en la flecha situada junto a la línea. También puede contraer juntas las líneas entre `-- region` y
-`-- endregion`.
+En un script con muchas sentencias, pulse {editor.statements} para abrir una lista de las sentencias. Para ir a la sentencia siguiente, pulse {editor.next-statement}.
+
+Para contraer una sentencia, haga clic en la flecha situada junto a la línea. Las líneas entre `-- region` y `-- endregion` se pueden contraer juntas.

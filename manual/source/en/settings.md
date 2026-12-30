@@ -6,37 +6,36 @@
 menu: ripgrip > Settings
 key: settings
 
-Enter a word such as “dark” or “font” in the search field.
+To find a setting, enter a word such as “dark” or “font” in the search field.
 
 ## Appearance #look
 
-You can choose a light theme, a dark theme or the setting of your system. You can change the colors of each theme and choose the fonts. ripgrip is available in English, German, Spanish, French, Korean, Japanese and Chinese.
+You can choose between the light theme, the dark theme and the system setting. You can also change the colors of each theme and the fonts.
+
+ripgrip is available in English, German, Spanish, French, Korean, Japanese and Chinese. By default, the language of the operating system is used.
 
 ## Shortcuts
 
-Click a shortcut and press the new keys. A command can have several shortcuts. If another command already uses the keys,
-ripgrip shows a message.
+To change a shortcut, click it and press the new keys. You can assign several shortcuts to a command. If the keys are already used by another command, a message is displayed.
 
 ![The page Shortcuts](settings-shortcuts)
 
-You can also use the shortcuts of DataGrip or VS Code. Choose them at the top of the page.
+To use the shortcuts of DataGrip or VS Code, select them at the top of the page.
 
 ## Dates and numbers #formats
 
-On the **Data** page, you can choose how ripgrip displays dates, numbers and NULL. Editing and copying use the original values.
+On the **Data** page, you can choose how dates, numbers and NULL are displayed. When you edit or copy data, the original values are used.
 
 ## Proxy
 
-On the **Network** page, you can set a SOCKS5 or HTTP proxy for all connections. ripgrip does not use it for `localhost`. Connections over
-SSH use the settings in `~/.ssh/config`.
+On the **Network** page, you can set up a SOCKS5 or HTTP proxy. The proxy is used for all connections except `localhost`. Connections over SSH use the settings in `~/.ssh/config`.
 
 ## Export settings #move
 menu: File > Export Settings
 
-This saves settings, templates, data sources and consoles to a file that you can import on another computer. The file does not
-contain passwords.
+You can save your settings to a file and import them on another computer. The file contains the settings, templates, data sources and consoles. Passwords are not included.
 
 ## Diagnostic report #help
 menu: Help > Save Diagnostic Report
 
-The report contains the versions of ripgrip and your system and recent messages. It does not contain SQL or values. ripgrip saves it as a file and does not send it.
+You can save information that helps to find the cause of a problem to a file. The report contains the versions of ripgrip and the operating system, and recent messages. SQL and data values are not included. The report is not sent anywhere.

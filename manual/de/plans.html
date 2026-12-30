@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ausführungspläne – ripgrip-Handbuch</title>
-<meta name="description" content="Ausführen › Ausführungsplan anzeigen">
+<meta name="description" content="Ein Ausführungsplan beschreibt, in welcher Reihenfolge und mit welchen Methoden die Datenbank eine Abfrage verarbeitet. Damit können Sie herausfinden, warum eine Abfrage langsam ist.">
 <link rel="alternate" hreflang="en" href="../plans.html">
 <link rel="alternate" hreflang="es" href="../es/plans.html">
 <link rel="alternate" hreflang="fr" href="../fr/plans.html">
@@ -53,15 +53,15 @@
 </nav>
 <main id="main-text">
 <section><h1>Ausführungspläne</h1>
-</section>
+<p>Ein Ausführungsplan beschreibt, in welcher Reihenfolge und mit welchen Methoden die Datenbank eine Abfrage verarbeitet. Damit können Sie herausfinden, warum eine Abfrage langsam ist.</p></section>
 <section id="explain"><h2>Plan anzeigen</h2><aside><p>Ausführen <i>›</i> Ausführungsplan anzeigen</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>Der Befehl zeigt den Plan der Anweisung am Cursor als Baum an. Die Datenbank führt die Abfrage nicht aus, deshalb sind alle Zahlen Schätzwerte.</p>
+<p>Der Plan der Anweisung am Cursor wird als Baumstruktur angezeigt. Die Abfrage selbst wird dabei nicht ausgeführt. Alle Zahlen sind daher Schätzwerte.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="Der Plan einer Abfrage in SQLite" loading="lazy"></picture>
-<p>Die Schritte auf der tiefsten Ebene laufen zuerst. Bei den meisten Datenbanken enthält der Baum für jeden Schritt auch die Kosten, die Anzahl der Zeilen und den Anteil am Gesamtaufwand.</p></section>
+<p>Die innersten Schritte der Baumstruktur werden zuerst ausgeführt. Bei den meisten Datenbanken werden zu jedem Schritt auch die Kosten, die Anzahl der Zeilen und der Anteil am Gesamtaufwand angezeigt.</p></section>
 <section id="measure"><h2>Abfrage messen</h2>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>Klicken Sie auf den Pfeil neben der Schaltfläche für den Ausführungsplan und wählen Sie <b>Ausführen und messen, dann zurückrollen</b>. ripgrip führt die Anweisung aus, misst die tatsächlichen Zeilenzahlen und Zeiten und rollt die Anweisung zurück. Das funktioniert auch mit <code>UPDATE</code> und <code>DELETE</code>.</p>
-<p class="note">Ein Rollback gibt keine Sequenzwerte zurück. Es macht auch nicht rückgängig, was eine Funktion außerhalb der Datenbank getan hat.</p></section>
+<p>Wenn Sie die tatsächliche Anzahl der Zeilen und die tatsächlichen Zeiten sehen möchten, klicken Sie auf den Pfeil neben der Schaltfläche für den Ausführungsplan und wählen Sie <b>Ausführen und messen, dann zurückrollen</b> aus. Die Anweisung wird ausgeführt, gemessen und anschließend zurückgerollt. Sie können den Befehl daher auch für <code>UPDATE</code> und <code>DELETE</code> verwenden.</p>
+<p class="note">Sequenzwerte werden beim Zurückrollen nicht zurückgesetzt. Auch Aktionen, die eine Funktion außerhalb der Datenbank ausführt, werden nicht rückgängig gemacht.</p></section>
 <footer><a href="editor.html" rel="prev">SQL-Editor</a><a href="safe-changes.html" rel="next">Änderungen bestätigen und zurücknehmen</a></footer>
 </main>
 </body>

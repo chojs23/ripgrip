@@ -4,23 +4,30 @@
 where: Rechtsklick auf eine Tabelle > Tabelle ändern
 key: explorer.modify
 
-Der Dialog hat eigene Tabs für Spalten, Indizes und Fremdschlüssel. Unten sehen Sie das SQL für die Änderungen. Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie **Neue Tabelle**. Es öffnet sich derselbe Dialog.
+Sie können die Struktur einer Tabelle ändern, ohne SQL zu schreiben. Nehmen Sie die Änderungen auf den Tabs für Spalten, Indizes und Fremdschlüssel vor. Unten sehen Sie das SQL, das ausgeführt wird.
 
 ![Eine neue Spalte und die Anweisung, die sie hinzufügt](modify-table)
 
-SQLite kann nicht alle Teile einer vorhandenen Tabelle ändern. Wo das nicht geht, erstellt ripgrip eine neue Tabelle, kopiert die Zeilen und ersetzt die alte Tabelle.
+Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie **Neue Tabelle…** aus. Es wird das gleiche Fenster geöffnet wie beim Ändern einer Tabelle.
+
+In SQLite können einige Teile einer vorhandenen Tabelle nicht geändert werden. Wenn Sie einen dieser Teile ändern, erstellt ripgrip eine neue Tabelle, kopiert die Daten und ersetzt die alte Tabelle durch die neue.
 
 ## Objekte umbenennen, leeren und löschen
 key: explorer.rename explorer.drop
 
-ripgrip zeigt das SQL an und fragt vor dem Ausführen nach. Um mehrere Objekte zu löschen, wählen Sie zuerst alle aus. ripgrip löscht sie in der Reihenfolge, die die Fremdschlüssel erfordern.
+Wenn Sie ein Objekt umbenennen, leeren oder löschen, wird zuerst ein Bestätigungsfenster mit dem SQL angezeigt.
+
+Sie können auch mehrere Objekte auswählen und gemeinsam löschen. Die Objekte werden in der Reihenfolge gelöscht, die aufgrund der Fremdschlüssel erforderlich ist.
 
 ## Views und Routinen
 
-**Neue View in Konsole** öffnet eine Konsole mit einer Anweisung, die eine View erstellt. **In Konsole aufrufen** erstellt eine Anweisung, die die Routine aufruft. Beim Ausführen fragt ripgrip nach den Argumenten.
+Views und Routinen schreiben Sie als SQL in einer Konsole. Klicken Sie im Explorer mit der rechten Maustaste darauf, um die folgenden Befehle zu verwenden:
 
-Um eine View oder Routine zu ändern, öffnen Sie mit {explorer.ddl} ihre DDL und wählen Sie **DDL in Konsole**. Bearbeiten Sie dann die Anweisung und führen Sie sie aus.
+- **Neue View in Konsole** fügt eine Anweisung zum Erstellen einer View in eine Konsole ein.
+- **In Konsole aufrufen** fügt eine Anweisung zum Aufrufen der Routine in eine Konsole ein. Die Argumente geben Sie beim Ausführen ein.
+
+Um eine vorhandene View oder Routine zu ändern, öffnen Sie mit {explorer.ddl} die DDL und wählen Sie **DDL in Konsole** aus. Bearbeiten Sie das SQL in der Konsole und führen Sie es aus.
 
 ## Änderungen an großen Tabellen
 
-Würde eine Änderung andere Benutzer blockieren, zeigt ripgrip vor dem Ausführen eine [Warnung](safe-changes#risky) an.
+Wenn Sie die Struktur einer großen Tabelle ändern, können andere Benutzer die Tabelle möglicherweise erst wieder verwenden, wenn die Änderung abgeschlossen ist. Vor dem Ausführen einer solchen Änderung wird eine [Warnung](safe-changes#risky) angezeigt.

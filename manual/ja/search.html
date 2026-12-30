@@ -55,21 +55,22 @@
 <section><h1>検索</h1>
 </section>
 <section id="go-to"><h2>テーブル、コンソール、ファイルの検索</h2><aside><p>移動 <i>›</i> 検索して移動</p><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd></p></aside>
-<p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>キーを押し、名前の一部を入力すると、テーブル、列、コンソール、最近使用したファイル、コマンド、設定を検索できます。</p>
+<p>テーブル、列、コンソール、最近使用したファイル、コマンド、設定を名前で検索できます。<kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>キーを押して名前の一部を入力し、一覧から項目を選択します。</p>
 <picture><source srcset="images/go-to-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/go-to.webp" width="680" height="190" alt="名前に「cust」を含むテーブルと列" loading="lazy"></picture></section>
 <section id="command"><h2>コマンドの検索</h2><aside><p>ヘルプ <i>›</i> コマンドを検索</p><p><kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
-<p>一覧には、ショートカットやボタンのないものも含めて、ripgripのすべてのコマンドがあります。</p></section>
+<p>ripgripのすべてのコマンドを名前で検索し、実行できます。一覧には、ショートカットやボタンのないコマンドも表示されます。</p></section>
 <section id="in-files"><h2>ファイル内のテキストの検索</h2><aside><p>編集 <i>›</i> ファイル内を検索</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
-<p>コンソールと、<b>ファイル一覧</b>パネルのフォルダーからテキストを検索します。正規表現を使用できます。置換する場合は、<kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>キーで同じウィンドウを置換用に開きます。ripgripは置換の前に一致した箇所をすべて表示するので、置換しない箇所を除外できます。</p></section>
+<p>すべてのコンソールと、<b>ファイル一覧</b>パネルのフォルダーから、テキストを検索できます。正規表現も使用できます。</p>
+<p>テキストを置換するには、<kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>キーを押します。置換する前に、一致した箇所がすべて表示され、置換しない箇所を個別に除外できます。</p></section>
 <section id="in-data"><h2>テーブル内の値の検索</h2><aside><p>編集 <i>›</i> データを検索</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
-<p>すべてのテーブルの行から、指定した値を検索します。</p>
+<p>値がどのテーブルにあるかわからない場合は、すべてのテーブルのデータからその値を検索できます。</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="「lamp」という語を含む3つの商品" loading="lazy"></picture>
-<p>ripgripは、テーブルごとに1つのクエリを実行します。検索の時間と行数にはテーブルごとの上限があるため、大きいテーブルでは、一致する行の一部が見つからないことがあります。</p>
-<p class="note">SQLデータベースでのみ使用できます。バイナリ列は検索しません。</p></section>
+<p>検索では、テーブルごとに1つのクエリが実行されます。時間と行数にはテーブルごとの上限があるため、大きいテーブルでは、一致する値の一部が表示されないことがあります。</p>
+<p class="note">この機能は、SQLデータベースでのみ使用できます。バイナリ列は検索されません。</p></section>
 <section id="back"><h2>前後の位置への移動</h2><aside><p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd></p></aside>
-<p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd>キーを押すと前の位置に戻り、<kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd>キーを押すと次の位置に進みます。最後に編集した位置に移動するには、<kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd>キーを押します。</p></section>
+<p>前の位置に戻るには、<kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd>キーを押します。再び次の位置に進むには、<kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd>キーを押します。最後に編集した位置に移動するには、<kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd>キーを押します。</p></section>
 <section id="bookmarks"><h2>ブックマーク</h2><aside><p>移動 <i>›</i> ブックマークの切り替え</p><p><kbd class="mac">F3</kbd><kbd class="pc">Ctrl+F2</kbd></p></aside>
-<p>行やタブにブックマークを付けられます。<b>ブックマーク</b>パネルでは、一覧を確認し、メモを追加できます。</p></section>
+<p>行とタブにブックマークを付けることができます。ブックマークは<b>ブックマーク</b>パネルに一覧表示され、それぞれにメモを追加することもできます。</p></section>
 <footer><a href="window.html" rel="prev">ウィンドウ、タブ、パネル</a><a href="files.html" rel="next">ファイル</a></footer>
 </main>
 </body>

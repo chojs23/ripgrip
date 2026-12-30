@@ -1,50 +1,56 @@
 # Daten bearbeiten
 
-ripgrip speichert Ihre Änderungen in der Datenbank, wenn Sie sie übernehmen.
+Daten können Sie direkt in Tabellen und Abfrageergebnissen bearbeiten. Ihre Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie übernehmen.
 
 ![Eine geänderte, eine gelöschte und eine neue Zeile](edit-pending)
 
-Geänderte Zellen sind blau, gelöschte Zeilen grau und neue Zeilen grün markiert.
+Geänderte Zellen werden blau, gelöschte Zeilen grau und neue Zeilen grün dargestellt.
 
 ## Zellen bearbeiten
 
-Doppelklicken Sie auf eine Zelle, oder wählen Sie sie aus und drücken Sie {=enter}. Mit {=tab} wechseln Sie zur nächsten Zelle. Wenn Sie mehrere Zellen auswählen und einen Wert eingeben, trägt ripgrip ihn in alle ein.
+Doppelklicken Sie auf eine Zelle oder wählen Sie die Zelle aus und drücken Sie {=enter}. Geben Sie einen Wert ein und drücken Sie {=tab}, um zur nächsten Zelle zu wechseln. Wenn Sie mehrere Zellen auswählen und einen Wert eingeben, wird er in alle ausgewählten Zellen eingetragen.
+
+Außerdem können Sie Zellen oder Zeilen auswählen und die folgenden Tastenkürzel verwenden:
 
 | | |
 | --- | --- |
 | {data.null} | Auf NULL setzen |
 | {data.default} | Auf den Standardwert der Spalte setzen |
-| {data.choose} | Aus einer Liste auswählen, bei Fremdschlüsseln, Enums und booleschen Werten |
+| {data.choose} | Aus einer Liste auswählen (Fremdschlüssel, Enums, boolesche Werte) |
 | {data.sql} | SQL-Ausdruck eingeben, zum Beispiel `now()` |
 | {data.clone} | Zeile duplizieren |
 | {data.delete} | Ausgewählte Zeilen löschen |
 | {=secondary-z} | Letzte Änderung rückgängig machen |
 
-Über das Kontextmenü können Sie eine UUID erzeugen, den Wert einer Zelle in einer Datei speichern oder ihn aus einer Datei laden.
+Klicken Sie mit der rechten Maustaste auf eine Zelle, um eine UUID zu erzeugen, den Wert in einer Datei zu speichern oder einen Wert aus einer Datei zu laden.
 
 ## Aus einer Tabellenkalkulation einfügen
 
-Kopieren Sie Zellen in Excel oder einem anderen Programm und drücken Sie {=secondary-v}. ripgrip füllt die Zellen ab der ausgewählten und fügt neue Zeilen hinzu, wenn die vorhandenen nicht ausreichen.
+Zellen, die Sie in Excel oder einem ähnlichen Programm kopiert haben, können Sie in eine Tabelle einfügen. Wählen Sie die erste Zelle des Zielbereichs aus und drücken Sie {=secondary-v}. Wenn nicht genügend Zeilen vorhanden sind, werden neue Zeilen hinzugefügt.
 
 ## Änderungen übernehmen
 key: run
 
-Klicken Sie auf **Vorschau offener Änderungen**, um das SQL zu prüfen. Mit dem grünen Pfeil oder {run} übernehmen Sie alle Änderungen in einer Transaktion.
+1. Klicken Sie auf **Vorschau offener Änderungen** und prüfen Sie das SQL.
+2. Klicken Sie auf den grünen Pfeil oder drücken Sie {run}.
+
+Alle Änderungen werden in einer einzigen Transaktion gespeichert.
 
 ![Die Anweisungen für die oben gezeigten Änderungen](edit-preview)
 
-Hat jemand anderes dieselbe Zelle geändert, seit Sie sie geladen haben, fragt ripgrip, welchen Wert Sie behalten möchten.
+Hat ein anderer Benutzer dieselbe Zelle geändert, nachdem Sie die Daten geladen haben, werden Sie gefragt, welcher Wert gespeichert werden soll.
 
 ![Eine Zelle mit zwei neuen Werten](edit-newer)
 
-**Änderungen zurücksetzen** verwirft alle Änderungen, die Sie noch nicht übernommen haben.
+Um alle Änderungen zu verwerfen, die Sie noch nicht übernommen haben, klicken Sie auf **Änderungen zurücksetzen**.
 
 ## Einschränkungen
 
-Folgendes können Sie nicht bearbeiten:
+Die folgenden Daten können nicht bearbeitet werden:
 
-- alle Views sowie Ergebnisse, die aus mehreren Tabellen lesen
-- Ergebnisse ohne den Primärschlüssel der Tabelle
-- berechnete Spalten
+- Views
+- Ergebnisse, die aus mehreren Tabellen stammen
+- Ergebnisse, die den Primärschlüssel der Tabelle nicht enthalten
+- Berechnete Spalten
 
-Eine Tabelle ohne Primärschlüssel können Sie bearbeiten, wenn ripgrip ihre Zeilen unterscheiden kann.
+Eine Tabelle ohne Primärschlüssel kann nur bearbeitet werden, wenn sich ihre Zeilen voneinander unterscheiden lassen.

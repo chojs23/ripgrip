@@ -1,50 +1,56 @@
 # Editing data
 
-ripgrip saves your changes in the database when you submit them.
+You can edit data directly in tables and query results. Your changes are not saved in the database until you submit them.
 
 ![A changed, a deleted and a new row](edit-pending)
 
-Changed cells are blue, deleted rows are gray, and new rows are green.
+Changed cells are displayed in blue, deleted rows in gray and new rows in green.
 
 ## Edit cells #cells
 
-Double-click a cell, or select it and press {=enter}. Press {=tab} to move to the next cell. If you select several cells and type a value, ripgrip enters it in all of them.
+Double-click a cell, or select it and press {=enter}. Enter a value and press {=tab} to move to the next cell. If you select several cells and type a value, it is entered in all selected cells.
+
+You can also select cells or rows and use the following shortcuts:
 
 | | |
 | --- | --- |
 | {data.null} | Set to NULL |
 | {data.default} | Set to the default value of the column |
-| {data.choose} | Choose from a list, for foreign keys, enums and booleans |
+| {data.choose} | Select from a list (foreign keys, enums, booleans) |
 | {data.sql} | Enter an SQL expression such as `now()` |
 | {data.clone} | Clone the row |
 | {data.delete} | Delete the selected rows |
 | {=secondary-z} | Undo the last change |
 
-With the context menu, you can generate a UUID, save a cell to a file or load it from a file.
+Right-click a cell to generate a UUID, save the value to a file or load a value from a file.
 
 ## Paste from a spreadsheet #paste
 
-Copy cells in Excel or another program and press {=secondary-v}. ripgrip fills the cells from the selected one on and adds new rows if there are not enough.
+You can paste cells that you have copied in Excel or a similar program. Select the first cell of the target range and press {=secondary-v}. If there are not enough rows, new rows are added.
 
 ## Submit changes #submit
 key: run
 
-Click **Preview Pending Changes** to check the SQL. Click the green arrow or press {run} to submit the changes. ripgrip submits all changes in one transaction.
+1. Click **Preview Pending Changes** and check the SQL.
+2. Click the green arrow or press {run}.
+
+All changes are saved in a single transaction.
 
 ![The statements for the changes above](edit-preview)
 
-If someone else has changed the same cell since you loaded it, ripgrip asks which value to keep.
+If another user has changed the same cell since you loaded the data, you are asked which value to save.
 
 ![A cell with two new values](edit-newer)
 
-**Revert Changes** discards all changes that you have not submitted.
+To discard all changes that you have not submitted, click **Revert Changes**.
 
 ## Limits
 
-You cannot edit:
+You cannot edit the following data:
 
-- views, and results that read from several tables
-- results without the primary key of the table
-- computed columns
+- Views
+- Results that read from several tables
+- Results that do not include the primary key of the table
+- Computed columns
 
-You can edit a table without a primary key if ripgrip can distinguish its rows.
+A table without a primary key can only be edited if its rows can be distinguished from each other.

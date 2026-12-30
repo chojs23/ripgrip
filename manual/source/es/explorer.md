@@ -1,49 +1,50 @@
 # Explorador de bases de datos
 
-El explorador muestra en forma de árbol las tablas, columnas, claves, índices y rutinas de cada origen de datos.
+El explorador muestra en forma de árbol las tablas, las columnas, las claves, los índices y las rutinas de los orígenes de datos.
 
 ![Una tabla con sus columnas en el explorador](explorer)
 
 ## Abrir objetos
 key: explorer
 
-Para abrir los datos de una tabla, haga doble clic en ella o pulse {=enter}. Con {=shift-enter}, los datos se abren junto a la pestaña
-actual. {explorer.ddl} muestra el SQL que crea la tabla.
+Para ver los datos de una tabla, haga doble clic en ella o pulse {=enter}. Para abrirla junto a la pestaña actual, pulse {=shift-enter}. Para ver el SQL que crea la tabla (DDL), pulse {explorer.ddl}.
 
-Los demás comandos están en el menú contextual.
+Haga clic con el botón derecho en una tabla para ver los demás comandos disponibles.
 
 ![El menú contextual de una tabla](table-menu)
 
-**Nueva sentencia** crea una sentencia `SELECT`, `INSERT` o `UPDATE` con todas las columnas. También puede arrastrar tablas y columnas a
-una consola para insertar sus nombres.
+Con **Nueva sentencia** puede crear una sentencia `SELECT`, `INSERT` o `UPDATE` que contiene todas las columnas. Si arrastra una tabla o una columna a una consola, se inserta su nombre.
 
 ## Filtrar
 key: explorer.filter
 
-Pulse {explorer.filter} y escriba una parte del nombre. El árbol muestra solo los elementos que coinciden.
+Puede filtrar el árbol por nombre para mostrar solo los elementos que necesita. Pulse {explorer.filter} y escriba parte de un nombre.
 
 ![El filtro con el texto cust](explorer-filter)
 
-Si escribe mientras el árbol tiene el foco, la selección pasa al siguiente elemento que coincide, sin filtrar el árbol.
+También puede buscar un elemento sin filtrar el árbol. Haga clic en el árbol y escriba un nombre para seleccionar el siguiente elemento que coincida.
 
 ## Elegir bases de datos y esquemas
 where: Clic derecho > Elegir esquemas
 
-El número que aparece junto a una base de datos, por ejemplo “3 de 6”, indica cuántos de sus esquemas contiene el árbol. Haga clic en él
-para elegir los esquemas. Los esquemas del sistema, como `pg_catalog`, `mysql` y `sys`, están en la lista, pero el árbol no los muestra de
-forma predeterminada.
+Puede elegir qué esquemas se muestran en el explorador. Haga clic en el número que aparece junto al nombre de una base de datos y seleccione los esquemas que desea mostrar. Por ejemplo, “3 de 6” significa que se muestran 3 de los 6 esquemas.
 
 ![La lista de esquemas de una base de datos](schemas)
 
-[Ir a](search#go-to) no encuentra los esquemas ocultos. Las sugerencias del editor sí los incluyen.
+Los esquemas del sistema, como `pg_catalog`, `mysql` y `sys`, están ocultos de forma predeterminada. Si los necesita, selecciónelos en la lista.
+
+Los esquemas ocultos tampoco aparecen en los resultados de [Ir a](search#go-to). En cambio, sí se incluyen en las sugerencias del editor.
 
 ## Opciones de vista
 
-Con el botón del ojo puede mostrar u ocultar las carpetas de tablas y columnas, las carpetas vacías, los tipos y los comentarios.
-También puede ordenar las columnas por nombre.
+Haga clic en el botón del ojo para cambiar las siguientes opciones:
+
+- Agrupar las tablas y las columnas en carpetas
+- Mostrar las carpetas vacías
+- Mostrar los tipos y los comentarios
+- Ordenar las columnas por nombre
 
 ## Actualizar
 key: reload
 
-ripgrip carga la estructura una vez y la actualiza después de los cambios que usted hace en ripgrip. Para cargar los cambios hechos con
-otros programas, haga clic en el explorador y pulse {reload}.
+La estructura de una base de datos se carga la primera vez que se conecta a ella. Si modifica la estructura en ripgrip, el explorador también se actualiza. Si la estructura se ha modificado con otro programa, haga clic en el explorador y pulse {reload} para actualizarlo.

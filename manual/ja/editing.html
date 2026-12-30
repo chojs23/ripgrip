@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>データの編集 – ripgripマニュアル</title>
-<meta name="description" content="変更は、反映した時点でデータベースに保存されます。">
+<meta name="description" content="テーブルやクエリの結果で、データを直接編集できます。変更は、反映するまでデータベースに保存されません。">
 <link rel="alternate" hreflang="en" href="../editing.html">
 <link rel="alternate" hreflang="de" href="../de/editing.html">
 <link rel="alternate" hreflang="es" href="../es/editing.html">
@@ -53,25 +53,27 @@
 </nav>
 <main id="main-text">
 <section><h1>データの編集</h1>
-<p>変更は、反映した時点でデータベースに保存されます。</p>
+<p>テーブルやクエリの結果で、データを直接編集できます。変更は、反映するまでデータベースに保存されません。</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="変更した行、削除した行、新しい行" loading="lazy"></picture>
-<p>変更したセルは青、削除した行は灰色、新しい行は緑です。</p></section>
+<p>変更したセルは青、削除した行は灰色、新しい行は緑で表示されます。</p></section>
 <section id="cells"><h2>セルの編集</h2>
-<p>セルをダブルクリックするか、セルを選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押します。次のセルに移動するには、<kbd>Tab</kbd>キーを押します。複数のセルを選択して値を入力すると、選択したすべてのセルに同じ値が入ります。</p>
+<p>セルをダブルクリックするか、セルを選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押します。値を入力して<kbd>Tab</kbd>キーを押すと、次のセルに移動します。複数のセルを選択して値を入力すると、選択したすべてのセルに同じ値が入力されます。</p>
+<p>セルや行を選択して、次のショートカットを使用することもできます。</p>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>NULLに設定</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>列のデフォルト値に設定</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>一覧から選択 (外部キー、enum、真偽値)</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td><code>now()</code>などのSQL式を入力</td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>行を複製</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>選択した行を削除</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>直前の変更を元に戻す</td></tr></tbody></table></div>
-<p>右クリックメニューでは、UUIDを生成したり、セルの値をファイルに保存したり、ファイルから読み込んだりできます。</p></section>
+<p>セルを右クリックすると、UUIDの生成、ファイルへの値の保存、ファイルからの値の読み込みができます。</p></section>
 <section id="paste"><h2>表計算ソフトからの貼り付け</h2>
-<p>Excelなどでセルをコピーし、<kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>キーを押します。ripgripは、選択したセルを起点に値を貼り付け、行が足りない場合は新しい行を追加します。</p></section>
+<p>Excelなどの表計算ソフトでコピーしたセルを貼り付けることができます。貼り付け先の先頭のセルを選択し、<kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>キーを押します。行が足りない場合は、新しい行が追加されます。</p></section>
 <section id="submit"><h2>変更の反映</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>実行するSQLを確認するには、<b>未反映の変更をプレビュー</b>をクリックします。変更を反映するには、緑の矢印をクリックするか、<kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押します。ripgripは、すべての変更を1つのトランザクションで反映します。</p>
+<ol><li><b>未反映の変更をプレビュー</b>をクリックし、SQLを確認します。</li><li>緑の矢印をクリックするか、<kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押します。</li></ol>
+<p>すべての変更が、1つのトランザクションで保存されます。</p>
 <picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="上の変更を反映するSQL文" loading="lazy"></picture>
-<p>データを読み込んだ後にほかのユーザーが同じセルを変更していた場合は、どちらの値を残すかを選択します。</p>
+<p>データを読み込んだ後に、ほかのユーザーが同じセルを変更していた場合は、どちらの値を保存するかを選択する画面が表示されます。</p>
 <picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="新しい値が2つあるセル" loading="lazy"></picture>
 <p>未反映の変更をすべて破棄するには、<b>変更を元に戻す</b>をクリックします。</p></section>
 <section id="limits"><h2>制限事項</h2>
-<p>次のものは編集できません。</p>
-<ul><li>ビューと、複数のテーブルから読み取った結果</li><li>テーブルの主キーを含まない結果</li><li>計算列</li></ul>
-<p>主キーのないテーブルは、ripgripが行を区別できる場合に編集できます。</p></section>
+<p>次のデータは編集できません。</p>
+<ul><li>ビュー</li><li>複数のテーブルから取得した結果</li><li>テーブルの主キーを含まない結果</li><li>計算列</li></ul>
+<p>主キーのないテーブルは、各行を区別できる場合にのみ編集できます。</p></section>
 <footer><a href="tables.html" rel="prev">テーブル</a><a href="charts.html" rel="next">グラフ、地図、列の概要</a></footer>
 </main>
 </body>

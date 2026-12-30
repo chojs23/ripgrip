@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DynamoDB – ripgripマニュアル</title>
-<meta name="description" content="AWSプロファイルとリージョンを選択するか、アクセスキーを入力します。DynamoDB Localの場合は、エンドポイントにhttp://localhost:8000を入力します。">
+<meta name="description" content="AWSプロファイルとリージョンを選択するか、アクセスキーを入力します。DynamoDB Localに接続するには、エンドポイントにhttp://localhost:8000を入力します。">
 <link rel="alternate" hreflang="en" href="../dynamodb.html">
 <link rel="alternate" hreflang="de" href="../de/dynamodb.html">
 <link rel="alternate" hreflang="es" href="../es/dynamodb.html">
@@ -55,15 +55,15 @@
 <section><h1>DynamoDB</h1>
 </section>
 <section id="connect"><h2>接続</h2>
-<p>AWSプロファイルとリージョンを選択するか、アクセスキーを入力します。DynamoDB Localの場合は、エンドポイントに<code>http://localhost:8000</code>を入力します。</p></section>
+<p>AWSプロファイルとリージョンを選択するか、アクセスキーを入力します。DynamoDB Localに接続するには、エンドポイントに<code>http://localhost:8000</code>を入力します。</p></section>
 <section id="items"><h2>項目</h2>
-<p>項目は、<a href="editing.html">テーブル</a>の行と同じように編集できます。属性を追加するには、<b>新しい属性…</b>をクリックします。属性を削除するには、セルを空にします。</p>
-<p class="note">一度に反映できる項目は、最大100件です。キー属性は変更できません。</p></section>
+<p>項目は、<a href="editing.html">テーブル</a>の行と同じ方法で編集できます。属性を追加するには、<b>新しい属性…</b>をクリックします。属性を削除するには、セルを空にします。</p>
+<p class="note">一度に反映できるのは、最大100件の項目です。キー属性は変更できません。</p></section>
 <section id="console"><h2>コンソール</h2>
-<p>コンソールでは、PartiQLを使用します。</p>
+<p>コンソールでは、クエリをPartiQLで記述します。</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>条件にテーブルまたはインデックスのキーがない場合、DynamoDBはテーブル全体を読み取ります。AWSの料金は、読み取ったすべてのデータに対して発生します。</p>
+<p>条件にテーブルまたはインデックスのキーが含まれていない場合、DynamoDBはテーブル全体を読み取ります。この場合、読み取られたすべてのデータに対してAWSの料金が発生します。</p>
 <p>テーブルのサイズ、インデックス、キャパシティは、<a href="status.html">サーバーの状態</a>で確認できます。</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">ウィンドウ、タブ、パネル</a></footer>
 </main>

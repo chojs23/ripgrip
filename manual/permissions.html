@@ -56,12 +56,13 @@
 </section>
 <section id="object"><h2>Permissions on tables and schemas</h2><aside><p>Right-click a table or schema <i>›</i> Permissions</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>Select a user or role on the left and tick the permissions to grant. Check the SQL below and click <b>Apply</b> to run it.</p>
+<p>You can grant users and roles permissions on a table or schema.</p>
+<ol><li>Select a user or role on the left.</li><li>Select the permissions to grant. To revoke a permission, clear its checkbox.</li><li>Check the SQL at the bottom and click <b>Apply</b>.</li></ol>
 <picture><source srcset="images/permissions-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/permissions.webp" width="820" height="532" alt="The permissions of the role reporting on orders" loading="lazy"></picture>
-<p>If a permission comes from a role, the schema or ownership, you see the origin beside it.</p></section>
+<p>If a permission comes from a role, the schema or ownership, its origin is displayed beside it.</p></section>
 <section id="users"><h2>Users and roles</h2><aside><p>Right-click a data source <i>›</i> Users and Roles</p></aside>
 <p>You can create users, change passwords and assign roles.</p>
-<p class="note">ripgrip does not show permissions on individual columns, and you cannot rename users. If you change the password of the user that the data source connects with, change it in the data source too.</p></section>
+<p class="note">Permissions on individual columns are not displayed, and users cannot be renamed. If you change the password of the user that a data source connects with, change the password in the data source as well.</p></section>
 <footer><a href="diagrams.html" rel="prev">Diagrams</a><a href="status.html" rel="next">Server status</a></footer>
 </main>
 </body>

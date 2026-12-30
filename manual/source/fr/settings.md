@@ -2,44 +2,40 @@
 
 ![La page Apparence](settings)
 
-## Recherche d’un réglage
+## Rechercher un réglage
 menu: ripgrip > Réglages
 key: settings
 
-Saisissez un mot tel que « sombre » ou « police » dans le champ de recherche.
+Pour trouver un réglage, saisissez un mot tel que « sombre » ou « police » dans le champ de recherche.
 
 ## Apparence
 
-Choisissez un thème clair, un thème sombre ou le réglage du système. Vous pouvez modifier les couleurs de chaque thème et choisir les polices. ripgrip
-est disponible en anglais, allemand, espagnol, français, coréen, japonais et chinois.
+Vous pouvez choisir entre le thème clair, le thème sombre et le réglage du système. Vous pouvez également modifier les couleurs de chaque thème et les polices.
+
+ripgrip est disponible en anglais, allemand, espagnol, français, coréen, japonais et chinois. Par défaut, la langue du système d’exploitation est utilisée.
 
 ## Raccourcis
 
-Cliquez sur un raccourci et appuyez sur les nouvelles touches. Une commande peut avoir plusieurs raccourcis. Si une autre commande utilise déjà ces
-touches, ripgrip affiche un message.
+Pour modifier un raccourci, cliquez dessus et appuyez sur les nouvelles touches. Vous pouvez attribuer plusieurs raccourcis à une commande. Si les touches sont déjà utilisées par une autre commande, un message s’affiche.
 
 ![La page Raccourcis](settings-shortcuts)
 
-Vous pouvez aussi utiliser les raccourcis de DataGrip ou de VS Code. Choisissez-les en haut de la page.
+Pour utiliser les raccourcis de DataGrip ou de VS Code, sélectionnez-les en haut de la page.
 
 ## Dates et nombres
 
-Sur la page **Données**, vous choisissez comment ripgrip affiche les dates, les nombres et NULL. La modification et la copie utilisent les valeurs
-d’origine.
+Sur la page **Données**, vous pouvez choisir le format d’affichage des dates, des nombres et de NULL. Lorsque vous modifiez ou copiez des données, les valeurs d’origine sont utilisées.
 
 ## Proxy
 
-Sur la page **Réseau**, vous pouvez définir un proxy SOCKS5 ou HTTP pour toutes les connexions. ripgrip ne l’utilise pas pour `localhost`. Les
-connexions SSH utilisent les réglages de `~/.ssh/config`.
+Sur la page **Réseau**, vous pouvez configurer un proxy SOCKS5 ou HTTP. Il est utilisé pour toutes les connexions, sauf pour `localhost`. Les connexions SSH utilisent les réglages du fichier `~/.ssh/config`.
 
-## Export des réglages
+## Exporter les réglages
 menu: Fichier > Exporter les réglages
 
-Cette commande enregistre les réglages, les modèles, les sources de données et les consoles dans un fichier que vous pouvez importer sur un autre
-ordinateur. Le fichier ne contient pas de mots de passe.
+Vous pouvez enregistrer vos réglages dans un fichier et les importer sur un autre ordinateur. Le fichier contient les réglages, les modèles, les sources de données et les consoles. Les mots de passe n’y figurent pas.
 
 ## Rapport de diagnostic
 menu: Aide > Enregistrer un rapport de diagnostic
 
-Le rapport contient les versions de ripgrip et de votre système ainsi que les messages récents. Il ne contient ni SQL ni valeurs. ripgrip l’enregistre
-dans un fichier et ne l’envoie pas.
+Vous pouvez enregistrer dans un fichier des informations qui aident à trouver la cause d’un problème. Le rapport contient les versions de ripgrip et du système d’exploitation, ainsi que les messages récents. Il ne contient ni SQL ni valeurs de données. Le rapport n’est transmis à personne.

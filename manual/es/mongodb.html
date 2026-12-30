@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MongoDB – Manual de ripgrip</title>
-<meta name="description" content="Las colecciones se abren como tablas. Escriba un filtro y un orden en los dos campos situados encima, con la sintaxis de find y sort. Puede editar celdas, agregar y quitar campos y enviar los cambios como en una tabla. El panel de valor muestra los objetos y los arrays.">
+<meta name="description" content="Las colecciones se muestran como tablas. En los dos campos de la parte superior puede introducir una condición y un orden, con la sintaxis de find y sort.">
 <link rel="alternate" hreflang="en" href="../mongodb.html">
 <link rel="alternate" hreflang="de" href="../de/mongodb.html">
 <link rel="alternate" hreflang="fr" href="../fr/mongodb.html">
@@ -55,14 +55,17 @@
 <section><h1>MongoDB</h1>
 </section>
 <section id="collections"><h2>Colecciones</h2>
-<p>Las colecciones se abren como tablas. Escriba un filtro y un orden en los dos campos situados encima, con la sintaxis de <code>find</code> y <code>sort</code>. Puede editar celdas, agregar y quitar campos y enviar los cambios como en una <a href="editing.html">tabla</a>. El panel de valor muestra los objetos y los arrays.</p>
+<p>Las colecciones se muestran como tablas. En los dos campos de la parte superior puede introducir una condición y un orden, con la sintaxis de <code>find</code> y <code>sort</code>.</p>
+<p>Puede editar celdas, y agregar y quitar campos. Los cambios se envían del mismo modo que en las <a href="editing.html">tablas</a>. Los objetos y los arrays se abren en el panel de valor.</p>
 <picture><source srcset="images/mongodb-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb.webp" width="660" height="256" alt="Una colección con un filtro y un orden" loading="lazy"></picture>
-<p class="note">MongoDB solo admite transacciones en replica sets. En los demás servidores, ripgrip guarda los cambios uno por uno.</p></section>
+<p class="note">En MongoDB, las transacciones solo están disponibles en los replica sets. En los demás servidores, los cambios se guardan uno por uno.</p></section>
 <section id="console"><h2>Consola</h2>
-<p>Puede ejecutar llamadas del shell de Mongo, como <code>db.orders.find({status: "new"}).sort({total: -1})</code>, y comandos como <code>show collections</code> y <code>use store</code>. ripgrip no admite variables ni bucles de JavaScript.</p>
+<p>En una consola puede ejecutar comandos del shell de Mongo como los siguientes:</p>
+<ul><li><code>db.orders.find({status: "new"}).sort({total: -1})</code></li><li><code>show collections</code></li><li><code>use store</code></li></ul>
+<p>No se admiten variables ni bucles de JavaScript.</p>
 <picture><source srcset="images/mongodb-console-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb-console.webp" width="660" height="612" alt="Una agregación y su resultado" loading="lazy"></picture></section>
 <section id="files"><h2>Importar y exportar</h2>
-<p>Los archivos JSON usan el formato de <code>mongoexport</code>, por lo que las fechas y los ids conservan su tipo.</p></section>
+<p>Los archivos JSON usan el mismo formato que <code>mongoexport</code>, por lo que se conservan los tipos de las fechas y de los ID.</p></section>
 <footer><a href="check.html" rel="prev">Revisión de la base de datos</a><a href="redis.html" rel="next">Redis</a></footer>
 </main>
 </body>

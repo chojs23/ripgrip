@@ -3,34 +3,33 @@
 ## Comparar estructuras
 where: Clic derecho en un esquema > Comparar estructura
 
-Elija qué esquema desea modificar. El SQL de la parte inferior contiene los cambios de todas las diferencias marcadas. Al principio,
-ripgrip deja sin marcar las diferencias que eliminarían datos.
+Puede ver las diferencias entre dos esquemas y modificar uno de ellos para que coincida con el otro.
+
+1. Seleccione el esquema que desea modificar.
+2. Seleccione las diferencias que desea aplicar. Las diferencias que eliminarían datos no están seleccionadas de forma predeterminada.
+3. Revise el SQL de la parte inferior y haga clic en **Aplicar…**. Si desea editar el SQL antes de ejecutarlo, haga clic en **Abrir en consola**.
 
 ![Los cambios para que staging coincida con shop](compare-structure)
 
-Haga clic en **Aplicar…** para ejecutar el SQL, o en **Abrir en consola** para editarlo antes.
-
-: Los dos esquemas deben ser del mismo tipo de base de datos. ripgrip no compara el orden de las columnas.
+: Los dos esquemas deben pertenecer al mismo tipo de base de datos. El orden de las columnas no se compara.
 
 ## Comparar datos
 where: Clic derecho en una tabla > Comparar datos
 
-ripgrip empareja las filas por la clave primaria. Las filas nuevas aparecen en verde y las eliminadas, en gris. Las celdas modificadas
-muestran los dos valores. Puede previsualizar el SQL y enviarlo igual que al [editar datos](editing#submit).
+Puede comparar los datos de dos tablas. Se comparan entre sí las filas con el mismo valor de clave primaria. Las filas agregadas se muestran en verde y las eliminadas, en gris. Las celdas con valores distintos muestran ambos valores.
 
 ![Las filas que difieren, con los valores anteriores y los nuevos](compare-data)
 
-Para comparar solo una parte de las filas, escriba una condición. La lista muestra hasta 10 000 diferencias.
+Para aplicar las diferencias a una tabla, revise el SQL y envíelo del mismo modo que al [editar datos](editing#submit). Para comparar solo algunas de las filas, introduzca una condición. Se muestran hasta 10 000 diferencias.
 
 ## Comparar resultados
 where: Clic derecho en la pestaña de un resultado > Comparar con
 
-Este comando compara las filas cargadas de dos resultados, que pueden proceder de orígenes de datos distintos.
+Puede comparar los resultados de dos consultas, aunque procedan de orígenes de datos distintos. Solo se comparan las filas cargadas.
 
 ## Comparar textos
 menu: Editar > Comparar con
 
-Puede comparar una consola o un archivo con otra consola, con otro archivo o con el portapapeles. Haga clic en una flecha para copiar una
-línea al otro lado.
+Puede comparar el texto de una consola o de un archivo con otra consola, otro archivo o el portapapeles. Haga clic en una flecha para copiar la línea al otro lado.
 
 ![Una consola y el portapapeles](compare-texts)

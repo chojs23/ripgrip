@@ -1,46 +1,42 @@
-# Confirmation et annulation des modifications
+# Confirmer et annuler des modifications
 
 ## Lecture seule et confirmation
 where: Source de données > Options
 
-**Lecture seule** bloque toutes les modifications. **Demander avant de modifier** affiche chaque modification et ne l’exécute qu’après votre
-confirmation. La touche {=enter} ne lance pas l’exécution.
+Pour éviter les modifications accidentelles, vous pouvez activer les options suivantes pour une source de données. Nous vous recommandons d’activer l’une d’elles pour les bases de production.
+
+- **Lecture seule** bloque toutes les modifications.
+- **Demander avant de modifier** affiche chaque modification et ne l’exécute qu’après votre confirmation.
 
 ![La demande de confirmation avant un UPDATE](ask)
 
-Nous recommandons d’activer l’une de ces options pour les bases de production.
+Dans la boîte de dialogue de confirmation, la touche {=enter} n’exécute pas l’instruction.
 
 ## Avertissements avant les instructions risquées
 menu: ripgrip > Réglages
 
-Quelles que soient les options de la source de données, ripgrip demande une confirmation avant d’exécuter ces instructions :
+Quelles que soient les options de la source de données, une demande de confirmation s’affiche avant l’exécution des instructions suivantes :
 
 - `UPDATE` et `DELETE` sans `WHERE`
-- les instructions qui suppriment des données, telles que `DROP` et `TRUNCATE`
-- les modifications de la structure qui verrouillent une grande table
+- Les instructions qui suppriment des données, telles que `DROP` et `TRUNCATE`
+- Les modifications de la structure qui verrouillent une grande table
 
 ![La demande de confirmation avant la suppression d’une table](risk)
 
-Survolez **?** pour afficher des détails et des solutions de remplacement telles que `CREATE INDEX CONCURRENTLY`. Pour désactiver les avertissements,
-décochez **Demander avant les modifications de schéma risquées** dans les réglages.
+Placez le pointeur sur **?** pour afficher des détails et des solutions de remplacement telles que `CREATE INDEX CONCURRENTLY`. Si vous ne souhaitez pas recevoir ces avertissements, décochez **Demander avant les modifications de schéma risquées** dans les réglages.
 
-: ripgrip signale les verrous pour PostgreSQL, MySQL et SQL Server. Pour les autres bases de données, il ne signale que les pertes de données. Si vous
-exécutez un fichier `.sql` entier, vous ne recevez aucun avertissement.
+: Les avertissements relatifs aux verrous ne s’affichent que pour PostgreSQL, MySQL et SQL Server. Pour les autres bases de données, un avertissement ne s’affiche que si des données risquent d’être supprimées. Aucun avertissement ne s’affiche lorsque vous exécutez un fichier `.sql` entier.
 
-## Annulation des modifications exécutées
+## Annuler des modifications exécutées
 menu: Exécuter > Annuler les modifications exécutées
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
-ripgrip conserve pendant 7 jours les anciennes lignes d’une instruction `UPDATE` ou `DELETE`. Choisissez l’instruction dans la liste, vérifiez les
-lignes et annulez la modification.
+Vous pouvez annuler des instructions `UPDATE` et `DELETE` déjà exécutées. Les anciennes lignes sont conservées pendant 7 jours. Sélectionnez l’instruction dans la liste, vérifiez les lignes et annulez la modification.
 
 ![Trois lignes d’un UPDATE dont l’ancienne ville serait rétablie](undo)
 
-ripgrip ne rétablit pas les lignes qui ont encore changé depuis, sauf si vous cochez l’option qui les concerne.
+Les lignes qui ont de nouveau été modifiées entre-temps ne sont pas restaurées. Pour les restaurer également, cochez l’option correspondante.
 
-: Vous pouvez annuler des instructions isolées sur des tables avec une clé primaire, jusqu’à 10 000 lignes ou 32 MB. Vous ne pouvez pas annuler
-`TRUNCATE`, `DROP` ni la suppression de lignes par l’intermédiaire d’une clé étrangère. Si ripgrip n’a pas pu conserver les anciennes lignes, un
-message l’indique dans la sortie.
+: Seules les instructions isolées sur des tables avec une clé primaire peuvent être annulées. Jusqu’à 10 000 lignes ou 32 MB sont conservés. Il n’est pas possible d’annuler `TRUNCATE`, `DROP` ni la suppression de lignes par l’intermédiaire d’une clé étrangère. Si les anciennes lignes n’ont pas pu être conservées, un message s’affiche dans la sortie.
 
-ripgrip enregistre les anciennes lignes sur votre ordinateur, dans un fichier que seul votre compte peut lire. Il les supprime si vous décochez
-**Garder les anciennes lignes pour annuler** dans les réglages.
+Les anciennes lignes sont enregistrées sur votre ordinateur, dans un fichier que seul votre compte peut lire. Si vous décochez **Garder les anciennes lignes pour annuler** dans les réglages, les lignes enregistrées sont supprimées.

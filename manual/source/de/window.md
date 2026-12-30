@@ -3,18 +3,18 @@
 ## Tabs
 key: tab.next tab.previous switcher
 
-Ziehen Sie einen Tab an eine andere Stelle, um die Reihenfolge zu ändern. Damit ein Tab geöffnet bleibt, wenn Sie die anderen schließen, klicken Sie mit der rechten Maustaste darauf und heften Sie ihn an. {tab.reopen} öffnet den zuletzt geschlossenen Tab wieder.
+Um einen Tab zu verschieben, ziehen Sie ihn an die gewünschte Position. Damit ein Tab geöffnet bleibt, wenn Sie alle anderen Tabs schließen, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Tab anheften** aus. Den zuletzt geschlossenen Tab öffnen Sie mit {tab.reopen} wieder.
 
-Mit {switcher} wechseln Sie zwischen den zuletzt verwendeten Tabs.
+Drücken Sie {switcher}, um eine Liste der zuletzt verwendeten Tabs anzuzeigen.
 
 ![Liste der zuletzt verwendeten Tabs mit drei Tabellen](switcher)
 
-Beim nächsten Start öffnet ripgrip dieselben Tabs wieder.
+Wenn Sie ripgrip neu starten, werden die zuvor geöffneten Tabs wieder geöffnet.
 
 ## Fenster teilen
 menu: Fenster > Teilen
 
-Ziehen Sie einen Tab an einen Rand des Fensters, um das Fenster dort zu teilen. **Rechts teilen** zeigt denselben Tab auf beiden Seiten an.
+Sie können das Fenster teilen, um zwei Tabs gleichzeitig anzuzeigen. Ziehen Sie einen Tab an einen Rand des Fensters, um das Fenster an dieser Stelle zu teilen. Mit **Rechts teilen** wird derselbe Tab auf beiden Seiten angezeigt.
 
 ![Eine Konsole neben einer Tabelle](split)
 
@@ -27,7 +27,7 @@ Ziehen Sie einen Tab aus dem Fenster heraus, um ihn in einem neuen Fenster zu ö
 ## Panels
 key: explorer bookmarks problems structure output
 
-Panels öffnen Sie mit den Schaltflächen am linken und rechten Rand des Fensters. {panels.hide} blendet alle Panels aus und beim nächsten Drücken wieder ein.
+Klicken Sie auf die Schaltflächen am linken und rechten Rand des Fensters, um Panels zu öffnen. Um alle Panels auszublenden, drücken Sie {panels.hide}. Drücken Sie das Tastenkürzel erneut, um sie wieder einzublenden.
 
 | Panel | Inhalt |
 | --- | --- |
@@ -42,6 +42,6 @@ Panels öffnen Sie mit den Schaltflächen am linken und rechten Rand des Fenster
 ## Fokusmodus und Zoom
 menu: Ansicht > Fokusmodus
 
-Der **Fokusmodus** zeigt nur die Tabs und füllt mit ihnen den ganzen Bildschirm. Im **Präsentationsmodus** ist außerdem alles größer.
+Im **Fokusmodus** füllen die Tabs den ganzen Bildschirm, alle anderen Bereiche sind ausgeblendet. Im **Präsentationsmodus** werden zusätzlich Text und Schaltflächen größer dargestellt.
 
-{zoom.in} und {zoom.out} ändern die Größe des gesamten Fensterinhalts, {text.larger} und {text.smaller} nur die Schriftgröße von SQL und Daten.
+Um den gesamten Fensterinhalt zu vergrößern oder zu verkleinern, drücken Sie {zoom.in} oder {zoom.out}. Wenn Sie nur die Schriftgröße von SQL und Daten ändern möchten, drücken Sie {text.larger} oder {text.smaller}.

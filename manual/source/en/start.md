@@ -8,7 +8,7 @@
 | Windows | `setup.exe` | Run the installer |
 | Linux | `.deb` or `.AppImage` | Install the package, or make the AppImage executable and run it |
 
-To build ripgrip yourself, install [rustup](https://rustup.rs) and run this command in the source folder:
+To build ripgrip from source, install [rustup](https://rustup.rs) and run the following command in the source folder:
 
 ```
 cargo run --release
@@ -18,31 +18,39 @@ cargo run --release
 menu: File > Data Sources
 key: sources
 
+To connect to a database, add its connection details as a data source.
+
 1. Click **New Data Source**.
-2. Choose the database type and enter the host, user and password. You can also paste a connection URL.
-3. Click **Test Connection**. ripgrip shows the server version, or the error if the connection fails.
-4. Click **OK**.
+2. Select the database type.
+3. Enter the host, user and password. If you have a connection URL, you can paste it into **URL** instead.
+4. Click **Test Connection**. If the connection works, the server version is displayed. Otherwise, you see the error message.
+5. Click **OK**.
 
-To open a SQLite file, drag it onto the window or open it with ripgrip. You don't have to add a data source first.
+You can open SQLite files without adding a data source. Drag the file onto the window, or open it with ripgrip.
 
-: For SSH, TLS and the other options, see [Data sources](data-sources).
+: For SSH, TLS and other connection options, see [Data sources](data-sources).
 
 ## Open a table
 
-Expand the data source in the explorer and double-click a table. Click a column name to sort the rows by that column.
-Double-click a cell to edit it. ripgrip saves edits in the database when you [submit](editing#submit) them.
+Expand the data source in the explorer and double-click a table to view its data.
+
+- To sort the data, click a column name.
+- To edit a value, double-click the cell. Your changes are saved in the database when you [submit](editing#submit) them.
 
 ## Run a query
 menu: Run > Execute or Submit
 key: run
 
-Press {console.new} to open a console, type a query and press {run}. The statement at the caret runs, and its result
-opens below the console.
+1. Press {console.new} to open a console.
+2. Enter a query.
+3. Press {run}.
+
+The query at the caret runs, and the result is displayed below the console.
 
 ![A console with a query and its result](overview)
 
 ## Find a table or command
 key: go-to commands
 
-Press {go-to} and type part of a name to find a table, column, console or file. Press {commands} to find a command or a
-setting.
+Press {go-to} and type part of a name to find a table, column, console or file. To find a command or a setting, press
+{commands}.

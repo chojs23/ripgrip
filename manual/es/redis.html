@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – Manual de ripgrip</title>
-<meta name="description" content="Haga doble clic en una base de datos del explorador para ver sus claves. ripgrip agrupa las claves según los dos puntos de sus nombres, de modo que user:ada está en la carpeta user. Puede filtrarlas con un patrón, como user:*, y por tipo.">
+<meta name="description" content="Haga doble clic en una base de datos en el explorador para ver sus claves. Las claves se agrupan en carpetas según los dos puntos de sus nombres. Por ejemplo, user:ada se muestra en la carpeta user. Puede filtrar las claves por tipo y con un patrón como user:*.">
 <link rel="alternate" hreflang="en" href="../redis.html">
 <link rel="alternate" hreflang="de" href="../de/redis.html">
 <link rel="alternate" hreflang="fr" href="../fr/redis.html">
@@ -55,20 +55,21 @@
 <section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>Explorar claves</h2>
-<p>Haga doble clic en una base de datos del explorador para ver sus claves. ripgrip agrupa las claves según los dos puntos de sus nombres, de modo que <code>user:ada</code> está en la carpeta <code>user</code>. Puede filtrarlas con un patrón, como <code>user:*</code>, y por tipo.</p>
+<p>Haga doble clic en una base de datos en el explorador para ver sus claves. Las claves se agrupan en carpetas según los dos puntos de sus nombres. Por ejemplo, <code>user:ada</code> se muestra en la carpeta <code>user</code>. Puede filtrar las claves por tipo y con un patrón como <code>user:*</code>.</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Claves que empiezan por user y los campos de una de ellas" loading="lazy"></picture>
-<p>ripgrip lee las claves en pasos pequeños con <code>SCAN</code> para no bloquear el servidor.</p></section>
+<p>Las claves se leen en pasos pequeños con el comando <code>SCAN</code>, por lo que no se bloquean otras operaciones del servidor.</p></section>
 <section id="edit"><h2>Editar claves</h2>
-<p>Con los botones situados encima de la lista puede crear una clave, cambiar su expiración o eliminarla. Para renombrar o duplicar una clave, haga clic en ella con el botón derecho. Escriba la expiración en el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>.</p>
-<p>Puede editar los campos de un hash, los miembros de un set y los elementos de una lista <a href="editing.html">como las filas de una tabla</a>.</p>
-<p class="note">No puede editar cadenas de más de 1 MiB. En un stream puede agregar y eliminar entradas, pero no modificarlas.</p></section>
+<p>Con los botones situados encima de la lista puede agregar y eliminar claves, y cambiar su expiración. Introduzca la expiración con el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>. Para renombrar o copiar una clave, haga clic en ella con el botón derecho.</p>
+<p>Los campos de un hash, los miembros de un set y los elementos de una lista se editan del mismo modo que las <a href="editing.html">filas de una tabla</a>.</p>
+<p class="note">Las cadenas de más de 1 MiB no se pueden editar. Las entradas de un stream se pueden agregar y eliminar, pero no modificar.</p></section>
 <section id="streams"><h2>Streams y canales</h2>
-<p>En los streams, ripgrip muestra también los grupos de consumidores. Puede crear grupos, cambiar su posición, y confirmar entradas pendientes o transferirlas a otro consumidor.</p>
-<p>Para suscribirse a canales y enviar mensajes, haga clic con el botón derecho en el origen de datos y elija <b>Mostrar canales</b>.</p></section>
+<p>Al abrir un stream, también se muestran sus grupos de consumidores. Puede crear grupos de consumidores y cambiar su posición. Las entradas pendientes se pueden confirmar o asignar a otro consumidor.</p>
+<p>Para suscribirse a canales o enviar mensajes, haga clic con el botón derecho en el origen de datos y seleccione <b>Mostrar canales</b>.</p></section>
 <section id="memory"><h2>Análisis de memoria</h2><aside><p>Clic derecho en una base de datos <i>›</i> Analizar memoria</p></aside>
-<p>El análisis muestra las claves más grandes y el uso de memoria por patrón de nombre, tipo y expiración. En la imagen, la clave <code>jobs</code> ocupa el 70 % de la memoria.</p>
+<p>Puede averiguar qué claves usan más memoria. Se muestran las claves más grandes y el uso de memoria por patrón de nombre, tipo y expiración.</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="La memoria por patrón de nombre" loading="lazy"></picture>
-<p class="note">El resultado es una estimación basada en un máximo de 100 000 claves. Haga clic en <b>Leer todas las claves</b> para incluir las restantes.</p></section>
+<p>En este ejemplo, la clave <code>jobs</code> usa el 70 % de la memoria.</p>
+<p class="note">El resultado es una estimación basada en un máximo de 100 000 claves. Para incluir las claves restantes, haga clic en <b>Leer todas las claves</b>.</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>
 </body>

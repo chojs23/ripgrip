@@ -2,24 +2,23 @@
 
 ## Conectarse
 
-Elija un perfil de AWS y una región, o indique una clave de acceso. Para DynamoDB Local, escriba el endpoint `http://localhost:8000`.
+Seleccione un perfil de AWS y una región, o introduzca una clave de acceso. Para conectarse a DynamoDB Local, introduzca `http://localhost:8000` como endpoint.
 
 ## Elementos
 
-Puede editar los elementos como las filas de una [tabla](editing). Haga clic en **Nuevo atributo…** para agregar un atributo. Para quitar
-uno, vacíe su celda.
+Los elementos se editan del mismo modo que las filas de una [tabla](editing). Para agregar un atributo, haga clic en **Nuevo atributo…**. Para quitar un atributo, vacíe su celda.
 
-: Puede enviar hasta 100 elementos a la vez. Los atributos de la clave no se pueden modificar.
+: Puede enviar hasta 100 elementos a la vez. Los atributos de clave no se pueden modificar.
 
 ## Consola
 
-La consola usa PartiQL.
+Las consultas de la consola se escriben en PartiQL.
 
 ```sql
 > SELECT * FROM "orders"
 > WHERE customer = 'ada@example.com';|>
 ```
 
-Si la condición no incluye la clave de la tabla o de un índice, DynamoDB lee la tabla completa. AWS cobra por todos los datos leídos.
+Si la condición no incluye la clave de la tabla o de un índice, DynamoDB lee toda la tabla. En este caso, AWS cobra por todos los datos leídos.
 
-El [estado del servidor](status) muestra el tamaño, los índices y la capacidad de las tablas.
+Puede ver el tamaño, los índices y la capacidad de las tablas en el [estado del servidor](status).

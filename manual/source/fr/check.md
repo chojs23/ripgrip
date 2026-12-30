@@ -3,18 +3,17 @@
 where: Clic droit sur une source ou une base de données > Vérifier la base
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
-La vérification recherche les problèmes courants liés aux index et aux clés et crée le SQL pour les corriger.
+Vous pouvez rechercher les problèmes courants liés aux index et aux clés, et créer le SQL qui permet de les corriger.
 
 ![Deux clés étrangères sans index](checkup)
 
 | Liste | Problème |
 | --- | --- |
-| **Index manquants** | Une clé étrangère n’a pas d’index. Les suppressions et les jointures lisent donc toute la table |
-| **Index inutilisés** | L’index ralentit l’écriture, mais aucune requête ne l’utilise |
+| **Index manquants** | Une clé étrangère n’a pas d’index. Les suppressions et les jointures lisent toute la table |
+| **Index inutilisés** | Aucune requête n’utilise l’index. Il ne fait que ralentir l’écriture |
 | **Doublons** | Un autre index commence par les mêmes colonnes |
 | **Sans clé primaire** | La table n’a pas de clé qui identifie ses lignes |
 
-Sélectionnez une ligne et cliquez sur **Créer l’index…** ou **Supprimer l’index…**. ripgrip affiche le SQL avant de l’exécuter. Si vous cochez **Ne
-pas bloquer l’écriture**, les autres utilisateurs peuvent écrire dans la table pendant l’exécution de l’instruction.
+Sélectionnez un élément et cliquez sur **Créer l’index…** ou **Supprimer l’index…** pour afficher le SQL qui sera exécuté. Si vous cochez **Ne pas bloquer l’écriture**, les autres utilisateurs peuvent écrire dans la table pendant l’exécution de l’instruction.
 
-: Pour **Index inutilisés**, le serveur compte les utilisations à partir de la date affichée en haut à droite, par exemple « Depuis le 2026-12-01 ». MySQL, MariaDB et SQL Server recommencent à zéro après chaque redémarrage. Si la date est récente, la liste peut contenir des index dont vous avez besoin. Chaque réplica compte ses propres utilisations.
+: La liste **Index inutilisés** repose sur les statistiques d’utilisation du serveur. La date en haut à droite, par exemple « Depuis le 2026-12-01 », est celle à laquelle le serveur a commencé à compter. Si cette date est récente, la liste peut contenir des index nécessaires. Avec MySQL, MariaDB et SQL Server, les statistiques sont réinitialisées à chaque redémarrage du serveur. L’utilisation sur les réplicas est comptée séparément.

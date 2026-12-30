@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – ripgrip-Handbuch</title>
-<meta name="description" content="Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen. ripgrip gruppiert die Schlüssel nach den Doppelpunkten in ihren Namen, sodass user:ada im Ordner user liegt. Sie können die Schlüssel mit einem Muster wie user:* und nach dem Typ filtern.">
+<meta name="description" content="Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen. Die Schlüssel werden anhand der Doppelpunkte in ihren Namen in Ordnern gruppiert. So wird user:ada zum Beispiel im Ordner user angezeigt. Sie können die Schlüssel nach Typ und mit einem Muster wie user:* filtern.">
 <link rel="alternate" hreflang="en" href="../redis.html">
 <link rel="alternate" hreflang="es" href="../es/redis.html">
 <link rel="alternate" hreflang="fr" href="../fr/redis.html">
@@ -55,20 +55,21 @@
 <section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>Schlüssel anzeigen</h2>
-<p>Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen. ripgrip gruppiert die Schlüssel nach den Doppelpunkten in ihren Namen, sodass <code>user:ada</code> im Ordner <code>user</code> liegt. Sie können die Schlüssel mit einem Muster wie <code>user:*</code> und nach dem Typ filtern.</p>
+<p>Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen. Die Schlüssel werden anhand der Doppelpunkte in ihren Namen in Ordnern gruppiert. So wird <code>user:ada</code> zum Beispiel im Ordner <code>user</code> angezeigt. Sie können die Schlüssel nach Typ und mit einem Muster wie <code>user:*</code> filtern.</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Schlüssel, die mit „user“ beginnen, und die Felder eines Schlüssels" loading="lazy"></picture>
-<p>ripgrip liest die Schlüssel mit <code>SCAN</code> in kleinen Schritten und blockiert den Server nicht.</p></section>
+<p>Die Schlüssel werden mit dem Befehl <code>SCAN</code> in kleinen Schritten gelesen, damit andere Vorgänge auf dem Server nicht blockiert werden.</p></section>
 <section id="edit"><h2>Schlüssel bearbeiten</h2>
-<p>Mit den Schaltflächen über der Liste können Sie einen Schlüssel erstellen, seine Ablaufzeit ändern oder ihn löschen. Um einen Schlüssel umzubenennen oder zu duplizieren, klicken Sie mit der rechten Maustaste darauf. Die Ablaufzeit geben Sie im Format <code>90s</code>, <code>15m</code>, <code>2h</code> oder <code>7d</code> ein.</p>
-<p>Die Felder eines Hashs, die Member eines Sets und die Einträge einer Liste können Sie <a href="editing.html">wie die Zeilen einer Tabelle</a> bearbeiten.</p>
-<p class="note">Strings über 1 MiB können Sie nicht bearbeiten. Die Einträge eines Streams können Sie hinzufügen und löschen, aber nicht ändern.</p></section>
+<p>Mit den Schaltflächen über der Liste können Sie Schlüssel hinzufügen und löschen sowie ihre Ablaufzeit ändern. Geben Sie die Ablaufzeit im Format <code>90s</code>, <code>15m</code>, <code>2h</code> oder <code>7d</code> ein. Um einen Schlüssel umzubenennen oder zu kopieren, klicken Sie mit der rechten Maustaste darauf.</p>
+<p>Die Felder eines Hashs, die Member eines Sets und die Einträge einer Liste können Sie auf die gleiche Weise bearbeiten wie die <a href="editing.html">Zeilen einer Tabelle</a>.</p>
+<p class="note">Strings, die größer als 1 MiB sind, können nicht bearbeitet werden. Stream-Einträge können hinzugefügt und gelöscht, aber nicht geändert werden.</p></section>
 <section id="streams"><h2>Streams und Kanäle</h2>
-<p>Zu einem Stream zeigt ripgrip auch die Consumer-Gruppen an. Sie können Gruppen erstellen und ihre Position ändern. Ausstehende Einträge können Sie bestätigen oder an einen anderen Consumer übergeben.</p>
-<p>Um Kanäle zu abonnieren und Nachrichten zu senden, klicken Sie mit der rechten Maustaste auf die Datenquelle und wählen Sie <b>Kanäle anzeigen</b>.</p></section>
+<p>Wenn Sie einen Stream öffnen, werden auch seine Consumer-Gruppen angezeigt. Sie können Consumer-Gruppen erstellen und ihre Position ändern. Ausstehende Einträge können bestätigt oder an einen anderen Consumer übergeben werden.</p>
+<p>Um Kanäle zu abonnieren oder Nachrichten zu senden, klicken Sie mit der rechten Maustaste auf die Datenquelle und wählen Sie <b>Kanäle anzeigen</b> aus.</p></section>
 <section id="memory"><h2>Speicheranalyse</h2><aside><p>Rechtsklick auf eine Datenbank <i>›</i> Speicher analysieren</p></aside>
-<p>Die Analyse listet die größten Schlüssel auf und zeigt den belegten Speicher nach Namensmuster, Typ und Ablaufzeit an. Im Bild belegt der Schlüssel <code>jobs</code> 70 % des Speichers.</p>
+<p>Mit der Speicheranalyse finden Sie heraus, welche Schlüssel den meisten Speicher belegen. Aufgelistet werden die größten Schlüssel sowie der belegte Speicher nach Namensmuster, Typ und Ablaufzeit.</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="Der belegte Speicher nach Namensmuster" loading="lazy"></picture>
-<p class="note">Das Ergebnis ist eine Schätzung aus bis zu 100.000 Schlüsseln. Klicken Sie auf <b>Alle Schlüssel lesen</b>, um die übrigen einzubeziehen.</p></section>
+<p>In diesem Beispiel belegt der Schlüssel <code>jobs</code> 70 % des Speichers.</p>
+<p class="note">Das Ergebnis ist eine Schätzung auf der Grundlage von bis zu 100.000 Schlüsseln. Um auch die übrigen Schlüssel einzubeziehen, klicken Sie auf <b>Alle Schlüssel lesen</b>.</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>
 </body>

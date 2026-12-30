@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>デバッガー – ripgripマニュアル</title>
-<meta name="description" content="PL/pgSQLの関数、プロシージャ、トリガーを1行ずつ実行し、変数を確認できます。">
+<meta name="description" content="PL/pgSQLで記述された関数、プロシージャ、トリガーを1行ずつ実行し、変数の値を確認できます。">
 <link rel="alternate" hreflang="en" href="../debugger.html">
 <link rel="alternate" hreflang="de" href="../de/debugger.html">
 <link rel="alternate" hreflang="es" href="../es/debugger.html">
@@ -53,18 +53,18 @@
 </nav>
 <main id="main-text">
 <section><h1>デバッガー</h1>
-<p>PL/pgSQLの関数、プロシージャ、トリガーを1行ずつ実行し、変数を確認できます。</p></section>
+<p>PL/pgSQLで記述された関数、プロシージャ、トリガーを1行ずつ実行し、変数の値を確認できます。</p></section>
 <section id="prepare"><h2>前提条件</h2>
 <p class="for">PostgreSQL</p>
-<p>デバッガーは、サーバーの拡張機能<code>pldbgapi</code>を使用します。ほとんどのサーバーでは、インストールにスーパーユーザー権限が必要です。</p>
+<p>デバッガーを使用するには、サーバーに拡張機能<code>pldbgapi</code>がインストールされている必要があります。インストールするには、次のSQLを実行します。ほとんどのサーバーでは、スーパーユーザー権限が必要です。</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
-<p>この拡張機能は、PostgreSQLのほとんどのインストーラーに含まれています。クラウドデータベースの多くは対応していません。</p></section>
+<p>この拡張機能は、PostgreSQLのほとんどのインストーラーに含まれています。クラウドデータベースの多くでは使用できません。</p></section>
 <section id="debug"><h2>ルーチンのデバッグ</h2><aside><p>ルーチンを右クリック <i>›</i> デバッグ</p><p><kbd>F9</kbd></p></aside>
 <ol><li>行番号の横をクリックし、ブレークポイントを設定します。</li><li>ルーチンを呼び出すSQLを確認し、引数を入力します。トリガーの場合は、トリガーを起動するSQL文を入力します。</li><li><kbd>F9</kbd>キーを押します。</li></ol>
-<p>ルーチンは、最初のブレークポイントで停止します。下部には変数と呼び出し履歴があり、変数の値は変更できます。</p>
-<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>次の行に進む</td></tr><tr><td><kbd>F7</kbd></td><td>呼び出し先のルーチンに入る</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>ルーチンから出る</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>カーソル位置まで実行</td></tr><tr><td><kbd>F9</kbd></td><td>次のブレークポイントまで実行</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>停止</td></tr></tbody></table></div>
-<p><b>終了時に変更を元に戻す</b>にチェックを付けると、ルーチンが行ったすべての変更をロールバックします。</p>
-<p class="note">デバッガーは、レコード型の変数を表示しません。変更を元に戻すオプションがオンの場合、<code>COMMIT</code>を含むプロシージャは実行できません。</p></section>
+<p>最初のブレークポイントで実行が停止し、コードの下に変数と呼び出し履歴が表示されます。変数の値は変更できます。実行を続けるには、次のショートカットを使用します。</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>次の行に進む</td></tr><tr><td><kbd>F7</kbd></td><td>呼び出し先のルーチンに入る</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>現在のルーチンから出る</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>カーソル位置まで実行</td></tr><tr><td><kbd>F9</kbd></td><td>次のブレークポイントまで実行</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>停止</td></tr></tbody></table></div>
+<p><b>終了時に変更を元に戻す</b>にチェックを付けると、ルーチンが行ったすべての変更が、デバッグの終了時にロールバックされます。</p>
+<p class="note">レコード型の変数は表示されません。変更を元に戻すオプションを使用する場合、<code>COMMIT</code>を含むプロシージャは実行できません。</p></section>
 <footer><a href="safe-changes.html" rel="prev">変更の確認と取り消し</a><a href="tables.html" rel="next">テーブル</a></footer>
 </main>
 </body>

@@ -55,16 +55,19 @@
 <section><h1>Tables and schemas</h1>
 </section>
 <section id="modify"><h2>Modify a table</h2><aside><p>Right-click a table <i>›</i> Modify Table</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>The dialog has separate tabs for columns, indexes and foreign keys. At the bottom, you see the SQL for the changes. To create a table, right-click a schema and choose <b>New Table</b>. The same dialog opens.</p>
+<p>You can change the structure of a table without writing SQL. Make your changes on the tabs for columns, indexes and foreign keys. The SQL that will be run is displayed at the bottom.</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="A new column, and the statement that adds it" loading="lazy"></picture>
-<p>SQLite cannot change every part of an existing table. For such changes, ripgrip creates a new table, copies the rows and replaces the old table.</p></section>
+<p>To create a table, right-click a schema and select <b>New Table</b>. The same window opens as for modifying a table.</p>
+<p>In SQLite, some parts of an existing table cannot be changed. If you change one of them, ripgrip creates a new table, copies the data and replaces the old table with it.</p></section>
 <section id="drop"><h2>Rename, truncate and drop</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>ripgrip shows the SQL and asks before it runs. To drop several objects, select all of them first. ripgrip drops them in the order that the foreign keys require.</p></section>
+<p>When you rename, truncate or drop an object, a confirmation window with the SQL is displayed first.</p>
+<p>You can also select several objects and drop them together. They are dropped in the order that the foreign keys require.</p></section>
 <section id="routines"><h2>Views and routines</h2>
-<p><b>New View in Console</b> opens a console with a statement that creates a view. <b>Call in Console</b> creates a statement that calls the routine. ripgrip asks for the arguments when you run it.</p>
-<p>To change a view or routine, press <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> to open its DDL and choose <b>DDL to Console</b>. Then edit and run the statement.</p></section>
+<p>Views and routines are written as SQL in a console. Right-click them in the explorer to use the following commands:</p>
+<ul><li><b>New View in Console</b> inserts a statement that creates a view into a console.</li><li><b>Call in Console</b> inserts a statement that calls the routine into a console. You enter the arguments when you run it.</li></ul>
+<p>To change an existing view or routine, press <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> to open its DDL and select <b>DDL to Console</b>. Edit the SQL in the console and run it.</p></section>
 <section id="locks"><h2>Changes to large tables</h2>
-<p>ripgrip shows a <a href="safe-changes.html#risky">warning</a> before it runs a change that would block other users.</p></section>
+<p>When you change the structure of a large table, other users might not be able to use the table until the change is complete. A <a href="safe-changes.html#risky">warning</a> is displayed before such a change is run.</p></section>
 <footer><a href="test-data.html" rel="prev">Test data</a><a href="compare.html" rel="next">Compare</a></footer>
 </main>
 </body>

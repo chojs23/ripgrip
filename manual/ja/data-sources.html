@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>データソース – ripgripマニュアル</title>
-<meta name="description" content="データソースは、データベースへの接続設定を保存したものです。">
+<meta name="description" content="データソースには、アドレス、ユーザー、接続オプションなど、データベースへの接続に必要な情報が保存されます。データベースを使用するには、まずデータソースを追加する必要があります。">
 <link rel="alternate" hreflang="en" href="../data-sources.html">
 <link rel="alternate" hreflang="de" href="../de/data-sources.html">
 <link rel="alternate" hreflang="es" href="../es/data-sources.html">
@@ -53,38 +53,40 @@
 </nav>
 <main id="main-text">
 <section><h1>データソース</h1>
-<p>データソースは、データベースへの接続設定を保存したものです。</p>
+<p>データソースには、アドレス、ユーザー、接続オプションなど、データベースへの接続に必要な情報が保存されます。データベースを使用するには、まずデータソースを追加する必要があります。</p>
 <picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="データソースのウィンドウの「一般」ページ" loading="lazy"></picture></section>
 <section id="add-a-data-source"><h2>データソースの追加</h2><aside><p>ファイル <i>›</i> データソース</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<p><b>+</b>をクリックし、データベース種別を選択します。接続URLがある場合は、<b>URL</b>に貼り付けます。ほかの項目はripgripが入力します。JDBCのURLや<code>mongodb+srv</code>のURLも使用できます。</p>
-<p>ripgripは、パスワードをシステムのキーチェーンに保存します。macOSではキーチェーン、Windowsでは資格情報マネージャー、LinuxではGNOME KeyringまたはKWalletを使用します。<b>パスワードをシステムのキーチェーンに保存</b>をオフにすると、ripgripを起動するたびにパスワードの入力が必要になります。</p>
-<p>データソースごとに色を設定できます。色は、そのデータソースに属するすべての項目に付きます。たとえば、本番環境のデータベースを赤で区別できます。</p></section>
+<ol><li><b>+</b>をクリックし、データベースの種類を選択します。</li><li>接続情報を入力します。接続URLを<b>URL</b>に貼り付けると、ほかの項目が自動的に入力されます。JDBCのURLと<code>mongodb+srv</code>のURLも使用できます。</li><li><b>接続テスト</b>をクリックして接続を確認し、<b>OK</b>をクリックします。</li></ol>
+<p>パスワードは、OSのキーチェーンに保存されます。保存先は、macOSではキーチェーン、Windowsでは資格情報マネージャー、LinuxではGNOME KeyringまたはKWalletです。<b>パスワードをシステムのキーチェーンに保存</b>のチェックを外すと、ripgripを起動するたびにパスワードの入力が必要になります。</p>
+<p>データソースごとに色を設定できます。設定した色は、そのデータソースに属するすべての項目に表示されます。たとえば、本番環境のデータベースを赤にすると、テスト用のデータベースと区別できます。</p></section>
 <section id="ssh"><h2>SSHとTLS</h2>
-<p>別のサーバーを経由してデータベースに接続する場合は、経由するサーバーを<b>SSHサーバー</b>に入力します。ripgripは、<code>ssh</code>コマンドと同じキー、エージェント、<code>~/.ssh/config</code>を使用します。経由するサーバーは、既知のホストに登録されている必要があります。未登録の場合は、ターミナルから<code>ssh</code>で一度接続してください。</p>
+<p>別のサーバーを経由しないとデータベースに接続できない場合は、そのサーバーを<b>SSHサーバー</b>に入力します。接続には、<code>ssh</code>コマンドのキー、エージェント、<code>~/.ssh/config</code>ファイルが使用されます。SSHポートまたはローカルポートを空欄にすると、ポートは自動的に選択されます。</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="「SSH/TLS」ページ" loading="lazy"></picture>
-<p>SSHポートやローカルポートが空欄の場合は、ripgripがポートを選択します。</p>
-<p><b>TLS</b>では、暗号化モードと、サーバー証明書を検証するかどうかを設定します。CA証明書、クライアント証明書、クライアントキーも指定できます。パスフレーズ付きのクライアントキーには対応していません。</p></section>
+<p>接続できるのは、ホストキーが登録されているSSHサーバーだけです。ホストキーがまだ登録されていない場合は、ターミナルから<code>ssh</code>でサーバーに一度接続してください。</p>
+<p><b>TLS</b>では、暗号化モードと、サーバー証明書を検証するかどうかを選択します。必要に応じて、CA証明書、クライアント証明書、クライアントキーを指定します。パスフレーズ付きのクライアントキーには対応していません。</p></section>
 <section id="options"><h2>オプション</h2>
-<p>オプションは、データソースごとに設定します。</p>
+<p>「オプション」ページでは、データソースごとに次の項目を設定できます。</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="「オプション」ページ" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>オプション</th><th>説明</th></tr></thead><tbody><tr><td><b>読み取り専用</b></td><td>データや構造を変更するSQL文をすべてブロックします</td></tr><tr><td><b>変更前に確認</b></td><td>変更の内容を表示し、確認後に実行します</td></tr><tr><td><b>トランザクション</b></td><td>SQL文ごとにコミットするか、手動でコミットするかを設定します</td></tr><tr><td><b>接続タイムアウト</b></td><td>応答しないサーバーを待つ時間です</td></tr><tr><td><b>制限時間</b></td><td>設定した時間を超えたクエリを中止します。エクスポートとインポートには制限がありません</td></tr><tr><td><b>キープアライブ</b></td><td>ファイアウォールが接続を切断しないように、一定の間隔でクエリを送信します</td></tr><tr><td><b>自動切断</b></td><td>設定した時間使用されなかった接続を閉じます</td></tr><tr><td><b>タイムゾーン</b></td><td>時刻の表示に使用するタイムゾーンです</td></tr><tr><td><b>開始時のSQL</b></td><td>セッションの開始時に毎回実行するSQLです (例: <code>SET ROLE reader</code>)</td></tr></tbody></table></div>
-<p class="note">読み取り専用は、誤操作による変更を防ぎます。すべての変更をブロックするには、書き込み権限のないデータベースユーザーを使用してください。開始時のSQLは暗号化せずに保存するため、パスワードを入力しないでください。</p></section>
+<div class="table"><table><thead><tr><th>オプション</th><th>説明</th></tr></thead><tbody><tr><td><b>読み取り専用</b></td><td>データや構造を変更するSQL文をすべてブロックします</td></tr><tr><td><b>変更前に確認</b></td><td>変更を行うSQL文を表示し、実行する前に確認を求めます</td></tr><tr><td><b>トランザクション</b></td><td>SQL文ごとに自動でコミットするか、手動でコミットするかを指定します</td></tr><tr><td><b>接続タイムアウト</b></td><td>応答しないサーバーを待機する時間です</td></tr><tr><td><b>制限時間</b></td><td>この時間を超えたクエリは中止されます。エクスポートとインポートには適用されません</td></tr><tr><td><b>キープアライブ</b></td><td>ファイアウォールによって接続が切断されないように、一定の間隔でクエリを送信します</td></tr><tr><td><b>自動切断</b></td><td>この時間使用されなかった接続を閉じます</td></tr><tr><td><b>タイムゾーン</b></td><td>時刻の表示に使用するタイムゾーンです</td></tr><tr><td><b>開始時のSQL</b></td><td>各セッションの開始時に実行するSQLです (例: <code>SET ROLE reader</code>)</td></tr></tbody></table></div>
+<p class="note">読み取り専用オプションは、誤操作による変更を防ぐためのものです。変更を完全に防ぐには、書き込み権限のないデータベースユーザーで接続してください。開始時のSQLは暗号化されずに保存されるため、パスワードを入力しないでください。</p></section>
 <section id="several-databases-on-one-server"><h2>1つのサーバーにある複数のデータベース</h2>
-<p>PostgreSQLやSQL Serverのサーバーに複数のデータベースがある場合でも、必要なデータソースは1つです。表示するデータベースは、<a href="explorer.html#choose-schemas">エクスプローラー</a>で選択します。</p></section>
+<p>PostgreSQLまたはSQL Serverのサーバーに複数のデータベースがある場合も、追加するデータソースは1つだけです。エクスプローラーに表示する<a href="explorer.html#choose-schemas">データベースを選択</a>できます。</p></section>
 <section id="joined"><h2>複数のデータソースに対するクエリ</h2><aside><p>+ <i>›</i> 複数のデータソース</p></aside>
 <p class="for">SQLデータベース、読み取り専用</p>
-<p>この種類のデータソースは、ほかのデータソースからデータを読み取ります。1つのクエリで、複数のデータソースにあるテーブルを使用できます。</p>
+<p>異なるデータソースにあるテーブルのデータを、1つのクエリで取得できます。<b>+</b>をクリックして<b>複数のデータソース</b>を選択し、対象のデータソースを追加します。次に、作成したデータソースのコンソールでクエリを実行します。</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
 <span class="k">FROM</span> shop.customers c
   <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
 <picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="複数のデータソースをまとめた「all」と、2つのデータベースに対するクエリ" loading="lazy"></picture>
-<p>テーブル名の前にデータソース名を付けます。MySQLのデータソースでデータベースを指定していない場合は、<code>crm.db.table</code>の形式で入力します。</p>
-<p class="note">1つのテーブルだけに関する条件は、そのテーブルのサーバーが評価します。ripgripは、テーブルごとに最大2,000,000行を読み込み、DECIMAL型の値を浮動小数点数に変換します。</p></section>
+<p>テーブル名の前には、データソース名を入力します。MySQLのデータソースでデータベースを指定していない場合は、<code>crm.db.table</code>のようにデータベース名も入力します。</p>
+<p class="note">1つのテーブルだけに関する条件は、そのテーブルのサーバーで処理されます。各テーブルから読み取られるのは最大2,000,000行で、DECIMAL型の値は浮動小数点数に変換されます。</p></section>
 <section id="aws"><h2>AWSのデータベース</h2><aside><p>+ <i>›</i> AWSアカウント内を検索</p></aside>
-<p>AWSプロファイルと、検索するリージョンを選択します。見つかったRDS、Aurora、ElastiCache、DynamoDBのデータベースの一覧が開くので、追加するものにチェックを付けます。AWSからはパスワードとSSHサーバーの情報を取得できないため、手動で入力してください。</p></section>
+<p>AWSアカウントにあるRDS、Aurora、ElastiCache、DynamoDBのデータベースを検索し、データソースとして追加できます。</p>
+<ol><li>AWSプロファイルと、検索するリージョンを選択します。</li><li>一覧で、追加するデータベースを選択します。</li></ol>
+<p>パスワードとSSHサーバーの情報はAWSから取得できないため、手動で入力する必要があります。</p></section>
 <section id="folders-and-order"><h2>フォルダーと順序</h2>
-<p>フォルダーは、エクスプローラーの<b>+</b>ボタンから作成します。データソースをドラッグすると、フォルダーに移動したり、順序を変更したりできます。</p>
-<p>データソースをほかのユーザーと共有するには、データソースを選択して<kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>キーを押し、コピーしたテキストを相手に渡します。相手は、そのテキストを自分のエクスプローラーに貼り付けます。テキストにパスワードは含まれません。</p></section>
+<p>データソースは、フォルダーに分けて整理できます。エクスプローラーの<b>+</b>ボタンをクリックしてフォルダーを作成し、データソースをフォルダーにドラッグします。順序を変更するには、データソースを上または下にドラッグします。</p>
+<p>データソースの設定をほかのユーザーと共有するには、データソースを選択して<kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>キーを押します。コピーされたテキストを相手が自分のエクスプローラーに貼り付けると、同じデータソースが追加されます。パスワードはコピーされません。</p></section>
 <footer><a href="start.html" rel="prev">クイックスタート</a><a href="explorer.html" rel="next">データベースエクスプローラー</a></footer>
 </main>
 </body>

@@ -3,30 +3,31 @@
 ## Complétion
 key: editor.complete
 
-La liste de suggestions s’ouvre pendant que vous tapez. Sélectionnez une suggestion avec les touches fléchées ou avec {=ctrl-n} et {=ctrl-p}, puis
-appuyez sur {=enter} ou {=tab} pour l’insérer.
+Des suggestions s’affichent au cours de la saisie. Sélectionnez un élément avec les touches fléchées ou avec {=ctrl-n} et {=ctrl-p}, puis appuyez sur {=enter} ou {=tab} pour l’insérer.
 
 ![Des jointures suggérées après JOIN](completion)
 
-Outre les noms et les mots-clés, la liste contient :
+Outre les noms de tables, les noms de colonnes et les mots-clés, la complétion propose les éléments suivants :
 
-- des jointures complètes, d’après les clés étrangères
-- toutes les colonnes, après un alias et un point
-- une ligne complète, après `INSERT INTO customers`
-- les noms des bases de données, après `USE`
+- Des jointures complètes, d’après les clés étrangères
+- Après un alias et un point : toutes les colonnes
+- Après `INSERT INTO customers` : toutes les valeurs d’une ligne
+- Après `USE` : les noms des bases de données
 
 ## Modèles
 menu: Code > Modèles d’instructions
 
-Un modèle insère un fragment de SQL lorsque vous saisissez son nom. Par exemple, `sel` insère `SELECT * FROM`. Appuyez sur {=tab} pour passer à
-l’emplacement suivant.
+Les modèles vous permettent d’insérer du SQL que vous utilisez souvent en saisissant un nom court. Par exemple, saisissez `sel` et sélectionnez ce modèle dans la liste pour insérer `SELECT * FROM`. Si le modèle contient des emplacements à remplir, appuyez sur {=tab} pour passer au suivant.
 
 ![La liste des modèles](templates)
 
-Pour créer un modèle, sélectionnez le SQL et choisissez **Enregistrer comme modèle…** dans le menu **Code**. Les emplacements s’écrivent `${name}`.
-`${selected}` représente le texte sélectionné.
+Vous pouvez aussi créer vos propres modèles.
 
-Certains modèles se placent après un nom. `orders.from` devient `SELECT * FROM orders`, et `total.between` devient une condition sur `total`.
+1. Sélectionnez le SQL à utiliser comme modèle.
+2. Sélectionnez **Enregistrer comme modèle…** dans le menu **Code**.
+3. Écrivez les emplacements au format `${name}`. `${selected}` est remplacé par le texte sélectionné au moment où vous utilisez le modèle.
+
+Certains modèles se saisissent après le nom d’une table ou d’une colonne suivi d’un point. Par exemple, `orders.from` est remplacé par `SELECT * FROM orders`, et `total.between` par une condition sur la colonne `total`.
 
 | Après | Modèles |
 | --- | --- |
@@ -36,37 +37,45 @@ Certains modèles se placent après un nom. `orders.from` devient `SELECT * FROM
 ## Vérifications et corrections
 key: editor.changes editor.next-problem
 
-ripgrip souligne les problèmes tels que les noms inconnus, `= NULL` et `DELETE` sans `WHERE`. Il effectue 38 vérifications. Appuyez sur
-{editor.changes} pour afficher les corrections, ou sur {editor.next-problem} pour passer au problème suivant.
+Les problèmes détectés dans votre SQL sont soulignés. ripgrip effectue 38 vérifications, qui portent par exemple sur les noms inexistants, sur `= NULL` et sur `DELETE` sans `WHERE`.
+
+- Pour afficher les corrections disponibles, appuyez sur {editor.changes}.
+- Pour passer au problème suivant, appuyez sur {editor.next-problem}.
 
 ![Un nom erroné et la correction proposée](editor-fixes)
 
-Avec {editor.changes}, vous pouvez aussi remplacer `*` par toutes les colonnes, déplacer une sous-requête dans `WITH` et regrouper plusieurs
-conditions `OR` avec `IN`.
+Vous pouvez aussi appuyer sur {editor.changes} pour transformer du SQL qui ne contient aucun problème, par exemple :
 
-Vous pouvez désactiver chaque vérification dans **Réglages** > **Vérifications SQL**. Le panneau **Problèmes** répertorie les problèmes de l’onglet
-ouvert.
+- Remplacer `*` par les noms de toutes les colonnes
+- Déplacer une sous-requête dans `WITH`
+- Regrouper plusieurs conditions `OR` avec `IN`
+
+Vous pouvez désactiver chaque vérification séparément dans **Réglages** > **Vérifications SQL**. Le panneau **Problèmes** répertorie les problèmes de l’onglet ouvert.
 
 ## Informations et navigation
 key: editor.describe editor.definition
 
-Survolez un nom ou appuyez sur {editor.describe} pour afficher les colonnes d’une table, le type d’une colonne ou les arguments d’une fonction.
-{editor.definition} mène à la définition, et {editor.data} ouvre les données de la table.
+Placez le pointeur sur un nom pour afficher les colonnes d’une table, le type d’une colonne ou les arguments d’une fonction. Vous pouvez utiliser les raccourcis suivants pour le nom sous le curseur :
 
-{editor.next-usage} passe à l’occurrence suivante du nom. {editor.rename} renomme un alias, une colonne ou une table dans l’instruction, sans modifier
-la base de données.
+- {editor.describe} : afficher les informations
+- {editor.definition} : aller à la définition
+- {editor.data} : ouvrir les données de la table
+- {editor.next-usage} : aller à l’occurrence suivante du nom
+- {editor.rename} : renommer
 
-## Formatage du SQL
+Lorsque vous renommez un alias, une colonne ou une table, toutes ses occurrences dans l’instruction sont modifiées. Les noms dans la base de données restent inchangés.
+
+## Formater le SQL
 menu: Code > Formater le SQL
 key: editor.format
 
-Cette commande formate les instructions sélectionnées, ou tout le texte si vous n’avez rien sélectionné.
+Vous pouvez appliquer des sauts de ligne et des retraits uniformes à votre SQL. Si des instructions sont sélectionnées, seule la sélection est formatée. Sinon, tout le texte est formaté.
 
 ```sql
 select id,total from orders where status='paid' and total>100
 ```
 
-Résultat :
+Le SQL ci-dessus devient :
 
 ```sql
 SELECT id, total
@@ -76,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![La page Format SQL des réglages](settings-format)
 
-Le format se règle dans **Réglages** > **Format SQL**. La page contient 19 options et un exemple qui montre leur effet.
+Vous pouvez modifier le format dans **Réglages** > **Format SQL**. La page propose 19 options, et un exemple montre le résultat de vos réglages.
 
 ## Raccourcis d’édition
 
@@ -90,9 +99,10 @@ Le format se règle dans **Réglages** > **Format SQL**. La page contient 19 opt
 | {editor.columns} | Sélectionner en colonne |
 | {editor.extend} {editor.shrink} | Étendre ou réduire la sélection |
 | {editor.surround} | Entourer la sélection, par exemple avec `coalesce( )` ou `CASE` |
-| {paste-earlier} | Coller depuis l’historique du presse-papiers |
+| {paste-earlier} | Coller un texte copié précédemment |
 
 ## Scripts longs
 
-{editor.statements} affiche la liste des instructions du script, et {editor.next-statement} passe à l’instruction suivante. Pour replier une
-instruction, cliquez sur la flèche à côté de la ligne. Vous pouvez replier ensemble les lignes comprises entre `-- region` et `-- endregion`.
+Dans un script qui contient de nombreuses instructions, appuyez sur {editor.statements} pour ouvrir la liste des instructions. Pour passer à l’instruction suivante, appuyez sur {editor.next-statement}.
+
+Pour replier une instruction, cliquez sur la flèche à côté de la ligne. Les lignes comprises entre `-- region` et `-- endregion` peuvent être repliées ensemble.

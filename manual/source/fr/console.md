@@ -1,31 +1,33 @@
 # Console de requêtes
 
-Dans une console, vous écrivez et exécutez du SQL. Chaque console appartient à une source de données. ripgrip enregistre automatiquement le texte.
+Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement.
 
 ![Une console après l’exécution de trois instructions, dont une en erreur](console-ran)
 
-## Exécution des instructions
+## Exécuter des instructions
 menu: Exécuter > Exécuter ou envoyer
 key: run
 
-{run} exécute l’instruction sous le curseur ou le texte sélectionné. Un cadre vert entoure l’instruction que ripgrip va exécuter.
+Appuyez sur {run} pour exécuter l’instruction sous le curseur. Si du texte est sélectionné, seule la sélection est exécutée. Un cadre vert indique l’instruction qui sera exécutée.
 
-Après l’exécution, l’état apparaît devant l’instruction et la durée derrière. Si une instruction échoue, survolez l’icône d’état pour lire le message
-d’erreur. L’état et la durée disparaissent lorsque vous modifiez l’instruction.
+Après l’exécution, l’état s’affiche devant l’instruction, et la durée après celle-ci. En cas d’erreur, placez le pointeur sur l’icône d’état pour voir le message d’erreur. L’état et la durée disparaissent lorsque vous modifiez l’instruction.
 
-Si le curseur se trouve dans une sous-requête, ripgrip demande quelle partie exécuter.
+Si le curseur se trouve dans une sous-requête, vous pouvez choisir d’exécuter la sous-requête ou l’instruction entière.
 
 ![Le choix entre la sous-requête et l’instruction entière](console-choose)
 
-Pour toujours exécuter la même partie, ouvrez **Réglages** > **Éditeur SQL** et choisissez l’instruction entière, la requête la plus interne, le texte
-à partir du curseur ou le texte entier.
+Pour toujours exécuter la même partie, ouvrez **Réglages** > **Éditeur SQL** et sélectionnez l’une des options suivantes :
 
-Le bouton carré à côté de la flèche verte arrête une requête.
+- L’instruction entière sous le curseur
+- La requête la plus interne sous le curseur
+- Toutes les instructions, de celle sous le curseur jusqu’à la fin
+- Tout le texte
+
+Pour arrêter une requête en cours, cliquez sur le bouton carré à côté de la flèche verte.
 
 ## Résultats
 
-Le résultat de chaque requête s’ouvre dans un onglet sous la console. L’onglet porte le nom de la table. Pour lui donner un autre nom, écrivez un
-commentaire au-dessus de la requête.
+Les résultats des requêtes s’affichent dans des onglets sous la console. Par défaut, un onglet porte le nom de la table. Si vous écrivez un commentaire au-dessus de la requête, ce commentaire sert de nom.
 
 ```sql
 -- Meilleurs clients depuis juillet
@@ -35,52 +37,49 @@ commentaire au-dessus de la requête.
 > GROUP BY customer_id;|>
 ```
 
-Si vous exécutez de nouveau la requête, le nouveau résultat remplace l’ancien. Pour conserver un résultat, faites un clic droit sur son onglet et
-choisissez **Épingler l’onglet**. **Ouvrir dans un nouvel onglet** déplace le résultat dans un onglet séparé, et **Comparer avec…** le compare à un
-autre résultat.
+Si vous exécutez de nouveau la requête, le nouveau résultat remplace le précédent. Faites un clic droit sur l’onglet d’un résultat pour utiliser les commandes suivantes :
 
-Si la requête lit une seule table et que le résultat contient la clé primaire, vous pouvez [modifier](editing) les lignes.
+- **Épingler l’onglet** conserve le résultat lorsque vous exécutez de nouveau la requête.
+- **Ouvrir dans un nouvel onglet** déplace le résultat dans un onglet séparé.
+- **Comparer avec…** compare le résultat à un autre.
+
+Si le résultat provient d’une seule table et contient la clé primaire, vous pouvez y [modifier](editing) les données.
 
 ## Résultats sous les instructions
 menu: Exécuter > Résultats sous leur instruction
 
-Avec cette option, ripgrip affiche jusqu’à 10 lignes de chaque résultat sous l’instruction. Pour ouvrir un résultat dans le panneau, cliquez sur le
-bouton dans son coin.
+Si vous activez cette option, jusqu’à 10 lignes de chaque résultat s’affichent directement sous l’instruction. Pour afficher un résultat dans le panneau, cliquez sur le bouton situé dans son coin.
 
 ![Deux requêtes, chacune avec son résultat en dessous](console-below)
 
 ## Transactions
 
-Avec **Tx : auto**, ripgrip valide chaque instruction après son exécution. Avec **Tx : manuel**, vous validez la transaction avec le bouton en forme
-de coche et vous l’annulez avec la flèche située à côté. Si vous laissez une transaction ouverte, ripgrip affiche un rappel.
+Par défaut, l’option **Tx : auto** est sélectionnée et chaque instruction est validée après son exécution. Pour exécuter plusieurs instructions dans une même transaction, sélectionnez **Tx : manuel**. Vous pouvez alors valider la transaction avec le bouton en forme de coche et l’annuler avec le bouton en forme de flèche situé à côté.
+
+Si une transaction reste ouverte longtemps, une notification s’affiche. Si vous fermez une console alors qu’une transaction est ouverte, celle-ci est annulée.
 
 ## Session et schéma
 
-Sélectionnez le schéma par défaut dans la liste en haut à droite. `USE` et `SET search_path` le modifient aussi.
+Sélectionnez le schéma par défaut dans la liste en haut à droite. Les instructions `USE` et `SET search_path` modifient aussi le schéma par défaut.
 
-Pour utiliser la console avec une autre source de données ou avec la session d’une autre console, cliquez sur le nom de la source de données. Les
-consoles d’une même session partagent les tables temporaires et les transactions.
+Pour utiliser la console avec une autre source de données, cliquez sur le nom de la source de données. Vous pouvez également y sélectionner la session d’une autre console. Les consoles qui utilisent la même session partagent les tables temporaires et les transactions.
 
 ## Paramètres
 
-Si une requête contient `:name`, `?` ou `$1`, ripgrip demande les valeurs lorsque vous l’exécutez. Il remplit les champs avec les valeurs de la
-dernière exécution.
+Si une requête contient des paramètres tels que `:name`, `?` ou `$1`, une boîte de dialogue s’ouvre à l’exécution pour vous permettre de saisir les valeurs. Les champs sont préremplis avec les valeurs que vous avez déjà saisies.
 
 ![Deux paramètres et la requête avec leurs valeurs](console-parameters)
 
-ripgrip ajoute lui-même les guillemets. Pour saisir une expression telle que `now()`, cochez **SQL**. Si vous utilisez une autre notation, telle que
-`${name}`, ajoutez-en un exemple dans les réglages.
+Les guillemets sont ajoutés automatiquement, vous n’avez donc pas à les saisir. Pour saisir une expression SQL telle que `now()`, cochez **SQL**. Pour utiliser des paramètres dans un autre format, tel que `${name}`, ajoutez un exemple de ce format dans les réglages.
 
 ## Historique
 menu: Exécuter > Historique des requêtes
 key: history
 
-L’historique contient les requêtes que vous avez exécutées sur la source de données, les plus récentes en premier. Appuyez sur {=enter} pour insérer
-une requête dans la console.
+L’historique répertorie les requêtes que vous avez exécutées sur une source de données, en commençant par la plus récente. Sélectionnez une requête et appuyez sur {=enter} pour l’insérer dans la console.
 
 ![Les requêtes précédentes et un aperçu de la requête sélectionnée](console-history)
 
 ## Sortie
 
-L’onglet **Sortie** répertorie les instructions exécutées avec leur durée, le nombre de lignes et les messages du serveur. Pour voir les requêtes que
-ripgrip envoie lui-même, ouvrez **Journal SQL** dans le menu **Exécuter**.
+L’onglet **Sortie** affiche les instructions exécutées, avec leur durée, le nombre de lignes et les messages du serveur. Pour voir les requêtes que ripgrip exécute en interne, sélectionnez **Journal SQL** dans le menu **Exécuter**.
