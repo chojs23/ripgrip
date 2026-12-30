@@ -10,7 +10,7 @@ use std::{
 
 use gpui_kit::{App, Context, SharedString, Task, Window, component::input::Rope, prelude::*};
 use ripgrip_db::{
-    Console, Ended, SavedTab, Store,
+    Console, Ended, SavedTab, Store, TabContent,
     text_search::{FoundLine, TextSearch},
 };
 
@@ -149,7 +149,9 @@ impl MainWindow {
     ) {
         let wanted = match script {
             Script::Console(console) => self.wanted(&Action::OpenConsole(console.clone()), cx),
-            Script::File(path) => self.wanted_file(path.clone(), cx),
+            Script::File(path) => {
+                self.source_of_files(cx).map(|source| SavedTab::new(&source, TabContent::File(path.clone())))
+            }
         };
         if let Some(wanted) = wanted {
             self.open_at(&wanted, move |editor, cx| editor.show_place(place.clone(), cx), window, cx);

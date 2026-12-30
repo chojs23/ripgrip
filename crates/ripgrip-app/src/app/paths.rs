@@ -205,7 +205,7 @@ impl MainWindow {
 
     pub(super) fn path_of_text(&self, saved: &SavedTab, cx: &App) -> Option<PathBuf> {
         match &saved.content {
-            TabContent::File(path) => Some(path.clone()),
+            TabContent::File(path) | TabContent::Csv { path, .. } => Some(path.clone()),
             TabContent::Console(name) => {
                 let workspace = self.workspace.read(cx);
                 Some(workspace.store.console_path(workspace.console(saved.source, name)?))
@@ -251,7 +251,7 @@ impl MainWindow {
         let kept = self.workspace.read(cx).store.move_versions(&moved);
         self.show(kept, cx);
         let change = move |tab: &mut SavedTab| {
-            if let TabContent::File(path) = &mut tab.content
+            if let TabContent::File(path) | TabContent::Csv { path, .. } = &mut tab.content
                 && let Some(to) = moved(path)
             {
                 *path = to;
@@ -328,8 +328,19 @@ impl MainWindow {
                 });
             }
             for tab in app.tabs.iter() {
-                if let Tab::Waiting(tab) = tab {
-                    tab.update(cx, |tab, _| change(&mut tab.saved));
+                match tab {
+                    Tab::Waiting(tab) => tab.update(cx, |tab, _| change(&mut tab.saved)),
+                    Tab::Csv(tab) => {
+                        let old = tab.read(cx).content();
+                        let mut saved = SavedTab::new(&tab.read(cx).source, old.clone());
+                        change(&mut saved);
+                        if let TabContent::Csv { path, .. } = saved.content.clone()
+                            && saved.content != old
+                        {
+                            tab.update(cx, |tab, cx| tab.follow_name(path, cx));
+                        }
+                    }
+                    _ => {}
                 }
             }
             app.tabs.change_closed(&change);

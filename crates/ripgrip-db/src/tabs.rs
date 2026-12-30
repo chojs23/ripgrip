@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    DataSource, DbObject, Result, Store,
+    CsvStyle, DataSource, DbObject, Result, Store,
     diagram::Scope,
     store::{read_optional, write_quickly},
 };
@@ -94,6 +94,13 @@ pub enum TabContent {
     /// The name of a console.
     Console(String),
     File(PathBuf),
+    /// A file with separated values, as a table.
+    Csv {
+        path: PathBuf,
+        /// How to read it, if the user has chosen that.
+        #[serde(default)]
+        style: Option<CsvStyle>,
+    },
     Table {
         schema: String,
         table: String,
@@ -132,6 +139,7 @@ impl SavedTab {
             }
             // The user can let a file run on another data source, and it is still the same file.
             (TabContent::File(path), TabContent::File(other)) => return path == other,
+            (TabContent::Csv { path, .. }, TabContent::Csv { path: other, .. }) => return path == other,
             // A console can move to another database of its server.
             (TabContent::Console(name), TabContent::Console(other_name)) => {
                 return (self.source, name) == (other.source, other_name);

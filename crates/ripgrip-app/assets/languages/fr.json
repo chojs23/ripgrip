@@ -1675,7 +1675,11 @@
     "There already is a column with the name {name}": "Une colonne nommée {name} existe déjà",
     "There already is a virtual view with the name {name}": "Une vue virtuelle nommée {name} existe déjà",
     "A virtual view has a single statement": "Une vue virtuelle ne contient qu'une seule instruction",
-    "The expression cannot be used: {problem}": "L'expression ne peut pas être utilisée : {problem}"
+    "The expression cannot be used: {problem}": "L'expression ne peut pas être utilisée : {problem}",
+    "Edit as Text": "Modifier comme texte",
+    "Edit as Table": "Modifier comme tableau",
+    "Column {number}": "Colonne {number}",
+    "The file is too large to edit as a table, which takes up to 100 MB": "Le fichier est trop volumineux pour être modifié comme tableau (100 Mo au maximum)"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

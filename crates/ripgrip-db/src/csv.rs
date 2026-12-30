@@ -54,17 +54,21 @@ impl CsvFormat {
                 others.find(|encoding| !encoding.decode_without_bom_handling(&sample).1).unwrap_or(WINDOWS_1252)
             }
         };
-        let (text, ..) = encoding.decode(&sample);
-        let first = text.lines().next().unwrap_or_default();
-        let count = |delimiter: &u8| first.bytes().filter(|byte| byte == delimiter).count();
-        // The first one wins a tie, and `max_by_key` takes the last.
-        let delimiter = DELIMITERS.into_iter().rev().max_by_key(count).unwrap_or(b',');
+        let delimiter = delimiter_of(&encoding.decode(&sample).0);
         Ok(Self { delimiter, quote: b'"', null: String::new(), encoding, has_header: true })
     }
 }
 
-pub struct Reader {
-    input: Box<dyn BufRead + Send>,
+/// The delimiter that the first line has most of.
+pub(crate) fn delimiter_of(text: &str) -> u8 {
+    let first = text.lines().next().unwrap_or_default();
+    let count = |delimiter: &u8| first.bytes().filter(|byte| byte == delimiter).count();
+    // The first one wins a tie, and `max_by_key` takes the last.
+    DELIMITERS.into_iter().rev().max_by_key(count).unwrap_or(b',')
+}
+
+pub struct Reader<R = Box<dyn BufRead + Send>> {
+    pub(crate) input: R,
     format: CsvFormat,
     /// Counts from 1.
     line: usize,
@@ -91,6 +95,13 @@ pub(crate) fn decoded(path: &Path, encoding: &'static Encoding) -> Result<Box<dy
 impl Reader {
     pub fn open(path: &Path, format: CsvFormat) -> Result<Self> {
         let input = decoded(path, format.encoding)?;
+        Self::new(input, format)
+    }
+}
+
+impl<R: BufRead> Reader<R> {
+    /// The input is UTF-8 already, whatever the format says.
+    pub(crate) fn new(input: R, format: CsvFormat) -> Result<Self> {
         let mut reader = Self { input, format, line: 1, width: None, header: None };
         if reader.format.has_header {
             reader.header = reader.read()?.map(|(_, record)| record);

@@ -100,7 +100,7 @@ impl Windows {
         let windows = cx.try_global::<Self>().into_iter().flat_map(|windows| &windows.list);
         let tabs = windows.flat_map(|window| window.saved.layout.tabs());
         let files = tabs.into_iter().filter_map(|tab| match &tab.content {
-            TabContent::File(path) => Some(path.clone()),
+            TabContent::File(path) | TabContent::Csv { path, .. } => Some(path.clone()),
             _ => None,
         });
         files.collect()

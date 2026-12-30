@@ -1675,7 +1675,11 @@
     "There already is a column with the name {name}": "이름이 {name}인 컬럼이 이미 있습니다",
     "There already is a virtual view with the name {name}": "이름이 {name}인 가상 뷰가 이미 있습니다",
     "A virtual view has a single statement": "가상 뷰에는 SQL 문을 하나만 쓸 수 있습니다",
-    "The expression cannot be used: {problem}": "이 식은 쓸 수 없습니다: {problem}"
+    "The expression cannot be used: {problem}": "이 식은 쓸 수 없습니다: {problem}",
+    "Edit as Text": "텍스트로 편집",
+    "Edit as Table": "표로 편집",
+    "Column {number}": "컬럼 {number}",
+    "The file is too large to edit as a table, which takes up to 100 MB": "표로 편집하기에는 파일이 너무 큽니다 (최대 100 MB)"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

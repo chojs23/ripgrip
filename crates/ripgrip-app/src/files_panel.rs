@@ -22,7 +22,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use ripgrip_db::{Ended, Panel, Store};
+use ripgrip_db::{Ended, Panel, Store, csv_table::is_csv};
 
 use crate::{
     action::Action,
@@ -45,6 +45,8 @@ enum Key {
     Unfold,
     Fold,
     Open,
+    /// As a table instead of a text, or the other way around.
+    OpenOther,
     NewFile,
     NewFolder,
     Find,
@@ -264,6 +266,7 @@ impl FilesPanel {
         match key {
             Key::Open if line.open.is_some() => self.toggle(&path, cx),
             Key::Open => cx.emit(Action::OpenFile(path)),
+            Key::OpenOther => cx.emit(Action::EditFile { as_table: !is_csv(&path), path }),
             Key::Find => cx.emit(Action::FindInFolder(path)),
             Key::Compare => cx.emit(Action::CompareFile(path)),
             Key::Versions => cx.emit(Action::ShowVersions(path)),
@@ -434,6 +437,7 @@ impl FilesPanel {
                 if line.problem.is_some() {
                     return menu;
                 }
+                let other = if is_csv(&line.path) { tr!("Edit as Text") } else { tr!("Edit as Table") };
                 let menu = match line.open {
                     Some(_) => menu
                         .item(item(tr!("New SQL File…"), Key::NewFile))
@@ -442,6 +446,7 @@ impl FilesPanel {
                         .item(item(tr!("Find in Folder…"), Key::Find)),
                     None => menu
                         .item(item(tr!("Open"), Key::Open))
+                        .item(item(other, Key::OpenOther))
                         .item(item(tr!("Compare With…"), Key::Compare))
                         .item(item(tr!("Earlier Versions…"), Key::Versions)),
                 };

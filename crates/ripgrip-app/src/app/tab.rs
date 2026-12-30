@@ -15,6 +15,7 @@ use crate::{
     compare_tab::CompareTab,
     console::ConsoleTab,
     console_view::ConsoleView,
+    csv_tab::CsvTab,
     data_search_tab::DataSearchTab,
     ddl_tab::DdlTab,
     debug_tab::DebugTab,
@@ -38,6 +39,7 @@ use crate::{
 pub enum Tab {
     Console(Entity<ConsoleView>),
     Table(Entity<TableTab>),
+    Csv(Entity<CsvTab>),
     /// A result that was taken out of its console.
     Result(Entity<ResultTab>),
     Ddl(Entity<DdlTab>),
@@ -63,6 +65,7 @@ macro_rules! with_view {
         match $tab {
             Tab::Console($view) => $result,
             Tab::Table($view) => $result,
+            Tab::Csv($view) => $result,
             Tab::Result($view) => $result,
             Tab::Ddl($view) => $result,
             Tab::Compare($view) => $result,
@@ -119,6 +122,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).console.read(cx).source(),
             Tab::Table(tab) => &tab.read(cx).source,
+            Tab::Csv(tab) => &tab.read(cx).source,
             Tab::Result(tab) => &tab.read(cx).source,
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
@@ -142,6 +146,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).console.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
+            Tab::Csv(tab) => tab.read(cx).unsaved(cx),
             Tab::Result(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
             Tab::Ddl(tab) => tab.read(cx).unsaved(),
@@ -191,6 +196,7 @@ impl Tab {
         let content = match self {
             Tab::Console(tab) => return Some(tab.read(cx).console.read(cx).to_save()),
             Tab::Table(tab) => tab.read(cx).content(),
+            Tab::Csv(tab) => tab.read(cx).content(),
             Tab::Ddl(tab) => TabContent::Ddl(tab.read(cx).object.clone()),
             Tab::Diagram(tab) => TabContent::Diagram(tab.read(cx).scope.clone()),
             Tab::Redis(_) => TabContent::Keys,
@@ -233,7 +239,10 @@ impl Tab {
     }
 
     pub fn is_unsaved_file(&self, cx: &App) -> bool {
-        self.console(cx).is_some_and(|console| console.read(cx).is_unsaved_file())
+        match self {
+            Tab::Csv(tab) => tab.read(cx).has_changes(cx),
+            _ => self.console(cx).is_some_and(|console| console.read(cx).is_unsaved_file()),
+        }
     }
 
     pub fn icon(&self, cx: &App) -> IconName {
@@ -310,7 +319,8 @@ impl Tab {
             Tab::Memory(tab) => Some(tab.read(cx).journal()),
             Tab::Search(tab) => tab.read(cx).journal.clone(),
             Tab::Debug(tab) => Some(tab.read(cx).journal.clone()),
-            Tab::Ddl(_)
+            Tab::Csv(_)
+            | Tab::Ddl(_)
             | Tab::Compare(_)
             | Tab::CompareRows(_)
             | Tab::CompareResults(_)
@@ -349,6 +359,7 @@ pub fn icon(content: &TabContent) -> IconName {
     match content {
         TabContent::Console(_) => IconName::SquareTerminal,
         TabContent::File(_) => IconName::FileText,
+        TabContent::Csv { .. } => IconName::FileSpreadsheet,
         TabContent::Table { .. } => IconName::Table,
         TabContent::VirtualView { .. } => IconName::ScanEye,
         TabContent::Ddl(_) => IconName::FileCode,
@@ -369,7 +380,7 @@ pub fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
     };
     match content {
         TabContent::Console(name) => with_source(name.clone(), source),
-        TabContent::File(path) => {
+        TabContent::File(path) | TabContent::Csv { path, .. } => {
             let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
             let folder = path.parent().and_then(|folder| folder.file_name());
             let long = folder.map_or(name.clone(), |folder| format!("{}/{name}", folder.to_string_lossy()));

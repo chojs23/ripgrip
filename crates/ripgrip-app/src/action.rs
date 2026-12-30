@@ -91,6 +91,11 @@ pub enum Action {
     OpenAgain(SavedTab),
     OpenBookmark(Bookmark),
     OpenFile(PathBuf),
+    /// Shows a file with separated values as a table, or as the text that it is.
+    EditFile {
+        path: PathBuf,
+        as_table: bool,
+    },
     FindInFolder(PathBuf),
     CompareFile(PathBuf),
     /// Shows the earlier versions of a file.

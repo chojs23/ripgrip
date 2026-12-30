@@ -20,6 +20,7 @@ use crate::{
     checkup_tab::CheckupTab,
     console::{ConsoleTab, Document, Edited},
     console_view::ConsoleView,
+    csv_tab::CsvTab,
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
     files::SqlFile,
@@ -148,7 +149,7 @@ impl MainWindow {
     }
 
     /// Opens what is saved. It waits if its table is not known yet.
-    fn build(&mut self, saved: &SavedTab, window: &mut Window, cx: &mut Context<Self>) -> Result<Tab> {
+    pub(super) fn build(&mut self, saved: &SavedTab, window: &mut Window, cx: &mut Context<Self>) -> Result<Tab> {
         // Two texts for the same file would overwrite each other.
         let mut consoles = self.tabs.consoles(cx).into_iter();
         if let Some(open) = consoles.find(|console| console.read(cx).to_save().is_same_as(saved)) {
@@ -183,6 +184,11 @@ impl MainWindow {
             TabContent::File(path) => {
                 let (file, text) = SqlFile::open(path.clone())?;
                 self.new_document(source, Document::File(file), text, window, cx)
+            }
+            TabContent::Csv { path, style } => {
+                let (path, style) = (path.clone(), style.clone());
+                let tab = cx.new(|cx| CsvTab::new(&workspace, source, path, style, window, cx));
+                Tab::Csv(self.follow(tab, window, cx))
             }
             TabContent::Table { schema, table, filter, order } => {
                 let Some(info) = workspace.read(cx).table(source.id, schema, table).cloned() else {

@@ -28,6 +28,7 @@ mod console_session;
 mod console_view;
 mod copy_dialog;
 mod csv_styles_dialog;
+mod csv_tab;
 mod data_search_tab;
 mod data_view;
 mod ddl_tab;

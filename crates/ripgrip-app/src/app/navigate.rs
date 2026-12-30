@@ -43,7 +43,9 @@ impl MainWindow {
             let schema = match &saved.content {
                 TabContent::Table { schema, .. } | TabContent::VirtualView { schema, .. } => schema.clone(),
                 TabContent::Ddl(object) => object.schema.clone(),
-                TabContent::File(path) => path.parent().map(|path| path.display().to_string()).unwrap_or_default(),
+                TabContent::File(path) | TabContent::Csv { path, .. } => {
+                    path.parent().map(|path| path.display().to_string()).unwrap_or_default()
+                }
                 _ => String::new(),
             };
             Some(Thing {
@@ -68,7 +70,7 @@ impl MainWindow {
             |schema: &str, table: &str| workspace.catalog(id).is_none() || workspace.table(id, schema, table).is_some();
         match &saved.content {
             TabContent::Console(name) => workspace.console(saved.source, name).is_some(),
-            TabContent::File(path) => path.exists(),
+            TabContent::File(path) | TabContent::Csv { path, .. } => path.exists(),
             TabContent::Table { schema, table, .. } => is_table(schema, table),
             TabContent::VirtualView { schema, name } => {
                 workspace.catalog(id).is_none() || workspace.virtual_view(id, schema, name).is_some()
@@ -159,7 +161,8 @@ impl MainWindow {
 
     /// Shows in the explorer what a tab is about, or the table at the caret of its SQL.
     pub(super) fn select_in_explorer(&self, tab: &Tab, at_caret: bool, cx: &mut Context<Self>) {
-        if let Some(TabContent::File(path)) = tab.saved(cx).filter(|_| !at_caret).map(|saved| saved.content)
+        if let Some(TabContent::File(path) | TabContent::Csv { path, .. }) =
+            tab.saved(cx).filter(|_| !at_caret).map(|saved| saved.content)
             && self.files.update(cx, |files, cx| files.reveal(&path, cx))
         {
             return self.go_to_panel(Panel::Files, None, cx);
@@ -183,6 +186,7 @@ impl MainWindow {
             Some(TabContent::Diagram(DiagramScope::Schema(schema))) => Spot::Schema(schema),
             Some(
                 TabContent::File(_)
+                | TabContent::Csv { .. }
                 | TabContent::Keys
                 | TabContent::Channels
                 | TabContent::Status

@@ -13,6 +13,7 @@ use ripgrip_db::{
     compare_rows::{RowDifference, RowDifferences},
     complete::identifier,
     condition,
+    csv_table::{self, CsvRow},
     document::attribute,
     edit::{self, EditTarget, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey},
     key_edit::{KeyChange, KeyEdit},
@@ -38,6 +39,8 @@ pub enum Destination {
     Table(EditTarget),
     /// A value of Redis.
     Key(Vec<u8>, KeyKind),
+    /// A file with separated values.
+    File,
 }
 
 impl Destination {
@@ -204,7 +207,7 @@ impl GridModel for TableData {
         Some(known.map(|(_, color)| color.color))
     }
     fn takes_null(&self) -> bool {
-        !matches!(self.target, Some(Destination::Key(..)))
+        !matches!(self.target, Some(Destination::Key(..) | Destination::File))
     }
     fn has_defaults(&self) -> bool {
         self.has_types()
@@ -340,6 +343,13 @@ impl TableData {
         let info = result.columns.iter().enumerate().map(|column| Some(info(column))).collect();
         let target = can_edit.then(|| Destination::Key(key.to_vec(), kind));
         Self { result, info, arrangement, target, ..Self::default() }.loaded()
+    }
+
+    /// The rows of a file with separated values.
+    pub fn of_file(result: ResultSet, arrangement: Arrangement) -> Self {
+        let info = |column: &Column| Some(ColumnInfo { name: column.name.clone(), ..ColumnInfo::default() });
+        let info = result.columns.iter().map(info).collect();
+        Self { result, info, arrangement, target: Some(Destination::File), ..Self::default() }.loaded()
     }
 
     /// Shows the differences as edits that make the table like the other one.
@@ -628,6 +638,7 @@ impl TableData {
                 edit::read_typed_cell(to.engine, text, info, old)
             }
             None => Value::parse(text, info.kind),
+            Some(Destination::File) => csv_table::cell(text.to_owned(), info),
             Some(_) => edit::read_cell(text, info, old),
         };
         self.set(row, column, value);
@@ -735,7 +746,8 @@ impl TableData {
     /// Adds an empty row at the end, and returns its place in the grid.
     pub fn add_row(&mut self) -> usize {
         let count = self.result.columns.len();
-        self.push(vec![Value::Null; count], vec![Edit::None; count])
+        let empty = if self.is_of_file() { Value::Text(String::new()) } else { Value::Null };
+        self.push(vec![empty; count], vec![Edit::None; count])
     }
 
     /// Adds a copy of a row at the end. A copied key could never be saved, so the
@@ -809,6 +821,7 @@ impl TableData {
             return Err(tr!("These rows are out of date. Reload them first.").into());
         }
         if !self.has_types()
+            && !self.is_of_file()
             && let Some(problem) = self.misfit()
         {
             return Err(problem);
@@ -816,7 +829,7 @@ impl TableData {
         let target = match &self.target {
             Some(Destination::Table(target)) => target,
             Some(Destination::Key(..)) => return self.key_edit().map_or_else(|| Ok(Vec::new()), |edit| edit.to_text()),
-            None => return Ok(Vec::new()),
+            Some(Destination::File) | None => return Ok(Vec::new()),
         };
         let key = |row: &EditRow| self.key_of(target.engine, row);
         let cells = |row: &EditRow| -> Result<Vec<(String, NewValue)>, String> {
@@ -897,6 +910,27 @@ impl TableData {
                 (row.edits[*column], row.values[*column]) = (Edit::None, now.clone());
             }
         }
+    }
+
+    fn is_of_file(&self) -> bool {
+        self.target == Some(Destination::File)
+    }
+
+    pub fn has_file_changes(&self) -> bool {
+        self.is_of_file() && self.has_changes()
+    }
+
+    /// The rows for their file, in the order that they have there.
+    pub fn file_rows(&self) -> Vec<CsvRow> {
+        let kept = self.rows.iter().filter(|row| !row.deleted);
+        let rows = kept.map(|row| {
+            let cells = row.values.iter().zip(&row.edits);
+            let cells = cells.map(|(value, edit)| (*edit != Edit::None).then(|| value.display().unwrap_or_default()));
+            // Most rows are as they were.
+            let cells = if row.is_changed() { cells.collect() } else { Vec::new() };
+            CsvRow { loaded: row.loaded, cells }
+        });
+        rows.collect()
     }
 
     /// The edits of a value of Redis.

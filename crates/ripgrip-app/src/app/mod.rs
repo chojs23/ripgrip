@@ -27,7 +27,14 @@ mod virtual_objects;
 mod waiting;
 mod windows;
 
-use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeSet,
+    mem,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, EntityId, FocusHandle, FontWeight, Menu,
@@ -47,6 +54,7 @@ use ripgrip_db::{
     ObjectKind, Outcome, Panel, PanelLayout, RunScope, SavedTab, SecretStore, Settings, SourceChange, SourceStep,
     Store, TabContent, Table, TableKind, WindowState,
     change::Item,
+    csv_table::is_csv,
     export::{FileFormat, Format},
     export_tables::TablesExport,
     related::ChosenRows,
@@ -88,6 +96,7 @@ use crate::{
     console_session::Sessions,
     copy_dialog::CopyForm,
     csv_styles_dialog::CsvStylesDialog,
+    csv_tab::CsvTab,
     data_search_tab::{DataSearchTab, SearchScope},
     data_view,
     debug_tab::{Debug, DebugTab},
@@ -650,6 +659,7 @@ impl MainWindow {
                 }
             }
             Action::OpenFile(path) => self.open_file(path.clone(), window, cx),
+            Action::EditFile { path, as_table } => self.edit_file(path, *as_table, window, cx),
             Action::FindInFolder(folder) => {
                 self.find_in_files(Some(Within::Folder(folder.clone())), false, window, cx);
             }
@@ -1398,6 +1408,7 @@ impl MainWindow {
                 match tab {
                     Tab::Table(tab) => tab.update(cx, |tab, cx| tab.rows_changed(window, cx)),
                     Tab::Redis(tab) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
+                    Tab::Csv(tab) => tab.update(cx, |tab, cx| tab.follow_file(cx)),
                     _ => {}
                 }
             }
@@ -1532,22 +1543,57 @@ impl MainWindow {
     // Files
     // ------------------------------------------------------------------------
 
+    /// Opens a file as the text or the table that it is, unless there is a tab for it already.
     pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(wanted) = self.wanted_file(path, cx)
-            && self.open(wanted, window, cx)
-        {
+        let is_table = is_csv(&path);
+        let Some(source) = self.source_of_files(cx) else { return };
+        let ways = [is_table, !is_table].map(|as_table| SavedTab::new(&source, file_content(&path, as_table)));
+        let wanted = ways.iter().find(|way| self.find_open(way, cx).is_some()).unwrap_or(&ways[0]);
+        self.open_file_tab(wanted.clone(), window, cx);
+    }
+
+    fn open_text(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(source) = self.source_of_files(cx) {
+            self.open_file_tab(SavedTab::new(&source, TabContent::File(path)), window, cx);
+        }
+    }
+
+    fn open_file_tab(&mut self, wanted: SavedTab, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open(wanted, window, cx) {
             self.follow_files(window, cx);
         }
     }
 
-    /// A tab for a file, which needs a database to run on.
-    fn wanted_file(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Option<SavedTab> {
-        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
-        let wanted = source.map(|source| SavedTab::new(source, TabContent::File(path)));
-        if wanted.is_none() {
+    /// Shows a file as a table or as a text, in place of the tab that shows it the other way.
+    fn edit_file(&mut self, path: &Path, as_table: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.source_of_files(cx) else { return };
+        let wanted = SavedTab::new(&source, file_content(path, as_table));
+        let other = SavedTab::new(&source, file_content(path, !as_table));
+        let Some(other) = self.find_open(&other, cx).filter(|_| self.find_open(&wanted, cx).is_none()) else {
+            return self.open_file_tab(wanted, window, cx);
+        };
+        if let Some(lost) = other.unsaved(cx) {
+            return self.show(Err(DbError::query(lost)), cx);
+        }
+        match self.build(&SavedTab::new(other.source(cx), wanted.content), window, cx) {
+            Ok(view) => {
+                let id = view.id();
+                if let Some(tab) = self.tabs.tab_mut(other.id()) {
+                    tab.view = view;
+                }
+                self.activate(id, window, cx);
+            }
+            Err(error) => self.show(Err(error), cx),
+        }
+    }
+
+    /// The text of a file needs a database to run on.
+    fn source_of_files(&mut self, cx: &mut Context<Self>) -> Option<DataSource> {
+        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id)).cloned();
+        if source.is_none() {
             self.show(Err(DbError::query(tr!("Add a data source first"))), cx);
         }
-        wanted
+        source
     }
 
     /// Shows what other programs have written to the open files.
@@ -1555,6 +1601,14 @@ impl MainWindow {
         for console in self.tabs.consoles(cx) {
             console.update(cx, |console, cx| console.follow_file(window, cx));
         }
+        for tab in self.csv_tabs() {
+            tab.update(cx, |tab, cx| tab.follow_file(cx));
+        }
+    }
+
+    fn csv_tabs(&self) -> Vec<Entity<CsvTab>> {
+        let tabs = self.tabs.iter().filter_map(|tab| if let Tab::Csv(tab) = tab { Some(tab.clone()) } else { None });
+        tabs.collect()
     }
 
     // ------------------------------------------------------------------------
@@ -1571,6 +1625,11 @@ impl MainWindow {
         for console in self.tabs.consoles(cx) {
             if console.read(cx).is_unsaved_file() {
                 console.update(cx, |console, cx| console.keep_version(Ended::Edited, cx));
+            }
+        }
+        for tab in self.csv_tabs() {
+            if tab.read(cx).has_changes(cx) {
+                tab.update(cx, |tab, cx| tab.keep_version(cx));
             }
         }
     }
@@ -1735,10 +1794,15 @@ impl MainWindow {
     fn on_save(&mut self, _: &Save, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.active_console(cx) {
             tab.update(cx, |tab, cx| tab.save(window, cx));
+        } else if let Some(Tab::Csv(tab)) = self.tabs.active() {
+            tab.update(cx, |tab, cx| tab.save(window, cx));
         }
     }
 
     fn on_save_as(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Tab::Csv(tab)) = self.tabs.active() {
+            return tab.update(cx, |tab, cx| tab.save_as(window, cx));
+        }
         let Some((active, tab)) = self.tabs.active().zip(self.active_console(cx)) else { return };
         let [name, ..] = active.names(cx);
         let name = match tab.read(cx).path().and_then(|path| path.file_name()) {
@@ -1847,6 +1911,7 @@ impl MainWindow {
         }
         match self.tabs.active() {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            Some(Tab::Csv(tab)) => tab.update(cx, |tab, cx| tab.save(window, cx)),
             Some(Tab::Result(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Undo(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
@@ -1930,6 +1995,7 @@ impl MainWindow {
     fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.active() {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
+            Some(Tab::Csv(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Result(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
@@ -2146,5 +2212,12 @@ impl Render for MainWindow {
                 _ => window.child(self.status_bar(cx)),
             })
             .children(drop_zone)
+    }
+}
+
+fn file_content(path: &Path, as_table: bool) -> TabContent {
+    match as_table {
+        true => TabContent::Csv { path: path.to_owned(), style: None },
+        false => TabContent::File(path.to_owned()),
     }
 }

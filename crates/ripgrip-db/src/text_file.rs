@@ -47,6 +47,24 @@ impl Charset {
         if self.has_bom && self.encoding == UTF_8 { format!("{name} BOM") } else { name.to_owned() }
     }
 
+    /// Reads a file with the line breaks that it has. Without a charset, the bytes tell it.
+    pub(crate) fn decode(bytes: &[u8], charset: Option<Charset>) -> Result<(String, Charset)> {
+        // Trying each encoding on a picture or a database would take long.
+        if charset.is_none() && Encoding::for_bom(bytes).is_none() && bytes.contains(&0) {
+            return Err(DbError::new(ErrorKind::Io, "This is not a text file"));
+        }
+        let charset = charset.unwrap_or_else(|| Charset::guess(bytes));
+        let (text, has_errors) = charset.encoding.decode_with_bom_removal(bytes);
+        // Saving would write the replacements for what could not be read.
+        if has_errors {
+            return Err(DbError::new(ErrorKind::Io, format!("The file is not {}", charset.encoding.name())));
+        }
+        if text.contains('\0') {
+            return Err(DbError::new(ErrorKind::Io, "This is not a text file"));
+        }
+        Ok((text.into_owned(), charset))
+    }
+
     fn guess(bytes: &[u8]) -> Self {
         if let Some((encoding, _)) = Encoding::for_bom(bytes) {
             return Self { encoding, has_bom: true };
@@ -99,25 +117,13 @@ impl Default for TextFormat {
 impl TextFormat {
     /// The text always has `\n` at the end of its lines. Without a charset, the bytes tell it.
     pub fn decode(bytes: &[u8], charset: Option<Charset>) -> Result<(String, Self)> {
-        // Trying each encoding on a picture or a database would take long.
-        if charset.is_none() && Encoding::for_bom(bytes).is_none() && bytes.contains(&0) {
-            return Err(DbError::new(ErrorKind::Io, "This is not a text file"));
-        }
-        let charset = charset.unwrap_or_else(|| Charset::guess(bytes));
-        let (text, has_errors) = charset.encoding.decode_with_bom_removal(bytes);
-        // Saving would write the replacements for what could not be read.
-        if has_errors {
-            return Err(DbError::new(ErrorKind::Io, format!("The file is not {}", charset.encoding.name())));
-        }
-        if text.contains('\0') {
-            return Err(DbError::new(ErrorKind::Io, "This is not a text file"));
-        }
+        let (text, charset) = Charset::decode(bytes, charset)?;
         let windows = text.matches("\r\n").count();
         let line_break = match windows * 2 > text.matches('\n').count() {
             true => LineBreak::CrLf,
             false => LineBreak::Lf,
         };
-        let text = if windows > 0 { text.replace("\r\n", "\n") } else { text.into_owned() };
+        let text = if windows > 0 { text.replace("\r\n", "\n") } else { text };
         Ok((text, Self { charset, line_break }))
     }
 

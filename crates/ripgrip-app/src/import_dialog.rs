@@ -255,6 +255,15 @@ pub fn layout_options(
     choices.child(header).children(nulls)
 }
 
+pub fn delimiter_name(delimiter: u8) -> &'static str {
+    match delimiter {
+        b',' => tr!("Comma"),
+        b';' => tr!("Semicolon"),
+        b'\t' => tr!("Tab"),
+        _ => tr!("Pipe"),
+    }
+}
+
 fn csv_options(
     choices: Div,
     format: &CsvFormat,
@@ -263,13 +272,10 @@ fn csv_options(
 ) -> Div {
     let on_format = move |format, window: &mut Window, cx: &mut App| on_layout(Layout::Csv(format), window, cx);
     let usual = DELIMITERS.map(|delimiter| {
-        let name = match delimiter {
-            b',' => tr!("Comma"),
-            b';' => tr!("Semicolon"),
-            b'\t' => tr!("Tab"),
-            _ => tr!("Pipe"),
-        };
-        (SharedString::from(name), CsvFormat { delimiter, quote: b'"', null: String::new(), ..format.clone() })
+        (
+            SharedString::from(delimiter_name(delimiter)),
+            CsvFormat { delimiter, quote: b'"', null: String::new(), ..format.clone() },
+        )
     });
     let own = own.iter().map(|style| (style.name.clone().into(), style.format()));
     let known: Vec<(SharedString, CsvFormat)> = usual.into_iter().chain(own).collect();

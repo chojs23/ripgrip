@@ -47,6 +47,7 @@ pub mod copy;
 pub mod copy_result;
 pub mod csv;
 mod csv_style;
+pub mod csv_table;
 pub mod data_search;
 mod ddl;
 pub mod debugger;

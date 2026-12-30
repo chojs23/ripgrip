@@ -101,7 +101,7 @@ impl MainWindow {
 
     /// The right one gets a tab, so that it can take over parts of the other.
     pub(super) fn compare_files(&mut self, left: PathBuf, right: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_file(right.clone(), window, cx);
+        self.open_text(right.clone(), window, cx);
         let is_open = self.tabs.active().is_some_and(|tab| self.path_of(tab, cx).as_ref() == Some(&right));
         let Some(own) = self.own_text(cx).filter(|_| is_open) else { return };
         self.compare_file(left, own, window, cx);
@@ -154,7 +154,7 @@ impl MainWindow {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>),
     ) {
-        self.open_file(path.to_owned(), window, cx);
+        self.open_text(path.to_owned(), window, cx);
         let is_open =
             |tab: &Tab| matches!(tab.saved(cx), Some(tab) if tab.content == TabContent::File(path.to_owned()));
         if self.tabs.active().is_some_and(is_open) {

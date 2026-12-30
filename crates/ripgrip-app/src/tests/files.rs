@@ -284,3 +284,35 @@ fn a_terminal_opens_a_file_at_a_line_and_compares_two() {
     app.key("escape");
     app.until_label("2:1");
 }
+
+#[test]
+fn the_rows_of_a_csv_file_are_edited_like_those_of_a_table() {
+    let mut app = Driver::open_files(&[("shop", SHOP)]);
+    let path = app.folder.path().join("people.csv");
+    std::fs::write(&path, "id;name;note\r\n007;Ada;\"a;b\"\r\n008;Ben;\r\n009;Cy;\r\n").unwrap();
+    let (main, file) = (app.main.clone(), path.clone());
+    app.act(|window, cx| main.update(cx, |main, cx| main.open_file(file, window, cx)));
+    app.until_label("3 rows");
+    app.click_cell("name", 1, 2);
+    app.key("secondary-a");
+    app.type_text("Bea; the 2nd");
+    app.key("enter");
+    app.choose_in_cell("name", 0, "Delete Rows");
+    app.click("Add Row");
+    app.click_cell("id", 3, 2);
+    app.type_text("010");
+    app.key("enter");
+    app.screenshot("csv file");
+    app.key("secondary-s");
+    app.until_label("3 rows");
+    app.until("the file is saved", |_| {
+        let text = std::fs::read_to_string(&path).unwrap();
+        (text == "id;name;note\r\n008;\"Bea; the 2nd\";\r\n009;Cy;\r\n010;;\r\n").then_some(())
+    });
+
+    app.click("Edit as Text");
+    app.until_label("1:1");
+    app.screenshot("csv file as text");
+    app.click("Edit as Table");
+    app.until_label("3 rows");
+}

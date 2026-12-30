@@ -134,7 +134,7 @@ pub struct Look {
 pub enum DataEvent {
     /// Sort by the column. The others that the rows are sorted by only stay if it `adds` to them.
     Sort { column: usize, adds: bool },
-    /// Write these edits in one transaction.
+    /// Write these edits in one transaction. A file has no statements, and is written as a whole.
     Submit(Edits),
     /// The changes cannot be submitted, for this reason.
     Refused(String),
@@ -774,7 +774,7 @@ impl DataView {
     /// Leaves the changes to the owner of the view.
     fn send(&mut self, cx: &mut Context<Self>) {
         match self.data(cx).statements() {
-            Ok(statements) if statements.is_empty() => {}
+            Ok(statements) if statements.is_empty() && !self.data(cx).has_file_changes() => {}
             Ok(statements) => {
                 let over = self.data(cx).loaded_cells();
                 cx.emit(DataEvent::Submit(Edits { statements, over }));
@@ -974,6 +974,12 @@ impl DataView {
 /// The buttons that change rows, for the toolbar of the owner. A busy session cannot
 /// submit, and its answer may replace the rows.
 pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
+    let (changed, _) = view.read(cx).what_can_change(idle, cx);
+    row_buttons(view, idle, window, cx).child(submit_buttons(view, changed, window, cx))
+}
+
+/// The same without those that submit.
+pub fn row_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
     let (changed, selected) = view.read(cx).what_can_change(idle, cx);
     let add = icon_button(IconName::Plus, tr!("Add Row"), idle && view.read(cx).picture.is_none(), cx);
     let delete = icon_button(IconName::Minus, tr!("Delete Rows"), selected, cx);
@@ -997,7 +1003,6 @@ pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &A
             ))
         })
         .child(pressing(view, revert, window, |view, _, cx| view.revert(cx)))
-        .child(submit_buttons(view, changed, window, cx))
 }
 
 /// The buttons for changes that the user only has to look through.

@@ -24,7 +24,8 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, Isolation, RunScope, SavedTab, Store,
-    TabContent, TextFormat, Window as RowWindow, Written, may_change, risks::Sizes, shell::collection_of,
+    TabContent, TextFormat, Window as RowWindow, Written, csv_table::is_csv, may_change, risks::Sizes,
+    shell::collection_of,
 };
 use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
 use uuid::Uuid;
@@ -1493,10 +1494,20 @@ impl ConsoleTab {
                 bar.child(spinner(cx)).child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
             })
             .child(div().flex_1())
+            .children(self.as_table_button(cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .children(self.session_menu(cx))
             .child(self.source_name(cx))
             .children(self.schema_menu(cx))
+    }
+
+    /// For a file with separated values.
+    fn as_table_button(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let path = self.path().filter(|path| is_csv(path))?.to_owned();
+        let button = icon_button(IconName::FileSpreadsheet, tr!("Edit as Table"), self.run.is_none(), cx);
+        Some(button.on_click(cx.listener(move |_, _, _, cx| {
+            cx.emit(Action::EditFile { path: path.clone(), as_table: true });
+        })))
     }
 
     /// Chooses what names without a schema mean. Those that the explorer hides come last.

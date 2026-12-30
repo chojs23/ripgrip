@@ -1675,7 +1675,11 @@
     "There already is a column with the name {name}": "Es gibt schon eine Spalte mit dem Namen {name}",
     "There already is a virtual view with the name {name}": "Es gibt schon eine virtuelle Sicht mit dem Namen {name}",
     "A virtual view has a single statement": "Eine virtuelle Sicht hat eine einzige Anweisung",
-    "The expression cannot be used: {problem}": "Der Ausdruck kann nicht verwendet werden: {problem}"
+    "The expression cannot be used: {problem}": "Der Ausdruck kann nicht verwendet werden: {problem}",
+    "Edit as Text": "Als Text bearbeiten",
+    "Edit as Table": "Als Tabelle bearbeiten",
+    "Column {number}": "Spalte {number}",
+    "The file is too large to edit as a table, which takes up to 100 MB": "Die Datei ist zu groß, um sie als Tabelle zu bearbeiten (höchstens 100 MB)"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
