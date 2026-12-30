@@ -1723,7 +1723,8 @@
     "The files do not create {name}": "Les fichiers ne créent pas {name}",
     "The files stay as they are": "Aucun fichier à modifier",
     "Dumping {name}": "Dump de {name}",
-    "{files} updated": "{files} mis à jour"
+    "{files} updated": "{files} mis à jour",
+    "Azure CLI is a login with Microsoft Entra ID.": "Azure CLI est une connexion avec Microsoft Entra ID."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2365,6 +2366,15 @@
     "Cluster": "Cluster",
     "There is no database behind SQL files. Choose another data source to run SQL.": "Il n'y a pas de base de données derrière les fichiers SQL. Choisissez une autre source de données pour exécuter du SQL.",
     "There is no file or folder {path}": "Le fichier ou dossier {path} n'existe pas",
-    "The file {path} has changed meanwhile": "Le fichier {path} a changé entre-temps"
+    "The file {path} has changed meanwhile": "Le fichier {path} a changé entre-temps",
+    "Azure CLI": "Azure CLI",
+    "This server does not know logins with Microsoft Entra ID": "Ce serveur ne connaît pas les connexions avec Microsoft Entra ID",
+    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "Une connexion avec Microsoft Entra ID a besoin d'un TLS qui vérifie le certificat et l'hôte. Sinon, quiconque lit le jeton en chemin pourrait l'utiliser.",
+    "The server has no user for this account of Microsoft Entra ID, or not for this database": "Le serveur n'a pas d'utilisateur pour ce compte Microsoft Entra ID, ou pas pour cette base de données",
+    "The server wants a login at an address that does not belong to Microsoft: {address}": "Le serveur demande une connexion à une adresse qui n'appartient pas à Microsoft : {address}",
+    "The Azure CLI (az) is not installed on this computer": "Azure CLI (az) n'est pas installé sur cet ordinateur",
+    "The Azure CLI has not answered for {seconds} s": "Azure CLI n'a pas répondu pendant {seconds} s",
+    "The Azure CLI gives no token: {reason}": "Azure CLI ne donne pas de jeton : {reason}",
+    "The answer of the Azure CLI has no token in it": "La réponse d'Azure CLI ne contient pas de jeton"
   }
 }

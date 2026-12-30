@@ -4,7 +4,9 @@
 //! another database tool. Each of them has its own habits, so reading one is lenient. The form of
 //! JDBC is known too, as DataGrip and many servers written in Java use it.
 
-use crate::{DataSource, DbError, Engine, MongoLogin, MongoOptions, ReadsFrom, Result, TlsMode};
+use crate::{
+    DataSource, DbError, Engine, MongoLogin, MongoOptions, MssqlLogin, MssqlOptions, ReadsFrom, Result, TlsMode,
+};
 
 /// What a URL says that is not part of a data source.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -63,7 +65,8 @@ impl DataSource {
                     value => format!(";{name}={value}"),
                 };
                 let (database, user) = (option("databaseName", &self.database), option("user", &self.user));
-                format!("sqlserver://{host}:{}{database}{user}", self.port)
+                let login = self.mssql.login.url_option().map(|(name, value)| option(name, value)).unwrap_or_default();
+                format!("sqlserver://{host}:{}{database}{user}{login}", self.port)
             }
             Engine::Sqlite if self.database.is_empty() => String::new(),
             Engine::Sqlite => {
@@ -108,6 +111,7 @@ impl DataSource {
         read.is_cluster = scheme == "mongodb+srv";
         // Its options are all in the URL, so one that is not there has its default.
         read.mongo = MongoOptions::default();
+        read.mssql = MssqlOptions::default();
         // This also stands for encryption, if no option says something else.
         if read.is_cluster && !self.is_cluster && !read.tls.insists() {
             read.tls = TlsMode::VerifyFull;
@@ -210,11 +214,16 @@ impl DataSource {
                     (self.tls_files.certificate, self.tls_files.key) = (value.clone(), value.clone());
                 }
                 option if self.engine == Engine::MongoDb && self.mongo.read_option(option, value) => {}
+                option if self.engine == Engine::SqlServer && self.mssql.read_option(option, value) => {}
                 option if says_tls(self.engine, option) => {}
                 _ => extras.unused.push((*name).to_owned()),
             }
         }
         self.tls = tls_mode(self.engine, &options).unwrap_or(self.tls);
+        // Nothing less will do for such a login, whatever the URL says.
+        if self.mssql.login.has_token() {
+            self.tls = TlsMode::VerifyFull;
+        }
         Ok(extras)
     }
 
@@ -265,6 +274,19 @@ impl MongoOptions {
             },
             _ => return false,
         }
+        true
+    }
+}
+
+impl MssqlOptions {
+    /// Returns whether this knows the option, whose name is in lower case.
+    fn read_option(&mut self, option: &str, value: &str) -> bool {
+        self.login = match (option, value.to_ascii_lowercase().as_str()) {
+            ("authentication", "sqlpassword" | "notspecified") => MssqlLogin::Password,
+            // The second one is only known to the driver for Go.
+            ("authentication", "activedirectorydefault" | "activedirectoryazcli") => MssqlLogin::AzureCli,
+            _ => return false,
+        };
         true
     }
 }
@@ -448,6 +470,12 @@ mod tests {
             "",
         );
         same(
+            "jdbc:sqlserver://db;databaseName=shop;authentication=ActiveDirectoryDefault",
+            "SqlServer   db:1433 shop",
+            TlsMode::VerifyFull,
+            "",
+        );
+        same(
             "mongodb://neo:x@one:27018,two:27018/shop?authSource=admin&replicaSet=rs&tls=true",
             "MongoDb neo x one,two:27018 shop",
             TlsMode::VerifyFull,
@@ -499,6 +527,7 @@ mod tests {
             "mongodb://neo@db:27017/shop?authMechanism=PLAIN&authSource=%24external&directConnection=true",
             "sqlserver://db:1433;databaseName=shop;user=sa",
             "sqlserver://db:1433;databaseName=R&D 100%;user={a;b}}c}",
+            "sqlserver://db:1433;databaseName=shop;authentication=ActiveDirectoryDefault",
             "sqlite:///data/shop.db",
         ] {
             let mut source = DataSource::new(Engine::Postgres);

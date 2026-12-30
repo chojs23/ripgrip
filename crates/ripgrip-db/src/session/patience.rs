@@ -4,7 +4,7 @@
 
 use std::{
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use socket2::{SockRef, TcpKeepalive};
@@ -38,8 +38,27 @@ pub fn watch(stream: &TcpStream) {
 }
 
 pub async fn log_in<T>(time: Duration, login: impl Future<Output = Result<T>>) -> Result<T> {
-    let late = |_| connection_error(format!("No login after {} s", time.as_secs()));
-    timeout(time, login).await.map_err(late)?
+    LoginTime::new(time).on(login).await
+}
+
+/// The time that a server has for a login in several steps. What somebody else takes between them does not count.
+pub struct LoginTime {
+    whole: Duration,
+    left: Duration,
+}
+
+impl LoginTime {
+    pub fn new(whole: Duration) -> Self {
+        Self { whole, left: whole }
+    }
+
+    pub async fn on<T>(&mut self, step: impl Future<Output = Result<T>>) -> Result<T> {
+        let started = Instant::now();
+        let late = |_| connection_error(format!("No login after {} s", self.whole.as_secs()));
+        let result = timeout(self.left, step).await.map_err(late)?;
+        self.left = self.left.saturating_sub(started.elapsed());
+        result
+    }
 }
 
 /// Ends what waits for an answer, and the connection with it.

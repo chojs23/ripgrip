@@ -41,6 +41,8 @@ pub enum Message {
     Batch = 0x01,
     /// Stops the running statement.
     Attention = 0x06,
+    /// A token of Microsoft Entra ID, after the server has said where to get it.
+    Token = 0x08,
     Login = 0x10,
     Prelogin = 0x12,
 }
@@ -62,6 +64,8 @@ pub struct Wire {
     /// The message has no more packets.
     is_last: bool,
     pub packet_size: usize,
+    /// Whether the server insists on a token. `None` if it does not know them.
+    pub wants_token: Option<bool>,
     /// Asks to stop the running statement.
     stop: Arc<Notify>,
     /// The server was told to stop, and has not said yet that it did.
@@ -77,13 +81,15 @@ impl Wire {
     pub async fn connect(
         address: (&str, u16),
         tls: Option<(ClientConfig, &str)>,
+        has_token: bool,
         stop: Arc<Notify>,
     ) -> Result<(Self, Encryption)> {
         let mut stream = TcpStream::connect(address).await.map_err(connection_error)?;
         let _ = stream.set_nodelay(true);
         patience::watch(&stream);
         let wanted = if tls.is_some() { Encryption::On } else { Encryption::NotSupported };
-        stream.write_all(&packets(Message::Prelogin, &prelogin(wanted), FIRST_PACKET_SIZE)).await.map_err(lost)?;
+        let first = packets(Message::Prelogin, &prelogin(wanted, has_token), FIRST_PACKET_SIZE);
+        stream.write_all(&first).await.map_err(lost)?;
 
         let mut wire = Self::over(Box::new(stream), stop.clone());
         let answer = wire.message().await?;
@@ -101,6 +107,7 @@ impl Wire {
             stream.get_mut().0.wraps = false;
             wire = Self::over(Box::new(stream), stop);
         }
+        wire.wants_token = option(&answer, 6).and_then(|bytes| bytes.first()).map(|wants| *wants != 0);
         Ok((wire, offered))
     }
 
@@ -112,6 +119,7 @@ impl Wire {
             place: 0,
             is_last: true,
             packet_size: FIRST_PACKET_SIZE,
+            wants_token: None,
             stop,
             is_stopping: false,
         }
@@ -260,9 +268,13 @@ fn packets(message: Message, payload: &[u8], size: usize) -> Vec<u8> {
 
 /// The first message: what this client can do. Each option has its place and length in a list
 /// before them.
-fn prelogin(encryption: Encryption) -> Vec<u8> {
-    let options: [(u8, &[u8]); 5] =
-        [(0, &[1, 0, 0, 0, 0, 0]), (1, &[encryption as u8]), (2, &[0]), (3, &[0; 4]), (4, &[0])];
+fn prelogin(encryption: Encryption, has_token: bool) -> Vec<u8> {
+    let encryption = [encryption as u8];
+    let mut options: Vec<(u8, &[u8])> =
+        vec![(0, &[1, 0, 0, 0, 0, 0]), (1, &encryption), (2, &[0]), (3, &[0; 4]), (4, &[0])];
+    if has_token {
+        options.push((6, &[1]));
+    }
     let mut place = options.len() * 5 + 1;
     let (mut list, mut values) = (Vec::new(), Vec::new());
     for (number, value) in options {
@@ -284,9 +296,25 @@ fn option(answer: &[u8], wanted: u8) -> Option<&[u8]> {
     answer.get(number(1)..number(1) + number(3))
 }
 
+/// How somebody shows who it is.
+#[derive(Clone, Copy)]
+pub enum Proof<'a> {
+    Password {
+        user: &'a str,
+        password: &'a str,
+    },
+    /// The server first has to say where to get a token.
+    Token {
+        /// In the numbers of the protocol. The server only counts them.
+        way: u8,
+        /// What the server has said about [`Wire::wants_token`]. It hears it again, as the first messages are not
+        /// encrypted, and somebody could have changed them.
+        is_wanted: bool,
+    },
+}
+
 pub struct Login<'a> {
-    pub user: &'a str,
-    pub password: &'a str,
+    pub proof: Proof<'a>,
     /// Azure looks at it, as many servers share one address there.
     pub server: &'a str,
     pub database: &'a str,
@@ -302,21 +330,31 @@ impl Login<'_> {
         // them too, and indexes of calculated columns need them.
         const OPTIONS_2: u8 = 0x03;
 
+        /// Says that the field after the name of the server is in use.
+        const HAS_FEATURES: u8 = 0x10;
+        const TOKENS: u8 = 0x02;
+        const END: u8 = 0xFF;
+
         // No name of this computer, as that can be the name of its owner.
         let [host, language, file, new_password] = [""; 4];
-        let password: Vec<u8> = bytes_of(self.password).iter().map(|byte| byte.rotate_left(4) ^ 0xA5).collect();
+        let (user, password, features) = match self.proof {
+            Proof::Password { user, password } => (user, password, Vec::new()),
+            Proof::Token { way, is_wanted } => {
+                // The library that asks for the token, in the upper seven bits. The documentation can also be read the
+                // other way around, but the drivers of Microsoft do it like this.
+                const LIBRARY: u8 = 2;
+                (
+                    "",
+                    "",
+                    [&[TOKENS][..], &2_u32.to_le_bytes(), &[LIBRARY << 1 | u8::from(is_wanted), way, END]].concat(),
+                )
+            }
+        };
+        let options_3 = if features.is_empty() { 0 } else { HAS_FEATURES };
+        let password: Vec<u8> = bytes_of(password).iter().map(|byte| byte.rotate_left(4) ^ 0xA5).collect();
         let (app, library) = (bytes_of("ripgrip"), bytes_of("ripgrip"));
-        let texts = [
-            bytes_of(host),
-            bytes_of(self.user),
-            password,
-            app,
-            bytes_of(self.server),
-            Vec::new(),
-            library,
-            bytes_of(language),
-            bytes_of(self.database),
-        ];
+        let before = [bytes_of(host), bytes_of(user), password, app, bytes_of(self.server)];
+        let between = [library, bytes_of(language), bytes_of(self.database)];
         let after = [Vec::new(), bytes_of(file), bytes_of(new_password)];
 
         let (mut places, mut values) = (Vec::new(), Vec::new());
@@ -325,22 +363,38 @@ impl Login<'_> {
             places.extend_from_slice(&((text.len() / 2) as u16).to_le_bytes());
             values.extend_from_slice(text);
         };
-        texts.iter().for_each(|text| put(&mut places, text));
+        // The features come behind everything else, and in front of them the place where they start.
+        let pointer = FIXED + [&before[..], &between, &after].concat().iter().map(Vec::len).sum::<usize>();
+        before.iter().for_each(|text| put(&mut places, text));
+        places.extend_from_slice(&(pointer as u16).to_le_bytes());
+        places.extend_from_slice(&(if features.is_empty() { 0 } else { 4_u16 }).to_le_bytes());
+        between.iter().for_each(|text| put(&mut places, text));
         places.extend_from_slice(&[0; 6]);
         after.iter().for_each(|text| put(&mut places, text));
         places.extend_from_slice(&[0; 4]);
+        if !features.is_empty() {
+            values.extend_from_slice(&(pointer as u32 + 4).to_le_bytes());
+            values.extend_from_slice(&features);
+        }
 
         let mut out = Vec::new();
         for number in [(FIXED + values.len()) as u32, VERSION, PACKET_SIZE, 0, std::process::id(), 0] {
             out.extend_from_slice(&number.to_le_bytes());
         }
-        out.extend_from_slice(&[OPTIONS_1, OPTIONS_2, 0, 0]);
+        out.extend_from_slice(&[OPTIONS_1, OPTIONS_2, 0, options_3]);
         // Time zone and language of the client, which no server looks at.
         out.extend_from_slice(&[0; 8]);
         out.extend_from_slice(&places);
         out.extend_from_slice(&values);
         out
     }
+}
+
+/// The content of [`Message::Token`].
+pub fn token(text: &str) -> Vec<u8> {
+    let text = bytes_of(text);
+    let length = text.len() as u32;
+    [&(length + 4).to_le_bytes()[..], &length.to_le_bytes(), &text].concat()
 }
 
 /// A batch of statements, with the transaction that it belongs to.
@@ -391,9 +445,9 @@ pub async fn port_of(host: &str, instance: &str) -> Result<u16> {
 
 /// While both sides agree on the encryption, their messages are in packets of TDS. After that it is
 /// the other way around.
-struct Wrapped<S> {
+pub struct Wrapped<S> {
     inner: S,
-    wraps: bool,
+    pub wraps: bool,
     header: Vec<u8>,
     /// Of the packet that comes in.
     left: usize,
@@ -455,7 +509,7 @@ impl<S: Duplex> AsyncWrite for Wrapped<S> {
 }
 
 impl<S: Duplex> Wrapped<S> {
-    fn new(inner: S) -> Self {
+    pub fn new(inner: S) -> Self {
         Self { inner, wraps: true, header: Vec::new(), left: 0, outgoing: Vec::new(), ready: Vec::new() }
     }
 

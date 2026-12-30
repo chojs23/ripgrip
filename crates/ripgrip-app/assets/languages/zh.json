@@ -1723,7 +1723,8 @@
     "The files do not create {name}": "文件中没有创建 {name} 的语句",
     "The files stay as they are": "没有需要更改的文件",
     "Dumping {name}": "正在转储 {name}",
-    "{files} updated": "已更新 {files}"
+    "{files} updated": "已更新 {files}",
+    "Azure CLI is a login with Microsoft Entra ID.": "Azure CLI 是使用 Microsoft Entra ID 的登录方式。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2365,6 +2366,15 @@
     "Cluster": "集群",
     "There is no database behind SQL files. Choose another data source to run SQL.": "SQL 文件没有对应的数据库。要执行 SQL,请选择其他数据源。",
     "There is no file or folder {path}": "没有该文件或文件夹:{path}",
-    "The file {path} has changed meanwhile": "文件在此期间已更改:{path}"
+    "The file {path} has changed meanwhile": "文件在此期间已更改:{path}",
+    "Azure CLI": "Azure CLI",
+    "This server does not know logins with Microsoft Entra ID": "此服务器不支持使用 Microsoft Entra ID 登录",
+    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "使用 Microsoft Entra ID 登录需要验证证书和主机的 TLS。否则，途中读到令牌的人都可以使用它。",
+    "The server has no user for this account of Microsoft Entra ID, or not for this database": "服务器或此数据库中没有该 Microsoft Entra ID 帐户对应的用户",
+    "The server wants a login at an address that does not belong to Microsoft: {address}": "服务器要求在不属于 Microsoft 的地址登录：{address}",
+    "The Azure CLI (az) is not installed on this computer": "此计算机上未安装 Azure CLI (az)",
+    "The Azure CLI has not answered for {seconds} s": "Azure CLI 已有 {seconds} 秒没有响应",
+    "The Azure CLI gives no token: {reason}": "Azure CLI 没有给出令牌：{reason}",
+    "The answer of the Azure CLI has no token in it": "Azure CLI 的响应中没有令牌"
   }
 }

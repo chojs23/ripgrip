@@ -852,5 +852,8 @@ impl Workspace {
 
 /// Whether this password can be of use for a data source.
 fn takes(source: &DataSource, secret: Secret) -> bool {
-    !source.engine.is_file() && (secret == Secret::Password || source.ssh.is_some())
+    match secret {
+        Secret::Password => source.takes_password(),
+        Secret::Ssh => !source.engine.is_file() && source.ssh.is_some(),
+    }
 }

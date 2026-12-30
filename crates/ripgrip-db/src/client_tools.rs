@@ -151,6 +151,11 @@ pub async fn find(tool: Tool, chosen: Option<PathBuf>) -> Vec<Installed> {
     found
 }
 
+/// Any other program, by the name of its file.
+pub(crate) fn program(name: &str) -> Option<PathBuf> {
+    folders().into_iter().map(|folder| folder.join(name)).find(|path| path.is_file())
+}
+
 /// An app that was not started from a terminal has a short `PATH`, without the folders that
 /// installers and package managers use.
 fn folders() -> Vec<PathBuf> {
@@ -174,6 +179,7 @@ fn folders() -> Vec<PathBuf> {
     if cfg!(windows) {
         for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
             let Some(programs) = std::env::var_os(variable).map(PathBuf::from) else { continue };
+            folders.push(programs.join(r"Microsoft SDKs\Azure\CLI2\wbin"));
             with_versions.extend([programs.join("PostgreSQL"), programs.join("MySQL"), programs]);
         }
     } else {
@@ -192,7 +198,7 @@ fn folders() -> Vec<PathBuf> {
     folders
 }
 
-fn command(path: &Path) -> Command {
+pub(crate) fn command(path: &Path) -> Command {
     let mut command = Command::new(path);
     command.kill_on_drop(true);
     #[cfg(windows)]

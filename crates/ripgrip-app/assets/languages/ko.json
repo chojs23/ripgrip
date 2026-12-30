@@ -1723,7 +1723,8 @@
     "The files do not create {name}": "파일에 {name} 생성문이 없습니다",
     "The files stay as they are": "변경할 파일이 없습니다",
     "Dumping {name}": "{name} 덤프 중",
-    "{files} updated": "{files} 업데이트됨"
+    "{files} updated": "{files} 업데이트됨",
+    "Azure CLI is a login with Microsoft Entra ID.": "Azure CLI는 Microsoft Entra ID로 로그인하는 방법입니다."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2365,6 +2366,15 @@
     "Cluster": "클러스터",
     "There is no database behind SQL files. Choose another data source to run SQL.": "SQL 파일에는 연결된 데이터베이스가 없습니다. SQL을 실행하려면 다른 데이터 소스를 선택하세요.",
     "There is no file or folder {path}": "파일이나 폴더가 없습니다: {path}",
-    "The file {path} has changed meanwhile": "그사이 파일이 변경되었습니다: {path}"
+    "The file {path} has changed meanwhile": "그사이 파일이 변경되었습니다: {path}",
+    "Azure CLI": "Azure CLI",
+    "This server does not know logins with Microsoft Entra ID": "이 서버는 Microsoft Entra ID 로그인을 지원하지 않습니다",
+    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "Microsoft Entra ID 로그인에는 인증서와 호스트를 확인하는 TLS가 필요합니다. 그렇지 않으면 중간에서 토큰을 읽은 사람이 그대로 쓸 수 있습니다.",
+    "The server has no user for this account of Microsoft Entra ID, or not for this database": "서버 또는 이 데이터베이스에 이 Microsoft Entra ID 계정에 해당하는 사용자가 없습니다",
+    "The server wants a login at an address that does not belong to Microsoft: {address}": "서버가 Microsoft의 것이 아닌 주소에서 로그인하라고 요구합니다: {address}",
+    "The Azure CLI (az) is not installed on this computer": "이 컴퓨터에 Azure CLI(az)가 설치되어 있지 않습니다",
+    "The Azure CLI has not answered for {seconds} s": "Azure CLI가 {seconds}초 동안 응답하지 않았습니다",
+    "The Azure CLI gives no token: {reason}": "Azure CLI가 토큰을 주지 않습니다: {reason}",
+    "The answer of the Azure CLI has no token in it": "Azure CLI의 응답에 토큰이 없습니다"
   }
 }

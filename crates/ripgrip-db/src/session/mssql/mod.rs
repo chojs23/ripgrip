@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod tests;
 mod values;
 mod wire;
 
@@ -16,15 +18,17 @@ use tokio::sync::Notify;
 
 use self::{
     values::Field,
-    wire::{Encryption, Login, Message, Wire, batch, not_tds, port_of},
+    wire::{Encryption, Login, Message, Proof, Wire, batch, not_tds, port_of},
 };
 use super::{
     connection_error,
-    patience::{self, ANSWER_TIME},
+    patience::{ANSWER_TIME, LoginTime},
 };
 use crate::{
     Collector, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value,
-    Window, edit, tls::Tls,
+    Window, edit,
+    entra::{Account, Authority, TOKENS, Tokens},
+    tls::Tls,
 };
 
 const LOGIN_FAILED: i32 = 18456;
@@ -56,6 +60,8 @@ struct State {
     database: String,
     /// Azure sends some clients on to another address.
     other_address: Option<(String, u16)>,
+    /// Where to get the token that the server waits for.
+    wants_token_from: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -105,17 +111,29 @@ struct ServerError {
 impl Connection {
     /// `tunnel` is the local port that leads to the server, if there is one.
     pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
-        let open = Self::open_within(source, password.unwrap_or_default(), tunnel);
-        patience::log_in(source.times.to_connect(ANSWER_TIME), open).await
+        Self::open_with(&TOKENS, source, password, tunnel).await
     }
 
-    async fn open_within(source: &DataSource, password: &str, tunnel: Option<u16>) -> Result<Self> {
+    async fn open_with(
+        tokens: &Tokens,
+        source: &DataSource,
+        password: Option<&str>,
+        tunnel: Option<u16>,
+    ) -> Result<Self> {
+        let account = Account::of(source);
+        if account.is_some() && source.tls != TlsMode::VerifyFull {
+            return Err(connection_error(
+                "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who \
+                 reads the token on the way could use it.",
+            ));
+        }
+        let mut time = LoginTime::new(source.times.to_connect(ANSWER_TIME));
         let (host, instance) = source.server();
         let mut address = match (tunnel, instance) {
             (Some(port), _) => ("127.0.0.1".to_owned(), port),
             // Somebody who writes a port knows it.
             (None, Some(instance)) if source.port == Engine::SqlServer.default_port() => {
-                (host.to_owned(), port_of(host, instance).await?)
+                (host.to_owned(), time.on(port_of(host, instance)).await?)
             }
             (None, _) => (host.to_owned(), source.port),
         };
@@ -127,13 +145,46 @@ impl Connection {
         let canceller = Canceller::default();
         // The first address can be one that only knows where the server is.
         for _ in 0..3 {
-            let mut wire = connect(&address, &name, source.tls, tls.clone(), &canceller.stop).await?;
-            let login = Login { user: &source.user, password, server: &name, database: &source.database };
-            wire.send(Message::Login, &login.message()).await?;
             let mut state = State::default();
-            let answer = read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await?;
+            let asking = async {
+                let mut wire =
+                    connect(&address, &name, source.tls, tls.clone(), account.is_some(), &canceller.stop).await?;
+                let proof = match &account {
+                    None => Proof::Password { user: &source.user, password: password.unwrap_or_default() },
+                    Some(account) => {
+                        let no_tokens = || connection_error("This server does not know logins with Microsoft Entra ID");
+                        Proof::Token { way: way_to_token(account), is_wanted: wire.wants_token.ok_or_else(no_tokens)? }
+                    }
+                };
+                let login = Login { proof, server: &name, database: &source.database };
+                wire.send(Message::Login, &login.message()).await?;
+                let answer = read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await?;
+                Ok((wire, answer))
+            };
+            let (mut wire, mut answer) = time.on(asking).await?;
+            if let Some(account) = &account
+                && let Some(from) = state.wants_token_from.take()
+            {
+                let from = Authority::at(&from)?;
+                let token = tokens.get(account, &from).await?;
+                let showing = async {
+                    wire.send(Message::Token, &wire::token(&token)).await?;
+                    read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await
+                };
+                answer = time.on(showing).await?;
+                if !answer.errors.is_empty() {
+                    tokens.forget(account, &from);
+                }
+            }
             if let Some(error) = answer.error("") {
-                return Err(error);
+                return Err(match error.kind {
+                    // Another password would not help.
+                    ErrorKind::Auth if account.is_some() => connection_error(format!(
+                        "The server has no user for this account of Microsoft Entra ID, or not for this database\n{}",
+                        error.message
+                    )),
+                    _ => error,
+                });
             }
             if let Some((host, port)) = state.other_address.take().filter(|_| tunnel.is_none()) {
                 (address, name) = ((host.clone(), port), host);
@@ -282,22 +333,23 @@ async fn connect(
     name: &str,
     mode: TlsMode,
     tls: Option<ClientConfig>,
+    has_token: bool,
     stop: &Arc<Notify>,
 ) -> Result<Wire> {
     let address = (address.0.as_str(), address.1);
     let Some(tls) = tls else {
-        return match Wire::connect(address, None, stop.clone()).await? {
+        return match Wire::connect(address, None, has_token, stop.clone()).await? {
             (wire, Encryption::NotSupported) => Ok(wire),
             (_, Encryption::On) => Err(connection_error("The server only accepts encrypted connections")),
         };
     };
-    match Wire::connect(address, Some((tls, name)), stop.clone()).await {
+    match Wire::connect(address, Some((tls, name)), has_token, stop.clone()).await {
         Ok((wire, Encryption::On)) => Ok(wire),
         Ok((_, Encryption::NotSupported)) if mode != TlsMode::Prefer => {
             Err(connection_error("The server does not offer encrypted connections"))
         }
         Err(error) if mode != TlsMode::Prefer => Err(error),
-        _ => Wire::connect(address, None, stop.clone()).await.map(|(wire, _)| wire),
+        _ => Wire::connect(address, None, has_token, stop.clone()).await.map(|(wire, _)| wire),
     }
 }
 
@@ -419,9 +471,30 @@ async fn read(
                     wire.bytes(length as usize).await?;
                 }
             }
+            0xEE => {
+                let length = wire.u32().await?;
+                state.wants_token_from = login_address(wire.bytes(length as usize).await?);
+            }
             _ => return Err(not_tds()),
         }
     }
+}
+
+/// How the account gets its token, in the numbers of the protocol. The drivers of Microsoft have the same.
+fn way_to_token(account: &Account) -> u8 {
+    match account {
+        Account::AzureCli => 3,
+    }
+}
+
+/// Finds the address among what the server says about tokens: a list with the number, the length and the place of each
+/// part, and then the parts. The places are counted from the start of the list.
+fn login_address(parts: &[u8]) -> Option<String> {
+    const ADDRESS: u8 = 1;
+    let count = u32::from_le_bytes(*parts.first_chunk()?) as usize;
+    let entry = parts[4..].as_chunks::<9>().0.iter().take(count).find(|entry| entry[0] == ADDRESS)?;
+    let [length, place] = [1, 5].map(|at| u32::from_le_bytes([entry[at], entry[at + 1], entry[at + 2], entry[at + 3]]));
+    parts.get(place as usize..)?.get(..length as usize).map(wire::utf16)
 }
 
 impl State {

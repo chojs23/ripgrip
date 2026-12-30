@@ -1723,7 +1723,8 @@
     "The files do not create {name}": "Los archivos no crean {name}",
     "The files stay as they are": "No hay archivos que cambiar",
     "Dumping {name}": "Volcando {name}",
-    "{files} updated": "{files} actualizados"
+    "{files} updated": "{files} actualizados",
+    "Azure CLI is a login with Microsoft Entra ID.": "Azure CLI es un inicio de sesión con Microsoft Entra ID."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2365,6 +2366,15 @@
     "Cluster": "Clúster",
     "There is no database behind SQL files. Choose another data source to run SQL.": "No hay ninguna base de datos detrás de los archivos SQL. Elija otro origen de datos para ejecutar SQL.",
     "There is no file or folder {path}": "No existe el archivo o la carpeta {path}",
-    "The file {path} has changed meanwhile": "El archivo {path} ha cambiado entretanto"
+    "The file {path} has changed meanwhile": "El archivo {path} ha cambiado entretanto",
+    "Azure CLI": "Azure CLI",
+    "This server does not know logins with Microsoft Entra ID": "Este servidor no admite inicios de sesión con Microsoft Entra ID",
+    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "Un inicio de sesión con Microsoft Entra ID necesita TLS que verifique el certificado y el host. Si no, cualquiera que lea el token por el camino podría usarlo.",
+    "The server has no user for this account of Microsoft Entra ID, or not for this database": "El servidor no tiene ningún usuario para esta cuenta de Microsoft Entra ID, o no para esta base de datos",
+    "The server wants a login at an address that does not belong to Microsoft: {address}": "El servidor pide iniciar sesión en una dirección que no pertenece a Microsoft: {address}",
+    "The Azure CLI (az) is not installed on this computer": "La CLI de Azure (az) no está instalada en este equipo",
+    "The Azure CLI has not answered for {seconds} s": "La CLI de Azure lleva {seconds} s sin responder",
+    "The Azure CLI gives no token: {reason}": "La CLI de Azure no entrega ningún token: {reason}",
+    "The answer of the Azure CLI has no token in it": "La respuesta de la CLI de Azure no contiene ningún token"
   }
 }

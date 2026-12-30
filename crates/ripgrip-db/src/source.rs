@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Canceller, ColumnInfo, DbError, ErrorKind, MongoOptions, OnChange, Result, Ssh, mongo_options::is_default,
-    source_url::host_and_port,
+    Canceller, ColumnInfo, DbError, ErrorKind, MongoLogin, MongoOptions, MssqlOptions, OnChange, Result, Ssh,
+    mongo_options::is_default, source_url::host_and_port,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -364,6 +364,8 @@ pub struct DataSource {
     pub is_cluster: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub mongo: MongoOptions,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub mssql: MssqlOptions,
     /// For DynamoDB the id of an access key, whose secret is the password.
     #[serde(default)]
     pub user: String,
@@ -490,6 +492,7 @@ impl DataSource {
             port: engine.default_port(),
             is_cluster: false,
             mongo: MongoOptions::default(),
+            mssql: MssqlOptions::default(),
             user: String::new(),
             aws_profile: String::new(),
             database: String::new(),
@@ -567,6 +570,11 @@ impl DataSource {
     /// consoles and the history.
     pub fn root(&self) -> Uuid {
         self.parent.unwrap_or(self.id)
+    }
+
+    /// Whether a password can be of use for the login.
+    pub fn takes_password(&self) -> bool {
+        !self.engine.is_file() && self.mongo.login != MongoLogin::X509 && self.mssql.login.has_user()
     }
 
     /// Whether the user has to agree to a change. A read-only data source refuses it anyway.

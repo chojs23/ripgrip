@@ -19,8 +19,8 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    Credentials, DataSource, Engine, MongoLogin, MongoOptions, ReadsFrom, Result, SourceColor, Ssh, Times, TlsFiles,
-    TlsMode, UrlExtras,
+    Credentials, DataSource, Engine, MongoLogin, MongoOptions, MssqlLogin, MssqlOptions, ReadsFrom, Result,
+    SourceColor, Ssh, Times, TlsFiles, TlsMode, UrlExtras,
 };
 
 use super::{Confirmed, ask_about_key, color_name, row};
@@ -316,6 +316,12 @@ impl SourceForm {
             },
             _ => MongoOptions::default(),
         };
+        if source.engine != Engine::SqlServer {
+            source.mssql = MssqlOptions::default();
+        }
+        if !source.mssql.login.has_user() {
+            source.user.clear();
+        }
         if source.name.trim().is_empty() || !self.named {
             source.name = source.suggested_name();
         }
@@ -411,8 +417,8 @@ impl SourceForm {
             let DataSource { host, port, database, tls, .. } = new;
             let isolation = self.source.isolation.filter(|level| engine.isolations().contains(level));
             let (is_cluster, old) = (false, self.settings(cx));
-            let mongo = MongoOptions::default();
-            let source = DataSource { engine, host, port, database, tls, isolation, is_cluster, mongo, ..old };
+            let (mongo, mssql) = (MongoOptions::default(), MssqlOptions::default());
+            let source = DataSource { engine, host, port, database, tls, isolation, is_cluster, mongo, mssql, ..old };
             self.fill(source, window, cx);
             self.changed(window, cx);
         }
@@ -428,6 +434,15 @@ impl SourceForm {
     fn set_login(&mut self, login: MongoLogin, window: &mut Window, cx: &mut Context<Self>) {
         self.source.mongo.login = login;
         self.wants_tls(login.wants_tls());
+        self.changed(window, cx);
+    }
+
+    fn set_mssql_login(&mut self, login: MssqlLogin, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.mssql.login = login;
+        // Tokens go nowhere else.
+        if login.has_token() {
+            self.source.tls = TlsMode::VerifyFull;
+        }
         self.changed(window, cx);
     }
 
@@ -634,11 +649,13 @@ JOIN crm.customers c ON c.id = o.customer_id";
                     .label(tr!("The name of a cluster (mongodb+srv)"))
                     .checked(is_cluster)
                     .on_change(cx.listener(|form, on: &bool, window, cx| form.set_cluster(*on, window, cx)));
-                let has_password = self.source.mongo.login != MongoLogin::X509;
+                let has_user = self.source.mssql.login.has_user();
                 rows.child(row(tr!("Host"), with_port(host, port)))
                     .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
-                    .child(input(tr!("User"), &fields.user))
-                    .when(has_password, |rows| rows.child(input(tr!("Password"), &fields.password)).child(save))
+                    .when(has_user, |rows| rows.child(input(tr!("User"), &fields.user)))
+                    .when(self.source.takes_password(), |rows| {
+                        rows.child(input(tr!("Password"), &fields.password)).child(save)
+                    })
                     .child(input(tr!("Database"), &fields.database))
                     .children(self.url_row(cx))
             }
@@ -803,6 +820,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
             .child(row("", read_only))
             .when(!self.source.read_only, |rows| rows.child(row("", asks)))
             .when(engine == Engine::MongoDb, |rows| rows.children(self.mongo_options(cx)))
+            .when(engine == Engine::SqlServer, |rows| rows.children(self.mssql_options(cx)))
             .when(engine.is_relational(), |rows| {
                 let explained = tr!("With Tx: Manual, changes only stay after a commit");
                 rows.child(row(tr!("Transactions"), with_help(mode, explained, cx)))
@@ -868,6 +886,20 @@ JOIN crm.customers c ON c.id = o.customer_id";
             rows.push(row("", with_help(direct, explained, cx)));
         }
         rows
+    }
+
+    fn mssql_options(&self, cx: &Context<Self>) -> Vec<Div> {
+        let set_login = {
+            let form = cx.weak_entity();
+            move |login, window: &mut Window, cx: &mut App| {
+                let _ = form.update(cx, |form, cx| form.set_mssql_login(login, window, cx));
+            }
+        };
+        let current = self.source.mssql.login;
+        let label = |login: MssqlLogin| language::message(login.label()).into_owned().into();
+        let login = choice(tr!("Login"), MssqlLogin::ALL, current, label, set_login);
+        let explained = tr!("Azure CLI is a login with Microsoft Entra ID.");
+        vec![row(tr!("Login"), with_help(login, explained, cx))]
     }
 
     /// One of the [`Times`]. `None` is always there.

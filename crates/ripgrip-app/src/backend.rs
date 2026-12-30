@@ -406,6 +406,8 @@ impl Backend {
     pub fn test(&self, source: &DataSource, typed: Credentials) -> Job<Result<Tested>> {
         let (source, access) = (source.clone(), self.access.clone());
         self.ask(async move {
+            // This is about who the user is now, and not about who it was an hour ago.
+            ripgrip_db::forget_tokens();
             let started = Instant::now();
             let mut session = connect_with(&source, typed, &access).await?;
             let connected = started.elapsed();
@@ -579,7 +581,7 @@ async fn way_in(
     let mut credentials = typed;
     for secret in Secret::ALL {
         let is_needed = match secret {
-            Secret::Password => !source.engine.is_file(),
+            Secret::Password => source.takes_password(),
             Secret::Ssh => source.ssh.is_some(),
         };
         if is_needed && credentials.get(secret).is_none() {

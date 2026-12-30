@@ -102,6 +102,32 @@ fn the_options_of_a_replica_set_are_chosen_or_pasted() {
 }
 
 #[test]
+fn sql_server_is_reached_with_an_account_of_microsoft_entra_id() {
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("SQL Server");
+    app.click_field("Host");
+    app.key("secondary-a");
+    app.type_text("shop.database.windows.net");
+    app.click("Options");
+    app.click("Login");
+    app.click("Azure CLI");
+    app.screenshot("sources azure cli options");
+    app.click("General");
+    app.until_label("URL");
+    // `az` knows both.
+    let is_visible = |window: &gpui_kit::Window, label| window.find_all_by_label(label).iter().any(|e| e.visible());
+    assert_eq!(app.act(|window, _| ["User", "Password"].map(|label| is_visible(window, label))), [false, false]);
+    app.screenshot("sources azure cli");
+
+    app.click("OK");
+    app.until_label("shop.database.windows.net");
+    let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
+    assert_eq!(source.url(), "sqlserver://shop.database.windows.net:1433;authentication=ActiveDirectoryDefault");
+    assert_eq!(source.tls, ripgrip_db::TlsMode::VerifyFull);
+}
+
+#[test]
 fn the_url_of_a_cluster_stays_the_name_of_all_its_servers() {
     let mut app = Driver::start(tempfile::tempdir().unwrap());
     app.click("New Data Source");
