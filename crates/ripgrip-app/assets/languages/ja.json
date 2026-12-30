@@ -1664,7 +1664,18 @@
     "Export {name} to {folder}": "{name}を{folder}にエクスポート",
     "{files} will be replaced": "{files}を上書きします",
     "Export Data…": "データをエクスポート…",
-    "Format": "形式"
+    "Format": "形式",
+    "Add Virtual Column…": "仮想列を追加…",
+    "Add Virtual View…": "仮想ビューを追加…",
+    "Modify…": "変更…",
+    "Virtual Column of {table}": "{table}の仮想列",
+    "Virtual View": "仮想ビュー",
+    "Remove Virtual View?": "仮想ビューを削除しますか？",
+    "Expression": "式",
+    "There already is a column with the name {name}": "列「{name}」は既に存在します",
+    "There already is a virtual view with the name {name}": "仮想ビュー「{name}」は既に存在します",
+    "A virtual view has a single statement": "仮想ビューに書けるSQL文は1つだけです",
+    "The expression cannot be used: {problem}": "この式は使えません: {problem}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

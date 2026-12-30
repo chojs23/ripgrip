@@ -6,7 +6,7 @@ use ripgrip_sql::{
 };
 
 use crate::{
-    Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
+    Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind, VirtualColumn,
     compare_rows::Reading,
     copy::Family,
     document::{Node, is_json_document, json_problem},
@@ -680,13 +680,26 @@ pub fn query_target(
 /// They go on lines of their own, so a trailing `-- comment` cannot swallow the
 /// rest of the query.
 pub fn table_query(engine: Engine, schema: &str, table: &str, filter: &str, order: &str) -> String {
+    table_query_with(engine, schema, table, &[], filter, order)
+}
+
+/// The same, with columns that the database does not have.
+pub fn table_query_with(
+    engine: Engine,
+    schema: &str,
+    table: &str,
+    columns: &[VirtualColumn],
+    filter: &str,
+    order: &str,
+) -> String {
     if engine == Engine::MongoDb {
         let order = shell::document(order);
         let order = if order.is_empty() { order } else { format!(".sort({order})") };
         return format!("{}.find({}){order}", collection_path(schema, table), shell::document(filter));
     }
-    let mut sql = format!("SELECT * FROM {}", qualified(engine, schema, table));
-    push_clauses(&mut sql, filter, order);
+    let items: String = columns.iter().map(|column| column.item(engine)).collect();
+    let mut sql = format!("SELECT *{items} FROM {}", qualified(engine, schema, table));
+    push_clauses(&mut sql, &VirtualColumn::expand(columns, engine, filter), order);
     sql
 }
 

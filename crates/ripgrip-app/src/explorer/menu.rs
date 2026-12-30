@@ -46,21 +46,24 @@ fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &
         Action::Refresh(_) | Action::RefreshSchema { .. } => Some(Box::new(Reload)),
         Action::Disconnect(_) => Some(Box::new(Key::Disconnect)),
         Action::FindInData { .. } => Some(Box::new(FindInData)),
-        Action::OpenTable { .. } | Action::OpenKeys(_) | Action::OpenConsole(_) => Some(Box::new(Key::Open)),
+        Action::OpenTable { .. } | Action::OpenKeys(_) | Action::OpenConsole(_) | Action::OpenVirtualView { .. } => {
+            Some(Box::new(Key::Open))
+        }
         Action::OpenBeside(_) => Some(Box::new(Key::OpenBeside)),
         Action::ShowDdl { .. } => Some(Box::new(Key::ShowDdl)),
         Action::TakeDdl { to: DdlPlace::Clipboard, .. } => Some(Box::new(Key::CopyDdl)),
         Action::TakeDdl { to: DdlPlace::Console, .. } => Some(Box::new(Key::DdlToConsole)),
-        Action::EditTable { table: Some(_), .. } => Some(Box::new(Key::Modify)),
+        Action::EditTable { table: Some(_), .. }
+        | Action::EditVirtualColumn { column: Some(_), .. }
+        | Action::EditVirtualView { name: Some(_), .. } => Some(Box::new(Key::Modify)),
         Action::Rename { .. } | Action::EditSource(_) | Action::RenameSourceFolder(_) | Action::RenameConsole(_) => {
             Some(Box::new(Key::Rename))
         }
         Action::ShiftSources { up: true, .. } => Some(Box::new(Key::MoveUp)),
         Action::ShiftSources { up: false, .. } => Some(Box::new(Key::MoveDown)),
-        Action::Drop { .. }
-        | Action::RemoveSources(_)
-        | Action::DeleteConsoles(_)
-        | Action::RemoveVirtualKeys { .. } => Some(Box::new(Key::Drop)),
+        Action::Drop { .. } | Action::RemoveSources(_) | Action::DeleteConsoles(_) | Action::RemoveVirtual { .. } => {
+            Some(Box::new(Key::Drop))
+        }
         Action::Copy(_) | Action::CopySources(_) => Some(Box::new(Copy)),
         _ => None,
     };
@@ -438,6 +441,10 @@ fn open_menu(
             })
             .item(item(tr!("Export Data…"), Action::ExportTables { source, schema: name.clone(), tables: Vec::new() }))
             .when_some(compare, |menu, compare| menu.item(item(tr!("Compare Structure…"), compare)))
+            .when(!joins, |menu| {
+                let add = Action::EditVirtualView { source, schema: name.clone(), name: None };
+                menu.item(item(tr!("Add Virtual View…"), add))
+            })
             .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))
             .separator()
             .item(item(tr!("Copy Name"), Action::Copy(name.clone()))),
@@ -481,6 +488,10 @@ fn open_menu(
                 .when_some(compare, |menu, compare| menu.item(item(tr!("Compare Structure…"), compare)))
                 .map(|menu| into_files(menu, std::slice::from_ref(node), engine, &emit))
                 .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
+                .when(is_table && engine.is_relational() && !joins, |menu| {
+                    let add = Action::EditVirtualColumn { source, table: object.clone(), column: None };
+                    menu.item(item(tr!("Add Virtual Column…"), add))
+                })
                 .separator()
                 .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))
                 .when_some(full_name, PopupMenu::item)
@@ -489,7 +500,10 @@ fn open_menu(
             .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
             .item(item(tr!("Copy"), Action::Copy(node.label.to_string())))
             .when_some(full_name, PopupMenu::item),
-        Target::VirtualKey(..) => menu
+        Target::Virtual(_) => menu
+            .when_some(opening(node), |menu, open| menu.item(item(tr!("Open Data"), open)))
+            .when_some(beside, PopupMenu::item)
+            .when_some(node.target.to_modify(source), |menu, modify| menu.item(item(tr!("Modify…"), modify)))
             .item(item(tr!("Copy"), Action::Copy(node.label.to_string())))
             .when_some(removal(std::slice::from_ref(node)), |menu, remove| menu.item(item(tr!("Remove"), remove))),
         // The key leaves messages out.
@@ -561,7 +575,7 @@ fn several_menu(
         .when_some(removal, |menu, removal| {
             let label = match removal {
                 Action::RemoveSources(_) => tr!("Remove…"),
-                Action::RemoveVirtualKeys { .. } => tr!("Remove"),
+                Action::RemoveVirtual { .. } => tr!("Remove"),
                 Action::DeleteConsoles(_) => tr!("Delete…"),
                 _ => tr!("Drop…"),
             };
@@ -722,9 +736,8 @@ fn change_menu(
             .filter(|_| is_relational)
             .map(|schema| (tr!("Run SQL File…"), Action::RunFile { source, schema })),
     );
-    entries.extend(
-        node.target.table_to_edit(source).filter(|_| is_relational).map(|action| (tr!("Modify Table…"), action)),
-    );
+    entries
+        .extend(node.target.to_modify(source).filter(|_| is_relational).map(|action| (tr!("Modify Table…"), action)));
     if let Target::Object(object @ DbObject { kind: ObjectKind::Routine { .. }, .. }) = &node.target
         && engine == Engine::Postgres
     {

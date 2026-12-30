@@ -130,6 +130,8 @@ pub struct TableData {
     is_comparison: bool,
     /// The rows are keys of Redis, which the user may delete.
     has_keys: bool,
+    /// How many of the last columns only the user knows.
+    virtual_columns: usize,
     /// The app has made the table, and not a database.
     is_list: bool,
     /// The rows are sessions of a server, which the user may stop.
@@ -295,6 +297,18 @@ impl TableData {
         });
         let sorted = sorted.collect();
         Self { result, info, sorted, target, ..Self::default() }.loaded()
+    }
+
+    /// The database works out the last columns from the others, so nobody can change them.
+    pub fn with_virtual_columns(mut self, count: usize) -> Self {
+        self.virtual_columns = count;
+        let start = self.info.len().saturating_sub(count);
+        self.info[start..].iter_mut().flatten().for_each(|info| info.generated = true);
+        self
+    }
+
+    pub fn is_virtual(&self, column: usize) -> bool {
+        column + self.virtual_columns >= self.info.len()
     }
 
     /// Read-only, until [`Self::set_target`] tells which table the rows come from.

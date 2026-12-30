@@ -1664,7 +1664,18 @@
     "Export {name} to {folder}": "{name} 내보내기: {folder}",
     "{files} will be replaced": "{files}를 덮어씁니다",
     "Export Data…": "데이터 내보내기…",
-    "Format": "형식"
+    "Format": "형식",
+    "Add Virtual Column…": "가상 컬럼 추가…",
+    "Add Virtual View…": "가상 뷰 추가…",
+    "Modify…": "수정…",
+    "Virtual Column of {table}": "{table}의 가상 컬럼",
+    "Virtual View": "가상 뷰",
+    "Remove Virtual View?": "가상 뷰를 제거할까요?",
+    "Expression": "식",
+    "There already is a column with the name {name}": "이름이 {name}인 컬럼이 이미 있습니다",
+    "There already is a virtual view with the name {name}": "이름이 {name}인 가상 뷰가 이미 있습니다",
+    "A virtual view has a single statement": "가상 뷰에는 SQL 문을 하나만 쓸 수 있습니다",
+    "The expression cannot be used: {problem}": "이 식은 쓸 수 없습니다: {problem}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

@@ -1664,7 +1664,18 @@
     "Export {name} to {folder}": "Exporter {name} vers {folder}",
     "{files} will be replaced": "À remplacer : {files}",
     "Export Data…": "Exporter les données…",
-    "Format": "Format"
+    "Format": "Format",
+    "Add Virtual Column…": "Ajouter une colonne virtuelle…",
+    "Add Virtual View…": "Ajouter une vue virtuelle…",
+    "Modify…": "Modifier…",
+    "Virtual Column of {table}": "Colonne virtuelle de {table}",
+    "Virtual View": "Vue virtuelle",
+    "Remove Virtual View?": "Retirer la vue virtuelle ?",
+    "Expression": "Expression",
+    "There already is a column with the name {name}": "Une colonne nommée {name} existe déjà",
+    "There already is a virtual view with the name {name}": "Une vue virtuelle nommée {name} existe déjà",
+    "A virtual view has a single statement": "Une vue virtuelle ne contient qu'une seule instruction",
+    "The expression cannot be used: {problem}": "L'expression ne peut pas être utilisée : {problem}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

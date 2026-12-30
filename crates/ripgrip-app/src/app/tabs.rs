@@ -3,7 +3,7 @@
 use gpui_kit::{App, Axis, Context, Entity, EntityId, EventEmitter, Window, prelude::*};
 use ripgrip_db::{
     Console, DataSource, DbError, DbObject, ObjectKind, Result, SavedLayout, SavedTab, SavedTabs, TabContent,
-    change::Item, diagram::Scope,
+    VirtualView, change::Item, diagram::Scope,
 };
 use uuid::Uuid;
 
@@ -25,6 +25,7 @@ use crate::{
     files::SqlFile,
     language::tr,
     redis_tab::RedisTab,
+    result_tab::ResultTab,
     settings::settings,
     status_tab::StatusTab,
     table_tab::{Page, TableTab},
@@ -44,6 +45,7 @@ impl MainWindow {
                 let (filter, order) = (filter.unwrap_or_default(), String::new());
                 (source, TabContent::Table { schema, table, filter, order })
             }
+            Action::OpenVirtualView { source, schema, name } => (source, TabContent::VirtualView { schema, name }),
             Action::OpenKeys(source) => (source, TabContent::Keys),
             Action::ShowStatus(source) => (source, TabContent::Status),
             Action::CheckUp(source) => (source, TabContent::Checkup),
@@ -192,6 +194,15 @@ impl MainWindow {
                 let page = Page { filter: filter.clone(), order: order.clone(), ..Page::default() };
                 let tab = cx.new(|cx| TableTab::new(&workspace, source, schema.clone(), info, page, window, cx));
                 Tab::Table(self.follow(tab, window, cx))
+            }
+            TabContent::VirtualView { schema, name } => {
+                let VirtualView(sql) = store.table_note(&source, schema, name);
+                if sql.is_empty() {
+                    return Err(DbError::query(tr!("There is no table or view {name}.", name)));
+                }
+                let view = (schema.clone(), name.clone());
+                let tab = cx.new(|cx| ResultTab::of_view(&workspace, source, view, sql, window, cx));
+                Tab::Result(self.follow(tab, window, cx))
             }
             TabContent::Ddl(object) => {
                 let tab = cx.new(|cx| DdlTab::new(&workspace, source, object.clone(), window, cx));
@@ -645,6 +656,13 @@ impl MainWindow {
                     }
                 }),
                 Tab::Ddl(tab) => tab.update(cx, |tab, _| move_object(&mut tab.object)),
+                Tab::Result(tab) => tab.update(cx, |tab, cx| {
+                    if let (Item::Schema(old), Some((schema, view))) = (item, tab.view.clone())
+                        && *old == schema
+                    {
+                        tab.move_view(name.to_owned(), view, cx);
+                    }
+                }),
                 Tab::Waiting(tab) => tab.update(cx, |tab, _| match &mut tab.saved.content {
                     TabContent::Table { schema, table, .. } => {
                         if let Some(moved) = moved(schema, table, None) {
@@ -652,6 +670,9 @@ impl MainWindow {
                         }
                     }
                     TabContent::Ddl(object) => move_object(object),
+                    TabContent::VirtualView { schema, .. } if *item == Item::Schema(schema.clone()) => {
+                        *schema = name.to_owned();
+                    }
                     _ => {}
                 }),
                 _ => {}
@@ -663,7 +684,9 @@ impl MainWindow {
         self.drop_tabs(window, cx, |tab, cx| {
             let Some(content) = tab.saved(cx).map(|saved| saved.content) else { return false };
             let is_gone = match (item, &content) {
-                (Item::Schema(gone), TabContent::Table { schema, .. }) => gone == schema,
+                (Item::Schema(gone), TabContent::Table { schema, .. } | TabContent::VirtualView { schema, .. }) => {
+                    gone == schema
+                }
                 (Item::Schema(gone), TabContent::Ddl(object)) => *gone == object.schema,
                 (Item::Object(gone), TabContent::Table { schema, table, .. }) => {
                     let is_table = matches!(gone.kind, ObjectKind::Table(_));

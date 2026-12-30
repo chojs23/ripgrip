@@ -183,6 +183,16 @@ impl ResultSet {
     pub fn is_part(&self) -> bool {
         self.has_more || self.offset > 0
     }
+
+    /// The same rows with only these columns.
+    pub fn with_columns(&self, columns: &[usize]) -> Self {
+        let pick = |row: &Vec<Value>| columns.iter().map(|&column| row[column].clone()).collect();
+        Self {
+            columns: columns.iter().map(|&column| self.columns[column].clone()).collect(),
+            rows: self.rows.iter().map(pick).collect(),
+            ..*self
+        }
+    }
 }
 
 /// Gathers rows in memory, up to a limit.

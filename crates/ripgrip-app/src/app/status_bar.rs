@@ -247,7 +247,7 @@ fn task_row(index: usize, task: Entity<LongTask>, cx: &App) -> Div {
 
 fn schema_of(tab: &SavedTab) -> Option<String> {
     let schema = match &tab.content {
-        TabContent::Table { schema, .. } => schema,
+        TabContent::Table { schema, .. } | TabContent::VirtualView { schema, .. } => schema,
         TabContent::Ddl(object) => &object.schema,
         TabContent::Diagram(Scope::Table { schema, .. }) => schema,
         _ => return None,

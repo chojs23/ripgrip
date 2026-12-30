@@ -1,11 +1,9 @@
 //! Asks where columns of a table lead to if the database does not know it.
 
-use std::rc::Rc;
-
 use gpui_kit::{
-    App, Context, Div, Entity, Focusable as _, SharedString, Subscription, Window,
+    App, Context, Entity, Focusable as _, SharedString, Subscription, Window,
     component::{
-        WindowExt as _, h_flex,
+        h_flex,
         input::{InputEvent, InputState},
         v_flex,
     },
@@ -19,8 +17,9 @@ use crate::{
     language::tr,
     source_dialog::row,
     table_dialog::{MAX_CHOICES, choices},
-    theme::{TEXT, dp, palette},
-    widgets::{dialog_footer, help, plain, small_text, text_field},
+    theme::{TEXT, dp},
+    virtual_dialog::{Form, open_form},
+    widgets::text_field,
     workspace::Workspace,
 };
 
@@ -39,7 +38,7 @@ impl Field {
     }
 }
 
-pub struct VirtualKeyDialog {
+pub struct KeyForm {
     workspace: Entity<Workspace>,
     source: Uuid,
     table: DbObject,
@@ -49,7 +48,7 @@ pub struct VirtualKeyDialog {
     _typed: [Subscription; 3],
 }
 
-impl VirtualKeyDialog {
+impl KeyForm {
     /// Without columns, it starts with one that is named after another table. `on_ok` gets the key.
     pub fn open(
         source: Uuid,
@@ -84,39 +83,7 @@ impl VirtualKeyDialog {
         let focus = first.focus_handle(cx);
         window.defer(cx, move |window, cx| focus.focus(window, cx));
 
-        let add = Rc::new({
-            let dialog = dialog.clone();
-            move |cx: &mut App| match dialog.read(cx).key(cx) {
-                Ok(key) => {
-                    on_ok(key, cx);
-                    true
-                }
-                Err(_) => false,
-            }
-        });
-        window.open_dialog(cx, move |view, _, cx| {
-            let enter = add.clone();
-            plain(view, dp(480.), cx)
-                .title(title.clone())
-                .child(dialog.clone())
-                .on_ok(move |_, _, cx| enter(cx))
-                .footer(Self::footer(&dialog, add.clone(), cx))
-        });
-    }
-
-    fn footer(dialog: &Entity<Self>, add: Rc<impl Fn(&mut App) -> bool + 'static>, cx: &App) -> Div {
-        let key = dialog.read(cx).key(cx);
-        let buttons = dialog_footer(tr!("Add"), key.is_ok(), move |window, cx| {
-            if add(cx) {
-                window.close_dialog(cx);
-            }
-        });
-        let problem = key.err().flatten().map(|problem| small_text(problem, palette(cx).warning).whitespace_normal());
-        h_flex()
-            .gap(dp(8.))
-            .child(help(tr!("Only this app knows it. The database stays as it is."), cx))
-            .child(div().flex_1().min_w_0().children(problem))
-            .child(buttons)
+        open_form(title, dp(480.), dialog, tr!("Add"), move |key, _, cx| on_ok(key, cx), window, cx);
     }
 
     fn catalog<'a>(&self, cx: &'a App) -> Option<&'a Catalog> {
@@ -171,10 +138,12 @@ impl VirtualKeyDialog {
         self.target_columns.offer(keys.unwrap_or_default(), window, cx);
         cx.notify();
     }
+}
 
-    /// What the fields stand for, or what is wrong with them. `Err(None)` if one is empty and the others have no
-    /// mistake.
-    fn key(&self, cx: &App) -> Result<ForeignKey, Option<String>> {
+impl Form for KeyForm {
+    type Made = ForeignKey;
+
+    fn made(&self, cx: &App) -> Result<ForeignKey, Option<String>> {
         let missing = |table: &Table, names: &[String]| {
             let has = |name: &String| table.columns.iter().any(|column| column.name == *name);
             let name = names.iter().find(|name| !has(name))?;
@@ -217,7 +186,7 @@ fn list(field: &Field, cx: &App) -> Vec<String> {
     split_list(&field.input.read(cx).value()).into_iter().map(str::to_owned).collect()
 }
 
-impl Render for VirtualKeyDialog {
+impl Render for KeyForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let columns_of = |table: Option<&Table>| -> Vec<SharedString> {
             table.into_iter().flat_map(|table| &table.columns).map(|column| column.name.clone().into()).collect()

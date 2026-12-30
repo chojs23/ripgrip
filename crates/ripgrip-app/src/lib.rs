@@ -101,6 +101,7 @@ mod tests;
 mod theme;
 mod tool_dialog;
 mod undo_tab;
+mod virtual_dialog;
 mod virtual_key_dialog;
 mod widgets;
 mod work_dialog;

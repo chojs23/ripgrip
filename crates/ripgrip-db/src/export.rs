@@ -67,6 +67,11 @@ impl Format {
         }
     }
 
+    /// Whether each column of the rows has to be one of the table that takes them.
+    pub fn is_insert(&self) -> bool {
+        matches!(self, Format::SqlInserts | Format::SqlLongInserts)
+    }
+
     fn extension(&self) -> &'static str {
         match self {
             Format::Own(style) if style.delimiter == '\t' => "tsv",
@@ -115,6 +120,10 @@ impl FileFormat {
             FileFormat::Text(format) => format.label(),
             FileFormat::Excel => "Excel",
         }
+    }
+
+    pub fn is_insert(&self) -> bool {
+        matches!(self, FileFormat::Text(format) if format.is_insert())
     }
 
     pub fn file_name(&self, title: &str) -> String {

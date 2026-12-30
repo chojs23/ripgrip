@@ -39,6 +39,7 @@ mod table_rules;
 mod tasks;
 mod undo;
 mod virtual_keys;
+mod virtual_objects;
 mod windows;
 
 use std::{

@@ -1664,7 +1664,18 @@
     "Export {name} to {folder}": "将 {name} 导出到 {folder}",
     "{files} will be replaced": "将覆盖 {files}",
     "Export Data…": "导出数据…",
-    "Format": "格式"
+    "Format": "格式",
+    "Add Virtual Column…": "添加虚拟列…",
+    "Add Virtual View…": "添加虚拟视图…",
+    "Modify…": "修改…",
+    "Virtual Column of {table}": "{table} 的虚拟列",
+    "Virtual View": "虚拟视图",
+    "Remove Virtual View?": "移除虚拟视图？",
+    "Expression": "表达式",
+    "There already is a column with the name {name}": "已有名为 {name} 的列",
+    "There already is a virtual view with the name {name}": "已有名为 {name} 的虚拟视图",
+    "A virtual view has a single statement": "虚拟视图只能包含一条语句",
+    "The expression cannot be used: {problem}": "无法使用该表达式：{problem}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

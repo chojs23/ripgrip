@@ -10,7 +10,7 @@ use std::{
 use gpui_kit::{Hsla, SharedString, assets::IconName, component::Icon};
 use ripgrip_db::{
     ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, Other, OtherKind,
-    RoutineKind, Schema, Table, TableKind,
+    RoutineKind, Schema, Table, TableKind, VirtualColumn,
     change::{Item, PartKind},
     find::fuzzy,
     source_folders::{self, Entry, Line, folder_name},
@@ -18,7 +18,7 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, DdlPlace, grouped},
+    action::{Action, DdlPlace, VirtualObject, grouped},
     data_search_tab::SearchScope,
     language::{counted, tr},
     logos::logo,
@@ -88,6 +88,11 @@ impl NodeId {
     /// Routines can share a name and differ only in their arguments, or in what they are.
     pub(super) fn routine(self, kind: RoutineKind, name: &str, arguments: &str) -> Self {
         self.with((kind == RoutineKind::Procedure, name, arguments))
+    }
+
+    /// It can have the name of something in the database.
+    pub(super) fn virtual_object(self, name: &str) -> Self {
+        self.with(("virtual", name))
     }
 
     pub(super) fn with(self, part: impl Hash) -> Self {
@@ -169,8 +174,7 @@ pub(super) enum Target {
     Tables(String),
     /// A column, index or key of a table.
     Part(Item),
-    /// A foreign key of this table that the database does not have.
-    VirtualKey(DbObject, ForeignKey),
+    Virtual(VirtualObject),
     Folder,
     Message,
 }
@@ -187,7 +191,8 @@ impl Target {
     }
 
     /// Opens the dialog for the table that this is, or is a part of.
-    pub(super) fn table_to_edit(&self, source: Uuid) -> Option<Action> {
+    /// The dialog that changes it.
+    pub(super) fn to_modify(&self, source: Uuid) -> Option<Action> {
         match self {
             Target::Object(table) | Target::Part(Item::Part { table, .. })
                 if table.kind == ObjectKind::Table(TableKind::Table) =>
@@ -196,6 +201,12 @@ impl Target {
             }
             Target::Object(DbObject { schema, kind: ObjectKind::Other { kind: OtherKind::Check, table }, .. }) => {
                 Some(Action::EditTable { source, schema: schema.clone(), table: Some(table.clone()) })
+            }
+            Target::Virtual(VirtualObject::Column(table, column)) => {
+                Some(Action::EditVirtualColumn { source, table: table.clone(), column: Some(column.clone()) })
+            }
+            Target::Virtual(VirtualObject::View { schema, name }) => {
+                Some(Action::EditVirtualView { source, schema: schema.clone(), name: Some(name.clone()) })
             }
             _ => None,
         }
@@ -417,7 +428,7 @@ impl Tree<'_> {
                     self.database(NodeId::database(source.id), name, workspace);
                 }
                 Some(_) => {}
-                None => workspace.shown_schemas(source.id).for_each(|schema| self.schema(1, schema)),
+                None => workspace.shown_schemas(source.id).for_each(|schema| self.schema(1, schema, workspace)),
             }
         }
         let shown = |database: &&DataSource| workspace.shows_database(source.id, &database.database);
@@ -478,30 +489,42 @@ impl Tree<'_> {
             if let Some(state) = own_state {
                 tree.error(id, 2, state);
             }
-            workspace.shown_schemas(tree.source).for_each(|schema| tree.schema(2, schema));
+            workspace.shown_schemas(tree.source).for_each(|schema| tree.schema(2, schema, workspace));
         });
     }
 
-    pub(super) fn schema(&mut self, depth: usize, schema: &Schema) {
+    pub(super) fn schema(&mut self, depth: usize, schema: &Schema, workspace: &Workspace) {
         let id = NodeId::schema(self.source, &schema.name);
         let line = |tree: &mut Self| {
             let (tint, target) = (tree.colors.warning, Target::Schema(schema.name.clone()));
             tree.push(id, depth, IconName::Layers, tint, &schema.name, target);
         };
         self.schema = Some(schema.name.clone().into());
-        self.branch(id, &schema.name, line, |tree| tree.inside_schema(id, depth, schema));
+        self.branch(id, &schema.name, line, |tree| tree.inside_schema(id, depth, schema, workspace));
         self.schema = None;
     }
 
-    fn inside_schema(&mut self, id: NodeId, depth: usize, schema: &Schema) {
+    fn inside_schema(&mut self, id: NodeId, depth: usize, schema: &Schema, workspace: &Workspace) {
         let tables: Vec<&Table> = schema.tables.iter().filter(|t| self.matches(&t.name)).collect();
         let routines: Vec<_> = schema.routines.iter().filter(|r| self.matches(&r.name)).collect();
         let (views, tables): (Vec<&Table>, Vec<&Table>) = tables.into_iter().partition(|t| t.kind.is_view());
         let for_tables = Target::Tables(schema.name.clone());
-        for (kind, group, target) in [(Folder::Tables, tables, for_tables), (Folder::Views, views, Target::Folder)] {
-            if let Some((folder, depth)) = self.folder(id, depth + 1, kind, group.len(), target) {
+        let virtual_views = workspace.state(self.source).and_then(|state| state.virtual_views.get(&schema.name));
+        let virtual_views = virtual_views.into_iter().flatten().map(|(name, _)| name);
+        let virtual_views: Vec<_> = virtual_views.filter(|name| self.matches(name)).collect();
+        let groups =
+            [(Folder::Tables, tables, Vec::new(), for_tables), (Folder::Views, views, virtual_views, Target::Folder)];
+        for (kind, group, virtual_views, target) in groups {
+            let count = group.len() + virtual_views.len();
+            if let Some((folder, depth)) = self.folder(id, depth + 1, kind, count, target) {
                 for table in group {
-                    self.table(folder, depth, schema, table);
+                    let columns = workspace.virtual_columns(self.source, &schema.name, &table.name);
+                    self.table(folder, depth, schema, table, columns);
+                }
+                for name in virtual_views {
+                    let view = VirtualObject::View { schema: schema.name.clone(), name: name.clone() };
+                    let (id, tint) = (folder.virtual_object(name), self.colors.property);
+                    self.push(id, depth, IconName::ScanEye, tint, name, Target::Virtual(view));
                 }
             }
         }
@@ -540,7 +563,14 @@ impl Tree<'_> {
         }
     }
 
-    fn table(&mut self, folder: NodeId, depth: usize, schema: &Schema, table: &Table) {
+    fn table(
+        &mut self,
+        folder: NodeId,
+        depth: usize,
+        schema: &Schema,
+        table: &Table,
+        virtual_columns: &[VirtualColumn],
+    ) {
         let (colors, look) = (self.colors.clone(), self.look);
         let id = folder.with(&table.name);
         // Inside a table everything stays visible.
@@ -558,7 +588,7 @@ impl Tree<'_> {
             return;
         }
         let folder_for = |tree: &mut Self, folder, count| tree.folder(id, depth + 1, folder, count, Target::Folder);
-        if let Some((folder, depth)) = folder_for(self, Folder::Columns, table.columns.len()) {
+        if let Some((folder, depth)) = folder_for(self, Folder::Columns, table.columns.len() + virtual_columns.len()) {
             let mut columns: Vec<&ColumnInfo> = table.columns.iter().collect();
             if look.sort_columns {
                 columns.sort_by_key(|column| column.name.to_lowercase());
@@ -570,11 +600,19 @@ impl Tree<'_> {
                 self.push(folder.with(&column.name), depth, icon, tint, &column.name, target).detail =
                     details.into_iter().flatten().collect::<Vec<_>>().join("  ");
             }
+            for column in virtual_columns {
+                let target = Target::Virtual(VirtualObject::Column(object.clone(), column.clone()));
+                let id = folder.virtual_object(&column.name);
+                let node = self.push(id, depth, IconName::Variable, colors.link, &column.name, target);
+                if look.details {
+                    node.detail = format!("= {}", column.expression.replace('\n', " "));
+                }
+            }
         }
         if let Some((folder, depth)) = folder_for(self, Folder::ForeignKeys, table.relations().count()) {
             for key in table.relations() {
                 let (id, target) = match table.virtual_keys.contains(key) {
-                    true => (folder.with(key), Target::VirtualKey(object.clone(), key.clone())),
+                    true => (folder.with(key), Target::Virtual(VirtualObject::Key(object.clone(), key.clone()))),
                     false => (folder.with(&key.name), part(&key.name, PartKind::ForeignKey)),
                 };
                 let node = self.push(id, depth, foreign_key_icon(table, key), colors.link, &key.name, target);
@@ -656,6 +694,10 @@ pub(super) fn opening(node: &Node) -> Option<Action> {
     match &node.target {
         Target::Object(object) => Some(open_object(node.source, object)),
         Target::Console(console) => Some(Action::OpenConsole(console.clone())),
+        Target::Virtual(VirtualObject::View { schema, name }) => {
+            let (schema, name) = (schema.clone(), name.clone());
+            Some(Action::OpenVirtualView { source: node.source, schema, name })
+        }
         Target::Keys => Some(Action::OpenKeys(node.source)),
         _ => None,
     }
@@ -738,12 +780,12 @@ pub(super) fn removal(nodes: &[Node]) -> Option<Action> {
             });
             Some(Action::DeleteConsoles(consoles.collect::<Option<_>>()?))
         }
-        Target::VirtualKey(..) => {
-            let keys = nodes.iter().map(|node| match &node.target {
-                Target::VirtualKey(table, key) if node.source == first.source => Some((table.clone(), key.clone())),
+        Target::Virtual(_) => {
+            let objects = nodes.iter().map(|node| match &node.target {
+                Target::Virtual(object) if node.source == first.source => Some(object.clone()),
                 _ => None,
             });
-            Some(Action::RemoveVirtualKeys { source: first.source, keys: keys.collect::<Option<_>>()? })
+            Some(Action::RemoveVirtual { source: first.source, objects: objects.collect::<Option<_>>()? })
         }
         _ => {
             let items = nodes.iter().map(|node| node.target.item().filter(|_| node.source == first.source));

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::{
-    Column, DataSource, ForeignKey, ObjectKind, Result, SourceColor, Store, Value,
+    Column, DataSource, ForeignKey, ObjectKind, Result, SourceColor, Store, Value, VirtualColumn, VirtualView,
     change::Item,
     copy::size,
     history::may_be_kept,
@@ -205,9 +205,15 @@ impl Store {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         };
-        let folders =
-            [ColumnLayout::FOLDER, UsedFilters::FOLDER, Vec::<ForeignKey>::FOLDER, RowColors::FOLDER].map(forget);
-        folders.into_iter().collect()
+        let folders = [
+            ColumnLayout::FOLDER,
+            UsedFilters::FOLDER,
+            Vec::<ForeignKey>::FOLDER,
+            RowColors::FOLDER,
+            Vec::<VirtualColumn>::FOLDER,
+            VirtualView::FOLDER,
+        ];
+        folders.map(forget).into_iter().collect()
     }
 
     fn table_notes<T: TableNote>(&self, root: Uuid) -> Result<Notes<T>> {

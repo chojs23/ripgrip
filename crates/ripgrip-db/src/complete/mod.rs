@@ -106,6 +106,8 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], engine: Engine, tex
 pub enum Clause {
     Filter,
     Order,
+    /// A single value, for a virtual column.
+    Value,
 }
 
 /// The keywords of a condition. `TO` is missing on purpose: next to it, `total` would hardly come up.
@@ -178,7 +180,7 @@ pub fn complete_clause(
         format!("{}.{method}({bracket}", collection_path(schema, table))
     } else {
         let query = table_query(engine, schema, table, "", "");
-        let keyword = if clause == Clause::Filter { "WHERE" } else { "ORDER BY" };
+        let keyword = if clause == Clause::Order { "ORDER BY" } else { "WHERE" };
         // The keywords are offered in the case of the first one in the query. Here that is up to
         // what the user has typed, and not to the part that nobody sees.
         let first = tokens.iter().find(|token| token.kind == TokenKind::Keyword);

@@ -277,6 +277,11 @@ impl ResultView {
         });
     }
 
+    /// The next rows come from this query.
+    pub fn change_query(&mut self, sql: String) {
+        (self.sql, self.pages) = (sql, Pages::default());
+    }
+
     pub fn belong_to(&mut self, owner: Vec<Subscription>) {
         self.owner = owner;
     }
@@ -349,7 +354,7 @@ impl ResultView {
     }
 
     /// Reads the rows from this one on. `afresh` also reads those of other data sources again.
-    fn page(&self, offset: usize, afresh: bool, cx: &App) -> Command {
+    pub fn page(&self, offset: usize, afresh: bool, cx: &App) -> Command {
         let window = self.pages.window(offset, cx);
         // A statement that writes was kept when it ran, and is not run again for a page.
         Command::Run { statements: vec![self.sql.clone()], window, afresh, keeper: None }

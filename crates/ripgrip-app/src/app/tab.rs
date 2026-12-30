@@ -200,8 +200,11 @@ impl Tab {
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
             // Nobody wants a server to be measured because the app starts.
             Tab::Memory(_) => return None,
-            Tab::Result(_)
-            | Tab::Compare(_)
+            Tab::Result(tab) => {
+                let (schema, name) = tab.read(cx).view.clone()?;
+                TabContent::VirtualView { schema, name }
+            }
+            Tab::Compare(_)
             | Tab::CompareRows(_)
             | Tab::CompareResults(_)
             | Tab::Undo(_)
@@ -235,7 +238,7 @@ impl Tab {
 
     pub fn icon(&self, cx: &App) -> IconName {
         match self {
-            Tab::Result(_) => IconName::Sheet,
+            Tab::Result(tab) if tab.read(cx).view.is_none() => IconName::Sheet,
             Tab::Search(_) => IconName::DatabaseSearch,
             Tab::Debug(_) => IconName::Bug,
             Tab::Undo(_) => IconName::Undo2,
@@ -347,6 +350,7 @@ pub fn icon(content: &TabContent) -> IconName {
         TabContent::Console(_) => IconName::SquareTerminal,
         TabContent::File(_) => IconName::FileText,
         TabContent::Table { .. } => IconName::Table,
+        TabContent::VirtualView { .. } => IconName::ScanEye,
         TabContent::Ddl(_) => IconName::FileCode,
         TabContent::Diagram(_) => IconName::Workflow,
         TabContent::Keys => IconName::KeyRound,
@@ -372,7 +376,9 @@ pub fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
             let full = path.to_string_lossy().into_owned();
             [name, long, full.clone(), full]
         }
-        TabContent::Table { schema, table, .. } => in_schema(schema, table, ""),
+        TabContent::Table { schema, table: name, .. } | TabContent::VirtualView { schema, name } => {
+            in_schema(schema, name, "")
+        }
         TabContent::Ddl(object) => in_schema(&object.schema, &object.name, " DDL"),
         TabContent::Diagram(Scope::Table { schema, table }) => {
             in_schema(schema, table, "").map(|title| tr!("{name} Diagram", name = title))

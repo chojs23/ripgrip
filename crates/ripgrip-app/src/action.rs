@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use gpui_kit::EntityId;
 use ripgrip_db::{
     Bookmark, Console, DbError, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor,
-    change::Item, grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows,
+    VirtualColumn, change::Item, grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows,
     source_folders::Moved, undo::Change,
 };
 use uuid::Uuid;
@@ -15,6 +15,14 @@ use crate::{
     tasks::Origin,
     workspace::Part,
 };
+
+/// Something that only the user knows, and not the database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VirtualObject {
+    Key(DbObject, ForeignKey),
+    Column(DbObject, VirtualColumn),
+    View { schema: String, name: String },
+}
 
 /// Something a panel asks the app to do.
 ///
@@ -153,10 +161,28 @@ pub enum Action {
         table: DbObject,
         columns: Vec<String>,
     },
-    /// Forgets these, each with its table.
-    RemoveVirtualKeys {
+    /// Asks for the name and the expression of a virtual column. Without one, it is a new one.
+    EditVirtualColumn {
         source: Uuid,
-        keys: Vec<(DbObject, ForeignKey)>,
+        table: DbObject,
+        column: Option<VirtualColumn>,
+    },
+    /// Asks for the name and the query of a virtual view. Without a name, it is a new one.
+    EditVirtualView {
+        source: Uuid,
+        schema: String,
+        name: Option<String>,
+    },
+    /// Opens a tab with what the query of a virtual view finds.
+    OpenVirtualView {
+        source: Uuid,
+        schema: String,
+        name: String,
+    },
+    /// Forgets these.
+    RemoveVirtual {
+        source: Uuid,
+        objects: Vec<VirtualObject>,
     },
     NewSchema(Uuid),
     /// Opens a tab that shows what differs between two schemas or tables. The first one is what can change.

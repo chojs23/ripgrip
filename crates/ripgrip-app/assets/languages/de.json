@@ -1664,7 +1664,18 @@
     "Export {name} to {folder}": "{name} nach {folder} exportieren",
     "{files} will be replaced": "Wird überschrieben: {files}",
     "Export Data…": "Daten exportieren…",
-    "Format": "Format"
+    "Format": "Format",
+    "Add Virtual Column…": "Virtuelle Spalte…",
+    "Add Virtual View…": "Virtuelle Sicht…",
+    "Modify…": "Ändern…",
+    "Virtual Column of {table}": "Virtuelle Spalte von {table}",
+    "Virtual View": "Virtuelle Sicht",
+    "Remove Virtual View?": "Virtuelle Sicht entfernen?",
+    "Expression": "Ausdruck",
+    "There already is a column with the name {name}": "Es gibt schon eine Spalte mit dem Namen {name}",
+    "There already is a virtual view with the name {name}": "Es gibt schon eine virtuelle Sicht mit dem Namen {name}",
+    "A virtual view has a single statement": "Eine virtuelle Sicht hat eine einzige Anweisung",
+    "The expression cannot be used: {problem}": "Der Ausdruck kann nicht verwendet werden: {problem}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

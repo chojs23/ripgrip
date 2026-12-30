@@ -15,8 +15,8 @@ use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
     Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak, ObjectKind,
     OnChange, OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas, SqlLog,
-    Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Wanted,
-    Window,
+    Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualColumn,
+    VirtualKeys, Wanted, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -796,6 +796,21 @@ async fn finds_a_value_in_every_table(server: Server) {
     let error = session.query_within(Duration::from_secs(1), slow_query(engine), Window::ALL).await.unwrap_err();
     assert_eq!((error.kind, error.message.as_str()), (ErrorKind::Cancelled, "Not done after 1 s"));
     assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
+}
+
+async fn works_out_virtual_columns(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE items (id INT PRIMARY KEY, price INT, amount INT)").await;
+    run(&mut session, "INSERT INTO items VALUES (1, 5, 2), (2, 3, 1), (3, 7, 3)").await;
+    let column = |name: &str, expression: &str| VirtualColumn { name: name.into(), expression: expression.into() };
+    let columns = [column("Total sum", "price * amount"), column("abs", "price - 6")];
+    let filter = format!("{} > 5 AND abs(abs) = 1", edit::quote(engine, "Total sum"));
+    let order = format!("{} DESC", edit::quote(engine, "Total sum"));
+    let query = edit::table_query_with(engine, &fixture.schema, "items", &columns, &filter, &order);
+    let expected = [["3", "7", "3", "21", "1"], ["1", "5", "2", "10", "-1"]];
+    assert_eq!(rows(&mut session, &query).await, expected.map(|row| row.map(|value| Some(value.to_owned()))));
 }
 
 async fn exports_every_row(server: Server) {
@@ -4166,6 +4181,7 @@ for_each_engine!(
     copies_a_result_to_another_database,
     dumps_a_schema_and_restores_it,
     a_table_becomes_like_another,
+    works_out_virtual_columns,
     rows_bring_along_what_belongs_to_them,
     fills_tables_with_made_up_rows,
     makes_a_schema_like_another,

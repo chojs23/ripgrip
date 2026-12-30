@@ -10,12 +10,12 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Value, ValueKind,
+    DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Value, ValueKind, VirtualColumn,
     complete::Clause,
     condition::{both, conditions},
     edit::{self, EditTarget},
     navigate::links,
-    summary::Subject,
+    summary::{Subject, Summary},
 };
 
 use crate::{
@@ -45,6 +45,7 @@ pub struct TableTab {
     pub table: String,
     /// The structure as last seen in the catalog.
     info: Table,
+    virtual_columns: Vec<VirtualColumn>,
     workspace: Entity<Workspace>,
     session: SessionHandle,
     /// New settings that wait until the running statement is done.
@@ -55,6 +56,8 @@ pub struct TableTab {
     /// The condition that was remembered last, or that has come from a link or a saved tab. Only
     /// others are worth remembering.
     known: String,
+    /// How many virtual columns are in the rows that were asked for last.
+    asked_columns: usize,
     /// The page that was asked for last, and the one in the grid.
     requested: Page,
     shown: Option<Page>,
@@ -174,18 +177,21 @@ impl TableTab {
                 tab.workspace_changed(&workspace, window, cx);
             }),
         ];
+        let virtual_columns = workspace.read(cx).virtual_columns(source.id, &schema, &info.name).to_vec();
         let mut tab = Self {
             session: backend.session(&source, window, cx, Self::on_event),
             workspace: workspace.clone(),
             source,
             schema,
             table: info.name.clone(),
+            virtual_columns,
             info,
             next_source: None,
             data,
             filter,
             order,
             known: page.filter.clone(),
+            asked_columns: 0,
             requested: Page::default(),
             shown: None,
             sort: Vec::new(),
@@ -262,6 +268,11 @@ impl TableTab {
             has_new_columns = table.columns != self.info.columns;
             self.info = table.clone();
         }
+        let virtual_columns = workspace.virtual_columns(self.source.id, &self.schema, &self.table);
+        if virtual_columns != self.virtual_columns {
+            self.virtual_columns = virtual_columns.to_vec();
+            has_new_columns = true;
+        }
         if let Some(source) = workspace.source(self.source.id).filter(|s| **s != self.source) {
             self.next_source = Some(source.clone());
             self.use_next_source(window, cx);
@@ -304,7 +315,17 @@ impl TableTab {
 
     /// What reads the rows of a page.
     fn query(&self, page: &Page) -> String {
-        edit::table_query(self.engine(), &self.schema, &self.table, &page.filter, &page.order)
+        self.query_with(&self.virtual_columns, page)
+    }
+
+    fn query_with(&self, virtual_columns: &[VirtualColumn], page: &Page) -> String {
+        let Page { filter, order, .. } = page;
+        edit::table_query_with(self.engine(), &self.schema, &self.table, virtual_columns, filter, order)
+    }
+
+    /// The condition as the database understands it.
+    fn condition(&self, page: &Page) -> String {
+        VirtualColumn::expand(&self.virtual_columns, self.engine(), &page.filter)
     }
 
     /// Goes on with what runs a query of this table, after a question if the filter or the order can change something.
@@ -377,6 +398,7 @@ impl TableTab {
         let sql = self.query(&page);
         let window = self.pages.window(page.offset, cx);
         self.requested = page;
+        self.asked_columns = self.virtual_columns.len();
         self.send(Command::Run { statements: vec![sql], window, afresh: true, keeper: None }, cx);
     }
 
@@ -447,11 +469,15 @@ impl TableTab {
         // Without equality, there is no filter that finds a value.
         let choose = (info.kind != ValueKind::Json).then(|| Rc::new(choose) as _);
         let of = Summarized { column: info.clone(), is_name: data.has_names(column), choose };
+        if data.is_virtual(column) {
+            let summary = Summary::of(&info, data.shown_rows().map(|row| &row[column]));
+            return SummaryDialog::of_rows(of, summary, data.result.is_part(), window, cx);
+        }
         let subject = Subject {
             schema: self.schema.clone(),
             table: self.table.clone(),
             column: info,
-            filter: self.shown.as_ref().map(|page| page.filter.clone()).unwrap_or_default(),
+            filter: self.shown.as_ref().map(|page| self.condition(page)).unwrap_or_default(),
             reads_all: false,
         };
         let backend = self.workspace.read(cx).backend.clone();
@@ -517,7 +543,8 @@ impl TableTab {
             Event::Finished(execution) => match execution.result {
                 Ok((results, _)) => {
                     let Some(result) = results.into_iter().next() else { return };
-                    let mut data = TableData::of_table(result, &self.info, self.target(), &self.sort);
+                    let mut data = TableData::of_table(result, &self.info, self.target(), &self.sort)
+                        .with_virtual_columns(self.asked_columns);
                     data.filtered_by = Some(self.engine());
                     data.home = self.home();
                     let old = self.data(cx);
@@ -629,7 +656,7 @@ impl TableTab {
 
     fn count(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_busy() {
-            let sql = edit::count_query(self.engine(), &self.schema, &self.table, &self.requested.filter);
+            let sql = edit::count_query(self.engine(), &self.schema, &self.table, &self.condition(&self.requested));
             self.agree(sql.clone(), window, cx, move |tab, _, cx| {
                 if !tab.is_busy() {
                     tab.send(Command::Count(sql.clone()), cx);
@@ -641,7 +668,11 @@ impl TableTab {
     fn export(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Clipboard(format) => {
-                for action in copy_as(&self.data(cx).result, format, self.engine(), &self.table) {
+                let data = self.data(cx);
+                let columns =
+                    (0..data.columns().len()).filter(|&column| !(format.is_insert() && data.is_virtual(column)));
+                let result = data.result.with_columns(&columns.collect::<Vec<_>>());
+                for action in copy_as(&result, format, self.engine(), &self.table) {
                     cx.emit(action);
                 }
             }
@@ -655,7 +686,9 @@ impl TableTab {
             }
             Target::File(format) => {
                 choose_new_file(&format.file_name(&self.table), window, cx, move |tab, path, window, cx| {
-                    let (sql, format) = (tab.query(&tab.requested), format.clone());
+                    // No statement can write a virtual column.
+                    let virtual_columns = if format.is_insert() { &[][..] } else { &tab.virtual_columns };
+                    let (sql, format) = (tab.query_with(virtual_columns, &tab.requested), format.clone());
                     tab.agree(sql.clone(), window, cx, move |tab, _, cx| {
                         let (rows, table) = (Rows::OfQuery(sql.clone()), tab.table.clone());
                         let (format, path) = (format.clone(), path.clone());

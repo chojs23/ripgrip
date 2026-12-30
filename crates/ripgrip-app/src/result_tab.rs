@@ -8,7 +8,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use ripgrip_db::DataSource;
+use ripgrip_db::{DataSource, ResultSet, may_change};
 
 use crate::{
     action::Action,
@@ -29,6 +29,8 @@ pub struct ResultTab {
     /// The one that the result had in its console.
     name: SharedString,
     pub result: Entity<ResultView>,
+    /// The schema and the name of the virtual view that has the query.
+    pub view: Option<(String, String)>,
     workspace: Entity<Workspace>,
     session: SessionHandle,
     /// New settings that wait until the running statement is done.
@@ -73,6 +75,7 @@ impl ResultTab {
                 tab.next_source = Some(source.clone());
                 tab.use_next_source(window, cx);
             }
+            tab.follow_view(window, cx);
             tab.find_target(cx);
         });
         let backend = workspace.read(cx).backend.clone();
@@ -85,6 +88,7 @@ impl ResultTab {
             source,
             name,
             result,
+            view: None,
             next_source: None,
             task: None,
             _workspace_changed: workspace_changed,
@@ -93,12 +97,34 @@ impl ResultTab {
         tab
     }
 
+    /// The rows of a virtual view, given with its schema and name.
+    pub fn of_view(
+        workspace: &Entity<Workspace>,
+        source: DataSource,
+        (schema, name): (String, String),
+        sql: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let result = cx.new(|cx| {
+            let rows = ResultSet::default();
+            let mut result = ResultView::new(name.clone(), sql, true, source.engine, rows, window, cx);
+            result.schema = Some(schema.clone());
+            result
+        });
+        let tab = Self::new(workspace, source, name.clone().into(), result, window, cx);
+        let mut tab = Self { view: Some((schema, name)), ..tab };
+        tab.start_view(cx);
+        tab
+    }
+
     /// The same tab for another window.
     pub fn again(old: &Entity<Self>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let Self { workspace, source, name, result, .. } = old.read(cx);
+        let Self { workspace, source, name, result, view, .. } = old.read(cx);
         let (workspace, source, name, result) = (workspace.clone(), source.clone(), name.clone(), result.clone());
+        let view = view.clone();
         let result = cx.new(|cx| ResultView::again(&result, window, cx));
-        Self::new(&workspace, source, name, result, window, cx)
+        Self { view, ..Self::new(&workspace, source, name, result, window, cx) }
     }
 
     pub fn title(&self) -> String {
@@ -128,6 +154,40 @@ impl ResultTab {
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let data = self.result.read(cx).data.clone();
         data.update(cx, |data, cx| data.submit(window, cx));
+    }
+
+    /// Loads the rows. What may change something waits for the user, as a tab also opens with the app.
+    fn start_view(&mut self, cx: &mut Context<Self>) {
+        let result = self.result.read(cx);
+        if may_change(&result.sql, self.source.engine) {
+            let problem = tr!("Not loaded, as this may change something each time").into();
+            return self.result.update(cx, |result, cx| result.set_error(Some(problem), cx));
+        }
+        let command = result.page(0, true, cx);
+        self.start(command, cx);
+    }
+
+    /// The user can have changed the query of the view.
+    fn follow_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((schema, name)) = &self.view else { return };
+        let sql = self.workspace.read(cx).virtual_view(self.source.id, schema, name).map(str::to_owned);
+        if let Some(sql) = sql.filter(|sql| *sql != self.result.read(cx).sql) {
+            self.result.update(cx, |result, cx| {
+                result.change_query(sql);
+                result.reload(window, cx);
+            });
+        }
+    }
+
+    /// The view has another schema or name now.
+    pub fn move_view(&mut self, schema: String, name: String, cx: &mut Context<Self>) {
+        self.name = name.clone().into();
+        self.result.update(cx, |result, _| {
+            (result.title, result.schema) = (name.clone(), Some(schema.clone()));
+        });
+        self.session.send(Command::SetSchema(Some(schema.clone())));
+        self.view = Some((schema, name));
+        cx.notify();
     }
 
     /// Finds out whether the rows can be edited, which changes with what is known about the database.

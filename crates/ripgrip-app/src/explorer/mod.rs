@@ -154,6 +154,7 @@ pub enum Spot {
     Console(String),
     Schema(String),
     Object(DbObject),
+    VirtualView { schema: String, name: String },
 }
 
 impl EventEmitter<Action> for Explorer {}
@@ -287,6 +288,10 @@ impl Explorer {
                 vec![root, folder, folder.with(name)]
             }
             Spot::Schema(name) => vec![root, database, schema(name)],
+            Spot::VirtualView { schema: name, name: view } => {
+                let folder = schema(name).with(Folder::Views);
+                vec![root, database, schema(name), folder, folder.virtual_object(view)]
+            }
             Spot::Object(DbObject { schema: name, name: object, kind }) => {
                 let schema = schema(name);
                 let mut path = Vec::new();
@@ -489,7 +494,7 @@ impl Explorer {
                     cx.emit(Action::ShowDdl { source: node.source, object: object.clone(), column: None });
                 }
             }
-            (Key::Modify, _) => node.target.table_to_edit(node.source).into_iter().for_each(|action| cx.emit(action)),
+            (Key::Modify, _) => node.target.to_modify(node.source).into_iter().for_each(|action| cx.emit(action)),
             (Key::Rename, _) => match (&node.target, node.target.item()) {
                 (_, Some(item)) => cx.emit(Action::Rename { source: node.source, item }),
                 (Target::Source, _) => cx.emit(Action::EditSource(node.source)),

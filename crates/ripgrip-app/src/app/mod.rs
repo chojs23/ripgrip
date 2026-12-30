@@ -23,6 +23,7 @@ mod tab;
 mod tab_area;
 mod tabs;
 mod text_size;
+mod virtual_objects;
 mod waiting;
 mod windows;
 
@@ -48,7 +49,7 @@ use ripgrip_db::{
     export::{FileFormat, Format},
     export_tables::TablesExport,
     related::ChosenRows,
-    rename_notes, source_folders,
+    source_folders,
 };
 use uuid::Uuid;
 
@@ -126,7 +127,7 @@ use crate::{
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
     tool_dialog::ToolForm,
     undo_tab::UndoTab,
-    virtual_key_dialog::VirtualKeyDialog,
+    virtual_key_dialog::KeyForm,
     widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
     work_dialog::Done,
     workspace::{Part, Workspace},
@@ -720,13 +721,23 @@ impl MainWindow {
                         app.change_virtual_keys(id, &object, |keys| keys.push(key), cx);
                     });
                 };
-                VirtualKeyDialog::open(id, table.clone(), columns, &self.workspace, on_ok, window, cx);
+                KeyForm::open(id, table.clone(), columns, &self.workspace, on_ok, window, cx);
             }
-            Action::RemoveVirtualKeys { source, keys } => {
-                for (table, key) in keys {
-                    self.change_virtual_keys(*source, table, |known| known.retain(|other| other != key), cx);
+            Action::EditVirtualColumn { source: id, table, column } => {
+                self.edit_virtual_column(*id, table.clone(), column.clone(), window, cx);
+            }
+            Action::EditVirtualView { source: id, schema, name } => {
+                self.edit_virtual_view(*id, schema.clone(), name.clone(), window, cx);
+            }
+            Action::OpenVirtualView { .. } => {
+                let Some(wanted) = self.wanted(action, cx) else { return };
+                let was_open = self.open(wanted, window, cx);
+                // The user has just asked for it, so this can go on with a question.
+                if let Some(Tab::Result(tab)) = self.tabs.active().filter(|_| !was_open).cloned() {
+                    tab.update(cx, |tab, cx| tab.reload(window, cx));
                 }
             }
+            Action::RemoveVirtual { source, objects } => self.remove_virtual(*source, objects.clone(), window, cx),
             Action::NewSchema(id) => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (app, id, workspace) = (cx.weak_entity(), *id, self.workspace.clone());
@@ -1027,9 +1038,7 @@ impl MainWindow {
         self.in_all_windows(window, cx, move |app, _, cx| app.follow_rename(source, &renamed, &new_name, cx));
         let text = if item.name() == name { tr!("{name} changed", name) } else { tr!("Renamed to {name}", name) };
         self.say(Status { text, is_error: false }, cx);
-        let kept = self.workspace.update(cx, |workspace, cx| {
-            workspace.change_row_colors(source, |colors| rename_notes(colors, item, name), cx)
-        });
+        let kept = self.workspace.update(cx, |workspace, cx| workspace.rename_notes(source, item, name, cx));
         self.show(kept, cx);
         let object = match item {
             Item::Object(object) => Some(DbObject { name: name.to_owned(), ..object.clone() }),

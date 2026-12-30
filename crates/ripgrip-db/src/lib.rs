@@ -123,6 +123,7 @@ pub mod undo;
 mod unfinished;
 mod value;
 mod versions;
+mod virtual_objects;
 
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
@@ -162,3 +163,4 @@ pub use text_file::{Charset, LineBreak, TextFormat};
 pub use tunnel::{Ssh, Tunnels};
 pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};
 pub use versions::{Ended, Version};
+pub use virtual_objects::{VirtualColumn, VirtualView, VirtualViews};

@@ -41,7 +41,7 @@ impl MainWindow {
             let source = saved.database.as_deref().map_or_else(|| source.clone(), |name| source.for_database(name));
             let [name, ..] = tab::names(&saved.content, &source);
             let schema = match &saved.content {
-                TabContent::Table { schema, .. } => schema.clone(),
+                TabContent::Table { schema, .. } | TabContent::VirtualView { schema, .. } => schema.clone(),
                 TabContent::Ddl(object) => object.schema.clone(),
                 TabContent::File(path) => path.parent().map(|path| path.display().to_string()).unwrap_or_default(),
                 _ => String::new(),
@@ -70,6 +70,9 @@ impl MainWindow {
             TabContent::Console(name) => workspace.console(saved.source, name).is_some(),
             TabContent::File(path) => path.exists(),
             TabContent::Table { schema, table, .. } => is_table(schema, table),
+            TabContent::VirtualView { schema, name } => {
+                workspace.catalog(id).is_none() || workspace.virtual_view(id, schema, name).is_some()
+            }
             TabContent::Ddl(DbObject { schema, name, kind: ObjectKind::Table(_) }) => is_table(schema, name),
             _ => true,
         }
@@ -174,6 +177,7 @@ impl MainWindow {
         let spot = named.unwrap_or_else(|| match tab.saved(cx).map(|saved| saved.content) {
             Some(TabContent::Console(name)) => Spot::Console(name),
             Some(TabContent::Table { schema, table: name, .. }) => table(&schema, &name),
+            Some(TabContent::VirtualView { schema, name }) => Spot::VirtualView { schema, name },
             Some(TabContent::Ddl(object)) => Spot::Object(object),
             Some(TabContent::Diagram(DiagramScope::Table { schema, table: name })) => table(&schema, &name),
             Some(TabContent::Diagram(DiagramScope::Schema(schema))) => Spot::Schema(schema),

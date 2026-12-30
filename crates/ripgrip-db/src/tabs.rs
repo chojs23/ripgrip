@@ -103,6 +103,11 @@ pub enum TabContent {
         #[serde(default)]
         order: String,
     },
+    /// The rows of a virtual view.
+    VirtualView {
+        schema: String,
+        name: String,
+    },
     Ddl(DbObject),
     Diagram(Scope),
     /// The keys of a Redis database.

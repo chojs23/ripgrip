@@ -24,6 +24,7 @@ use super::{
 };
 use crate::{
     keys::bind,
+    language::tr,
     theme::{TEXT, code_font, dp},
     widgets::text_menu,
     workspace::Workspace,
@@ -110,6 +111,7 @@ impl ClauseField {
             (Engine::MongoDb, Clause::Order) => "SORT",
             (_, Clause::Filter) => "WHERE",
             (_, Clause::Order) => "ORDER BY",
+            (_, Clause::Value) => tr!("Expression"),
         };
         let (stops, used) = (Stops::default(), Used::new(cx));
         let mut field = Self { state, language, label, stops, used, _subscriptions: [events, popup] };

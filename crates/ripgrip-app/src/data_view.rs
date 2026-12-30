@@ -660,6 +660,8 @@ impl DataView {
         let grid = self.grid.read(cx);
         let (data, shown) = (grid.model(cx), grid.shown_columns(cx));
         let Some(rows) = grid.selected_rows(cx) else { return };
+        let is_left_out = |column: &usize| format.is_insert() && data.is_virtual(*column);
+        let shown: Vec<_> = shown.iter().copied().filter(|column| !is_left_out(column)).collect();
         let columns = shown.iter().map(|&column| data.columns()[column].clone()).collect();
         let mut sql = HashSet::new();
         let rows = rows.enumerate().map(|(line, row)| {

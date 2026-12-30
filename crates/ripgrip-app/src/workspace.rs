@@ -9,11 +9,13 @@ use std::{
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
     Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, ForeignKey, ObjectKind, Result,
-    RowColors, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store, Table, TableNotes, VirtualKeys,
-    Wanted,
+    RowColors, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store, Table, TableNotes,
+    VirtualColumn, VirtualKeys, VirtualViews, Wanted,
+    change::Item,
     complete::object_name,
     joined,
     portable::{Imported, Portable},
+    rename_notes,
     source_folders::{self, Line, Moved, Place},
     undo::Keeper,
 };
@@ -54,6 +56,8 @@ pub struct SourceState {
     /// The other databases on the server.
     pub databases: Vec<DataSource>,
     pub row_colors: TableNotes<RowColors>,
+    pub virtual_columns: TableNotes<Vec<VirtualColumn>>,
+    pub virtual_views: VirtualViews,
     /// Dropping this stops waiting, so a newer refresh replaces an older one.
     loading: Option<(Task<()>, Entity<LongTask>)>,
     /// Those that are on their way, if the rest stays as it is.
@@ -388,6 +392,47 @@ impl Workspace {
         Ok(())
     }
 
+    pub fn virtual_columns(&self, source: Uuid, schema: &str, table: &str) -> &[VirtualColumn] {
+        let state = self.states.get(&source);
+        let columns = state.and_then(|state| state.virtual_columns.get(schema)?.get(table));
+        columns.map_or(&[], Vec::as_slice)
+    }
+
+    pub fn change_virtual_columns(
+        &mut self,
+        source: Uuid,
+        table: &DbObject,
+        change: impl FnOnce(&mut Vec<VirtualColumn>),
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(known) = self.source(source) else { return Ok(()) };
+        let all = self.store.change_notes(known, |all: &mut TableNotes<Vec<VirtualColumn>>| {
+            change(all.entry(table.schema.clone()).or_default().entry(table.name.clone()).or_default());
+        })?;
+        self.states.entry(source).or_default().virtual_columns = all;
+        cx.notify();
+        Ok(())
+    }
+
+    /// The statement behind a virtual view.
+    pub fn virtual_view(&self, source: Uuid, schema: &str, name: &str) -> Option<&str> {
+        let view = self.states.get(&source)?.virtual_views.get(schema)?.get(name)?;
+        Some(&view.0)
+    }
+
+    pub fn change_virtual_views(
+        &mut self,
+        source: Uuid,
+        change: impl FnOnce(&mut VirtualViews),
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(known) = self.source(source) else { return Ok(()) };
+        let all = self.store.change_notes(known, change)?;
+        self.states.entry(source).or_default().virtual_views = all;
+        cx.notify();
+        Ok(())
+    }
+
     /// Changes the colors that rows have because of their values. All grids with such rows follow.
     pub fn change_row_colors(
         &mut self,
@@ -398,6 +443,33 @@ impl Workspace {
         let Some(known) = self.source(source) else { return Ok(()) };
         let row_colors = self.store.change_notes(known, change)?;
         self.states.entry(source).or_default().row_colors = row_colors;
+        cx.notify();
+        Ok(())
+    }
+
+    /// Lets what is kept about a table or a schema go along to its new name.
+    pub fn rename_notes(&mut self, source: Uuid, item: &Item, name: &str, cx: &mut Context<Self>) -> Result<()> {
+        self.change_row_colors(source, |colors| rename_notes(colors, item, name), cx)?;
+        // A virtual view is no table, even if it has the name of one.
+        if matches!(item, Item::Schema(_)) {
+            self.change_virtual_views(source, |views| rename_notes(views, item, name), cx)?;
+        }
+        let Some(known) = self.source(source).cloned() else { return Ok(()) };
+        // The structure is about to be loaded again, and takes the keys from here.
+        self.store.change_notes(&known, |keys: &mut VirtualKeys| {
+            rename_notes(keys, item, name);
+            for key in keys.values_mut().flat_map(|tables| tables.values_mut()).flatten() {
+                match item {
+                    Item::Schema(old) if *old == key.target_schema => key.target_schema = name.to_owned(),
+                    Item::Object(old) if (&old.schema, &old.name) == (&key.target_schema, &key.target_table) => {
+                        key.target_table = name.to_owned();
+                    }
+                    _ => {}
+                }
+            }
+        })?;
+        let columns = self.store.change_notes(&known, |columns| rename_notes(columns, item, name))?;
+        self.states.entry(source).or_default().virtual_columns = columns;
         cx.notify();
         Ok(())
     }
@@ -583,6 +655,8 @@ impl Workspace {
         }
         let job = self.backend.introspect(source, Wanted { more, hidden, only: only.clone() });
         let row_colors = self.store.notes_of(source).unwrap_or_default();
+        let virtual_columns = self.store.notes_of(source).unwrap_or_default();
+        let virtual_views = self.store.notes_of(source).unwrap_or_default();
         let workspace = cx.weak_entity();
         let stop = move |cx: &mut App| {
             let _ = workspace.update(cx, |workspace, cx| workspace.stop_loading(id, cx));
@@ -592,6 +666,7 @@ impl Workspace {
         let task = LongTask::start(title, Origin::App, stop, cx);
         let state = self.states.entry(id).or_default();
         (state.error, state.row_colors, state.loading_only) = (None, row_colors, only);
+        (state.virtual_columns, state.virtual_views) = (virtual_columns, virtual_views);
         let loading = cx.spawn(async move |workspace, cx| {
             if let Ok(result) = job.await {
                 let _ = workspace.update(cx, |workspace, cx| workspace.loaded(id, result, cx));
