@@ -32,6 +32,7 @@ use ripgrip_db::{
     choices::{Choices, ChoicesFrom},
     client_tools::{self, Installed, Tool, ToolRun},
     cloud::{self, Found},
+    comments::Comments,
     compare::Comparison,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::{self, TableCopy},
@@ -289,6 +290,11 @@ impl Backend {
     ) -> Job<Result<Redefined>> {
         let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
         self.ask(async move { connect(&source, &access).await?.redefine(&object, &known, &text, overwrite).await })
+    }
+
+    pub fn comments(&self, source: &DataSource, object: &DbObject) -> Job<Result<Comments>> {
+        let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
+        self.ask(async move { connect(&source, &access).await?.comments(&object).await })
     }
 
     pub fn module_text(&self, source: &DataSource, object: &DbObject) -> Job<Result<ModuleText>> {

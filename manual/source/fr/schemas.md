@@ -25,6 +25,7 @@ Les vues, les routines, les déclencheurs et d’autres objets s’écrivent en 
 
 - Pour créer un objet, faites un clic droit sur un schéma et sélectionnez le type d’objet dans **Nouveau dans la console**. Pour créer un déclencheur, faites un clic droit sur la table et sélectionnez **Nouveau déclencheur dans la console**.
 - Pour modifier un objet, sélectionnez-le et appuyez sur {explorer.ddl} pour ouvrir son DDL. Modifiez le SQL, puis cliquez sur **Envoyer**.
+- Pour modifier les commentaires d’une vue et de ses colonnes, ou d’une routine, faites un clic droit dessus et sélectionnez **Modifier…**. Cette fonction est disponible pour PostgreSQL, SQL Server et les routines de MySQL et MariaDB.
 - Pour appeler une routine, faites un clic droit dessus et sélectionnez **Appeler dans la console**. Vous saisissez les arguments au moment de l’exécution.
 
 : Les définitions des objets Redshift ne peuvent pas être modifiées.

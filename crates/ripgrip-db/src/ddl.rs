@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     DbError, Engine, OtherKind, Result, RoutineKind, Session, TableKind, Value,
     catalog::{optional, text},
-    change::ModuleText,
+    change::{ModuleText, keyword, signature},
     complete::identifier,
     edit::{literal, qualified},
     session::not_relational,
@@ -203,13 +203,17 @@ impl Session {
     async fn postgres_routine(&mut self, object: &DbObject, arguments: &str) -> Result<Vec<String>> {
         let quote = |text: &str| literal(Engine::Postgres, &Value::Text(text.to_owned()));
         let sql = format!(
-            "SELECT pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            "SELECT pg_get_functiondef(p.oid), obj_description(p.oid, 'pg_proc')
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
              WHERE n.nspname = {} AND p.proname = {} AND pg_get_function_identity_arguments(p.oid) = {}",
             quote(&object.schema),
             quote(&object.name),
             quote(arguments)
         );
-        Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
+        let Some(row) = self.rows(&sql).await?.pop() else { return Ok(Vec::new()) };
+        let (kind, name) = (keyword(self.engine(), &object.kind), signature(self.engine(), object));
+        let comment = optional(&row, 1).map(|about| format!("COMMENT ON {kind} {name} IS {}", quote(&about)));
+        Ok(std::iter::once(text(&row, 0)).chain(comment).collect())
     }
 
     // ------------------------------------------------------------------------

@@ -366,7 +366,6 @@
     "Next Usage": "下一处引用",
     "Words of the statement": "语句中的文字",
     "Nothing found": "未找到任何内容",
-    "Modify Table": "修改表",
     "loading…": "正在加载…",
     "{count} of {all}": "{count}/{all}",
     "Choose Databases": "选择数据库",
@@ -1787,7 +1786,11 @@
     "Accept Left": "接受左侧",
     "Accept Right": "接受右侧",
     "{count} open conflict": "{count} 个未解决的冲突",
-    "Result": "结果"
+    "Result": "结果",
+    "Modify {kind} {name}": "修改{kind} {name}",
+    "Reading the comments of {name}…": "正在读取 {name} 的注释…",
+    "Comment of {name}": "{name} 的注释",
+    "Comments of Columns": "列注释"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2471,6 +2474,7 @@
     "The login is at an address that is not safe: {address}": "登录地址不安全：{address}",
     "The server does not know a login in the browser for this user": "服务器不支持此用户在浏览器中登录",
     "The server has no user for this account": "服务器上没有与此账户对应的用户",
-    "Package": "包"
+    "Package": "包",
+    "MySQL cannot remove the comment of a routine": "MySQL 无法删除例程的注释"
   }
 }

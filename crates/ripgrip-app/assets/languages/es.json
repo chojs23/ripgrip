@@ -366,7 +366,6 @@
     "Next Usage": "Uso siguiente",
     "Words of the statement": "Palabras de la sentencia",
     "Nothing found": "No se encontró nada",
-    "Modify Table": "Modificar tabla",
     "loading…": "cargando…",
     "{count} of {all}": "{count} de {all}",
     "Choose Databases": "Elegir bases de datos",
@@ -1787,7 +1786,11 @@
     "Accept Left": "Aceptar izquierda",
     "Accept Right": "Aceptar derecha",
     "{count} open conflict": "{count} conflicto pendiente | {count} conflictos pendientes",
-    "Result": "Resultado"
+    "Result": "Resultado",
+    "Modify {kind} {name}": "Modificar: {kind} {name}",
+    "Reading the comments of {name}…": "Leyendo los comentarios de {name}…",
+    "Comment of {name}": "Comentario de {name}",
+    "Comments of Columns": "Comentarios de columnas"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2471,6 +2474,7 @@
     "The login is at an address that is not safe: {address}": "La dirección del inicio de sesión no es segura: {address}",
     "The server does not know a login in the browser for this user": "El servidor no conoce ningún inicio de sesión en el navegador para este usuario",
     "The server has no user for this account": "El servidor no tiene ningún usuario para esta cuenta",
-    "Package": "Paquete"
+    "Package": "Paquete",
+    "MySQL cannot remove the comment of a routine": "MySQL no puede eliminar el comentario de una rutina"
   }
 }

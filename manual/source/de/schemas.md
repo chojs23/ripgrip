@@ -25,6 +25,7 @@ Views, Routinen, Trigger und andere Objekte werden als SQL geschrieben.
 
 - Um ein Objekt zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie unter **Neu in Konsole** den Objekttyp aus. Um einen Trigger zu erstellen, klicken Sie mit der rechten Maustaste auf die Tabelle und wählen Sie **Neuer Trigger in Konsole** aus.
 - Um ein Objekt zu ändern, wählen Sie es aus und öffnen Sie mit {explorer.ddl} die DDL. Bearbeiten Sie das SQL und klicken Sie auf **Übernehmen**.
+- Um die Kommentare einer View und ihrer Spalten oder einer Routine zu ändern, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Ändern…** aus. Dies ist für PostgreSQL, SQL Server und die Routinen von MySQL und MariaDB verfügbar.
 - Um eine Routine aufzurufen, klicken Sie mit der rechten Maustaste darauf und wählen Sie **In Konsole aufrufen** aus. Die Argumente geben Sie beim Ausführen ein.
 
 : Die Definitionen von Redshift-Objekten können nicht bearbeitet werden.

@@ -64,7 +64,7 @@ pub(crate) fn path(engine: Engine, schema: &str, name: &str) -> String {
 }
 
 /// What SQL calls the object, such as `VIEW`.
-fn keyword(engine: Engine, kind: &ObjectKind) -> &'static str {
+pub(crate) fn keyword(engine: Engine, kind: &ObjectKind) -> &'static str {
     match kind {
         ObjectKind::Table(TableKind::MaterializedView) => "MATERIALIZED VIEW",
         ObjectKind::Table(TableKind::ForeignTable) if matches!(engine, Engine::Postgres | Engine::Cockroach) => {
@@ -232,15 +232,14 @@ fn mongodb_drop(item: &Item) -> Option<String> {
     })
 }
 
-/// Sets the comment of a table or a view, or of one of its columns. It is a property with a name that
+/// Sets the comment of an object, such as `("VIEW", "orders")`, or of one of its columns. It is a property with a name that
 /// all tools agree on. `None` if there is nothing to change.
 pub(crate) fn mssql_comment(
     schema: &str,
-    table: &str,
+    (kind, name): (&str, &str),
     column: Option<&str>,
     before: &str,
     after: &str,
-    is_view: bool,
 ) -> Option<String> {
     let procedure = match (before.is_empty(), after.is_empty()) {
         _ if before == after => return None,
@@ -249,12 +248,11 @@ pub(crate) fn mssql_comment(
         _ => "sp_updateextendedproperty",
     };
     let value = if after.is_empty() { String::new() } else { format!("{}, ", mssql_text(after)) };
-    let level = if is_view { "VIEW" } else { "TABLE" };
     let column = column.map(|column| format!(", N'COLUMN', {}", mssql_text(column))).unwrap_or_default();
     Some(format!(
-        "EXEC sys.{procedure} N'MS_Description', {value}N'SCHEMA', {}, N'{level}', {}{column}",
+        "EXEC sys.{procedure} N'MS_Description', {value}N'SCHEMA', {}, N'{kind}', {}{column}",
         mssql_text(schema),
-        mssql_text(table)
+        mssql_text(name)
     ))
 }
 

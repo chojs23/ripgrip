@@ -25,6 +25,7 @@ Views, routines, triggers and other objects are written as SQL.
 
 - To create an object, right-click a schema and select the type of object in **New in Console**. To create a trigger, right-click its table and select **New Trigger in Console**.
 - To change an object, select it and press {explorer.ddl} to open its DDL. Edit the SQL and click **Submit**.
+- To change the comments of a view and its columns, or of a routine, right-click it and select **Modify…**. This is available for PostgreSQL, SQL Server, and the routines of MySQL and MariaDB.
 - To call a routine, right-click it and select **Call in Console**. You enter the arguments when you run it.
 
 : The definitions of Redshift objects cannot be edited.

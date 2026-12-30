@@ -151,7 +151,7 @@ impl Design {
             statements.extend(comments.map(|(info, comment)| comment_on_column(&table, &info.name, comment)));
         }
         if engine == Engine::SqlServer {
-            let comment = |column, text: &str| mssql_comment(&self.schema, &self.name, column, "", text, false);
+            let comment = |column, text: &str| mssql_comment(&self.schema, ("TABLE", &self.name), column, "", text);
             statements.extend(comment(None, &self.comment));
             for info in &infos {
                 statements.extend(comment(Some(&info.name), info.comment.as_deref().unwrap_or_default()));
@@ -288,7 +288,7 @@ impl Design {
                 }
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
                 Engine::SqlServer => {
-                    mssql_comment(&self.schema, &old.name, None, &before.comment, &self.comment, false)
+                    mssql_comment(&self.schema, ("TABLE", &old.name), None, &before.comment, &self.comment)
                 }
                 Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
             });
@@ -341,7 +341,9 @@ impl Design {
                 let column = if engine == Engine::SqlServer { "" } else { "COLUMN " };
                 clauses.push(format!("ADD {column}{}", definition(engine, info)));
                 comments.extend(info.comment.as_ref().and_then(|comment| match engine {
-                    Engine::SqlServer => mssql_comment(&self.schema, &old.name, Some(&info.name), "", comment, false),
+                    Engine::SqlServer => {
+                        mssql_comment(&self.schema, ("TABLE", &old.name), Some(&info.name), "", comment)
+                    }
                     _ => Some(comment_on_column(table, &info.name, comment)),
                 }));
                 continue;
@@ -383,11 +385,10 @@ impl Design {
                     let [old_text, new_text] = &texts;
                     comments.extend(mssql_comment(
                         &self.schema,
-                        &old.name,
+                        ("TABLE", &old.name),
                         Some(&info.name),
                         old_text,
                         new_text,
-                        false,
                     ));
                 }
                 _ if renamed => renames.push(format!("ALTER TABLE {table} RENAME COLUMN {old_name} TO {name}")),

@@ -414,8 +414,8 @@ impl Session {
              ORDER BY e.minor_id"
         );
         for row in self.rows(&comments).await? {
-            let (column, is_view) = (optional(&row, 0), text(&row, 2).trim() == "V");
-            let sql = mssql_comment(schema, table, column.as_deref(), "", &text(&row, 1), is_view);
+            let (column, kind) = (optional(&row, 0), if text(&row, 2).trim() == "V" { "VIEW" } else { "TABLE" });
+            let sql = mssql_comment(schema, (kind, table), column.as_deref(), "", &text(&row, 1));
             parts.extend(sql.map(|sql| Part::new(PartKind::Comment, column.unwrap_or_default(), sql, Place::Apart)));
         }
         Ok(parts)

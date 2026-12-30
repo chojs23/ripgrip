@@ -366,7 +366,6 @@
     "Next Usage": "次の使用箇所",
     "Words of the statement": "SQL文に含まれる語句",
     "Nothing found": "見つかりませんでした",
-    "Modify Table": "テーブルを変更",
     "loading…": "読み込み中…",
     "{count} of {all}": "{count}/{all}",
     "Choose Databases": "データベースを選択",
@@ -1787,7 +1786,11 @@
     "Accept Left": "左側を適用",
     "Accept Right": "右側を適用",
     "{count} open conflict": "未解決の競合: {count}件",
-    "Result": "結果"
+    "Result": "結果",
+    "Modify {kind} {name}": "{kind}「{name}」を変更",
+    "Reading the comments of {name}…": "{name}のコメントを読み込み中…",
+    "Comment of {name}": "{name}のコメント",
+    "Comments of Columns": "列のコメント"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2471,6 +2474,7 @@
     "The login is at an address that is not safe: {address}": "ログイン先のアドレスが安全ではありません: {address}",
     "The server does not know a login in the browser for this user": "サーバーは、このユーザーのブラウザーでのログインに対応していません",
     "The server has no user for this account": "このアカウントに対応するユーザーがサーバーに存在しません",
-    "Package": "パッケージ"
+    "Package": "パッケージ",
+    "MySQL cannot remove the comment of a routine": "MySQLではルーチンのコメントを削除できません"
   }
 }

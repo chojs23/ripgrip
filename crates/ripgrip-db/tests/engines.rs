@@ -20,6 +20,7 @@ use ripgrip_db::{
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
+    comments,
     compare::{Change, Comparison, Difference},
     compare_results::{LoadedRows, ResultComparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
@@ -2824,6 +2825,41 @@ async fn a_package_of_mariadb_changes_with_its_body() {
     assert_eq!(session.ddl(&package).await.unwrap(), third);
 }
 
+async fn changes_the_comments_of_views_and_routines(server: Server) {
+    let engine = server.engine();
+    let function = match server {
+        Server::Postgres => "CREATE FUNCTION answer(a INT) RETURNS INT LANGUAGE SQL AS $$SELECT 1$$",
+        Server::Mysql | Server::Mariadb => "CREATE FUNCTION answer(a INT) RETURNS INT DETERMINISTIC RETURN 1",
+        Server::Mssql => "CREATE FUNCTION answer(@a INT) RETURNS INT AS BEGIN RETURN 1 END",
+        // They have no comments for these.
+        Server::Sqlite | Server::Cockroach => return,
+    };
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "CREATE VIEW ids AS SELECT id, total FROM orders").await;
+    run(&mut session, function).await;
+    let schema = session.introspect().await.unwrap().schema(&fixture.schema).unwrap().clone();
+    let routine = &schema.routines[0];
+    let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
+    let routine = DbObject { schema: fixture.schema.clone(), name: routine.name.clone(), kind };
+    let view =
+        DbObject { schema: fixture.schema.clone(), name: "ids".into(), kind: ObjectKind::Table(TableKind::View) };
+
+    for object in [view, routine].into_iter().filter(|object| comments::can_comment(engine, &object.kind)) {
+        let mut before = session.comments(&object).await.unwrap();
+        // MySQL cannot remove one.
+        let last = if server == Server::Mysql { "last" } else { "" };
+        for text in ["it's 가 \\ new", "another", last] {
+            let mut after = before.clone();
+            after.own = text.into();
+            after.columns.iter_mut().skip(1).for_each(|(name, comment)| *comment = format!("{text}{name}"));
+            session.execute(&comments::change(engine, &object, &before, &after).unwrap()).await.unwrap();
+            before = session.comments(&object).await.unwrap();
+            assert_eq!(before, after);
+        }
+    }
+}
+
 /// All of them are in one schema, and another view reads the one that changes.
 async fn views_and_routines_become_like_others(server: Server) {
     let engine = server.engine();
@@ -4406,6 +4442,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
 }
 
 for_each_engine!(
+    changes_the_comments_of_views_and_routines,
     introspects_the_structure,
     loads_the_details_of_a_table_when_they_are_needed,
     loads_the_schemas_of_the_server_for_who_asks,

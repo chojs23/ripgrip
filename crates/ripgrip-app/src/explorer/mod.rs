@@ -123,7 +123,7 @@ pub fn commands() -> Vec<Command> {
         command("explorer.copy-full-name", "Copy Full Name", "secondary-alt-shift-c", Key::CopyFullName),
         command("explorer.copy-ddl", "Copy DDL", "secondary-alt-shift-g", Key::CopyDdl),
         command("explorer.ddl-to-console", "DDL to Console", "secondary-alt-shift-b", Key::DdlToConsole),
-        command("explorer.modify", "Modify Table", "secondary-f6", Key::Modify),
+        command("explorer.modify", "Modify", "secondary-f6", Key::Modify),
         command("explorer.rename", "Rename", "shift-f6", Key::Rename),
         command("explorer.move-up", "Move Up", "alt-shift-up", Key::MoveUp),
         command("explorer.move-down", "Move Down", "alt-shift-down", Key::MoveDown),
@@ -509,7 +509,11 @@ impl Explorer {
                 let engine = self.workspace.read(cx).source(node.source).map(|source| source.engine);
                 engine.and_then(|engine| usages_of(node, engine)).into_iter().for_each(|action| cx.emit(action));
             }
-            (Key::Modify, _) => node.target.to_modify(node.source).into_iter().for_each(|action| cx.emit(action)),
+            (Key::Modify, _) => {
+                let engine = self.workspace.read(cx).source(node.source).map(|source| source.engine);
+                let action = engine.and_then(|engine| node.target.to_modify(node.source, engine));
+                action.into_iter().for_each(|action| cx.emit(action));
+            }
             (Key::Rename, _) => match (&node.target, node.target.item()) {
                 (_, Some(item)) => cx.emit(Action::Rename { source: node.source, item }),
                 (Target::Source, _) => cx.emit(Action::EditSource(node.source)),

@@ -158,6 +158,35 @@ fn a_view_is_changed_by_its_definition() {
 }
 
 #[test]
+#[ignore = "needs docker compose up"]
+fn a_view_gets_comments_and_another_name() {
+    let mut app = Driver::open_postgres();
+    app.open_tree_item("ripgrip");
+    app.open_tree_item("postgres");
+    app.until_role(Role::TreeItem, "public");
+    app.key("secondary-shift-l");
+    app.until_label("server / postgres");
+    app.type_text("DROP VIEW IF EXISTS cheap, bargains; CREATE VIEW cheap AS SELECT 1 AS id, 2 AS price");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.choose_in_menu(Role::TreeItem, "cheap", "Modify…");
+    app.until_label("Modify View cheap");
+    app.click_field("Comment");
+    app.type_text("below 5");
+    app.click_field("Comment of price");
+    app.type_text("in euros");
+    app.screenshot("view comments");
+    app.click_field("Name");
+    app.key("secondary-a");
+    app.type_text("bargains");
+    app.click("Modify");
+    app.until_label("Renamed to bargains");
+    app.choose_in_menu(Role::TreeItem, "bargains", "Modify…");
+    let field = app.until_role(Role::TextInput, "Comment of price");
+    assert_eq!(field.value(), Some("in euros"));
+}
+
+#[test]
 fn a_name_is_copied_with_its_schema() {
     let mut app = Driver::open_files(&[("shop", "CREATE TABLE \"two words\" (id INT)")]);
     app.open_tree_item("shop");

@@ -25,6 +25,7 @@ Las vistas, las rutinas, los disparadores y otros objetos se escriben como SQL.
 
 - Para crear un objeto, haga clic con el botón derecho en un esquema y seleccione el tipo de objeto en **Nuevo en consola**. Para crear un disparador, haga clic con el botón derecho en la tabla y seleccione **Nuevo disparador en consola**.
 - Para modificar un objeto, selecciónelo y pulse {explorer.ddl} para abrir su DDL. Edite el SQL y haga clic en **Enviar**.
+- Para modificar los comentarios de una vista y sus columnas, o de una rutina, haga clic en ella con el botón derecho y seleccione **Modificar…**. Está disponible para PostgreSQL, SQL Server y las rutinas de MySQL y MariaDB.
 - Para llamar a una rutina, haga clic en ella con el botón derecho y seleccione **Llamar en consola**. Los argumentos se introducen al ejecutarla.
 
 : Las definiciones de los objetos de Redshift no se pueden editar.

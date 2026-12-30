@@ -275,6 +275,11 @@ pub enum Action {
         source: Uuid,
         item: Item,
     },
+    /// Shows the name and the comments of a view or a routine.
+    Modify {
+        source: Uuid,
+        object: DbObject,
+    },
     Drop {
         source: Uuid,
         items: Vec<Item>,

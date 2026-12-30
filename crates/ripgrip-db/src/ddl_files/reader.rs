@@ -939,8 +939,8 @@ impl Reader {
             return;
         }
         let column = rest.get(1).cloned();
-        let is_view = level.eq_ignore_ascii_case("view");
-        let sql = crate::change::mssql_comment(schema, table, column.as_deref(), "", value, is_view);
+        let kind = if level.eq_ignore_ascii_case("view") { "VIEW" } else { "TABLE" };
+        let sql = crate::change::mssql_comment(schema, (kind, table), column.as_deref(), "", value);
         self.set_comment(&(schema.clone(), table.clone()), column, Some(value.clone()), sql);
     }
 

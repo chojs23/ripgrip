@@ -55,6 +55,7 @@ fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &
         Action::TakeDdl { to: DdlPlace::Clipboard, .. } => Some(Box::new(Key::CopyDdl)),
         Action::TakeDdl { to: DdlPlace::Console, .. } => Some(Box::new(Key::DdlToConsole)),
         Action::EditTable { table: Some(_), .. }
+        | Action::Modify { .. }
         | Action::EditVirtualColumn { column: Some(_), .. }
         | Action::EditVirtualView { name: Some(_), .. } => Some(Box::new(Key::Modify)),
         Action::Rename { .. } | Action::EditSource(_) | Action::RenameSourceFolder(_) | Action::RenameConsole(_) => {
@@ -522,7 +523,7 @@ fn open_menu(
         Target::Virtual(_) => menu
             .when_some(opening(node), |menu, open| menu.item(item(tr!("Open Data"), open)))
             .when_some(beside, PopupMenu::item)
-            .when_some(node.target.to_modify(source), |menu, modify| menu.item(item(tr!("Modify…"), modify)))
+            .when_some(node.target.to_modify(source, engine), |menu, modify| menu.item(item(tr!("Modify…"), modify)))
             .item(item(tr!("Copy"), Action::Copy(node.label.to_string())))
             .when_some(removal(std::slice::from_ref(node)), |menu, remove| menu.item(item(tr!("Remove"), remove))),
         // The key leaves messages out.
@@ -835,8 +836,10 @@ fn change_menu(
             .filter(|_| is_relational)
             .map(|schema| (tr!("Run SQL File…"), Action::RunFile { source, schema })),
     );
-    entries
-        .extend(node.target.to_modify(source).filter(|_| is_relational).map(|action| (tr!("Modify Table…"), action)));
+    entries.extend(node.target.to_modify(source, engine).filter(|_| is_relational).map(|action| match &action {
+        Action::Modify { .. } => (tr!("Modify…"), action),
+        _ => (tr!("Modify Table…"), action),
+    }));
     if let Target::Object(object @ DbObject { kind: ObjectKind::Routine { .. }, .. }) = &node.target
         && engine == Engine::Postgres
     {

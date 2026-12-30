@@ -366,7 +366,6 @@
     "Next Usage": "Utilisation suivante",
     "Words of the statement": "Mots de l'instruction",
     "Nothing found": "Aucun résultat",
-    "Modify Table": "Modifier la table",
     "loading…": "chargement…",
     "{count} of {all}": "{count} sur {all}",
     "Choose Databases": "Choisir les bases de données",
@@ -1787,7 +1786,11 @@
     "Accept Left": "Accepter la gauche",
     "Accept Right": "Accepter la droite",
     "{count} open conflict": "{count} conflit restant | {count} conflits restants",
-    "Result": "Résultat"
+    "Result": "Résultat",
+    "Modify {kind} {name}": "Modifier : {kind} {name}",
+    "Reading the comments of {name}…": "Lecture des commentaires de {name}…",
+    "Comment of {name}": "Commentaire de {name}",
+    "Comments of Columns": "Commentaires des colonnes"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2471,6 +2474,7 @@
     "The login is at an address that is not safe: {address}": "L'adresse de connexion n'est pas sûre : {address}",
     "The server does not know a login in the browser for this user": "Le serveur ne connaît pas de connexion dans le navigateur pour cet utilisateur",
     "The server has no user for this account": "Le serveur n'a pas d'utilisateur pour ce compte",
-    "Package": "Paquet"
+    "Package": "Paquet",
+    "MySQL cannot remove the comment of a routine": "MySQL ne peut pas supprimer le commentaire d'une routine"
   }
 }

@@ -12,6 +12,7 @@ use ripgrip_db::{
     ColumnInfo, Console, DataSource, DbObject, Engine, ExplorerLook, ForeignKey, Index, ObjectKind, Other, OtherKind,
     RoutineKind, Schema, Table, TableKind,
     change::{Item, PartKind},
+    comments::can_comment,
     find::fuzzy,
     source_folders::{self, Entry, Line, folder_name},
 };
@@ -202,8 +203,11 @@ impl Target {
 
     /// Opens the dialog for the table that this is, or is a part of.
     /// The dialog that changes it.
-    pub(super) fn to_modify(&self, source: Uuid) -> Option<Action> {
+    pub(super) fn to_modify(&self, source: Uuid, engine: Engine) -> Option<Action> {
         match self {
+            Target::Object(object) if can_comment(engine, &object.kind) => {
+                Some(Action::Modify { source, object: object.clone() })
+            }
             Target::Object(table) | Target::Part(Item::Part { table, .. })
                 if table.kind == ObjectKind::Table(TableKind::Table) =>
             {

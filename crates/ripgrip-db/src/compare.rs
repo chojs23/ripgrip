@@ -838,8 +838,8 @@ impl Pair<'_> {
                     if column.is_some_and(|column| !self.has_column(column)) {
                         continue;
                     }
-                    let is_view = self.now.kind.is_view();
-                    let Some(sql) = mssql_comment(site.schema, &self.now.name, column, &part.sql, "", is_view) else {
+                    let kind = if self.now.kind.is_view() { "VIEW" } else { "TABLE" };
+                    let Some(sql) = mssql_comment(site.schema, (kind, &self.now.name), column, &part.sql, "") else {
                         continue;
                     };
                     sql

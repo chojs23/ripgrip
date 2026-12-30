@@ -919,6 +919,15 @@ impl MainWindow {
                 };
                 NameForm::open(Some(item.clone()), source, &workspace, on_done, window, cx);
             }
+            Action::Modify { source: id, object } => {
+                let Some(source) = self.writable(*id, cx) else { return };
+                let (app, id, workspace) = (cx.weak_entity(), *id, self.workspace.clone());
+                let old = Item::Object(object.clone());
+                let on_done = move |name: String, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.renamed(id, &old, &name, window, cx));
+                };
+                NameForm::with_comments(object.clone(), source, &workspace, on_done, window, cx);
+            }
             Action::Drop { source: id, items } => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (app, old, id, workspace) = (cx.weak_entity(), items.clone(), *id, self.workspace.clone());

@@ -38,6 +38,7 @@ pub mod client_tools;
 pub mod cloud;
 mod cluster;
 pub mod code;
+pub mod comments;
 pub mod compare;
 pub mod compare_results;
 pub mod compare_rows;

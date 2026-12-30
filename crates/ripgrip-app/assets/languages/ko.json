@@ -366,7 +366,6 @@
     "Next Usage": "다음 사용 위치",
     "Words of the statement": "SQL 문에 있는 단어",
     "Nothing found": "찾은 것이 없습니다",
-    "Modify Table": "테이블 수정",
     "loading…": "불러오는 중…",
     "{count} of {all}": "{count}/{all}",
     "Choose Databases": "데이터베이스 선택",
@@ -1787,7 +1786,11 @@
     "Accept Left": "왼쪽 적용",
     "Accept Right": "오른쪽 적용",
     "{count} open conflict": "남은 충돌 {count}개",
-    "Result": "결과"
+    "Result": "결과",
+    "Modify {kind} {name}": "{name} {kind} 수정",
+    "Reading the comments of {name}…": "{name}의 설명을 읽는 중…",
+    "Comment of {name}": "{name} 설명",
+    "Comments of Columns": "컬럼 설명"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2471,6 +2474,7 @@
     "The login is at an address that is not safe: {address}": "로그인 주소가 안전하지 않습니다: {address}",
     "The server does not know a login in the browser for this user": "서버가 이 사용자의 브라우저 로그인을 지원하지 않습니다",
     "The server has no user for this account": "서버에 이 계정에 해당하는 사용자가 없습니다",
-    "Package": "패키지"
+    "Package": "패키지",
+    "MySQL cannot remove the comment of a routine": "MySQL에서는 루틴의 설명을 삭제할 수 없습니다"
   }
 }
