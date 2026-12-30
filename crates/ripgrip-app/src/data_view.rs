@@ -1115,7 +1115,7 @@ fn every_time(time: Duration) -> String {
 
 /// Says what goes on with the rows, as a click ends it: that some are hidden by the filters of
 /// the columns, and that they are loaded again and again.
-pub fn notes(view: &Entity<DataView>, window: &Window, cx: &App) -> Div {
+pub fn notes(view: &Entity<DataView>, window: &Window, cx: &App) -> Option<Div> {
     let data = view.read(cx).data(cx);
     let refresh = view.read(cx).refresh.map(|time| {
         text_button("stop-refreshing", every_time(time), palette(cx).link)
@@ -1135,13 +1135,14 @@ pub fn notes(view: &Entity<DataView>, window: &Window, cx: &App) -> Div {
                 view.arrange(cx, |arrangement| arrangement.columns.clear());
             }))
     });
-    h_flex().gap(dp(8.)).children(refresh).children(filters)
+    (refresh.is_some() || filters.is_some()).then(|| h_flex().gap(dp(8.)).children(refresh).children(filters))
 }
 
 /// Fills the free part of a toolbar with the totals of the selected cells.
 pub fn totals(view: &Entity<DataView>, cx: &App) -> Div {
     let text = view.read(cx).totals.clone().map(|text| small_text(text, palette(cx).text_muted).truncate());
-    h_flex().flex_1().min_w_0().px(dp(8.)).justify_end().children(text)
+    // Without a text there is no space around it either, as the buttons can need it in a narrow split.
+    h_flex().flex_1().min_w_0().justify_end().when_some(text, |totals, text| totals.px(dp(8.)).child(text))
 }
 
 fn describe_selection(grid: &Grid<TableData>, cx: &App) -> Option<SharedString> {

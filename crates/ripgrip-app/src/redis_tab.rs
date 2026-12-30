@@ -796,7 +796,7 @@ impl Pane {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|pane, _, _, _| pane.session.cancel())))
             })
             .child(totals(&self.data, cx))
-            .child(notes(&self.data, window, cx))
+            .children(notes(&self.data, window, cx))
     }
 
     fn key_buttons(&self, cx: &App) -> [impl IntoElement + use<>; 3] {

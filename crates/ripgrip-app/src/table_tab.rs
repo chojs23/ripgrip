@@ -739,7 +739,7 @@ impl TableTab {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             })
             .child(totals(&self.data, cx))
-            .child(notes(&self.data, window, cx))
+            .children(notes(&self.data, window, cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(ddl)
             .child(view_options(&self.data, cx))

@@ -193,7 +193,7 @@ impl CompareResultsTab {
             .child(toggle)
             .child(self.key_menu(cx))
             .child(totals(&self.data, cx))
-            .child(notes(&self.data, window, cx))
+            .children(notes(&self.data, window, cx))
             .child(view_options(&self.data, cx))
             .child(panel_toggles(&self.data, window, cx))
     }

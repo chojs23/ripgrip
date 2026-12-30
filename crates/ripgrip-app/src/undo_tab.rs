@@ -362,7 +362,7 @@ impl UndoTab {
             .when(can_submit, |bar| bar.child(review_buttons(&self.data, self.running.is_none(), window, cx)))
             .child(difference_counts(&undo.found, cx))
             .child(totals(&self.data, cx))
-            .child(notes(&self.data, window, cx))
+            .children(notes(&self.data, window, cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(view_options(&self.data, cx))
             .child(panel_toggles(&self.data, window, cx))

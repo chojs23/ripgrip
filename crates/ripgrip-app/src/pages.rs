@@ -125,7 +125,7 @@ fn size_menu<F: Fn(PageMove, &mut Window, &mut App) + Clone + 'static>(
     on_move: F,
 ) -> impl IntoElement + use<F> {
     let (label, now) = (page_label(result, pages.total.as_deref()), pages.size(cx));
-    let button = Button::new("page-size").ghost().compact().h(dp(22.)).label(label).disabled(!enabled);
+    let button = Button::new("page-size").ghost().compact().h(dp(22.)).px(dp(4.)).label(label).disabled(!enabled);
     opens_menu(button, move |menu, _, _| {
         let item = |label: String, movement: PageMove| {
             let on_move = on_move.clone();
