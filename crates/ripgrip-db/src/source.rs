@@ -574,7 +574,8 @@ impl DataSource {
 
     /// Whether a password can be of use for the login.
     pub fn takes_password(&self) -> bool {
-        !self.engine.is_file() && self.mongo.login != MongoLogin::X509 && self.mssql.login.has_user()
+        let has_server = !self.engine.is_file() && !self.is_written();
+        has_server && self.mongo.login != MongoLogin::X509 && self.mssql.login.has_user()
     }
 
     /// Whether the user has to agree to a change. A read-only data source refuses it anyway.
