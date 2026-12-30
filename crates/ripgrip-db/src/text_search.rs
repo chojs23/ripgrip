@@ -146,6 +146,22 @@ pub fn files_in(folders: &[PathBuf], max_size: u64) -> impl Iterator<Item = Path
     entries.filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file())).map(|entry| entry.into_path())
 }
 
+/// Sorts `V2.sql` before `V10.sql`.
+pub fn natural_key(name: &str) -> Vec<(String, usize, String)> {
+    let mut key = Vec::new();
+    let mut rest = name;
+    while !rest.is_empty() {
+        let text = rest.find(|letter: char| letter.is_ascii_digit()).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(text);
+        let (number, after) = after.split_at(after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len()));
+        // Of two numbers without zeros at the start, the longer one is larger.
+        let number = number.trim_start_matches('0');
+        key.push((word.to_lowercase(), number.len(), number.to_owned()));
+        rest = after;
+    }
+    key
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +170,13 @@ mod tests {
         let mut query = TextQuery { text: text.into(), ..TextQuery::default() };
         change(&mut query);
         TextSearch::new(&query).unwrap()
+    }
+
+    #[test]
+    fn files_with_numbers_are_in_the_order_of_the_numbers() {
+        let mut names = ["V10__c.sql", "V2__b.sql", "V1__a.sql", "V002_1.sql"];
+        names.sort_by_cached_key(|name| natural_key(name));
+        assert_eq!(names, ["V1__a.sql", "V002_1.sql", "V2__b.sql", "V10__c.sql"]);
     }
 
     #[test]

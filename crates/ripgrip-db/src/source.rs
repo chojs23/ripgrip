@@ -390,6 +390,11 @@ pub struct DataSource {
     /// [`joined`](crate::joined).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub joins: bool,
+    /// SQL files and folders with them. With any, this is no database, but what these files create, see
+    /// [`ddl_files`](crate::ddl_files). The engine is only the dialect then, and `database` the schema of names without
+    /// one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PathBuf>,
     /// Of its sessions, such as `Asia/Seoul` or `+09:00`. Empty for that of the server.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub time_zone: String,
@@ -494,6 +499,7 @@ impl DataSource {
             read_only: false,
             asks_before_changes: false,
             joins: false,
+            files: Vec::new(),
             time_zone: String::new(),
             startup: String::new(),
             manual_commit: false,
@@ -508,6 +514,17 @@ impl DataSource {
     /// Brings all others together. To the user, it speaks the SQL of SQLite.
     pub fn joining(name: &str) -> Self {
         Self { name: name.to_owned(), joins: true, read_only: true, ..Self::new(Engine::Sqlite) }
+    }
+
+    /// The schema of a name without one in the [files](Self::files).
+    pub fn first_schema(&self) -> String {
+        match self.engine {
+            _ if !self.database.is_empty() && !self.engine.is_file() => self.database.clone(),
+            Engine::Sqlite => "main".into(),
+            Engine::SqlServer => "dbo".into(),
+            Engine::Mysql => "default".into(),
+            _ => "public".into(),
+        }
     }
 
     /// Another database on the same server.

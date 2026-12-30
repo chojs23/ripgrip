@@ -146,6 +146,7 @@ impl Session {
             Driver::Postgres(_) if self.engine == Engine::Redshift => self.redshift_version().await?,
             Driver::Postgres(_) => self.first_row("SHOW server_version").await?.text(0),
             Driver::Mysql(_) => self.first_row("SELECT version()").await?.text(0),
+            Driver::Files(_) => return Ok("SQL files".into()),
             Driver::Sqlite(_) | Driver::Joined(_) => self.first_row("SELECT sqlite_version()").await?.text(0),
             Driver::SqlServer(_) => {
                 self.first_row("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(100))").await?.text(0)
@@ -223,7 +224,7 @@ impl Session {
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
             Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
-            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) => ResultSet::default(),
+            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => ResultSet::default(),
         };
         let session = |row: &Vec<Value>| ListedSession::read(self.engine, &list.columns, |column| &row[column]);
         Ok(list.rows.iter().filter_map(session).collect())

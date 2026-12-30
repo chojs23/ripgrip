@@ -124,7 +124,7 @@ pub(super) fn table(name: String, sql: &str) -> Object {
 
 /// MySQL writes what older versions do not know as `/*!50100 PARTITION BY … */`, and the
 /// lexer takes that for a comment.
-pub(super) fn without_versions(sql: &str) -> String {
+pub(crate) fn without_versions(sql: &str) -> String {
     let mut plain = String::new();
     for token in tokenize(sql, DIALECT) {
         let text = &sql[token.range()];
@@ -138,7 +138,7 @@ pub(super) fn without_versions(sql: &str) -> String {
 }
 
 /// Takes the next number out of the options of a table, such as `AUTO_INCREMENT=5`.
-fn without_counter(options: &str) -> (String, Option<String>) {
+pub(crate) fn without_counter(options: &str) -> (String, Option<String>) {
     let tokens = words(options, DIALECT);
     let found = tokens.windows(3).find(|tokens| {
         options[tokens[0].range()].eq_ignore_ascii_case("auto_increment") && tokens[2].kind == TokenKind::Number
@@ -154,7 +154,7 @@ fn without_counter(options: &str) -> (String, Option<String>) {
 
 /// Views and routines name the user who made them. That user may not exist elsewhere, and
 /// only an administrator may name another one.
-fn without_definer(sql: &str) -> String {
+pub(crate) fn without_definer(sql: &str) -> String {
     let tokens = words(sql, DIALECT);
     let start = tokens.iter().take(6).position(|token| sql[token.range()].eq_ignore_ascii_case("definer"));
     let Some(start) = start.filter(|start| tokens.get(start + 1).is_some_and(|token| &sql[token.range()] == "="))

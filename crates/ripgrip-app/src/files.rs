@@ -7,7 +7,7 @@ use std::{
 };
 
 use gpui_kit::{Context, PathPromptOptions, Window};
-use ripgrip_db::{Charset, DbError, ErrorKind, Result, TextFormat};
+use ripgrip_db::{Charset, DbError, ErrorKind, Result, TextFormat, text_search::natural_key};
 
 use crate::{
     language::{self, tr},
@@ -138,22 +138,6 @@ pub fn choose_files<T: 'static>(
     go_on(answer, window, cx, then);
 }
 
-/// Sorts `V2.sql` before `V10.sql`.
-fn natural_key(name: &str) -> Vec<(String, usize, String)> {
-    let mut key = Vec::new();
-    let mut rest = name;
-    while !rest.is_empty() {
-        let text = rest.find(|letter: char| letter.is_ascii_digit()).unwrap_or(rest.len());
-        let (word, after) = rest.split_at(text);
-        let (number, after) = after.split_at(after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len()));
-        // Of two numbers without zeros at the start, the longer one is larger.
-        let number = number.trim_start_matches('0');
-        key.push((word.to_lowercase(), number.len(), number.to_owned()));
-        rest = after;
-    }
-    key
-}
-
 /// Asks for a folder, and continues once there is one.
 pub fn choose_folder<T: 'static>(
     window: &Window,
@@ -204,16 +188,4 @@ fn go_on<T: 'static, P: 'static>(
         });
     })
     .detach();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn files_with_numbers_are_in_the_order_of_the_numbers() {
-        let mut names = ["V10__c.sql", "V2__b.sql", "V1__a.sql", "V002_1.sql"];
-        names.sort_by_cached_key(|name| natural_key(name));
-        assert_eq!(names, ["V1__a.sql", "V002_1.sql", "V2__b.sql", "V10__c.sql"]);
-    }
 }

@@ -14,10 +14,10 @@ use std::{
     fmt,
 };
 
-use ripgrip_sql::{Token, TokenKind, split, tokenize, tsql::is_module, unquote};
+use ripgrip_sql::{split, tsql::is_module};
 
 use self::types::keeps_rows;
-use crate::{Catalog, Engine};
+use crate::{Catalog, Engine, words::Words};
 
 /// With fewer rows, all of this takes less than a second.
 const MANY_ROWS: u64 = 100_000;
@@ -170,11 +170,10 @@ pub fn risks<'a>(
     for text in statements {
         for statement in split(text, engine.dialect()) {
             let sql = &text[statement.range];
-            let tokens = tokenize(sql, engine.dialect()).into_iter().filter(|token| !token.is_trivia()).collect();
-            let words = Words { sql, tokens, at: 0, engine };
+            let words = Words::new(engine, sql);
             match engine {
                 Engine::SqlServer if !is_module(sql) => {
-                    words.statements().into_iter().for_each(|words| finder.statement(words));
+                    self::statements(words).into_iter().for_each(|words| finder.statement(words));
                 }
                 _ => finder.statement(words),
             }
@@ -183,137 +182,34 @@ pub fn risks<'a>(
     finder.risks
 }
 
-/// Reads a statement word by word.
-#[derive(Clone)]
-struct Words<'a> {
-    sql: &'a str,
-    tokens: Vec<Token>,
-    at: usize,
-    engine: Engine,
-}
-
-impl<'a> Words<'a> {
-    fn word(&self, index: usize) -> &'a str {
-        self.tokens.get(index).map_or("", |token| &self.sql[token.range()])
+/// The statements of a batch that can be about a table. In SQL Server, nothing has to stand between two
+/// statements, and one can be the body of an `IF`.
+fn statements(words: Words<'_>) -> Vec<Words<'_>> {
+    const STARTS: [&str; 12] = [
+        "DROP TABLE",
+        "DROP SCHEMA",
+        "DROP DATABASE",
+        "TRUNCATE TABLE",
+        "ALTER TABLE",
+        "ALTER INDEX",
+        "CREATE TABLE",
+        "CREATE INDEX",
+        "CREATE UNIQUE",
+        "CREATE CLUSTERED",
+        "CREATE NONCLUSTERED",
+        "CREATE COLUMNSTORE",
+    ];
+    // These also are the names of rights.
+    let gives = |index: usize| ["GRANT", "DENY", "REVOKE"].iter().any(|word| words.is_at(index, word));
+    if gives(0) {
+        return Vec::new();
     }
-
-    fn is_at(&self, start: usize, words: &str) -> bool {
-        words.split(' ').enumerate().all(|(index, word)| self.word(start + index).eq_ignore_ascii_case(word))
-    }
-
-    fn take(&mut self, words: &str) -> bool {
-        let is_next = self.is_at(self.at, words);
-        if is_next {
-            self.at += words.split(' ').count();
-        }
-        is_next
-    }
-
-    /// Takes whichever of these come next, in any order.
-    fn skip(&mut self, any: &[&str]) {
-        while any.iter().any(|words| self.take(words)) {}
-    }
-
-    /// Whether these words are somewhere in the rest.
-    fn has(&self, words: &str) -> bool {
-        (self.at..self.tokens.len()).any(|start| self.is_at(start, words))
-    }
-
-    fn name(&mut self) -> Option<String> {
-        let token = self.tokens.get(self.at)?;
-        let text = &self.sql[token.range()];
-        let name = match token.kind {
-            TokenKind::QuotedIdent => unquote(text),
-            // Many names are also words of some statement. `#` starts a temporary table of SQL Server.
-            TokenKind::Ident | TokenKind::Keyword if self.engine.is_postgres_like() => text.to_lowercase(),
-            TokenKind::Ident | TokenKind::Keyword => text.to_owned(),
-            _ => return None,
-        };
-        self.at += 1;
-        Some(name)
-    }
-
-    fn table(&mut self) -> Option<TableName> {
-        let mut path = vec![self.name()?];
-        while self.take(".") {
-            path.push(self.name()?);
-        }
-        Some(TableName(path))
-    }
-
-    /// `a, b.c, d`
-    fn tables(&mut self) -> Vec<TableName> {
-        let mut tables = Vec::new();
-        while let Some(table) = self.table() {
-            tables.push(table);
-            self.take("*");
-            if !self.take(",") {
-                break;
-            }
-            self.take("ONLY");
-        }
-        tables
-    }
-
-    /// The statements of a batch that can be about a table. In SQL Server, nothing has to stand between two
-    /// statements, and one can be the body of an `IF`.
-    fn statements(self) -> Vec<Words<'a>> {
-        const STARTS: [&str; 12] = [
-            "DROP TABLE",
-            "DROP SCHEMA",
-            "DROP DATABASE",
-            "TRUNCATE TABLE",
-            "ALTER TABLE",
-            "ALTER INDEX",
-            "CREATE TABLE",
-            "CREATE INDEX",
-            "CREATE UNIQUE",
-            "CREATE CLUSTERED",
-            "CREATE NONCLUSTERED",
-            "CREATE COLUMNSTORE",
-        ];
-        // These also are the names of rights.
-        let gives = |index: usize| ["GRANT", "DENY", "REVOKE"].iter().any(|word| self.is_at(index, word));
-        if gives(0) {
-            return Vec::new();
-        }
-        let is_start = |index: &usize| STARTS.iter().any(|start| self.is_at(*index, start));
-        let mut starts: Vec<usize> = (1..self.tokens.len()).filter(is_start).collect();
-        starts.insert(0, 0);
-        starts.push(self.tokens.len());
-        let part = |pair: &[usize]| Words { tokens: self.tokens[pair[0]..pair[1]].to_vec(), at: 0, ..self.clone() };
-        starts.windows(2).map(part).collect()
-    }
-
-    /// The rest, taken apart at the commas that are not in parentheses.
-    fn parts(self) -> Vec<Words<'a>> {
-        let (mut depth, mut start, mut parts) = (0_usize, self.at, Vec::new());
-        for index in self.at..=self.tokens.len() {
-            match self.word(index) {
-                "(" => depth += 1,
-                ")" => depth = depth.saturating_sub(1),
-                "," if depth == 0 => {}
-                "" => {}
-                _ => continue,
-            }
-            if index == self.tokens.len() || self.word(index) == "," && depth == 0 {
-                parts.push(Words { tokens: self.tokens[start..index].to_vec(), at: 0, ..self.clone() });
-                start = index + 1;
-            }
-        }
-        parts
-    }
-
-    /// The SQL up to one of these words, or up to the end.
-    fn until(&self, ends: &[&str]) -> &'a str {
-        let is_end = |index: &usize| ends.iter().any(|end| self.is_at(*index, end));
-        let end = (self.at..self.tokens.len()).find(is_end).unwrap_or(self.tokens.len());
-        match self.tokens.get(self.at..end) {
-            Some([first, .., last]) => &self.sql[first.start..last.end],
-            Some([only]) => &self.sql[only.range()],
-            _ => "",
-        }
-    }
+    let is_start = |index: &usize| STARTS.iter().any(|start| words.is_at(*index, start));
+    let mut starts: Vec<usize> = (1..words.tokens.len()).filter(is_start).collect();
+    starts.insert(0, 0);
+    starts.push(words.tokens.len());
+    let part = |pair: &[usize]| Words { tokens: words.tokens[pair[0]..pair[1]].to_vec(), at: 0, ..words.clone() };
+    starts.windows(2).map(part).collect()
 }
 
 struct Finder<'a> {

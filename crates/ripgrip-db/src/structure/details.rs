@@ -419,7 +419,7 @@ pub(crate) fn read_check(engine: Engine, sql: &str) -> Option<Check> {
 }
 
 /// What it refers to is left out, as the catalog knows it.
-fn read_foreign_key(engine: Engine, sql: &str) -> Option<ForeignKey> {
+pub(crate) fn read_foreign_key(engine: Engine, sql: &str) -> Option<ForeignKey> {
     let mut words = Words::of(engine, sql);
     let name = constraint_name(&mut words);
     words.take("FOREIGN KEY").then_some(())?;

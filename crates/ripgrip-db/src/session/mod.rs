@@ -1,6 +1,7 @@
 mod changing;
 mod checkup;
 mod dynamodb;
+mod files;
 mod items;
 mod keep;
 mod locks;
@@ -153,6 +154,8 @@ enum Driver {
     DynamoDb(Box<dynamodb::Connection>),
     SqlServer(Box<mssql::Connection>),
     MongoDb(Box<mongodb::Connection>),
+    /// No database, but what these files create.
+    Files(Box<DataSource>),
 }
 
 /// Stops the running statement of one session.
@@ -166,6 +169,8 @@ pub enum Canceller {
     DynamoDb(dynamodb::Canceller),
     SqlServer(mssql::Canceller),
     MongoDb(mongodb::Canceller),
+    /// There is nothing to stop.
+    Files,
 }
 
 impl Canceller {
@@ -191,6 +196,7 @@ impl Canceller {
                 canceller.cancel();
                 Ok(())
             }
+            Canceller::Files => Ok(()),
         }
     }
 
@@ -202,7 +208,11 @@ impl Canceller {
             Canceller::Mysql(canceller) => canceller.give_up(),
             Canceller::SqlServer(canceller) => canceller.give_up(),
             Canceller::Joined(canceller) => canceller.give_up(),
-            Canceller::Sqlite(_) | Canceller::Redis(_) | Canceller::DynamoDb(_) | Canceller::MongoDb(_) => {}
+            Canceller::Sqlite(_)
+            | Canceller::Redis(_)
+            | Canceller::DynamoDb(_)
+            | Canceller::MongoDb(_)
+            | Canceller::Files => {}
         }
     }
 
@@ -250,6 +260,9 @@ impl Session {
         credentials: &Credentials,
         tunnels: &Tunnels,
     ) -> Result<Self> {
+        if !source.files.is_empty() {
+            return Self::of_files(source);
+        }
         let source = source.to_connect()?;
         let source = &*source;
         let ways = Ways::new(source, credentials, proxy, tunnels);
@@ -404,6 +417,7 @@ impl Session {
             Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
             Driver::SqlServer(c) => Canceller::SqlServer(c.canceller()),
             Driver::MongoDb(c) => Canceller::MongoDb(c.canceller()),
+            Driver::Files(_) => Canceller::Files,
         }
     }
 
@@ -445,7 +459,7 @@ impl Session {
             Driver::SqlServer(c) => c.ping().await,
             Driver::MongoDb(c) => c.ping().await,
             // There is no connection that could be lost.
-            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) => Ok(()),
+            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => Ok(()),
         }
     }
 
@@ -477,7 +491,7 @@ impl Session {
             Driver::Joined(c) => c.take_notices(),
             Driver::SqlServer(c) => c.take_notices(),
             Driver::MongoDb(c) => c.take_notices(),
-            Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
+            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::Files(_) => Vec::new(),
         }
     }
 
@@ -492,7 +506,7 @@ impl Session {
     /// Switches between committing every statement and waiting for [`Self::commit`].
     pub async fn set_manual(&mut self, manual: bool) -> Result<()> {
         // Nothing can change there.
-        if matches!(self.driver, Driver::Joined(_)) {
+        if matches!(self.driver, Driver::Joined(_) | Driver::Files(_)) {
             return Ok(());
         }
         // MySQL commits by itself around DDL. A `BEGIN` sent earlier would then be
@@ -674,7 +688,7 @@ impl Session {
     pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
         // Also if it fails, as a part of it can have worked.
         self.has_traces |= traces::leaves_traces(sql, self.engine);
-        if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_)) {
+        if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_) | Driver::Files(_)) {
             return self.fetch(sql, window, sink, true).await;
         }
         self.follow_locks(sql);
@@ -1485,6 +1499,9 @@ impl Session {
     }
 
     pub async fn introspect_with(&mut self, wanted: &Wanted) -> Result<Catalog> {
+        if let Some(catalog) = self.catalog_of_files(wanted).await {
+            return catalog;
+        }
         match &mut self.driver {
             // It has no tables of its own. See [`joined::catalog`].
             Driver::Joined(_) => return Ok(Catalog::default()),
@@ -1653,6 +1670,7 @@ impl Session {
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
             Driver::MongoDb(c) => c.fetch(sql, window, sink).await,
+            Driver::Files(_) => Err(files::no_database()),
             Driver::SqlServer(c) => {
                 let finish = c.fetch(sql, with_cursor, window, sink).await;
                 // It says so itself. Some errors also end a transaction.

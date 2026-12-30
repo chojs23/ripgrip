@@ -40,6 +40,9 @@ impl Session {
     /// Owners, rights and storage settings are left out: they belong to one server, and
     /// would be in the way on another. What else is missing stands in front of it.
     pub async fn ddl(&mut self, object: &DbObject) -> Result<String> {
+        if let Some(definition) = self.definition_in_files(object).await {
+            return definition;
+        }
         if matches!(self.engine(), Engine::DynamoDb | Engine::MongoDb) {
             return self.definition(object).await;
         }

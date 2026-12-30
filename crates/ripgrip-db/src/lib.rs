@@ -50,6 +50,7 @@ mod csv_style;
 pub mod csv_table;
 pub mod data_search;
 mod ddl;
+pub mod ddl_files;
 pub mod debugger;
 pub mod design;
 pub mod diagram;
@@ -129,6 +130,7 @@ mod value;
 mod versions;
 mod virtual_objects;
 mod ways;
+mod words;
 
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};

@@ -20,13 +20,14 @@ use ripgrip_db::{
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
-    compare::{Change, Comparison},
+    compare::{Change, Comparison, Difference},
     compare_results::{LoadedRows, ResultComparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete, condition,
     copy::TableCopy,
     copy_result::{CopiedRows, ResultCopy},
     data_search::{DataSearch, Match, SearchedColumns},
+    ddl_files,
     design::{Design, DesignedColumn, key_type},
     dump::Dump,
     edit::{self, EditTarget, Edits, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey},
@@ -45,6 +46,7 @@ use ripgrip_db::{
     script::Script,
     sheet::SheetFormat,
     status::{ListedSession, Measure, ServerStatus, Stop},
+    structure::{Object, Structure},
     summary::{Details, Subject, Summary},
     template::{self, Statement},
     undo::{self, Keeper, Kept},
@@ -2920,6 +2922,79 @@ async fn keys_of_cockroachdb_are_described_and_changed() {
     assert_eq!(rows(&mut restored, all).await, rows(&mut model, all).await);
 }
 
+/// Each server writes a table in its own way, so the files say the same with other words.
+async fn sql_files_are_like_the_schema_they_create(server: Server) {
+    let script = match server {
+        Server::Sqlite => include_str!("ddl/sqlite.sql"),
+        Server::Postgres => include_str!("ddl/postgres.sql"),
+        Server::Cockroach => include_str!("ddl/cockroach.sql"),
+        Server::Mysql | Server::Mariadb => include_str!("ddl/mysql.sql"),
+        Server::Mssql => include_str!("ddl/mssql.sql"),
+    };
+    let fixture = Fixture::new(server).await;
+    let schema = fixture.schema.as_str();
+    let mut session = fixture.session().await;
+    let directory = tempfile::tempdir().unwrap();
+    let written = directory.path().join("written");
+    std::fs::create_dir(&written).unwrap();
+    std::fs::write(written.join("shop.sql"), script).unwrap();
+    let paths = vec![written.join("shop.sql")];
+    let script = Script { paths, schema: Some(schema.to_owned()), keep_going: false };
+    assert_eq!(session.run_script(&script, |_| true).await.unwrap().warning, None);
+
+    let files = |folder: &Path| DataSource {
+        files: vec![folder.to_owned()],
+        database: schema.to_owned(),
+        ..DataSource::new(server.engine())
+    };
+    let read = async |source: &DataSource| connect(source).await.structure(schema).await.unwrap();
+    let differences = |model: Structure, target: Structure| -> Vec<String> {
+        let both = [model.clone(), target.clone()];
+        let sql = |found: &Difference| {
+            let is_it = |object: &&Object| (object.kind, &object.name) == (found.kind, &found.name);
+            both.iter()
+                .filter_map(|side| Some(side.objects.iter().find(is_it)?.sql.clone()))
+                .collect::<Vec<_>>()
+                .join("\n--- and\n")
+        };
+        let of = |found: &Difference| {
+            let details: Vec<_> =
+                found.details.iter().map(|detail| format!("{:?} {}", detail.change, detail.text)).collect();
+            let details = details.join("\n  ");
+            format!("{:?} {}\n  {details}\n{}", found.change, found.name, sql(found))
+        };
+        Comparison::new(model, target).differences.iter().map(of).collect()
+    };
+    let source = files(&written);
+    let on_server = session.structure(schema).await.unwrap();
+    assert_eq!(differences(read(&source).await, on_server.clone()).join("\n\n"), "");
+    assert_eq!(differences(on_server.clone(), read(&source).await).join("\n\n"), "");
+
+    // The files follow the server, and what did not change stays as somebody has written it.
+    run(&mut session, "ALTER TABLE customers ADD COLUMN level INT").await;
+    run(&mut session, "DROP VIEW big_orders").await;
+    run(&mut session, "CREATE TABLE tags (name VARCHAR(20) NOT NULL PRIMARY KEY)").await;
+    let on_server = session.structure(schema).await.unwrap();
+    let model = ddl_files::read(&source).await.unwrap();
+    let comparison = Comparison::new(on_server.clone(), read(&source).await);
+    for change in ddl_files::changes(&source, &model, &comparison, |_| true).unwrap() {
+        change.write().unwrap();
+    }
+    assert_eq!(differences(on_server.clone(), read(&source).await).join("\n\n"), "");
+    let text = std::fs::read_to_string(written.join("shop.sql")).unwrap();
+    assert!(
+        text.contains("level") && text.contains("customer_id int not null") && !text.contains("big_orders"),
+        "{text}"
+    );
+
+    // A whole schema becomes one file for each object.
+    let exported = files(&directory.path().join("exported"));
+    for change in ddl_files::export(&exported, &on_server).unwrap() {
+        change.write().unwrap();
+    }
+    assert_eq!(differences(on_server, read(&exported).await).join("\n\n"), "");
+}
+
 async fn dumps_a_schema_and_restores_it(server: Server) {
     let engine = server.engine();
     let (shop, empty) = (Fixture::new(server).await, Fixture::new(server).await);
@@ -4209,6 +4284,7 @@ for_each_engine!(
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,
     dumps_a_schema_and_restores_it,
+    sql_files_are_like_the_schema_they_create,
     a_table_becomes_like_another,
     works_out_virtual_columns,
     rows_bring_along_what_belongs_to_them,

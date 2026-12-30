@@ -13,8 +13,8 @@ mod sqlite;
 use std::collections::{HashMap, HashSet};
 
 pub use details::Details;
-pub(crate) use details::read_check;
-pub(crate) use mysql::mysql_checks;
+pub(crate) use details::{read_check, read_foreign_key, read_index, read_unique};
+pub(crate) use mysql::{mysql_checks, without_counter, without_definer, without_versions};
 
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
@@ -35,6 +35,8 @@ pub struct Structure {
     pub objects: Vec<Object>,
     /// What is in the schema and not in `objects`, such as `rule log on orders`.
     pub left_out: Vec<String>,
+    /// Somebody has written this in [files](crate::ddl_files), with other words than a server.
+    pub is_written: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -101,7 +103,7 @@ pub enum Place {
 
 impl Structure {
     pub(crate) fn empty(engine: Engine) -> Self {
-        Self { engine, schema: Schema::default(), objects: Vec::new(), left_out: Vec::new() }
+        Self { engine, schema: Schema::default(), objects: Vec::new(), left_out: Vec::new(), is_written: false }
     }
 }
 
@@ -155,7 +157,7 @@ impl Object {
 }
 
 impl Part {
-    fn new(kind: PartKind, name: impl Into<String>, sql: impl Into<String>, place: Place) -> Self {
+    pub(crate) fn new(kind: PartKind, name: impl Into<String>, sql: impl Into<String>, place: Place) -> Self {
         Self { kind, name: name.into(), made_up_name: None, sql: sql.into(), place }
     }
 
@@ -206,13 +208,16 @@ impl Session {
 
     /// Reads a schema. The session stays inside of it.
     pub async fn structure(&mut self, schema: &str) -> Result<Structure> {
+        if let Some(structure) = self.structure_of_files(schema).await {
+            return structure;
+        }
         if let Some(enter) = enter(self.engine(), schema) {
             self.exec(&enter).await?;
         }
         let catalog = self.introspect_with(&Wanted::only(schema)).await?;
         let known = catalog.schemas.into_iter().find(|known| known.name == schema);
         let schema = known.ok_or_else(|| DbError::query(format!("The schema {schema} does not exist")))?;
-        let mut structure = Structure { engine: self.engine(), schema, objects: Vec::new(), left_out: Vec::new() };
+        let mut structure = Structure { schema, ..Structure::empty(self.engine()) };
         match self.engine() {
             Engine::Postgres => self.postgres_structure(&mut structure).await?,
             Engine::Cockroach => self.cockroach_structure(&mut structure).await?,
@@ -237,7 +242,7 @@ impl Session {
 ///
 /// The names in the SQL tell. That can find too much, such as a column with the name of
 /// a table, but not too little. In a circle, one of the objects has to come too early.
-fn in_order(mut objects: Vec<Object>, dialect: Dialect) -> Vec<Object> {
+pub(crate) fn in_order(mut objects: Vec<Object>, dialect: Dialect) -> Vec<Object> {
     objects.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
     let needs = needs(&objects, dialect);
     let mut order = Vec::new();
@@ -347,7 +352,7 @@ pub(crate) fn same_sql(a: &str, b: &str, dialect: Dialect) -> bool {
 
 /// The columns and constraints of a `CREATE TABLE`, and what comes after them. MySQL and
 /// SQLite keep this text, and it knows more than their catalogs.
-fn take_apart(sql: &str, dialect: Dialect) -> Option<(Vec<&str>, &str)> {
+pub(crate) fn take_apart(sql: &str, dialect: Dialect) -> Option<(Vec<&str>, &str)> {
     let (mut clauses, mut depth) = (Vec::new(), 0);
     let mut clause: Option<(usize, usize)> = None;
     for token in words(sql, dialect) {

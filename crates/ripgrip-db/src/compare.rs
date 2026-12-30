@@ -9,6 +9,7 @@ use crate::{
     change::mssql_comment,
     complete::identifier,
     ddl::{as_script, ended},
+    ddl_files::adopt,
     design::{alter_table, mssql_changes, postgres_changes},
     edit::literal,
     rebuild,
@@ -54,6 +55,11 @@ pub struct Detail {
 }
 
 impl Difference {
+    fn is_of(&self, object: &Object) -> bool {
+        let same_kind = self.kind == object.kind || self.kind.is_view() && object.kind.is_view();
+        same_kind && (&self.name, &self.arguments) == (&object.name, &object.arguments)
+    }
+
     /// Rows or values are lost with this change.
     pub fn loses_data(&self) -> bool {
         let column = |detail: &Detail| (detail.change, detail.part) == (Change::Drop, Some(PartKind::Column));
@@ -111,7 +117,13 @@ impl Comparison {
     /// Both have to come from the same kind of database.
     pub fn new(model: Structure, target: Structure) -> Self {
         let is_named = model.engine == Engine::SqlServer && model.schema.name != target.schema.name;
-        let model = if is_named { model.moved_to(&target.schema.name) } else { model };
+        let mut model = if is_named { model.moved_to(&target.schema.name) } else { model };
+        let mut target = target;
+        if model.is_written {
+            adopt(&mut model, &target);
+        } else if target.is_written {
+            adopt(&mut target, &model);
+        }
         let mut differences = Vec::new();
         let difference = |object: &Object, change| Difference {
             kind: object.kind,
@@ -149,6 +161,21 @@ impl Comparison {
         left_out
     }
 
+    /// The object as it should be. `None` for one that should go away.
+    pub fn wanted(&self, difference: &Difference) -> Option<&Object> {
+        self.model.objects.iter().find(|object| difference.is_of(object))
+    }
+
+    /// Everything as it should be.
+    pub(crate) fn model(&self) -> &[Object] {
+        &self.model.objects
+    }
+
+    /// The schema that changes.
+    pub fn target_schema(&self) -> &str {
+        &self.target.schema.name
+    }
+
     fn site(&self) -> Site<'_> {
         Site { engine: self.target.engine, schema: &self.target.schema.name }
     }
@@ -164,13 +191,7 @@ impl Comparison {
             .filter(|(index, _)| is_chosen(*index))
             .map(|(_, found)| found)
             .collect();
-        let change_of = |object: &Object| {
-            let is_same = |found: &&&Difference| {
-                let same_kind = found.kind == object.kind || found.kind.is_view() && object.kind.is_view();
-                same_kind && (&found.name, &found.arguments) == (&object.name, &object.arguments)
-            };
-            chosen.iter().find(is_same).map(|found| found.change)
-        };
+        let change_of = |object: &Object| chosen.iter().find(|found| found.is_of(object)).map(|found| found.change);
 
         let alter = |object: &Object, steps: &mut Steps| {
             if let Some(now) = self.target.objects.iter().find(|now| same_object(now, object)) {
