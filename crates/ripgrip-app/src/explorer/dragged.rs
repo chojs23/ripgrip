@@ -5,7 +5,7 @@ use gpui_kit::{App, Context, IntoElement, Render, SharedString, WeakEntity, Wind
 use ripgrip_db::{
     DbObject, ObjectKind,
     change::{Item, PartKind},
-    complete::identifier,
+    complete::{identifier, object_name},
 };
 use uuid::Uuid;
 
@@ -13,7 +13,7 @@ use super::{
     Explorer,
     tree::{Node, Target},
 };
-use crate::{place::Place, widgets::dragged_label};
+use crate::{place::Place, widgets::dragged_label, workspace::Workspace};
 
 /// The line that the user holds. The other selected ones come along.
 #[derive(Clone)]
@@ -82,6 +82,22 @@ impl DraggedNames {
             _ => None,
         }
     }
+}
+
+/// The names of these with that of their schema, one per line. `None` if one of them has no such name.
+pub(super) fn full_names(nodes: &[Node], workspace: &Workspace) -> Option<String> {
+    let names = nodes.iter().map(|node| {
+        let engine = workspace.source(node.source)?.engine;
+        match &node.target {
+            Target::Object(object) => Some(object_name(None, engine, &object.schema, &object.name)),
+            Target::Part(Item::Part { table, name, kind: PartKind::Column }) if engine.is_relational() => {
+                let table = object_name(None, engine, &table.schema, &table.name);
+                Some(format!("{table}.{}", identifier(engine, name)))
+            }
+            _ => None,
+        }
+    });
+    Some(names.collect::<Option<Vec<_>>>()?.join("\n")).filter(|names| !names.is_empty())
 }
 
 /// Whether a statement can name it.

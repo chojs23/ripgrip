@@ -771,6 +771,12 @@ fn an_old_statement_comes_back_from_the_history() {
     app.type_text("total orders");
     app.key("enter");
     assert_eq!(app.copy_all(), "SELECT max(total) AS highest FROM orders");
+
+    app.key("secondary-alt-e");
+    app.click("Delete");
+    app.screenshot("history without one");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT max(total) AS highest FROM orders");
 }
 
 #[test]

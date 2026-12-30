@@ -67,6 +67,15 @@ impl Store {
         Ok(entries)
     }
 
+    /// Forgets a statement, as often as it was run.
+    pub fn remove_from_history(&self, source: Uuid, sql: &str) -> Result<()> {
+        let path = self.history_path(source);
+        let text = read_optional(&path)?.unwrap_or_default();
+        let is_kept = |line: &&str| serde_json::from_str::<HistoryEntry>(line).is_ok_and(|entry| entry.sql != sql);
+        let lines = text.lines().filter(is_kept).map(|line| format!("{line}\n"));
+        write_private(&path, &lines.collect::<String>())
+    }
+
     pub fn forget_history(&self, source: Uuid) -> Result<()> {
         match fs::remove_file(self.history_path(source)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),

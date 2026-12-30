@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use super::{
     Key,
+    dragged::full_names,
     tree::{Node, Target, ddl_of, names, new_virtual_key, open_object, opening, removal, search_scope},
 };
 use crate::{
@@ -308,6 +309,7 @@ fn open_menu(
     });
     let arrangement = Arrangement::of(std::slice::from_ref(node), known);
     let item = |label: &'static str, action: Action| entry(label, action, emit.clone());
+    let full_name = copy_full_names(std::slice::from_ref(node), known, &emit);
     // The key copies something else from these lines.
     let copy_name = || entry_without_key(tr!("Copy Name"), Action::Copy(node.label.to_string()), emit.clone());
     let search = find_in_data(std::slice::from_ref(node), engine).filter(|_| !joins);
@@ -438,10 +440,12 @@ fn open_menu(
                 .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
                 .separator()
                 .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))
+                .when_some(full_name, PopupMenu::item)
         }
         Target::Part(_) => menu
             .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
-            .item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
+            .item(item(tr!("Copy"), Action::Copy(node.label.to_string())))
+            .when_some(full_name, PopupMenu::item),
         Target::VirtualKey(..) => menu
             .item(item(tr!("Copy"), Action::Copy(node.label.to_string())))
             .when_some(removal(std::slice::from_ref(node)), |menu, remove| menu.item(item(tr!("Remove"), remove))),
@@ -483,6 +487,7 @@ fn several_menu(
         _ => true,
     });
     let engine = workspace.read(cx).source(nodes[0].source).map(|source| source.engine);
+    let full_names = copy_full_names(nodes, workspace.read(cx), &emit);
     menu.min_w(px(180.))
         .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
         .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
@@ -498,6 +503,7 @@ fn several_menu(
                 false => item(tr!("Copy Names"), vec![copy]),
             })
         })
+        .when_some(full_names, PopupMenu::item)
         .when_some(engine, |menu, engine| ddl_items(menu, nodes, engine, &emit))
         .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
             menu.item(item(tr!("Find in Data…"), vec![search]))
@@ -515,6 +521,16 @@ fn several_menu(
             };
             menu.separator().item(item(label, vec![removal]))
         })
+}
+
+fn copy_full_names(
+    nodes: &[Node],
+    known: &Workspace,
+    emit: &(impl Fn(Action, &mut App) + Clone + 'static),
+) -> Option<PopupMenuItem> {
+    let label = if nodes.len() == 1 { tr!("Copy Full Name") } else { tr!("Copy Full Names") };
+    let copy = entry_without_key(label, Action::Copy(full_names(nodes, known)?), emit.clone());
+    Some(copy.action(Box::new(Key::CopyFullName)))
 }
 
 /// Ends the sessions of the data sources that these lines belong to.

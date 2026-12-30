@@ -95,6 +95,19 @@ fn several_lines_are_selected_and_dropped_together() {
 }
 
 #[test]
+fn a_name_is_copied_with_its_schema() {
+    let mut app = Driver::open_files(&[("shop", "CREATE TABLE \"two words\" (id INT)")]);
+    app.open_tree_item("shop");
+    app.click("two words");
+    app.key("secondary-alt-shift-c");
+    assert_eq!(app.clipboard(), "main.\"two words\"");
+    app.key("right");
+    app.open_tree_item("columns");
+    app.choose_in_menu(Role::TreeItem, "id", "Copy Full Name");
+    assert_eq!(app.clipboard(), "main.\"two words\".id");
+}
+
+#[test]
 fn typing_in_the_tree_goes_to_a_line() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

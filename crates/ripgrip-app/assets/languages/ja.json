@@ -1623,7 +1623,9 @@
     "Rename Console": "コンソール名を変更",
     "Count All Rows": "全行数を数える",
     "Last Page": "最後のページ",
-    "Other…": "その他…"
+    "Other…": "その他…",
+    "Copy Full Name": "完全名をコピー",
+    "Copy Full Names": "完全名をコピー"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

@@ -1623,7 +1623,9 @@
     "Rename Console": "重命名控制台",
     "Count All Rows": "统计总行数",
     "Last Page": "最后一页",
-    "Other…": "其他…"
+    "Other…": "其他…",
+    "Copy Full Name": "复制完整名称",
+    "Copy Full Names": "复制完整名称"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

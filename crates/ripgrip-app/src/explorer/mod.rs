@@ -49,6 +49,7 @@ use crate::{
     workspace::{FirstLoaded, Part, Workspace},
 };
 
+use dragged::full_names;
 use find::Find;
 use menu::{context_menu, look_menu, new_menu};
 use selection::Selection;
@@ -76,6 +77,7 @@ enum Key {
     Open,
     OpenBeside,
     ShowDdl,
+    CopyFullName,
     CopyDdl,
     DdlToConsole,
     Modify,
@@ -112,6 +114,7 @@ pub fn commands() -> Vec<Command> {
     vec![
         command("explorer.filter", "Filter", "secondary-f", Key::Filter),
         command("explorer.ddl", "Show DDL", "secondary-b", Key::ShowDdl),
+        command("explorer.copy-full-name", "Copy Full Name", "secondary-alt-shift-c", Key::CopyFullName),
         command("explorer.copy-ddl", "Copy DDL", "secondary-alt-shift-g", Key::CopyDdl),
         command("explorer.ddl-to-console", "DDL to Console", "secondary-alt-shift-b", Key::DdlToConsole),
         command("explorer.modify", "Modify Table", "secondary-f6", Key::Modify),
@@ -458,6 +461,10 @@ impl Explorer {
                 if let Some(action) = opening(node) {
                     cx.emit(Action::OpenBeside(Box::new(action)));
                 }
+            }
+            (Key::CopyFullName, _) => {
+                let names = full_names(&self.chosen(), self.workspace.read(cx));
+                names.into_iter().for_each(|names| cx.emit(Action::Copy(names)));
             }
             (Key::CopyDdl | Key::DdlToConsole, _) => {
                 let to = if *key == Key::CopyDdl { DdlPlace::Clipboard } else { DdlPlace::Console };

@@ -1623,7 +1623,9 @@
     "Rename Console": "Renombrar consola",
     "Count All Rows": "Contar todas las filas",
     "Last Page": "Última página",
-    "Other…": "Otro…"
+    "Other…": "Otro…",
+    "Copy Full Name": "Copiar nombre completo",
+    "Copy Full Names": "Copiar nombres completos"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

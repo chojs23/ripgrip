@@ -9,7 +9,7 @@ use std::{
 
 use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable as _, ScrollStrategy, SharedString, Subscription,
-    UniformListScrollHandle, Window,
+    UniformListScrollHandle, Window, actions,
     assets::IconName,
     component::{
         Icon, WindowExt as _, h_flex,
@@ -21,23 +21,34 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use ripgrip_db::{DataSource, Engine, HistoryEntry, LogEntry, local_time, undo::Change};
+use ripgrip_db::{DataSource, Engine, HistoryEntry, LogEntry, Result, local_time, undo::Change};
 use uuid::Uuid;
 
 use crate::{
     editor::SqlEditor,
+    keys::bind,
     language::{counted, message, tr},
     search_list::{self, Key, search_row},
     tasks::time_taken,
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{dialog_footer, plain, text_field},
+    widgets::{dialog_footer, icon_button, icon_label, plain, text_field},
     workspace::Workspace,
 };
 
 const LIST_HEIGHT: f32 = 400.;
 
+actions!(statement_list, [Remove]);
+
+pub fn bind_keys(cx: &mut App) {
+    // The other key for this belongs to the search field.
+    bind("shift-delete", Remove, Some("SearchList > Input"), cx);
+}
+
 /// Receives the chosen statement, after its place in what the list was made of.
 pub type OnChoose = Rc<dyn Fn(usize, &str, &mut Window, &mut App)>;
+
+/// Forgets a statement for good.
+type OnRemove = Rc<dyn Fn(&str) -> Result<()>>;
 
 /// The words around the statements.
 struct Words {
@@ -69,6 +80,9 @@ pub struct StatementList {
     scroll: UniformListScrollHandle,
     empty: &'static str,
     on_choose: OnChoose,
+    /// If the user may take statements out of the list.
+    on_remove: Option<OnRemove>,
+    error: Option<String>,
     _subscription: Subscription,
 }
 
@@ -94,7 +108,9 @@ impl StatementList {
         let title = tr!("Query History of {source}", source = source.name);
         let words = Words { title, button: tr!("Insert"), empty: tr!("Nothing was run yet") };
         let statements = entries.into_iter().map(statement).collect();
-        Self::open(words, statements, workspace, on_choose, window, cx);
+        let (store, history) = (workspace.read(cx).store.clone(), source.root());
+        let on_remove: OnRemove = Rc::new(move |sql| store.remove_from_history(history, sql));
+        Self::open(words, statements, workspace, on_choose, Some(on_remove), window, cx);
     }
 
     /// Lets the user choose a statement whose rows are to be put back.
@@ -134,7 +150,7 @@ impl StatementList {
         let title = tr!("Undo Executed Changes of {source}", source = source.name);
         let empty = tr!("Nothing to undo");
         let words = Words { title, button: tr!("Show Rows"), empty };
-        Self::open(words, changes.iter().map(statement).collect(), workspace, on_choose, window, cx);
+        Self::open(words, changes.iter().map(statement).collect(), workspace, on_choose, None, window, cx);
     }
 
     /// Shows all that the app has run since it was started.
@@ -168,7 +184,7 @@ impl StatementList {
         };
         let statements = entries.into_iter().map(statement).collect();
         let words = Words { title: tr!("SQL Log").into(), button: tr!("Copy"), empty: tr!("Nothing was run yet") };
-        Self::open(words, statements, workspace, on_choose, window, cx);
+        Self::open(words, statements, workspace, on_choose, None, window, cx);
     }
 
     fn open(
@@ -176,6 +192,7 @@ impl StatementList {
         statements: Vec<Statement>,
         workspace: &Entity<Workspace>,
         on_choose: OnChoose,
+        on_remove: Option<OnRemove>,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -198,6 +215,8 @@ impl StatementList {
                 scroll: UniformListScrollHandle::new(),
                 empty,
                 on_choose,
+                on_remove,
+                error: None,
                 _subscription: subscription,
             };
             list.find(window, cx);
@@ -232,6 +251,19 @@ impl StatementList {
         let (sql, on_choose) = (this.statements[index].sql.clone(), this.on_choose.clone());
         on_choose(index, &sql, window, cx);
         true
+    }
+
+    fn remove(&mut self, _: &Remove, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(&index), Some(on_remove)) = (self.found.get(self.selected), &self.on_remove) else { return };
+        self.error = on_remove(&self.statements[index].sql).err().map(|error| error.message);
+        if self.error.is_none() {
+            self.statements.remove(index);
+            let place = self.selected;
+            self.find(window, cx);
+            // The one that comes up in its place.
+            self.select(place.min(self.found.len().saturating_sub(1)), window, cx);
+        }
+        cx.notify();
     }
 
     /// Keeps the statements that have all the words.
@@ -307,12 +339,20 @@ impl Render for StatementList {
         });
         let preview = div().flex_1().min_h_0().rounded(dp(6.)).overflow_hidden().bg(colors.island);
         let preview = preview.child(self.preview.clone());
+        let remove = self.on_remove.as_ref().map(|_| {
+            let button = icon_button(IconName::Trash, tr!("Delete"), self.chosen().is_some(), cx);
+            let button = button.tooltip_with_action(tr!("Delete"), &Remove, Some(search_list::CONTEXT));
+            button.on_click(cx.listener(|list, _, window, cx| list.remove(&Remove, window, cx)))
+        });
+        let search = div().flex_1().child(text_field(&self.search).aria_label(tr!("Search")));
+        let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         v_flex()
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
+            .on_action(cx.listener(Self::remove))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(text_field(&self.search).aria_label(tr!("Search")))
+            .child(h_flex().gap(dp(8.)).child(search).children(remove))
             .child(
                 h_flex()
                     .items_stretch()
@@ -321,6 +361,7 @@ impl Render for StatementList {
                     .child(list)
                     .child(v_flex().flex_1().min_w_0().h_full().gap(dp(6.)).child(preview).children(about)),
             )
+            .children(error)
     }
 }
 

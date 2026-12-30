@@ -114,7 +114,7 @@ use crate::{
     settings::{self, settings},
     settings_dialog::SettingsDialog,
     source_dialog::{self, Confirmed, OnConfirm, PasswordPrompt, SourcesDialog},
-    statement_list::StatementList,
+    statement_list::{self, StatementList},
     table_dialog::TableForm,
     tasks::Tasks,
     templates_dialog::TemplatesDialog,
@@ -147,6 +147,7 @@ pub fn init(cx: &mut App) {
     explorer::bind_keys(cx);
     key_folders::bind_keys(cx);
     search_list::bind_keys(cx);
+    statement_list::bind_keys(cx);
     choice_list::bind_keys(cx);
     peek::bind_keys(cx);
     diff_dialog::bind_keys(cx);

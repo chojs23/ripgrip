@@ -1623,7 +1623,9 @@
     "Rename Console": "콘솔 이름 바꾸기",
     "Count All Rows": "전체 행 세기",
     "Last Page": "마지막 페이지",
-    "Other…": "직접 입력…"
+    "Other…": "직접 입력…",
+    "Copy Full Name": "전체 이름 복사",
+    "Copy Full Names": "전체 이름 복사"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
