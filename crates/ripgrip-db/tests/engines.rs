@@ -1961,6 +1961,31 @@ async fn changes_objects_by_their_definition(server: Server) {
     }
 }
 
+async fn makes_new_objects_from_templates(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    let mut templates = template::new_objects(engine, server == Server::Mariadb, &fixture.schema);
+    // The query of a view is for the user to write.
+    templates[0].1 += "orders";
+    let table =
+        DbObject { schema: fixture.schema.clone(), name: "orders".into(), kind: ObjectKind::Table(TableKind::Table) };
+    templates.push(("Trigger", template::trigger(engine, &table).unwrap()));
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("new.sql");
+    let script = Script { path: path.clone(), schema: Some(fixture.schema.clone()), keep_going: false };
+    for (name, sql) in &templates {
+        std::fs::write(&path, sql).unwrap();
+        session.run_script(&script, |_| true).await.unwrap_or_else(|error| panic!("{name}: {error}\n{sql}"));
+    }
+    let catalog = session.introspect_with(&Wanted::only(&fixture.schema)).await.unwrap();
+    let schema = catalog.schema(&fixture.schema).unwrap();
+    let routines = if server == Server::Sqlite { 0 } else { 2 };
+    assert!(schema.tables.iter().any(|table| table.name == "new_view"));
+    assert_eq!(schema.routines.iter().filter(|routine| routine.name != "new_trigger").count(), routines);
+    assert_eq!(schema.others.len(), templates.len() - 1 - routines);
+}
+
 async fn changes_the_rules_of_a_table(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;
@@ -4010,6 +4035,7 @@ for_each_engine!(
     creates_and_changes_a_table,
     lists_triggers_and_other_objects,
     changes_objects_by_their_definition,
+    makes_new_objects_from_templates,
     changes_the_rules_of_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,

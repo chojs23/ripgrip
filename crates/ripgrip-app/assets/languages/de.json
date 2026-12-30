@@ -1657,7 +1657,9 @@
     "disabled": "deaktiviert",
     "Newer Definition of {name}": "Neuere Definition von {name}",
     "Load New Definition": "Neue Definition laden",
-    "{name}: the new definition is not submitted.": "{name}: Die neue Definition ist noch nicht übertragen."
+    "{name}: the new definition is not submitted.": "{name}: Die neue Definition ist noch nicht übertragen.",
+    "New in Console": "Neu in Konsole",
+    "New Trigger in Console": "Neuer Trigger in Konsole"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

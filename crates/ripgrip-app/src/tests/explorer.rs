@@ -578,6 +578,16 @@ fn a_table_starts_a_statement_in_a_console() {
 }
 
 #[test]
+fn a_schema_starts_a_new_view_in_a_console() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.choose_in_submenu("main", "New in Console", "View");
+    app.until_role(Role::Tab, "console");
+    app.until_label("SQL");
+    assert_eq!(app.copy_all(), "CREATE VIEW main.new_view AS\nSELECT *\nFROM ");
+}
+
+#[test]
 fn names_are_dragged_into_the_editor() {
     let mut app = Driver::open_editor("SELECT |");
     app.click_role(Role::TreeItem, "customers");

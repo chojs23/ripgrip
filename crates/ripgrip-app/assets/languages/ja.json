@@ -1657,7 +1657,9 @@
     "disabled": "無効",
     "Newer Definition of {name}": "{name} の新しい定義",
     "Load New Definition": "新しい定義を読み込む",
-    "{name}: the new definition is not submitted.": "{name}: 変更した定義がまだ送信されていません。"
+    "{name}: the new definition is not submitted.": "{name}: 変更した定義がまだ送信されていません。",
+    "New in Console": "コンソールで新規作成",
+    "New Trigger in Console": "コンソールでトリガーを作成"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

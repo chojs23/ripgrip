@@ -1657,7 +1657,9 @@
     "disabled": "desactivado",
     "Newer Definition of {name}": "Definición más reciente de {name}",
     "Load New Definition": "Cargar la nueva definición",
-    "{name}: the new definition is not submitted.": "{name}: la nueva definición no se ha enviado."
+    "{name}: the new definition is not submitted.": "{name}: la nueva definición no se ha enviado.",
+    "New in Console": "Nuevo en consola",
+    "New Trigger in Console": "Nuevo disparador en consola"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use crate::{
-    Catalog, ColumnInfo, DbObject, Engine, ObjectKind, RoutineKind, Table, Value,
+    Catalog, ColumnInfo, DbObject, Engine, ObjectKind, OtherKind, RoutineKind, Table, Value,
     change::path,
     complete::{identifier, object_name},
     edit::{collection_path, literal},
@@ -101,14 +101,80 @@ pub fn index(table: &DbObject) -> String {
     format!("{}.createIndex({{field: 1}}, {{unique: false}})", collection_path(&table.schema, &table.name))
 }
 
-pub fn view(engine: Engine, schema: &str) -> String {
-    if engine == Engine::MongoDb {
-        let database = literal(engine, &Value::Text(schema.into()));
-        return format!(
-            "db.getSiblingDB({database}).createView(\"new_view\", \"collection\", [\n  {{$match: {{}}}},\n])"
-        );
+/// A view of MongoDB.
+pub fn pipeline(database: &str) -> String {
+    let database = literal(Engine::MongoDb, &Value::Text(database.into()));
+    format!("db.getSiblingDB({database}).createView(\"new_view\", \"collection\", [\n  {{$match: {{}}}},\n])")
+}
+
+/// What the user can make in a schema. Each has a name, and SQL that only needs to be filled in.
+pub fn new_objects(engine: Engine, is_mariadb: bool, schema: &str) -> Vec<(&'static str, String)> {
+    let name = |name: &str| path(engine, schema, name);
+    let (function, procedure) = (name("new_function"), name("new_procedure"));
+    let mut found = vec![("View", format!("CREATE VIEW {} AS\nSELECT *\nFROM ", name("new_view")))];
+    let routines = match engine {
+        Engine::Postgres | Engine::Cockroach => Some([
+            format!(
+                "CREATE FUNCTION {function}(value integer) RETURNS integer\nLANGUAGE plpgsql AS $$\n\
+                 BEGIN\n  RETURN value;\nEND\n$$;\n"
+            ),
+            format!(
+                "CREATE PROCEDURE {procedure}(value integer)\nLANGUAGE plpgsql AS $$\n\
+                 BEGIN\n  RAISE NOTICE '%', value;\nEND\n$$;\n"
+            ),
+        ]),
+        Engine::Redshift => Some([
+            format!(
+                "CREATE FUNCTION {function}(integer) RETURNS integer\nIMMUTABLE AS $$\n  SELECT $1\n$$ LANGUAGE sql;\n"
+            ),
+            format!(
+                "CREATE PROCEDURE {procedure}(value integer) AS $$\nBEGIN\n  RAISE INFO '%', value;\nEND\n$$ LANGUAGE plpgsql;\n"
+            ),
+        ]),
+        Engine::Mysql => Some([
+            format!("CREATE FUNCTION {function}(value INT) RETURNS INT DETERMINISTIC\nBEGIN\n  RETURN value;\nEND;\n"),
+            format!("CREATE PROCEDURE {procedure}(IN value INT)\nBEGIN\n  SELECT value;\nEND;\n"),
+        ]),
+        Engine::SqlServer => Some([
+            format!("CREATE FUNCTION {function}(@value int) RETURNS int AS\nBEGIN\n  RETURN @value;\nEND\n"),
+            format!("CREATE PROCEDURE {procedure} @value int AS\nBEGIN\n  SELECT @value;\nEND\n"),
+        ]),
+        Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
+    };
+    if let Some([function, procedure]) = routines {
+        found.extend([("Function", function), ("Procedure", procedure)]);
     }
-    format!("CREATE VIEW {} AS\nSELECT *\nFROM ", path(engine, schema, "new_view"))
+    if OtherKind::of(engine, is_mariadb).contains(&OtherKind::Sequence) {
+        // Without a type, it counts in the largest one, which starts below zero in SQL Server.
+        let start = if engine == Engine::SqlServer { " AS int START WITH 1" } else { " START WITH 1" };
+        found.push(("Sequence", format!("CREATE SEQUENCE {}{start} INCREMENT BY 1;\n", name("new_sequence"))));
+    }
+    if engine == Engine::Mysql {
+        let event = name("new_event");
+        found.push(("Event", format!("CREATE EVENT {event} ON SCHEDULE EVERY 1 DAY DISABLE DO\nBEGIN\n  \nEND;\n")));
+    }
+    found
+}
+
+/// `None` if the engine has no triggers.
+pub fn trigger(engine: Engine, table: &DbObject) -> Option<String> {
+    let (name, short) = (path(engine, &table.schema, "new_trigger"), identifier(engine, "new_trigger"));
+    let on = path(engine, &table.schema, &table.name);
+    Some(match engine {
+        Engine::Postgres | Engine::Cockroach => format!(
+            "CREATE FUNCTION {name}() RETURNS trigger\nLANGUAGE plpgsql AS $$\nBEGIN\n  RETURN NEW;\nEND\n$$;\n\n\
+             CREATE TRIGGER {short} BEFORE INSERT OR UPDATE ON {on}\nFOR EACH ROW EXECUTE FUNCTION {name}();\n"
+        ),
+        Engine::Mysql => format!("CREATE TRIGGER {name} BEFORE INSERT ON {on}\nFOR EACH ROW\nBEGIN\n  \nEND;\n"),
+        Engine::SqlServer => {
+            format!("CREATE TRIGGER {name} ON {on} AFTER INSERT AS\nBEGIN\n  SET NOCOUNT ON;\nEND\n")
+        }
+        Engine::Sqlite => {
+            let on = identifier(engine, &table.name);
+            format!("CREATE TRIGGER {name} AFTER INSERT ON {on}\nBEGIN\n  SELECT 1;\nEND;\n")
+        }
+        Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => return None,
+    })
 }
 
 /// SQLite has no statement for this: a schema is a file there.

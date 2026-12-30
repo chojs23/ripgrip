@@ -30,7 +30,7 @@ use super::{
 use crate::{
     action::{Action, DdlPlace},
     app::{FindInData, NewConsole, Reload},
-    language::tr,
+    language::{self, tr},
     logos::logo,
     settings,
     source_dialog::color_name,
@@ -234,7 +234,18 @@ pub(super) fn context_menu(
     let Some(source) = workspace.source(node.source) else { return menu };
     let menu = if is_connected { rights_menu(menu, node, source.engine, emit.clone()) } else { menu };
     let menu = tool_menu(menu, node, source, is_connected, emit.clone());
-    if source.read_only { menu } else { change_menu(menu, node, source, emit) }
+    if source.read_only {
+        return menu;
+    }
+    let new = match &node.target {
+        Target::Schema(schema) if source.engine.is_relational() => {
+            let is_mariadb = workspace.catalog(node.source).is_some_and(|catalog| catalog.is_mariadb);
+            template::new_objects(source.engine, is_mariadb, schema)
+        }
+        _ => Vec::new(),
+    };
+    let source = source.clone();
+    change_menu(menu, node, &source, new, emit, window, cx)
 }
 
 /// Offers what `pg_dump` and its like can do.
@@ -590,7 +601,10 @@ fn change_menu(
     menu: PopupMenu,
     node: &Node,
     DataSource { engine, database, .. }: &DataSource,
+    new: Vec<(&'static str, String)>,
     emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     let (source, engine) = (node.source, *engine);
     let is_relational = engine.is_relational();
@@ -631,9 +645,18 @@ fn change_menu(
             _ => {}
         }
     }
-    if let Target::Schema(schema) = &node.target {
-        entries.push((tr!("New View in Console"), Action::NewQuery { source, sql: template::view(engine, schema) }));
+    if let Target::Schema(schema) = &node.target
+        && engine == Engine::MongoDb
+    {
+        entries.push((tr!("New View in Console"), Action::NewQuery { source, sql: template::pipeline(schema) }));
     }
+    if let Target::Object(table) = &node.target
+        && table.kind == ObjectKind::Table(TableKind::Table)
+        && let Some(sql) = template::trigger(engine, table)
+    {
+        entries.push((tr!("New Trigger in Console"), Action::NewQuery { source, sql }));
+    }
+    let others = entries.len();
     let schema_to_run_in = match &node.target {
         Target::Source | Target::Database => Some(None),
         Target::Schema(schema) => Some(Some(schema.clone())),
@@ -670,5 +693,18 @@ fn change_menu(
         }
     }
     let menu = menu.when(!entries.is_empty(), PopupMenu::separator);
-    entries.into_iter().fold(menu, |menu, (label, action)| menu.item(entry(label, action, emit.clone())))
+    let others = entries.split_off(others);
+    let add = |menu, entries: Vec<(&'static str, Action)>| {
+        entries.into_iter().fold(menu, |menu: PopupMenu, (label, action)| menu.item(entry(label, action, emit.clone())))
+    };
+    let menu = add(menu, entries).when(!new.is_empty(), |menu| {
+        let emit = emit.clone();
+        menu.submenu(tr!("New in Console"), window, cx, move |menu, _, _| {
+            new.iter().fold(menu, |menu, (name, sql)| {
+                let action = Action::NewQuery { source, sql: sql.clone() };
+                menu.item(entry(language::message(name).into_owned(), action, emit.clone()))
+            })
+        })
+    });
+    add(menu, others)
 }
