@@ -11,7 +11,9 @@ use gpui_kit::{
     App, Context, Entity, ExternalPaths, Global, MouseButton, MouseMoveEvent, PlatformInput, Window, div,
     http_client::Url, prelude::*,
 };
-use ripgrip_db::{Asked, Caller, Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent, Wish};
+use ripgrip_db::{
+    Asked, Caller, Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent, Target, Wish,
+};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
@@ -250,6 +252,8 @@ impl MainWindow {
         };
         let kept = self.workspace.read(cx).store.move_versions(&moved);
         self.show(kept, cx);
+        let kept = self.workspace.update(cx, |workspace, cx| workspace.files_moved(&moved, cx));
+        self.show(kept, cx);
         let change = move |tab: &mut SavedTab| {
             if let TabContent::File(path) | TabContent::Csv { path, .. } = &mut tab.content
                 && let Some(to) = moved(path)
@@ -258,6 +262,26 @@ impl MainWindow {
             }
         };
         self.change_tabs(change, window, cx);
+    }
+
+    /// Files that are open already run there from now on as well.
+    pub(super) fn set_file_source(
+        &mut self,
+        path: &Path,
+        target: Option<Target>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let saved = self.workspace.update(cx, |workspace, cx| workspace.set_target(path, target, cx));
+        self.show(saved, cx);
+        let path = path.to_owned();
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            for console in app.tabs.consoles(cx) {
+                if console.read(cx).path().is_some_and(|file| file.starts_with(&path)) {
+                    console.update(cx, |console, cx| console.follow_target(window, cx));
+                }
+            }
+        });
     }
 
     pub(super) fn rename_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {

@@ -24,7 +24,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, Isolation, RunScope, SavedTab, Store,
-    TabContent, TextFormat, Window as RowWindow, Written, csv_table::is_csv, may_change, risks::Sizes,
+    TabContent, Target, TextFormat, Window as RowWindow, Written, csv_table::is_csv, may_change, risks::Sizes,
     shell::collection_of,
 };
 use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
@@ -674,10 +674,26 @@ impl ConsoleTab {
         }
     }
 
+    /// Goes to the data source that the user has chosen for this file or its folder.
+    pub fn follow_target(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.to_save();
+        let source = self.workspace.update(cx, |workspace, _| workspace.source_of(&saved));
+        if let Some(source) = source.filter(|source| source.id != self.source.id) {
+            self.choose_source(source.id, window, cx);
+        }
+    }
+
     /// Runs the SQL on another database from now on.
     fn choose_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         self.replace_results(self.unsaved_edits(cx), window, cx, move |tab, window, cx| {
             tab.next_source = tab.workspace.read(cx).source(id).cloned();
+            if let (Some(path), Some(source)) = (tab.path(), &tab.next_source) {
+                let target = Some(Target::from(source));
+                let saved = tab.workspace.update(cx, |workspace, cx| workspace.set_target(path, target, cx));
+                if let Err(error) = saved {
+                    cx.emit(Action::error(error.message));
+                }
+            }
             tab.use_next_source(window, cx);
             if let Some(source) = &tab.next_source {
                 let text = tr!("Switches to {source} after this transaction", source = source.title());

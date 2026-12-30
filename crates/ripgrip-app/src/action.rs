@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::EntityId;
 use ripgrip_db::{
-    Bookmark, Console, DbError, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor,
+    Bookmark, Console, DbError, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor, Target,
     VirtualColumn, change::Item, ddl_files::FileChange, grants::Securable, key_commands::span_text, keys::KeyKind,
     related::ChosenRows, source_folders::Moved, undo::Change,
 };
@@ -124,6 +124,11 @@ pub enum Action {
     FileMoved {
         from: PathBuf,
         to: PathBuf,
+    },
+    /// The user has chosen where a file runs, or all files of a folder.
+    SetFileSource {
+        path: PathBuf,
+        target: Option<Target>,
     },
     /// Does what the command with this id is for.
     Command(&'static str),

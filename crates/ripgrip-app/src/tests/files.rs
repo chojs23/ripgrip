@@ -78,6 +78,32 @@ fn a_dropped_folder_stays_in_view_with_its_files() {
 }
 
 #[test]
+fn the_files_of_a_folder_run_on_the_data_source_chosen_for_it() {
+    let archive = "CREATE TABLE old_orders (id INTEGER);";
+    let mut app = Driver::start(Driver::folder_with(&[("shop", ""), ("archive", archive)]));
+    app.open_tree_item("shop");
+    let folder = app.folder.path().join("reports");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("count.sql"), "SELECT count(*) FROM old_orders;").unwrap();
+    app.drop_path(&folder);
+    app.until_role(Role::TreeItem, "count.sql");
+    app.choose_in_menu(Role::TreeItem, "reports", "Data Source");
+    app.screenshot("data source of a folder");
+    app.click_role(Role::MenuItem, "archive");
+    app.open_tree_item("count.sql");
+    app.until_role(Role::Tab, "count.sql");
+    app.key("secondary-enter");
+    app.until_role(Role::Cell, "0");
+
+    // The choice in the tab is for this file from now on.
+    app.click_role(Role::Button, "archive");
+    app.click_role(Role::MenuItem, "shop");
+    app.key("secondary-w");
+    app.open_tree_item("count.sql");
+    app.until_role(Role::Button, "shop");
+}
+
+#[test]
 fn files_from_the_file_manager_open_in_the_window() {
     let mut app = Driver::open_files(&[("shop", SHOP), ("empty", "")]);
     let folder = app.folder.path().canonicalize().unwrap();

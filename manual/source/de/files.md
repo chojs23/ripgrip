@@ -15,6 +15,8 @@ menu: Datei > Ordner hinzufügen
 
 Wenn Sie einen Ordner mit SQL-Dateien hinzufügen, wird er im Panel **Dateien** angezeigt. Dort können Sie Dateien erstellen, umbenennen und löschen.
 
+Um die SQL-Dateien eines Ordners immer auf derselben Datenquelle auszuführen, klicken Sie mit der rechten Maustaste auf den Ordner und wählen Sie **Datenquelle**. Sie können die Datenquelle auch für einzelne Dateien festlegen.
+
 ## CSV-Dateien als Tabelle bearbeiten
 
 Sie können eine CSV-Datei als Tabelle bearbeiten. Öffnen Sie die Datei und klicken Sie auf **Als Tabelle bearbeiten**. Nachdem Sie Zellen bearbeitet oder Zeilen hinzugefügt und gelöscht haben, speichern Sie die Datei mit {file.save}.

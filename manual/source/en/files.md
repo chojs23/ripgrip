@@ -15,6 +15,8 @@ menu: File > Attach Folder
 
 If you attach a folder with SQL files, it is displayed in the **Files** panel. You can create, rename and delete files in the panel.
 
+To always run the SQL files of a folder on the same data source, right-click the folder and select **Data Source**. You can also select a data source for a single file.
+
 ## CSV files as tables #csv
 
 You can edit a CSV file as a table. Open the file and click **Edit as Table**. After you have edited cells or added and deleted rows, press {file.save} to save the file.

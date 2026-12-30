@@ -315,7 +315,7 @@ impl MainWindow {
         });
         McpServer::follow(&workspace, cx);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
-        let files = cx.new(|cx| FilesPanel::new(&workspace.read(cx).store.clone(), cx));
+        let files = cx.new(|cx| FilesPanel::new(&workspace, cx));
         let shared = Shared { workspace, explorer, files, notifications: cx.new(Notifications::new) };
         let mut app = Self::with(shared, true, window, cx);
         app.panels = panels;
@@ -686,6 +686,7 @@ impl MainWindow {
                 self.with_file(path, window, cx, |app, window, cx| app.on_show_versions(&ShowVersions, window, cx));
             }
             Action::FileMoved { from, to } => self.file_moved(from, to, window, cx),
+            Action::SetFileSource { path, target } => self.set_file_source(path, target.clone(), window, cx),
             Action::OpenBookmark(bookmark) => self.go_to_bookmark(bookmark, window, cx),
             Action::OpenAgain(saved) => {
                 self.open(saved.clone(), window, cx);

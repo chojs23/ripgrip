@@ -157,7 +157,6 @@ impl MainWindow {
             Self::mark_lines_in(&tab, cx);
             return Ok(tab);
         }
-        let mut database = saved.database.as_deref();
         let workspace = self.workspace.clone();
         let store = workspace.read(cx).store.clone();
         // The file about consoles knows best where they run. A statement must not go to
@@ -169,10 +168,10 @@ impl MainWindow {
             }
             _ => None,
         };
-        if let Some(console) = &console {
-            database = console.database.as_deref();
-        }
-        let source = workspace.update(cx, |workspace, _| workspace.database_source(saved.source, database));
+        let source = workspace.update(cx, |workspace, _| match &console {
+            Some(console) => workspace.database_source(saved.source, console.database.as_deref()),
+            None => workspace.source_of(saved),
+        });
         let source = source.ok_or_else(|| DbError::query(tr!("Its data source is gone")))?;
 
         let tab = match &saved.content {
@@ -743,9 +742,7 @@ impl MainWindow {
         if let TabContent::Console(name) = &saved.content {
             self.workspace.read(cx).console(saved.source, name)?;
         }
-        let source = self
-            .workspace
-            .update(cx, |workspace, _| workspace.database_source(saved.source, saved.database.as_deref()))?;
+        let source = self.workspace.update(cx, |workspace, _| workspace.source_of(saved))?;
         let waiting = cx.new(|cx| WaitingTab::new(source, saved.clone(), &self.workspace, cx));
         cx.subscribe_in(&waiting, window, Self::try_again).detach();
         Some(Tab::Waiting(waiting))

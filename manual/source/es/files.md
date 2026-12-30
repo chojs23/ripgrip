@@ -15,6 +15,8 @@ menu: Archivo > Agregar carpeta
 
 Si agrega una carpeta con archivos SQL, la carpeta se muestra en el panel **Archivos**. En el panel puede crear, renombrar y eliminar archivos.
 
+Para ejecutar los archivos SQL de una carpeta siempre en el mismo origen de datos, haga clic con el botón derecho en la carpeta y seleccione **Origen de datos**. También puede elegir el origen de datos de un solo archivo.
+
 ## Archivos CSV como tablas
 
 Puede editar un archivo CSV como si fuera una tabla. Abra el archivo y haga clic en **Editar como tabla**. Después de editar celdas o de agregar y eliminar filas, pulse {file.save} para guardar el archivo.

@@ -3,14 +3,15 @@
 use std::{
     cell::RefCell,
     collections::{BTreeSet, HashMap},
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
-    Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, ForeignKey, ObjectKind, Result,
-    RowColors, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store, Table, TableNotes,
-    VirtualColumn, VirtualKeys, VirtualViews, Wanted,
+    Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, FileSources, ForeignKey,
+    ObjectKind, Result, RowColors, SavedTab, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store,
+    TabContent, Table, TableNotes, Target, VirtualColumn, VirtualKeys, VirtualViews, Wanted,
     change::Item,
     complete::object_name,
     ddl_files::{Stamp, stamp},
@@ -42,6 +43,7 @@ pub struct Workspace {
     shown: ShownSchemas,
     /// The data sources with a server that is MariaDB, not MySQL.
     mariadb: BTreeSet<Uuid>,
+    files: FileSources,
     views: RefCell<Views>,
 }
 
@@ -107,6 +109,10 @@ impl Workspace {
         });
         // It only decides about a logo, and comes back with the next connection.
         let mariadb = store.load_mariadb().unwrap_or_default();
+        let files = store.load_file_sources().unwrap_or_else(|error| {
+            errors.push(error);
+            FileSources::default()
+        });
         errors.extend(store.forget_old_changes().err());
         let mut workspace = Self {
             store,
@@ -116,6 +122,7 @@ impl Workspace {
             states: HashMap::new(),
             shown,
             mariadb,
+            files,
             views: RefCell::default(),
         };
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
@@ -627,7 +634,45 @@ impl Workspace {
         self.mariadb.remove(&id);
         self.shown.hidden.remove(&id);
         self.shown.added.remove(&id);
-        self.save_sources().and(forgotten)
+        self.files.forget(id);
+        self.save_sources().and(self.store.save_file_sources(&self.files)).and(forgotten)
+    }
+
+    /// The data source that the user has chosen for a file or for a folder around it.
+    pub fn target_of(&self, path: &Path) -> Option<&Target> {
+        self.files.of(path, |target| self.source(target.source).is_some())
+    }
+
+    /// The same, but not if it comes from a folder around it.
+    pub fn own_target_of(&self, path: &Path) -> Option<&Target> {
+        self.files.own(path).filter(|target| self.source(target.source).is_some())
+    }
+
+    pub fn set_target(&mut self, path: &Path, target: Option<Target>, cx: &mut Context<Self>) -> Result<()> {
+        self.files.set(path, None);
+        // A file that does what its folder says follows it later as well.
+        if target.is_some() && self.target_of(path) != target.as_ref() {
+            self.files.set(path, target);
+        }
+        cx.notify();
+        self.store.save_file_sources(&self.files)
+    }
+
+    pub fn files_moved(&mut self, moved: impl Fn(&Path) -> Option<PathBuf>, cx: &mut Context<Self>) -> Result<()> {
+        self.files.follow(moved);
+        cx.notify();
+        self.store.save_file_sources(&self.files)
+    }
+
+    /// Where a tab runs. What the user has chosen for a file counts more than where it ran last.
+    pub fn source_of(&mut self, tab: &SavedTab) -> Option<DataSource> {
+        let chosen = match &tab.content {
+            TabContent::File(path) | TabContent::Csv { path, .. } => self.target_of(path).cloned(),
+            _ => None,
+        };
+        let Target { source, database } =
+            chosen.unwrap_or_else(|| Target { source: tab.source, database: tab.database.clone() });
+        self.database_source(source, database.as_deref())
     }
 
     fn save_sources(&self) -> Result<()> {

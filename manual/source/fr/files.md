@@ -15,6 +15,8 @@ menu: Fichier > Attacher un dossier
 
 Si vous attachez un dossier contenant des fichiers SQL, il s’affiche dans le panneau **Fichiers**. Vous pouvez y créer, renommer et supprimer des fichiers.
 
+Pour toujours exécuter les fichiers SQL d’un dossier sur la même source de données, cliquez avec le bouton droit sur le dossier et sélectionnez **Source de données**. Vous pouvez aussi choisir la source de données d’un seul fichier.
+
 ## Fichiers CSV sous forme de tableau
 
 Vous pouvez modifier un fichier CSV sous forme de tableau. Ouvrez le fichier et cliquez sur **Modifier comme tableau**. Après avoir modifié des cellules ou ajouté et supprimé des lignes, appuyez sur {file.save} pour enregistrer le fichier.

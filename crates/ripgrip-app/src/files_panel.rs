@@ -8,13 +8,13 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, EventEmitter, FocusHandle, Focusable, Role, ScrollStrategy,
-    UniformListScrollHandle, Window,
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, ScrollStrategy,
+    UniformListScrollHandle, WeakEntity, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
         button::Button,
-        menu::{ContextMenuExt as _, PopupMenuItem, ShowContextMenu},
+        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu},
         scroll::{ScrollableElement as _, ScrollbarAxis},
         v_flex,
     },
@@ -22,7 +22,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use ripgrip_db::{Ended, Panel, Store, csv_table::is_csv};
+use ripgrip_db::{Ended, Panel, Target, csv_table::is_csv};
 
 use crate::{
     action::Action,
@@ -32,7 +32,8 @@ use crate::{
     line_dialog::ask_for_text,
     panel::panel_bar,
     theme::{TEXT, dp, palette},
-    widgets::{MenuKey, Question, TreeRow, ask, icon_button, show_start, tree_list, tree_row},
+    widgets::{MenuKey, Question, TreeRow, ask, icon_button, long_menu, show_start, tree_list, tree_row},
+    workspace::Workspace,
 };
 
 const CONTEXT: &str = "Files";
@@ -88,7 +89,7 @@ struct Line {
 }
 
 pub struct FilesPanel {
-    store: Store,
+    workspace: Entity<Workspace>,
     folders: Vec<PathBuf>,
     open: HashSet<PathBuf>,
     /// What is in the folders that were opened so far.
@@ -112,10 +113,12 @@ impl Focusable for FilesPanel {
 }
 
 impl FilesPanel {
-    pub fn new(store: &Store, cx: &mut Context<Self>) -> Self {
-        let folders = store.load_folders();
+    pub fn new(workspace: &Entity<Workspace>, cx: &mut Context<Self>) -> Self {
+        let folders = workspace.read(cx).store.load_folders();
+        // The lines name data sources.
+        cx.observe(workspace, |_, _, cx| cx.notify()).detach();
         let mut panel = Self {
-            store: store.clone(),
+            workspace: workspace.clone(),
             open: folders.iter().cloned().collect(),
             folders,
             entries: HashMap::new(),
@@ -153,7 +156,7 @@ impl FilesPanel {
     }
 
     fn save_folders(&self, cx: &mut Context<Self>) {
-        if let Err(error) = self.store.save_folders(&self.folders) {
+        if let Err(error) = self.workspace.read(cx).store.save_folders(&self.folders) {
             cx.emit(Action::error(error.message));
         }
     }
@@ -324,7 +327,8 @@ impl FilesPanel {
                         // A file that is no text has no versions.
                         if !is_folder
                             && let Ok((_, text)) = SqlFile::open(path.clone())
-                            && let Err(error) = panel.store.keep_version(&path, &text, Ended::Deleted)
+                            && let Err(error) =
+                                panel.workspace.read(cx).store.keep_version(&path, &text, Ended::Deleted)
                         {
                             cx.emit(Action::error(error.message));
                         }
@@ -383,10 +387,21 @@ impl FilesPanel {
     // Drawing
     // ------------------------------------------------------------------------
 
+    /// The label and the detail of a line.
+    fn texts(&self, line: &Line, cx: &App) -> (String, String) {
+        // Attached folders can have the same name.
+        let parent = line.path.parent().filter(|_| line.depth == 0).map(|parent| parent.display().to_string());
+        let workspace = self.workspace.read(cx);
+        let target = workspace.own_target_of(&line.path).filter(|_| line.problem.is_none());
+        let target = target.and_then(|target| Some(target.title(workspace.source(target.source)?)));
+        let detail = [target, parent].into_iter().flatten().collect::<Vec<_>>().join("  ");
+        (line.problem.clone().unwrap_or_else(|| file_name(&line.path)), detail)
+    }
+
     fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         let (line, colors) = (self.lines[index].clone(), palette(cx));
         let is_attached = line.depth == 0;
-        let (label, detail) = texts(&line);
+        let (label, detail) = self.texts(&line, cx);
         let icon = match line.open {
             _ if line.problem.is_some() => IconName::CircleX,
             Some(true) => IconName::FolderOpen,
@@ -426,7 +441,7 @@ impl FilesPanel {
                     panel.act(Key::Open, &clicked, window, cx);
                 }
             }))
-            .context_menu(move |menu, _, _| {
+            .context_menu(move |menu, window, cx| {
                 let menu = menu.action_context(focus.clone());
                 let item = |label: &'static str, key: Key| {
                     let (panel, line) = (panel.clone(), line.clone());
@@ -450,7 +465,10 @@ impl FilesPanel {
                         .item(item(tr!("Compare With…"), Key::Compare))
                         .item(item(tr!("Earlier Versions…"), Key::Versions)),
                 };
+                let (chooser, path) = (panel.clone(), line.path.clone());
                 let menu = menu
+                    .separator()
+                    .submenu(tr!("Data Source"), window, cx, move |menu, _, cx| source_menu(menu, &chooser, &path, cx))
                     .separator()
                     .item(item(tr!("Copy Path"), Key::CopyPath))
                     .item(item(tr!("Show in File Manager"), Key::Show))
@@ -462,6 +480,24 @@ impl FilesPanel {
             });
         div().w_full().px(dp(6.)).child(row).into_any_element()
     }
+}
+
+/// Where a file runs, or the files of a folder. Without a choice, that is where the user works at the time.
+fn source_menu(menu: PopupMenu, panel: &WeakEntity<FilesPanel>, path: &Path, cx: &App) -> PopupMenu {
+    let Some(open) = panel.upgrade() else { return menu };
+    let workspace = open.read(cx).workspace.read(cx);
+    let current = workspace.target_of(path);
+    let sources = workspace.sources().iter().flat_map(|source| workspace.with_databases(source.id));
+    let sources: Vec<_> = sources.map(|source| (source.title(), Some(Target::from(source)))).collect();
+    let item = |menu: PopupMenu, (name, target): (String, Option<Target>)| {
+        let (panel, path, is_current) = (panel.clone(), path.to_owned(), current == target.as_ref());
+        menu.item(PopupMenuItem::new(name).checked(is_current).on_click(move |_, _, cx| {
+            let choice = Action::SetFileSource { path: path.clone(), target: target.clone() };
+            let _ = panel.update(cx, |_, cx| cx.emit(choice));
+        }))
+    };
+    let menu = item(long_menu(menu, sources.len(), cx), (tr!("None").into(), None)).separator();
+    sources.into_iter().fold(menu, item)
 }
 
 /// What is in a folder: other folders first, and nothing that is hidden.
@@ -495,13 +531,6 @@ fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
-/// The label and the detail of a line.
-fn texts(line: &Line) -> (String, String) {
-    // Attached folders can have the same name.
-    let parent = line.path.parent().filter(|_| line.depth == 0).map(|parent| parent.display().to_string());
-    (line.problem.clone().unwrap_or_else(|| file_name(&line.path)), parent.unwrap_or_default())
-}
-
 fn describe(path: &Path, error: &std::io::Error) -> String {
     format!("{}: {error}", path.display())
 }
@@ -533,7 +562,7 @@ impl Render for FilesPanel {
         });
         let list = uniform_list("lines", self.lines.len(), rows);
         let lines = self.lines.iter().map(|line| {
-            let (label, detail) = texts(line);
+            let (label, detail) = self.texts(line, cx);
             (line.depth, label, detail)
         });
         let list = tree_list(list, lines, &self.scroll, window, cx);
