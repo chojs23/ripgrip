@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::{AnyWindowHandle, App, Context, Entity, EntityId, Global, Subscription, Task, WeakEntity, prelude::*};
 use ripgrip_db::DataSource;
+use uuid::Uuid;
 
 use crate::{
     backend::{Command, Event, SessionHandle},
@@ -106,6 +107,12 @@ impl ConsoleSession {
         let is_told = |open: &OpenTransaction| open.reminder.is_none();
         let told = Self::all(cx).filter(|session| session.read(cx).transaction.as_ref().is_some_and(is_told));
         told.filter(|_| is_wanted).collect()
+    }
+
+    /// Those of these data sources that have an open transaction.
+    pub fn with_transaction(sources: &[Uuid], cx: &App) -> Vec<Entity<Self>> {
+        let sessions = Self::all(cx).filter(|session| session.read(cx).in_transaction());
+        sessions.filter(|session| sources.contains(&session.read(cx).source.root())).collect()
     }
 
     fn all(cx: &App) -> impl Iterator<Item = Entity<Self>> {

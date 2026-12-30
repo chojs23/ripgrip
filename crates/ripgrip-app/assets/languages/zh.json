@@ -1617,7 +1617,10 @@
     "Sentence": "句子",
     "{rows} added to {name}": "已向 {name} 添加 {rows}",
     "Binary": "二进制",
-    "{one}, {other}": "{one}，{other}"
+    "{one}, {other}": "{one}，{other}",
+    "disconnected": "已断开连接",
+    "Disconnect?": "断开连接？",
+    "Running statements are stopped.": "正在运行的语句将停止。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2208,6 +2211,7 @@
     "No row fits": "没有符合条件的行",
     "{column} needs something like {example}": "{column} 需要类似 {example} 的内容",
     "{column} needs a value": "{column} 需要一个值",
-    "The table {table} does not exist": "表 {table} 不存在"
+    "The table {table} does not exist": "表 {table} 不存在",
+    "Disconnected": "已断开连接"
   }
 }

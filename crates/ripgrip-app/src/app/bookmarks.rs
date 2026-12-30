@@ -203,6 +203,7 @@ impl BookmarkList {
             open: None,
             icon: tab::icon(&bookmark.tab.content).into(),
             mark: None,
+            is_connected: false,
             tint: source.color.map_or(colors.text_muted, theme::source_color),
             label: label.into(),
             found: Vec::new(),

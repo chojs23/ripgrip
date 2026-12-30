@@ -24,6 +24,8 @@ pub enum Note {
     Lost(String),
     /// Nobody has used the connection for so long.
     Closed(Duration),
+    /// The user has ended it.
+    Left,
     Step(LogStep),
     /// What there is to undo of the last statement.
     Kept(Kept),
@@ -119,6 +121,7 @@ impl Journal {
             Note::Closed(rest) => {
                 (now, LogKind::Info, tr!("disconnected after {time} without use", time = time_span(rest.as_secs())))
             }
+            Note::Left => (now, LogKind::Info, tr!("disconnected").into()),
             Note::Failed { sql, message } => {
                 let said = self.error.take();
                 // The server has said it already.

@@ -104,6 +104,8 @@ pub struct TreeRow {
     pub tint: Hsla,
     /// The colour that the user has given it.
     pub mark: Option<Hsla>,
+    /// Shows a dot at the icon.
+    pub is_connected: bool,
     pub label: SharedString,
     /// The letters of the label that the user is looking for.
     pub found: Vec<Range<usize>>,
@@ -124,8 +126,22 @@ const INDENT: f32 = 16.;
 /// Draws it. The tree adds what a click does.
 pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + use<> {
     let colors = palette(cx);
-    let TreeRow { index, depth, open, icon, tint, mark, label, found, badge, detail, is_message, selected, focused } =
-        row;
+    let TreeRow {
+        index,
+        depth,
+        open,
+        icon,
+        tint,
+        mark,
+        is_connected,
+        label,
+        found,
+        badge,
+        detail,
+        is_message,
+        selected,
+        focused,
+    } = row;
     let arrow = open.map(|open| {
         let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
         Icon::new(icon).size(dp(12.)).text_color(colors.text_muted)
@@ -137,6 +153,9 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
         .flex_none()
         .children(arrow)
         .when(open.is_some(), |arrow| arrow.on_click(on_toggle));
+    let dot = is_connected
+        .then(|| div().absolute().right(dp(-1.)).bottom(dp(-1.)).size(dp(6.)).rounded_full().bg(colors.success));
+    let icon = div().relative().flex_none().mr(dp(2.)).child(icon.size(dp(15.)).text_color(tint)).children(dot);
     let name = div()
         .when(!is_message, |name| name.flex_none())
         .when(is_message, |name| name.min_w_0().truncate().text_color(colors.danger))
@@ -176,7 +195,7 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
         // The stripe also shows while the line is selected.
         .children(mark.map(|mark| div().absolute().left_0().top_0().h_full().w(dp(3.)).bg(mark)))
         .child(arrow)
-        .child(icon.size(dp(15.)).text_color(tint).mr(dp(2.)))
+        .child(icon)
         .child(name)
         .children(badge)
         .child(detail)

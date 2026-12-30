@@ -285,7 +285,10 @@ impl MainWindow {
         settings::apply(settings.unwrap_or_default(), cx);
         backend.use_proxy(settings::settings(cx).proxy.clone());
         settings::on_change(cx, move |cx| backend.use_proxy(settings::settings(cx).proxy.clone()));
-        let workspace = cx.new(|_| workspace);
+        let workspace = cx.new(|cx| {
+            workspace.follow_connections(cx);
+            workspace
+        });
         McpServer::follow(&workspace, cx);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
         let files = cx.new(|cx| FilesPanel::new(&workspace.read(cx).store.clone(), cx));
@@ -577,6 +580,7 @@ impl MainWindow {
                 });
             }
             Action::Refresh(id) => self.workspace.update(cx, |workspace, cx| workspace.refresh_all(*id, cx)),
+            Action::Disconnect(ids) => self.disconnect(ids.clone(), window, cx),
             Action::NewConsole(id) => {
                 let Some(source) = source(id) else { return };
                 match self.workspace.update(cx, |workspace, cx| workspace.new_console(&source, cx)) {

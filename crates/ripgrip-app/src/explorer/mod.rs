@@ -82,6 +82,7 @@ enum Key {
     Rename,
     MoveUp,
     MoveDown,
+    Disconnect,
     Drop,
 }
 
@@ -107,6 +108,7 @@ pub fn bind_keys(cx: &mut App) {
 
 pub fn commands() -> Vec<Command> {
     let command = |id, label, key, action: Key| Command::new(Area::Explorer, id, label, key, action);
+    let disconnect = if cfg!(target_os = "macos") { "cmd-f2" } else { "ctrl-f2" };
     vec![
         command("explorer.filter", "Filter", "secondary-f", Key::Filter),
         command("explorer.ddl", "Show DDL", "secondary-b", Key::ShowDdl),
@@ -116,6 +118,7 @@ pub fn commands() -> Vec<Command> {
         command("explorer.rename", "Rename", "shift-f6", Key::Rename),
         command("explorer.move-up", "Move Up", "alt-shift-up", Key::MoveUp),
         command("explorer.move-down", "Move Down", "alt-shift-down", Key::MoveDown),
+        command("explorer.disconnect", "Disconnect", disconnect, Key::Disconnect),
         command("explorer.drop", "Drop", "secondary-backspace", Key::Drop),
     ]
 }
@@ -477,6 +480,10 @@ impl Explorer {
                     cx.emit(Action::ShiftSources { moved, up: *key == Key::MoveUp });
                 }
             }
+            (Key::Disconnect, _) => {
+                let disconnect = menu::disconnection(&self.chosen(), self.workspace.read(cx));
+                disconnect.into_iter().for_each(|action| cx.emit(action));
+            }
             (Key::Drop, _) => removal(&self.chosen()).into_iter().for_each(|action| cx.emit(action)),
         }
         self.show_start(cx);
@@ -642,6 +649,7 @@ impl Explorer {
             icon: node.icon.clone(),
             tint: node.tint,
             mark: node.mark,
+            is_connected: node.is_connected,
             label: node.label.clone(),
             found,
             badge: self.shown_button(node, cx).map(IntoElement::into_any_element),

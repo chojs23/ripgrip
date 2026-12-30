@@ -216,6 +216,26 @@ fn an_unused_connection_is_closed_if_nothing_is_lost_with_it() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn a_data_source_can_be_disconnected() {
+    let mut app = restart_with(Driver::open_postgres(), |source| source.manual_commit = true);
+    app.open_server();
+    app.choose_in_menu(Role::TreeItem, "server", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("SELECT 'here' AS state");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+    app.screenshot("connected");
+    app.choose_in_menu(Role::TreeItem, "server", "Disconnect");
+    app.until_label("An open transaction is rolled back.");
+    app.click("Disconnect");
+    until_told(&mut app, "disconnected");
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn a_connection_is_kept_alive() {
     let mut app = restart_with(Driver::open_postgres(), |source| {
         source.startup = "SET idle_session_timeout = '2s'".into();

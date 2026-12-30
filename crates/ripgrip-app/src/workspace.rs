@@ -507,6 +507,24 @@ impl Workspace {
         self.store.save_sources(&self.sources).and(self.store.save_source_folders(&self.folders))
     }
 
+    /// Shows which data sources are connected.
+    pub fn follow_connections(&self, cx: &mut Context<Self>) {
+        let mut connections = self.backend.connections();
+        cx.spawn(
+            async move |workspace, cx| {
+                while connections.changed().await.is_ok() && workspace.update(cx, |_, cx| cx.notify()).is_ok() {}
+            },
+        )
+        .detach();
+    }
+
+    pub fn disconnect(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        for id in self.with_databases(id).map(|source| source.id).collect::<Vec<_>>() {
+            self.stop_loading(id, cx);
+        }
+        self.backend.disconnect(id);
+    }
+
     /// Connects and loads the structure in the background.
     pub fn refresh(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let Some(source) = self.source(id) else { return };

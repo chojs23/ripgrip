@@ -134,6 +134,11 @@ impl StatusTab {
         let result = match event {
             Event::Status(result) => result,
             Event::Stopped { stop, result } => return self.stopped(stop, result, cx),
+            // Otherwise it would connect again right away.
+            Event::Disconnected => {
+                (self.is_live, self.pause) = (false, None);
+                return cx.notify();
+            }
             _ => return,
         };
         self.busy = false;

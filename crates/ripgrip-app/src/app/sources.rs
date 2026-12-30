@@ -1,6 +1,6 @@
 //! What the user does with the data sources in the explorer, besides their properties.
 
-use gpui_kit::{Context, Window, component::WindowExt as _};
+use gpui_kit::{App, Context, Window, component::WindowExt as _};
 use ripgrip_db::{
     DataSource, DbError, Result,
     portable::Portable,
@@ -12,9 +12,11 @@ use crate::{
     action::{Action, Status},
     app::{MainWindow, commands::ShowSources},
     clips,
+    console_session::ConsoleSession,
     language::{counted, tr},
     line_dialog::ask_for_text,
     source_dialog::SourcesDialog,
+    widgets::{Question, ask},
 };
 
 impl MainWindow {
@@ -40,6 +42,26 @@ impl MainWindow {
         if !window.has_active_dialog(cx) {
             self.show_sources(Vec::new(), self.current_source(cx), window, cx);
         }
+    }
+
+    /// Asks first if something would be lost.
+    pub(super) fn disconnect(&mut self, ids: Vec<Uuid>, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        let is_at_work = ids.iter().any(|id| workspace.read(cx).backend.is_at_work(*id));
+        let has_transaction = !ConsoleSession::with_transaction(&ids, cx).is_empty();
+        let losses = [
+            is_at_work.then_some(tr!("Running statements are stopped.")),
+            has_transaction.then_some(tr!("An open transaction is rolled back.")),
+        ];
+        let message = losses.into_iter().flatten().collect::<Vec<_>>().join("\n");
+        let disconnect = move |cx: &mut App| {
+            workspace.update(cx, |workspace, cx| ids.iter().for_each(|id| workspace.disconnect(*id, cx)));
+        };
+        if message.is_empty() {
+            return disconnect(cx);
+        }
+        let question = Question { title: tr!("Disconnect?"), message, button: tr!("Disconnect") };
+        ask(question, window, cx, move |_, cx| disconnect(cx));
     }
 
     pub(super) fn copy_sources(&mut self, ids: &[Uuid], cx: &mut Context<Self>) {

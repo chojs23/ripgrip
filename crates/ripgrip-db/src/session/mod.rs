@@ -427,6 +427,11 @@ impl Session {
         !self.in_transaction && !self.has_traces
     }
 
+    /// Whether something may be left here that a new session would not have, besides a transaction.
+    pub fn has_traces(&self) -> bool {
+        self.has_traces
+    }
+
     /// What the user has lost if the connection is gone. `None` if a new one will do just as well.
     pub fn loss(&self) -> Option<&'static str> {
         let lost = match self.engine.is_relational() {

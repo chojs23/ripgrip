@@ -95,6 +95,7 @@ pub(super) struct Node {
     pub(super) icon: Icon,
     pub(super) tint: Hsla,
     pub(super) mark: Option<Hsla>,
+    pub(super) is_connected: bool,
     /// What a logo stands for, for those who do not know it or cannot see it.
     pub(super) kind: Option<&'static str>,
     /// What the user has written down about a data source.
@@ -213,6 +214,7 @@ impl Tree<'_> {
             icon: icon.into(),
             tint,
             mark: None,
+            is_connected: false,
             kind: None,
             comment: String::new(),
             label: label.to_owned().into(),
@@ -344,6 +346,7 @@ impl Tree<'_> {
         let comments = self.look.comments;
         let node = self.push(NodeId::source(source.id), 0, icon, tint, &source.name, Target::Source);
         node.mark = source.color.map(theme::source_color);
+        node.is_connected = workspace.backend.is_connected(source.id);
         node.kind = Some(kind_name(source));
         node.comment.clone_from(&source.comment);
         if comments {

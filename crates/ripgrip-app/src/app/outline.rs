@@ -185,6 +185,7 @@ impl Outline {
             open: None,
             icon: line.icon.into(),
             mark: None,
+            is_connected: false,
             tint: line.tint,
             label: line.label.clone(),
             found: Vec::new(),

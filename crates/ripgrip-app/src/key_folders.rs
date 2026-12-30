@@ -266,6 +266,7 @@ impl KeyFolders {
             open: node.open,
             icon: if node.pattern.is_empty() { IconName::Database } else { IconName::Folder }.into(),
             mark: None,
+            is_connected: false,
             tint: colors.text_muted,
             label: node.label.clone(),
             found: Vec::new(),

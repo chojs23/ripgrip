@@ -116,8 +116,38 @@ struct Access {
     /// All of them, for the queries that join their tables.
     sources: Mutex<Vec<DataSource>>,
     log: SqlLog,
+    links: Links,
     /// Becomes true when the app ends. Every run of the debugger has a receiver.
     debuggers: watch::Sender<bool>,
+}
+
+/// The sessions of all tabs, to end those of a data source together.
+#[derive(Default)]
+struct Links {
+    all: Mutex<Vec<Link>>,
+    /// Hears when a connection begins or ends.
+    changed: watch::Sender<()>,
+}
+
+struct Link {
+    source: Uuid,
+    commands: mpsc::WeakUnboundedSender<Command>,
+    stopper: Stopper,
+}
+
+impl Links {
+    fn add(&self, link: Link) {
+        let mut all = self.all.lock().unwrap();
+        // The others belong to tabs that are closed.
+        all.retain(|link| link.commands.strong_count() > 0);
+        all.push(link);
+    }
+
+    fn any(&self, source: Uuid, is_wanted: impl Fn(&Running) -> bool) -> bool {
+        let all = self.all.lock().unwrap();
+        let mut links = all.iter().filter(|link| link.source == source && link.commands.strong_count() > 0);
+        links.any(|link| is_wanted(&link.stopper.running.lock().unwrap()))
+    }
 }
 
 /// What a test of a connection has found.
@@ -141,6 +171,7 @@ impl Backend {
             proxy: Mutex::default(),
             sources: Mutex::default(),
             log: SqlLog::default(),
+            links: Links::default(),
             debuggers: watch::Sender::default(),
         });
         Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access, lending: Arc::default() })
@@ -334,6 +365,32 @@ impl Backend {
         receiver
     }
 
+    /// Whether a tab has a connection to this data source now.
+    pub fn is_connected(&self, source: Uuid) -> bool {
+        self.access.links.any(source, |running| running.canceller.is_some())
+    }
+
+    /// Whether something runs there that the user would miss.
+    pub fn is_at_work(&self, source: Uuid) -> bool {
+        self.access.links.any(source, |running| running.is_at_work)
+    }
+
+    /// Returns something new whenever a connection begins or ends.
+    pub fn connections(&self) -> watch::Receiver<()> {
+        self.access.links.changed.subscribe()
+    }
+
+    /// Ends the sessions of a data source. A tab connects again when it needs to.
+    pub fn disconnect(&self, source: Uuid) {
+        let links = self.access.links.all.lock().unwrap();
+        for link in links.iter().filter(|link| link.source == source) {
+            let Some(commands) = link.commands.upgrade() else { continue };
+            link.stopper.leaving.send_replace(true);
+            let _ = commands.send(Command::Disconnect);
+            link.stopper.leave();
+        }
+    }
+
     /// Creates a session for one tab. It connects when the first command arrives,
     /// and `handle` gets everything it reports.
     pub fn session<T: 'static>(
@@ -395,7 +452,10 @@ impl Backend {
         let (commands, inbox) = mpsc::unbounded_channel();
         let (sender, events) = mpsc::unbounded_channel();
         let runtime = self.runtime.handle().clone();
-        let stopper = Stopper { running: Arc::default(), connecting: Arc::default(), runtime };
+        let leaving = watch::Sender::default();
+        let stopper = Stopper { running: Arc::default(), connecting: Arc::default(), leaving, runtime };
+        let link = Link { source: source.root(), commands: commands.downgrade(), stopper: stopper.clone() };
+        self.access.links.add(link);
         let actor = Actor {
             source: source.clone(),
             access: self.access.clone(),
@@ -626,6 +686,26 @@ pub enum Command {
     },
     Commit,
     Rollback,
+    /// Ends the connection.
+    Disconnect,
+}
+
+impl Command {
+    /// Whether the user would miss it if it stopped in the middle.
+    fn is_work(&self) -> bool {
+        match self {
+            Command::Within { command, .. } => command.is_work(),
+            Command::Run { .. }
+            | Command::Apply { .. }
+            | Command::ChangeKey(_)
+            | Command::MakeKey { .. }
+            | Command::Execute(_)
+            | Command::Work { .. }
+            | Command::Export { .. }
+            | Command::Commit => true,
+            _ => false,
+        }
+    }
 }
 
 /// What an export writes.
@@ -730,6 +810,8 @@ pub enum Event {
         open: bool,
         result: Result<()>,
     },
+    /// The user has ended the connection. The next command opens a new one.
+    Disconnected,
 }
 
 impl Event {
@@ -800,6 +882,8 @@ pub struct Stopper {
     running: Arc<Mutex<Running>>,
     /// Ends the wait for a connection.
     connecting: Arc<Notify>,
+    /// Is true until the session has ended because the user wants that.
+    leaving: watch::Sender<bool>,
     runtime: tokio::runtime::Handle,
 }
 
@@ -808,6 +892,8 @@ struct Running {
     /// `None` without a connection.
     canceller: Option<Canceller>,
     is_busy: bool,
+    /// The user would miss what runs now.
+    is_at_work: bool,
     /// When the user wanted to stop what runs now.
     stopped: Option<Instant>,
 }
@@ -831,14 +917,40 @@ impl Stopper {
         }
     }
 
+    /// Stops what runs before the connection ends. A server that does not answer to that is not waited for.
+    fn leave(&self) {
+        if !self.running.lock().unwrap().is_busy {
+            return;
+        }
+        self.cancel();
+        let running = self.running.clone();
+        self.runtime.spawn(async move {
+            tokio::time::sleep(SECOND_THOUGHT).await;
+            let running = running.lock().unwrap();
+            if let Some(canceller) = running.canceller.as_ref().filter(|_| running.stopped.is_some()) {
+                canceller.give_up();
+            }
+        });
+    }
+
+    fn is_leaving(&self) -> bool {
+        *self.leaving.borrow()
+    }
+
+    /// Waits until the user wants the connection to end.
+    async fn left(&self) {
+        let _ = self.leaving.subscribe().wait_for(|leaving| *leaving).await;
+    }
+
     fn is_stopped(&self) -> bool {
         self.running.lock().unwrap().stopped.is_some()
     }
 
     /// Something new begins to run, or nothing does.
-    fn set_busy(&self, is_busy: bool) {
+    fn set_busy(&self, command: Option<&Command>) {
         let mut running = self.running.lock().unwrap();
-        (running.is_busy, running.stopped) = (is_busy, None);
+        (running.is_busy, running.stopped) = (command.is_some(), None);
+        running.is_at_work = command.is_some_and(Command::is_work);
     }
 }
 
@@ -866,7 +978,7 @@ struct Actor {
 impl Actor {
     async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
         while let Some(command) = self.next(&mut inbox).await {
-            self.stopper.set_busy(true);
+            self.stopper.set_busy(Some(&command));
             self.reached = 0;
             let (again, started) = (command.clone(), Instant::now());
             if let Err(mut error) = caught(self.work_on(command)).await {
@@ -886,6 +998,7 @@ impl Actor {
                 let _ = caught(self.work_on(again)).await;
             }
         }
+        self.forget_session();
     }
 
     async fn work_on(&mut self, command: Command) {
@@ -893,7 +1006,7 @@ impl Actor {
             Command::Run { statements, window, afresh, keeper } => {
                 // Without a new place for its rows, there is no session either.
                 if afresh && self.session.as_mut().is_some_and(|session| session.forget_rows().is_err()) {
-                    self.session = None;
+                    self.forget_session();
                 }
                 self.run_all(statements, window, keeper).await;
             }
@@ -948,7 +1061,7 @@ impl Actor {
                     Err(error) => Err(error),
                 };
                 // It has settings now that only fit such a search.
-                self.session = None;
+                self.forget_session();
                 self.emit(Event::RelatedFound(result));
             }
             Command::Learn(table) => {
@@ -1108,6 +1221,18 @@ impl Actor {
                 self.emit_transaction(result);
             }
             Command::SetTimes(times) => self.source.times = times,
+            Command::Disconnect => {
+                self.stopper.leaving.send_replace(false);
+                // The user was asked about a transaction, but not about `USE` or a temporary table.
+                let traces = self.session.as_ref().filter(|session| session.has_traces()).and_then(Session::loss);
+                if self.session.is_some() {
+                    self.writer.write(Note::Left);
+                }
+                self.forget_session();
+                self.loss = traces.map(DbError::not_run_after).or(self.loss.take());
+                self.emit(Event::Disconnected);
+                self.emit_transaction(Ok(()));
+            }
             Command::SetSchema(schema) => {
                 let entered = match &mut self.session {
                     Some(session) => session.enter_schema(schema.as_deref()).await,
@@ -1160,7 +1285,7 @@ impl Actor {
 
     /// Waits for the next command, and looks after the connection until then.
     async fn next(&mut self, inbox: &mut mpsc::UnboundedReceiver<Command>) -> Option<Command> {
-        self.stopper.set_busy(false);
+        self.stopper.set_busy(None);
         let rested = Instant::now();
         let mut asked = rested;
         loop {
@@ -1209,7 +1334,7 @@ impl Actor {
 
     /// Passes on what comes through these channels, until nobody wants to know it any more.
     async fn listen(&mut self, names: &[Vec<u8>]) {
-        let events = self.events.clone();
+        let (events, stopper) = (self.events.clone(), self.stopper.clone());
         let (sender, mut heard) = mpsc::unbounded_channel();
         let listening = async {
             match self.session().await {
@@ -1230,6 +1355,7 @@ impl Actor {
             error = listening => error,
             () = passing_on => return,
             () = events.closed() => return,
+            () = stopper.left() => DbError::new(ErrorKind::Cancelled, "Disconnected"),
         };
         let rest: Vec<Heard> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
         self.emit(Event::Heard(rest));
@@ -1242,14 +1368,14 @@ impl Actor {
 
     /// Tells the user interface how far it is, and returns `false` when that wants to stop.
     fn progress(&self, stop: Arc<AtomicBool>) -> impl FnMut(usize) -> bool + Send + use<> {
-        let (events, mut shown) = (self.events.clone(), Instant::now());
+        let (events, stopper, mut shown) = (self.events.clone(), self.stopper.clone(), Instant::now());
         move |count| {
             if shown.elapsed() >= PROGRESS_INTERVAL {
                 shown = Instant::now();
                 let _ = events.send(Event::Progress(count));
             }
             // Nobody receives the events if the window is closed.
-            !events.is_closed() && !stop.load(Ordering::Relaxed)
+            !events.is_closed() && !stop.load(Ordering::Relaxed) && !stopper.is_leaving()
         }
     }
 
@@ -1293,13 +1419,13 @@ impl Actor {
                 let reader = self.reader(from.as_deref()).await?;
                 let copied = self.session().await?.copy_result(copy, reader, progress).await;
                 // It may have the time zone of the other data source now.
-                self.session = None;
+                self.forget_session();
                 copied
             }
             Work::Dump(dump) => {
                 let dumped = self.session().await?.dump(dump, progress).await;
                 // It has settings now that only fit a dump.
-                self.session = None;
+                self.forget_session();
                 dumped
             }
             Work::Tool(run) => {
@@ -1312,7 +1438,7 @@ impl Actor {
             Work::Script(script) => {
                 let run = self.session().await?.run_script(script, progress).await;
                 // The file can have changed any setting.
-                self.session = None;
+                self.forget_session();
                 run
             }
         }
@@ -1447,7 +1573,9 @@ impl Actor {
 
     fn forget_session(&mut self) {
         self.session = None;
-        self.stopper.running.lock().unwrap().canceller = None;
+        if self.stopper.running.lock().unwrap().canceller.take().is_some() {
+            self.access.links.changed.send_replace(());
+        }
     }
 
     async fn count(&mut self, sql: &str) -> Result<String> {
@@ -1470,6 +1598,10 @@ impl Actor {
     }
 
     async fn session(&mut self) -> Result<&mut Session> {
+        // What still has to be done waits behind the end of this session.
+        if self.stopper.is_leaving() {
+            return Err(DbError::new(ErrorKind::Cancelled, "Disconnected"));
+        }
         if let Some(loss) = self.loss.take() {
             return Err(loss);
         }
@@ -1482,6 +1614,7 @@ impl Actor {
                 false => tokio::select! {
                     session = connect(&self.source, &self.access) => session,
                     () = self.stopper.connecting.notified() => Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),
+                    () = self.stopper.left() => Err(DbError::new(ErrorKind::Cancelled, "Disconnected")),
                 },
             };
             self.writer.write(match &session {
@@ -1505,6 +1638,7 @@ impl Actor {
             }
             self.stopper.running.lock().unwrap().canceller = Some(session.canceller());
             self.session = Some(session);
+            self.access.links.changed.send_replace(());
         }
         Ok(self.session.as_mut().expect("connected above"))
     }

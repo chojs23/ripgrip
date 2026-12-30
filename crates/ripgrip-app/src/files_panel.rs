@@ -399,6 +399,7 @@ impl FilesPanel {
             icon: icon.into(),
             tint: if icon == IconName::FileCode { colors.link } else { colors.text_muted },
             mark: None,
+            is_connected: false,
             label: label.into(),
             found: Vec::new(),
             badge: None,

@@ -1617,7 +1617,10 @@
     "Sentence": "文章",
     "{rows} added to {name}": "{name}に{rows}を追加しました",
     "Binary": "バイナリ",
-    "{one}, {other}": "{one}、{other}"
+    "{one}, {other}": "{one}、{other}",
+    "disconnected": "切断しました",
+    "Disconnect?": "切断しますか?",
+    "Running statements are stopped.": "実行中のSQL文は停止されます。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2208,6 +2211,7 @@
     "No row fits": "条件に合う行を作成できません",
     "{column} needs something like {example}": "{column}には{example}のような値が必要です",
     "{column} needs a value": "{column}には値が必要です",
-    "The table {table} does not exist": "テーブル「{table}」は存在しません"
+    "The table {table} does not exist": "テーブル「{table}」は存在しません",
+    "Disconnected": "切断しました"
   }
 }

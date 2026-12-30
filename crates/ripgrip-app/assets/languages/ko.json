@@ -1617,7 +1617,10 @@
     "Sentence": "문장",
     "{rows} added to {name}": "{name}에 {rows} 추가됨",
     "Binary": "바이너리",
-    "{one}, {other}": "{one}, {other}"
+    "{one}, {other}": "{one}, {other}",
+    "disconnected": "연결을 끊었습니다",
+    "Disconnect?": "연결을 끊을까요?",
+    "Running statements are stopped.": "실행 중인 SQL 문이 중지됩니다."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2208,6 +2211,7 @@
     "No row fits": "조건에 맞는 행을 만들 수 없습니다",
     "{column} needs something like {example}": "{column}에는 {example}처럼 입력하세요",
     "{column} needs a value": "{column}에 넣을 값을 입력하세요",
-    "The table {table} does not exist": "{table} 테이블이 없습니다"
+    "The table {table} does not exist": "{table} 테이블이 없습니다",
+    "Disconnected": "연결을 끊었습니다"
   }
 }

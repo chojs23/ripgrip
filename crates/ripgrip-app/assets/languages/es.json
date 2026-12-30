@@ -1617,7 +1617,10 @@
     "Sentence": "Frase",
     "{rows} added to {name}": "Agregado a {name}: {rows}",
     "Binary": "Binario",
-    "{one}, {other}": "{one}, {other}"
+    "{one}, {other}": "{one}, {other}",
+    "disconnected": "desconectado",
+    "Disconnect?": "¿Desconectar?",
+    "Running statements are stopped.": "Las sentencias en ejecución se detienen."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2208,6 +2211,7 @@
     "No row fits": "Ninguna fila es válida",
     "{column} needs something like {example}": "{column} necesita algo como {example}",
     "{column} needs a value": "{column} necesita un valor",
-    "The table {table} does not exist": "La tabla {table} no existe"
+    "The table {table} does not exist": "La tabla {table} no existe",
+    "Disconnected": "Desconectado"
   }
 }

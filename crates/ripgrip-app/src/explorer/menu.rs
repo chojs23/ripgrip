@@ -42,6 +42,7 @@ fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &
     let key: Option<Box<dyn gpui_kit::Action>> = match &action {
         Action::NewConsole(_) => Some(Box::new(NewConsole)),
         Action::Refresh(_) => Some(Box::new(Reload)),
+        Action::Disconnect(_) => Some(Box::new(Key::Disconnect)),
         Action::FindInData { .. } => Some(Box::new(FindInData)),
         Action::OpenTable { .. } | Action::OpenKeys(_) | Action::OpenConsole(_) => Some(Box::new(Key::Open)),
         Action::OpenBeside(_) => Some(Box::new(Key::OpenBeside)),
@@ -311,6 +312,9 @@ fn open_menu(
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let virtual_key = virtual_key(std::slice::from_ref(node), engine);
     let source = node.source;
+    let root = known.source(source).map_or(source, DataSource::root);
+    let is_connected = known.backend.is_connected(root);
+    let disconnect = item(tr!("Disconnect"), Action::Disconnect(vec![root])).disabled(!is_connected);
     let menu = menu.min_w(px(180.));
     let arrange = |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| match arrangement {
         Some(arrangement) => arrangement.items(menu, emit.clone(), window, cx),
@@ -332,6 +336,7 @@ fn open_menu(
         Target::Source => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .when(!joins, |menu| menu.item(item(tr!("Refresh"), Action::Refresh(source))))
+            .item(disconnect)
             .when_some(choose, PopupMenu::item)
             .when(!joins, |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
             .when(!joins && engine.can_check_up(), |menu| {
@@ -359,6 +364,7 @@ fn open_menu(
         Target::Database => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .item(disconnect)
             .when_some(choose, PopupMenu::item)
             .item(item(tr!("Show Status"), Action::ShowStatus(source)))
             .when(engine.can_check_up(), |menu| menu.item(item(tr!("Check Database"), Action::CheckUp(source))))
@@ -465,6 +471,8 @@ fn several_menu(
     let are_sources = nodes.iter().all(|node| node.target == Target::Source);
     let all = |action: fn(&Node) -> Option<Action>| nodes.iter().map(action).collect::<Option<Vec<_>>>();
     let refresh = all(|node| (node.target == Target::Source).then_some(Action::Refresh(node.source)));
+    let disconnect = disconnection(nodes, workspace.read(cx)).filter(|_| are_sources);
+    let is_connected = nodes.iter().any(|node| workspace.read(cx).backend.is_connected(node.source));
     let removal = removal(nodes).filter(|action| match action {
         Action::Drop { source, items } => workspace.read(cx).source(*source).is_some_and(|source| {
             !source.read_only && items.iter().all(|item| change::drop(source.engine, item, false).is_some())
@@ -475,6 +483,9 @@ fn several_menu(
     menu.min_w(px(180.))
         .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
         .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
+        .when_some(disconnect, |menu, disconnect| {
+            menu.item(item(tr!("Disconnect"), vec![disconnect]).disabled(!is_connected))
+        })
         .when_some(sources, |menu, copy| menu.item(item(tr!("Copy"), vec![copy])))
         .when_some(names(nodes), |menu, names| {
             let copy = Action::Copy(names);
@@ -501,6 +512,14 @@ fn several_menu(
             };
             menu.separator().item(item(label, vec![removal]))
         })
+}
+
+/// Ends the sessions of the data sources that these lines belong to.
+pub(super) fn disconnection(nodes: &[Node], workspace: &Workspace) -> Option<Action> {
+    let mut sources: Vec<_> = nodes.iter().filter_map(|node| Some(workspace.source(node.source)?.root())).collect();
+    sources.sort_unstable();
+    sources.dedup();
+    (!sources.is_empty()).then_some(Action::Disconnect(sources))
 }
 
 fn find_in_data(nodes: &[Node], engine: Engine) -> Option<Action> {

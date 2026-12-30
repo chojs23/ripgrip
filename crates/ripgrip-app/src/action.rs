@@ -61,6 +61,8 @@ pub enum Action {
     ShowSource(Uuid),
     /// Connects and loads the structure again.
     Refresh(Uuid),
+    /// Ends the sessions of these. A tab connects again when it needs to.
+    Disconnect(Vec<Uuid>),
     NewConsole(Uuid),
     /// Opens a new console with this text, and leaves it to the user to run it.
     NewQuery {

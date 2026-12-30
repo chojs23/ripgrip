@@ -594,6 +594,7 @@ impl TableTab {
             | Event::Weighed(_)
             | Event::Summarized(_)
             | Event::ChoicesFound(_)
+            | Event::Disconnected
             | Event::Stopped { .. } => {}
         }
     }
