@@ -10,9 +10,10 @@ use std::{
 
 use gpui_kit::{App, Context, SharedString, Task, Window, component::input::Rope, prelude::*};
 use ripgrip_db::{
-    Console, Ended, SavedTab, Store, TabContent,
+    Catalog, Console, Ended, SavedTab, Store, TabContent,
     text_search::{FoundLine, TextSearch},
 };
+use uuid::Uuid;
 
 use crate::{
     action::Action,
@@ -38,6 +39,9 @@ pub(super) struct FoundFile {
     pub lines: Vec<FoundLine>,
 }
 
+/// Finds the lines in the text of a path that belong into the list.
+pub(super) type Finder = Arc<dyn Fn(&Path, &str) -> Vec<FoundLine> + Send + Sync>;
+
 /// What is left to look through.
 pub(super) struct Work {
     scripts: Box<dyn Iterator<Item = (Script, PathBuf)> + Send>,
@@ -45,7 +49,7 @@ pub(super) struct Work {
     open: HashMap<PathBuf, Rope>,
     /// The paths of the tabs by the real ones.
     names: HashMap<PathBuf, PathBuf>,
-    search: Arc<TextSearch>,
+    finder: Finder,
     /// The real paths. A folder can be in another one, and a link next to its file.
     seen: HashSet<PathBuf>,
 }
@@ -54,10 +58,10 @@ impl Work {
     pub fn new(
         scripts: Box<dyn Iterator<Item = (Script, PathBuf)> + Send>,
         open: HashMap<PathBuf, Rope>,
-        search: Arc<TextSearch>,
+        finder: Finder,
     ) -> Self {
         let names = open.keys().map(|path| (real(path), path.clone())).collect();
-        Self { scripts, open, names, search, seen: HashSet::new() }
+        Self { scripts, open, names, finder, seen: HashSet::new() }
     }
 
     /// Goes on for a moment. Also says whether there is more.
@@ -74,7 +78,7 @@ impl Work {
             }
             // Pictures and the like are no texts, and that is no error here.
             let Some(text) = read(&path, self.open.get(&path)) else { continue };
-            let lines = self.search.lines(&text);
+            let lines = (self.finder)(&path, &text);
             if !lines.is_empty() {
                 let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned().into();
                 found.push(FoundFile { script, path, name, lines });
@@ -133,24 +137,44 @@ impl MainWindow {
     }
 
     fn own_texts(&self, cx: &App) -> HashMap<PathBuf, Rope> {
-        let text = |tab: &Tab| match tab {
-            Tab::Console(view) => Some((self.path_of(tab, cx)?, view.read(cx).editor.read(cx).rope(cx))),
-            _ => None,
-        };
-        self.tabs.iter().filter_map(text).collect()
+        self.of_editors(cx, |editor, cx| editor.rope(cx))
     }
 
+    /// The data sources that the texts in the tabs run on, with the structure as they see it.
+    pub(super) fn databases_of_texts(&self, cx: &App) -> HashMap<PathBuf, (Uuid, Option<Arc<Catalog>>)> {
+        let mut databases = self.of_editors(cx, SqlEditor::database);
+        for (_, other) in Windows::others(self.handle, cx) {
+            if let Some(other) = other.upgrade() {
+                databases.extend(other.read(cx).of_editors(cx, SqlEditor::database));
+            }
+        }
+        databases
+    }
+
+    /// Asks the editors of the tabs in this window, by the paths of their texts.
+    fn of_editors<R>(&self, cx: &App, ask: impl Fn(&SqlEditor, &App) -> R) -> HashMap<PathBuf, R> {
+        let answer = |tab: &Tab| match tab {
+            Tab::Console(view) => Some((self.path_of(tab, cx)?, ask(view.read(cx).editor.read(cx), cx))),
+            _ => None,
+        };
+        self.tabs.iter().filter_map(answer).collect()
+    }
+
+    /// A file that is not open yet runs on this data source, or on the one that the user works with.
     pub(super) fn open_found(
         &mut self,
         script: &Script,
         place: Range<usize>,
+        source: Option<Uuid>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let source = source.and_then(|id| self.workspace.read(cx).source(id)).cloned();
         let wanted = match script {
             Script::Console(console) => self.wanted(&Action::OpenConsole(console.clone()), cx),
             Script::File(path) => {
-                self.source_of_files(cx).map(|source| SavedTab::new(&source, TabContent::File(path.clone())))
+                let source = source.or_else(|| self.source_of_files(cx));
+                source.map(|source| SavedTab::new(&source, TabContent::File(path.clone())))
             }
         };
         if let Some(wanted) = wanted {

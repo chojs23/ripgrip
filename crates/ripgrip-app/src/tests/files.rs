@@ -152,6 +152,31 @@ fn a_text_is_found_and_replaced_in_all_consoles_and_files() {
 }
 
 #[test]
+fn what_uses_a_table_or_a_column_is_found_in_all_consoles_and_files() {
+    let mut app = Driver::open_editor("SELECT o.id FROM orders o;\nSELECT 'total', tot|al FROM orders -- total");
+    let folder = app.folder.path().join("reports");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("sales.sql"), "SELECT id\nFROM orders\nWHERE total > 1").unwrap();
+    std::fs::write(folder.join("total.sql"), "SELECT 'orders' AS total").unwrap();
+    app.key("secondary-shift-f7");
+    app.until_label("Usages of orders.total");
+    app.until_label("1 line in 1 file");
+    app.key("escape");
+    app.drop_path(&folder);
+    app.until_role(Role::TreeItem, "sales.sql");
+    app.click("Database Explorer");
+
+    app.choose_in_menu(Role::TreeItem, "orders", "Find Usages");
+    app.until_label("3 lines in 2 files");
+    app.key("down");
+    app.key("down");
+    app.screenshot("usages in files");
+    app.key("enter");
+    app.until_role(Role::Tab, "sales.sql");
+    app.until_role(Role::Button, "2:12 (6 characters)");
+}
+
+#[test]
 fn a_text_takes_over_lines_from_the_clipboard() {
     let lines: String = (1..=12).map(|id| format!("-- {id}\n")).collect();
     let mut app = Driver::open_editor(&format!("SELECT id, total\nFROM orders;\n{lines}SELECT 1;|"));

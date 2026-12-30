@@ -9,6 +9,7 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 use crate::{
+    app::Subject,
     data_search_tab::SearchScope,
     language::{number_signs, tenths},
     place::{Place, TablePlace},
@@ -97,6 +98,8 @@ pub enum Action {
         as_table: bool,
     },
     FindInFolder(PathBuf),
+    /// Lists the places in consoles and files that use something of the database.
+    FindUsages(Subject),
     CompareFile(PathBuf),
     /// Shows the earlier versions of a file.
     ShowVersions(PathBuf),

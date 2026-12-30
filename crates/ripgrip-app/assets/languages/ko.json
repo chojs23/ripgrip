@@ -1692,7 +1692,9 @@
     "Completion": "자동 완성",
     "Add an alias to tables": "테이블에 별칭 추가",
     "autocomplete suggest short name from join": "자동 완성 제안 짧은 이름 조인",
-    "Show Arguments": "인자 보기"
+    "Show Arguments": "인자 보기",
+    "Find Usages": "사용 위치 찾기",
+    "Usages of {name}": "{name}을(를) 쓴 곳"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

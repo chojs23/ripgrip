@@ -61,28 +61,7 @@ impl TextSearch {
     }
 
     pub fn lines(&self, text: &str) -> Vec<FoundLine> {
-        let mut lines: Vec<FoundLine> = Vec::new();
-        // The line of the last place, and where the shown part of it starts.
-        let (mut number, mut line, mut offset) = (1, 0..0, 0);
-        for place in self.regex.find_iter(text).map(|found| found.range()).filter(|place| !place.is_empty()) {
-            if lines.is_empty() || place.start > line.end {
-                number += text[line.start..place.start].matches('\n').count();
-                let start = text[..place.start].rfind('\n').map_or(0, |end| end + 1);
-                line = start..text[start..].find('\n').map_or(text.len(), |length| start + length);
-                let shown = shown(&text[line.clone()], place.start - start);
-                offset = start + shown.start;
-                let text = text[line.clone()][shown].to_owned();
-                lines.push(FoundLine { number, place: place.clone(), count: 0, text, marks: Vec::new() });
-            }
-            let found = lines.last_mut().expect("there is one by now");
-            found.count += 1;
-            // A place can go on after the shown part, and also start there.
-            let mark = place.start - offset..(place.end - offset).min(found.text.len());
-            if mark.start < mark.end {
-                found.marks.push(mark);
-            }
-        }
-        lines
+        lines_with(text, self.regex.find_iter(text).map(|found| found.range()).filter(|place| !place.is_empty()))
     }
 
     /// Replaces every place, or only those of one line. That one has to be as it was found.
@@ -114,6 +93,32 @@ impl TextSearch {
         }
         Some((edit?, count))
     }
+}
+
+/// The lines of a text that these places start in. They come in its order.
+pub fn lines_with(text: &str, places: impl IntoIterator<Item = Range<usize>>) -> Vec<FoundLine> {
+    let mut lines: Vec<FoundLine> = Vec::new();
+    // The line of the last place, and where the shown part of it starts.
+    let (mut number, mut line, mut offset) = (1, 0..0, 0);
+    for place in places {
+        if lines.is_empty() || place.start > line.end {
+            number += text[line.start..place.start].matches('\n').count();
+            let start = text[..place.start].rfind('\n').map_or(0, |end| end + 1);
+            line = start..text[start..].find('\n').map_or(text.len(), |length| start + length);
+            let shown = shown(&text[line.clone()], place.start - start);
+            offset = start + shown.start;
+            let text = text[line.clone()][shown].to_owned();
+            lines.push(FoundLine { number, place: place.clone(), count: 0, text, marks: Vec::new() });
+        }
+        let found = lines.last_mut().expect("there is one by now");
+        found.count += 1;
+        // A place can go on after the shown part, and also start there.
+        let mark = place.start - offset..(place.end - offset).min(found.text.len());
+        if mark.start < mark.end {
+            found.marks.push(mark);
+        }
+    }
+    lines
 }
 
 /// The part of a line that a list shows, so that the place is in it.

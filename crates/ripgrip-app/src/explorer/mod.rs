@@ -54,7 +54,7 @@ use find::Find;
 use menu::{context_menu, look_menu, new_menu};
 use selection::Selection;
 use shown::ShownList;
-use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal, search_scope};
+use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal, search_scope, usages_of};
 
 pub use dragged::DraggedNames;
 pub use menu::new_source_menu;
@@ -77,6 +77,7 @@ enum Key {
     Open,
     OpenBeside,
     ShowDdl,
+    FindUsages,
     CopyFullName,
     CopyDdl,
     DdlToConsole,
@@ -114,6 +115,7 @@ pub fn commands() -> Vec<Command> {
     vec![
         command("explorer.filter", "Filter", "secondary-f", Key::Filter),
         command("explorer.ddl", "Show DDL", "secondary-b", Key::ShowDdl),
+        command("explorer.usages", "Find Usages", "secondary-shift-f7", Key::FindUsages),
         command("explorer.copy-full-name", "Copy Full Name", "secondary-alt-shift-c", Key::CopyFullName),
         command("explorer.copy-ddl", "Copy DDL", "secondary-alt-shift-g", Key::CopyDdl),
         command("explorer.ddl-to-console", "DDL to Console", "secondary-alt-shift-b", Key::DdlToConsole),
@@ -493,6 +495,10 @@ impl Explorer {
                 if let Target::Object(object) = &node.target {
                     cx.emit(Action::ShowDdl { source: node.source, object: object.clone(), column: None });
                 }
+            }
+            (Key::FindUsages, _) => {
+                let engine = self.workspace.read(cx).source(node.source).map(|source| source.engine);
+                engine.and_then(|engine| usages_of(node, engine)).into_iter().for_each(|action| cx.emit(action));
             }
             (Key::Modify, _) => node.target.to_modify(node.source).into_iter().for_each(|action| cx.emit(action)),
             (Key::Rename, _) => match (&node.target, node.target.item()) {

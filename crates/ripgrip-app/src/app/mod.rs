@@ -51,8 +51,8 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Console, Credentials, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, ListedSource, Look,
-    ObjectKind, Outcome, Panel, PanelLayout, PasswordFile, RunScope, SavedTab, Secret, SecretStore, Settings, SourceChange, SourceStep,
-    Store, TabContent, Table, TableKind, WindowState,
+    ObjectKind, Outcome, Panel, PanelLayout, PasswordFile, RunScope, SavedTab, Secret, SecretStore, Settings,
+    SourceChange, SourceStep, Store, TabContent, Table, TableKind, WindowState,
     change::Item,
     csv_table::is_csv,
     export::{FileFormat, Format},
@@ -63,6 +63,7 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 pub use commands::{Back, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload, ShowProblems};
+pub use find_in_files::Subject;
 pub use paths::{files_in_urls, grant_wishes};
 pub use windows::Windows;
 
@@ -662,7 +663,10 @@ impl MainWindow {
             Action::OpenFile(path) => self.open_file(path.clone(), window, cx),
             Action::EditFile { path, as_table } => self.edit_file(path, *as_table, window, cx),
             Action::FindInFolder(folder) => {
-                self.find_in_files(Some(Within::Folder(folder.clone())), false, window, cx);
+                self.find_in_files(Some(Within::Folder(folder.clone())), false, None, window, cx);
+            }
+            Action::FindUsages(subject) => {
+                self.find_in_files(Some(Within::Everywhere), false, Some(subject.clone()), window, cx);
             }
             Action::CompareFile(path) => {
                 self.with_file(path, window, cx, |app, window, cx| app.on_compare_with(&CompareWith, window, cx));

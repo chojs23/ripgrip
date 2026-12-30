@@ -3,8 +3,11 @@
 use std::ops::Range;
 
 use ripgrip_db::{
-    Catalog, ColumnInfo, Completing, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
-    code::{Check, Form, call_at, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
+    Catalog, ColumnInfo, Completing, DbObject, Engine, ForeignKey, Index, ObjectKind, Routine, RoutineKind, Schema,
+    Table, TableKind,
+    code::{
+        Check, Form, UsageSearch, call_at, changes, check, describe, extend, fix_all, hints, merge, surround, usages,
+    },
     complete::{Clause, Template, Wishes, complete, complete_clause},
     template::{Statement, statement},
 };
@@ -378,6 +381,57 @@ fn shows_the_arguments_of_a_call() {
     assert_eq!(mssql("exec restock |"), ["restock(<@code varchar(5)>, @left decimal(10,2) OUT)"]);
     assert_eq!(mssql("exec public.restock 'a', |"), left);
     assert_eq!(mssql("exec @done = restock @left = | "), left);
+}
+
+/// The script with `<` and `>` around every use of something in the schema `public`.
+fn used(engine: Engine, name: &str, script: &str) -> String {
+    let (name, column) = name.split_once('.').map_or((name, None), |(name, column)| (name, Some(column.to_owned())));
+    let (kind, is_table) = match name {
+        "tax" | "restock" => (ObjectKind::Routine { kind: RoutineKind::Function, arguments: String::new() }, false),
+        _ => (ObjectKind::Table(TableKind::Table), true),
+    };
+    assert!(is_table || column.is_none());
+    let object = DbObject { schema: "public".into(), name: name.into(), kind };
+    let mut marked = script.to_owned();
+    for place in UsageSearch::new(engine, object, column).places(Some(&stock()), script).into_iter().rev() {
+        marked.insert(place.end, '>');
+        marked.insert(place.start, '<');
+    }
+    marked
+}
+
+#[test]
+fn finds_what_scripts_use() {
+    let postgres = |name, script| used(Engine::Postgres, name, script);
+    let script = "select orders.id, 'orders' from orders; -- orders
+        with orders as (select 1) select * from orders;
+        select * from archive.orders; delete from public.\"orders\" where id in (select 1 as orders);
+        create index orders_id on orders using btree (id); grant select on customers, orders to app;
+        create function f() returns int as $$ declare o orders%rowtype; begin
+          select count(*) from orders; return 1; end $$ language plpgsql";
+    let marked = "select <orders>.id, 'orders' from <orders>; -- orders
+        with orders as (select 1) select * from orders;
+        select * from archive.orders; delete from public.<\"orders\"> where id in (select 1 as orders);
+        create index orders_id on <orders> using btree (id); grant select on customers, <orders> to app;
+        create function f() returns int as $$ declare o <orders>%rowtype; begin
+          select count(*) from <orders>; return 1; end $$ language plpgsql";
+    assert_eq!(postgres("orders", script), marked);
+
+    let script = "select o.id, c.id from orders o join customers c on c.id = customer_id;
+        create table items (id int, order_id int references orders (id), city int references customers (id));
+        alter table customers rename id to number; comment on column customers.id is 'id';";
+    let marked = "select o.id, c.<id> from orders o join customers c on c.<id> = customer_id;
+        create table items (id int, order_id int references orders (id), city int references customers (<id>));
+        alter table customers rename <id> to number; comment on column customers.<id> is 'id';";
+    assert_eq!(postgres("customers.id", script), marked);
+
+    let script = "select tax(1, 2), archive.tax(1), tax from stock tax; drop function if exists public.tax;
+        do $$ begin perform tax(1, 2); end $$";
+    let marked = "select <tax>(1, 2), archive.tax(1), tax from stock tax; drop function if exists public.<tax>;
+        do $$ begin perform <tax>(1, 2); end $$";
+    assert_eq!(postgres("tax", script), marked);
+    let mssql = used(Engine::SqlServer, "restock", "exec @done = restock 'restock'\nexecute public.restock 'a'");
+    assert_eq!(mssql, "exec @done = <restock> 'restock'\nexecute public.<restock> 'a'");
 }
 
 #[test]

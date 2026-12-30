@@ -12,10 +12,10 @@ use std::{
 };
 
 use ripgrip_db::{
-    Catalog, Charset, Collector, Column, ColumnInfo, Completing, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
-    Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak, ObjectKind,
-    OnChange, OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas, SqlLog,
-    Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualColumn,
+    Catalog, Charset, Collector, Column, ColumnInfo, Completing, Console, Credentials, CsvStyle, DataSource, DbError,
+    DbObject, Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak,
+    ObjectKind, OnChange, OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas,
+    SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualColumn,
     VirtualKeys, Wanted, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},

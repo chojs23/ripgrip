@@ -9,7 +9,7 @@ use crate::{
     app::NAME,
     debug_tab::Debug,
     editor::{
-        ExtendSelection, FoldAll, Format, NextProblem, PreviousProblem, Rename, ReverseLines, SaveTemplate,
+        ExtendSelection, FindUsages, FoldAll, Format, NextProblem, PreviousProblem, Rename, ReverseLines, SaveTemplate,
         ShowArguments, ShowChanges, ShowDescription, ShowStatements, ShrinkSelection, SortLines, SurroundWith,
         ToggleBlockComment, ToggleColumns, ToggleComment, UnfoldAll,
     },
@@ -363,6 +363,7 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Go to Line…"), GoToLine),
             MenuItem::action(tr!("Go to Statement…"), ShowStatements),
             MenuItem::action(tr!("Go to Definition"), GoToDefinition),
+            MenuItem::action(tr!("Find Usages"), FindUsages),
             MenuItem::separator(),
             MenuItem::action(tr!("Next Problem"), NextProblem),
             MenuItem::action(tr!("Previous Problem"), PreviousProblem),

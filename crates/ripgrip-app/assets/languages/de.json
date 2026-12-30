@@ -1692,7 +1692,9 @@
     "Completion": "Vervollständigung",
     "Add an alias to tables": "Tabellen einen Alias geben",
     "autocomplete suggest short name from join": "autovervollständigung vorschlag kurzname join",
-    "Show Arguments": "Argumente anzeigen"
+    "Show Arguments": "Argumente anzeigen",
+    "Find Usages": "Verwendungen suchen",
+    "Usages of {name}": "Verwendungen von {name}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

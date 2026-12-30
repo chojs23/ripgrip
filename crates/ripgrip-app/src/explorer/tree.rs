@@ -9,7 +9,7 @@ use std::{
 
 use gpui_kit::{Hsla, SharedString, assets::IconName, component::Icon};
 use ripgrip_db::{
-    ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, Other, OtherKind,
+    ColumnInfo, Console, DataSource, DbObject, Engine, ExplorerLook, ForeignKey, Index, ObjectKind, Other, OtherKind,
     RoutineKind, Schema, Table, TableKind, VirtualColumn,
     change::{Item, PartKind},
     find::fuzzy,
@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::{
     action::{Action, DdlPlace, VirtualObject, grouped},
+    app::Subject,
     data_search_tab::SearchScope,
     language::{counted, tr},
     logos::logo,
@@ -718,6 +719,17 @@ pub(super) fn ddl_of(nodes: &[Node], to: DdlPlace) -> Option<Action> {
         _ => None,
     });
     Some(Action::TakeDdl { source, objects: objects.collect::<Option<_>>()?, to })
+}
+
+/// Lists the scripts that use a table, a routine or a column. Only those in SQL can be read.
+pub(super) fn usages_of(node: &Node, engine: Engine) -> Option<Action> {
+    let (object, column) = match &node.target {
+        Target::Object(object) if !matches!(object.kind, ObjectKind::Other { .. }) => (object, None),
+        Target::Part(Item::Part { table, name, kind: PartKind::Column }) => (table, Some(name.clone())),
+        _ => return None,
+    };
+    let has_sql = !matches!(engine, Engine::Redis | Engine::MongoDb);
+    has_sql.then(|| Action::FindUsages(Subject { source: node.source, object: object.clone(), column }))
 }
 
 /// Asks where a table leads to, or these columns of one.

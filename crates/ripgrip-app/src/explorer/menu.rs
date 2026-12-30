@@ -25,7 +25,7 @@ use uuid::Uuid;
 use super::{
     Key,
     dragged::full_names,
-    tree::{Node, Target, ddl_of, names, new_virtual_key, open_object, opening, removal, search_scope},
+    tree::{Node, Target, ddl_of, names, new_virtual_key, open_object, opening, removal, search_scope, usages_of},
 };
 use crate::{
     action::{Action, DdlPlace},
@@ -51,6 +51,7 @@ fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &
         }
         Action::OpenBeside(_) => Some(Box::new(Key::OpenBeside)),
         Action::ShowDdl { .. } => Some(Box::new(Key::ShowDdl)),
+        Action::FindUsages(_) => Some(Box::new(Key::FindUsages)),
         Action::TakeDdl { to: DdlPlace::Clipboard, .. } => Some(Box::new(Key::CopyDdl)),
         Action::TakeDdl { to: DdlPlace::Console, .. } => Some(Box::new(Key::DdlToConsole)),
         Action::EditTable { table: Some(_), .. }
@@ -359,6 +360,7 @@ fn open_menu(
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let virtual_key = virtual_key(std::slice::from_ref(node), engine);
     let compare = compare_structure(std::slice::from_ref(node), known);
+    let usages = usages_of(node, engine);
     let source = node.source;
     let root = known.source(source).map_or(source, DataSource::root);
     let is_connected = known.backend.is_connected(root);
@@ -471,6 +473,7 @@ fn open_menu(
                 })
                 .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
                 .map(|menu| ddl_items(menu, std::slice::from_ref(node), engine, &emit))
+                .when_some(usages, |menu, find| menu.item(item(tr!("Find Usages"), find)))
                 .item(item(tr!("New Query Console"), Action::NewConsole(source)))
                 .item(item(tr!("Refresh"), node.refresh()))
                 .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
@@ -497,6 +500,7 @@ fn open_menu(
                 .when_some(full_name, PopupMenu::item)
         }
         Target::Part(_) => menu
+            .when_some(usages, |menu, find| menu.item(item(tr!("Find Usages"), find)))
             .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
             .item(item(tr!("Copy"), Action::Copy(node.label.to_string())))
             .when_some(full_name, PopupMenu::item),

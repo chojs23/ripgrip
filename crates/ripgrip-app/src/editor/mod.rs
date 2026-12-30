@@ -39,7 +39,7 @@ use gpui_kit::{
     relative,
 };
 use ripgrip_db::{
-    DataSource, DbObject, EditorLook, Engine, ObjectKind, RunScope,
+    Catalog, DataSource, DbObject, EditorLook, Engine, ObjectKind, RunScope,
     code::{Usages, extend, neighbour, usages},
     complete::Template,
     navigate::Declaration,
@@ -74,6 +74,7 @@ pub use self::{
 };
 use crate::{
     action::Action,
+    app::Subject,
     clips,
     keys::{Area, Command, bind},
     language::{counted, tr},
@@ -100,6 +101,7 @@ actions!(
         Format,
         OpenData,
         Rename,
+        FindUsages,
         NextUsage,
         PreviousUsage,
         NextProblem,
@@ -173,6 +175,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.definition", "Go to Definition", "secondary-b", GoToDefinition),
         Command::new(area, "editor.data", "Open Data", "f4", OpenData),
         Command::new(area, "editor.rename", "Rename", "shift-f6", Rename),
+        Command::new(area, "editor.usages", "Find Usages", "secondary-shift-f7", FindUsages),
         Command::new(area, "editor.next-usage", "Next Usage of the Name", "alt-f7", NextUsage),
         Command::new(area, "editor.previous-usage", "Previous Usage of the Name", "shift-alt-f7", PreviousUsage),
         Command::new(area, "editor.next-problem", "Next Problem", "f2", NextProblem),
@@ -610,8 +613,18 @@ impl SqlEditor {
         self.go_to(caret..caret, cx);
     }
 
+    /// The data source that the text runs on, and its structure.
+    pub fn database(&self, cx: &App) -> (Uuid, Option<Arc<Catalog>>) {
+        (self.language.source.get(), self.language.catalog(cx))
+    }
+
     /// What the name at the caret stands for in the database.
     pub fn object_at_caret(&self, cx: &App) -> Option<DbObject> {
+        self.named_at_caret(cx).map(|(object, _)| object)
+    }
+
+    /// The same with the name of the column, if it is one.
+    fn named_at_caret(&self, cx: &App) -> Option<(DbObject, Option<String>)> {
         let text = self.rope(cx);
         let declaration = |offset| self.language.declaration(&text, offset, cx).map(|(_, declaration)| declaration);
         let found = match declaration(self.caret(cx)) {
@@ -620,9 +633,17 @@ impl SqlEditor {
             found => found,
         };
         match found? {
-            Declaration::Object { object, .. } => Some(object),
+            Declaration::Object { object, column } => Some((object, column)),
             Declaration::Here(_) => None,
         }
+    }
+
+    fn find_usages(&mut self, cx: &mut Context<Self>) {
+        let source = self.language.source.get();
+        cx.emit(match self.named_at_caret(cx) {
+            Some((object, column)) => Action::FindUsages(Subject { source, object, column }),
+            None => Action::info(tr!("No name at the caret")),
+        });
     }
 
     /// Opens the rows of the table at the caret.
@@ -1106,6 +1127,7 @@ impl Render for SqlEditor {
                 .menu_with_disabled(tr!("Show Quick Changes"), read_only, Box::new(ShowChanges))
                 .menu_with_disabled(tr!("Rename"), read_only, Box::new(Rename))
                 .menu(tr!("Next Usage"), Box::new(NextUsage))
+                .menu(tr!("Find Usages"), Box::new(FindUsages))
                 .menu_with_disabled(tr!("Surround With…"), read_only, Box::new(SurroundWith))
                 .separator()
                 .menu(tr!("Open Data"), Box::new(OpenData))
@@ -1152,6 +1174,7 @@ impl Render for SqlEditor {
                 }
             }))
             .on_action(cx.listener(|editor, _: &Rename, _, cx| editor.rename(cx)))
+            .on_action(cx.listener(|editor, _: &FindUsages, _, cx| editor.find_usages(cx)))
             .on_action(cx.listener(|editor, _: &NextUsage, _, cx| editor.go_to_usage(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousUsage, _, cx| editor.go_to_usage(false, cx)))
             .on_action(cx.listener(Self::turn_off))

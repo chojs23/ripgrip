@@ -1,12 +1,19 @@
-//! Finds a text in all consoles and files, and replaces it.
+//! Finds a text in all consoles and files, and replaces it. It also finds the places that use
+//! something of the database.
 
 mod texts;
 
-use std::{collections::HashMap, ops::Range, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Entity, Focusable as _, Global, HighlightStyle, ScrollStrategy, SharedString,
-    StyledText, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
+    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, Global, HighlightStyle, ScrollStrategy,
+    SharedString, StyledText, Subscription, Task, UniformListScrollHandle, WeakEntity, Window,
     assets::IconName,
     component::{
         Disableable as _, WindowExt as _,
@@ -21,8 +28,9 @@ use gpui_kit::{
     uniform_list,
 };
 use ripgrip_db::{
-    Engine,
-    text_search::{FoundLine, TextQuery, TextSearch, files_in},
+    DbObject, Engine,
+    code::UsageSearch,
+    text_search::{FoundLine, TextQuery, TextSearch, files_in, lines_with},
 };
 use uuid::Uuid;
 
@@ -30,7 +38,7 @@ use crate::{
     app::{
         MainWindow,
         commands::{FindInFiles, ReplaceInFiles},
-        find_in_files::texts::{FoundFile, Replacement, Script, Work, read},
+        find_in_files::texts::{Finder, FoundFile, Replacement, Script, Work, read},
     },
     editor::SqlEditor,
     files::MAX_SIZE,
@@ -79,10 +87,34 @@ struct Last {
 
 impl Global for Last {}
 
+/// Something of the database whose usages the dialog shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subject {
+    pub source: Uuid,
+    pub object: DbObject,
+    pub column: Option<String>,
+}
+
+impl Subject {
+    fn name(&self) -> String {
+        match &self.column {
+            Some(column) => format!("{}.{column}", self.object.name),
+            None => self.object.name.clone(),
+        }
+    }
+}
+
+/// The usages that the dialog showed last, and the chosen one. So the user can go through them
+/// one by one.
+struct LastSubject(Subject, Option<(PathBuf, usize)>);
+
+impl Global for LastSubject {}
+
 struct Start {
     this: WeakEntity<MainWindow>,
     scope: Option<Within>,
     replaces: bool,
+    subject: Option<Subject>,
 }
 
 pub struct FindDialog {
@@ -98,6 +130,10 @@ pub struct FindDialog {
     /// Position in `scopes`.
     scope: usize,
     search: Option<Arc<TextSearch>>,
+    /// Without it, the dialog is about a text.
+    subject: Option<Subject>,
+    /// Has the focus if there is no field.
+    focus: FocusHandle,
     /// Why there is no search.
     problem: Option<String>,
     found: Vec<FoundFile>,
@@ -118,8 +154,8 @@ pub struct FindDialog {
 
 impl FindDialog {
     fn new(app: &MainWindow, start: Start, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let Start { this, scope, replaces } = start;
-        let last = cx.try_global::<Last>().cloned();
+        let Start { this, scope, replaces, subject } = start;
+        let last = cx.try_global::<Last>().filter(|_| subject.is_none()).cloned();
         let folders = app.files.read(cx).folders().to_vec();
         let mut scopes = vec![Within::Everywhere, Within::Consoles];
         scopes.extend(folders.iter().cloned().map(Within::Folder));
@@ -151,8 +187,16 @@ impl FindDialog {
                 dialog.find(true, window, cx);
             }
         });
+        let wanted = match &subject {
+            Some(subject) => {
+                let last = cx.try_global::<LastSubject>().filter(|last| last.0 == *subject);
+                last.and_then(|last| last.1.clone())
+            }
+            None => last.and_then(|last| last.chosen).filter(|_| is_same),
+        };
         // The colours are those of the database that the user works with.
-        let source = app.current_source(cx).and_then(|id| app.workspace.read(cx).source(id));
+        let source = subject.as_ref().map(|subject| subject.source).or_else(|| app.current_source(cx));
+        let source = source.and_then(|id| app.workspace.read(cx).source(id));
         let (source, engine) = source.map_or((Uuid::nil(), Engine::Sqlite), |source| (source.id, source.engine));
         let preview = cx.new(|cx| SqlEditor::viewer(source, engine, &app.workspace, window, cx));
         Self {
@@ -166,11 +210,13 @@ impl FindDialog {
             scopes,
             scope,
             search: None,
+            subject,
+            focus: cx.focus_handle(),
             problem: None,
             found: Vec::new(),
             rows: Vec::new(),
             selected: 0,
-            wanted: last.and_then(|last| last.chosen).filter(|_| is_same),
+            wanted,
             running: None,
             preview,
             previewed: None,
@@ -208,31 +254,68 @@ impl FindDialog {
         }
     }
 
+    /// Looks for the usages of something in the texts that run on its data source. A file that is
+    /// not open can run anywhere, so it is taken for one of them.
+    fn usage_finder(&self, subject: &Subject, cx: &App) -> Option<Finder> {
+        let workspace = self.workspace.read(cx);
+        let source = workspace.source(subject.source)?;
+        let mut databases = HashMap::new();
+        for root in workspace.sources() {
+            let consoles = workspace.state(root.id).into_iter().flat_map(|state| &state.consoles);
+            databases.extend(consoles.map(|console| {
+                let database = console.database.as_deref();
+                let id = database.map_or(root.id, |database| root.for_database(database).id);
+                let catalog = workspace.catalog_in(id, console.schema.as_deref());
+                (workspace.store.console_path(console), (id, catalog))
+            }));
+        }
+        databases.extend(self.app.upgrade().map(|app| app.read(cx).databases_of_texts(cx)).unwrap_or_default());
+        let search = UsageSearch::new(source.engine, subject.object.clone(), subject.column.clone());
+        let (own, usual) = (subject.source, workspace.shared_catalog(subject.source));
+        Some(Arc::new(move |path: &Path, text: &str| {
+            let catalog = match databases.get(path) {
+                Some((source, _)) if *source != own => return Vec::new(),
+                Some((_, catalog)) => catalog,
+                None => &usual,
+            };
+            lines_with(text, search.places(catalog.as_deref(), text))
+        }))
+    }
+
+    fn finder(&self, cx: &App) -> Option<Finder> {
+        match (&self.subject, self.search.clone()) {
+            (Some(subject), _) => self.usage_finder(subject, cx),
+            (None, Some(search)) => Some(Arc::new(move |_: &Path, text: &str| search.lines(text))),
+            (None, None) => None,
+        }
+    }
+
     /// Starts again. What was found before stays on the screen until there is something new.
     fn find(&mut self, waits: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let query = self.query(cx);
         (self.search, self.problem, self.running) = (None, None, None);
-        if query.text.is_empty() {
-            return self.clear(window, cx);
-        }
-        let search = match TextSearch::new(&query) {
-            Ok(search) => Arc::new(search),
-            Err(error) => {
-                self.problem = Some(error.message);
+        if self.subject.is_none() {
+            let query = self.query(cx);
+            if query.text.is_empty() {
                 return self.clear(window, cx);
             }
-        };
-        self.search = Some(search.clone());
+            match TextSearch::new(&query) {
+                Ok(search) => self.search = Some(Arc::new(search)),
+                Err(error) => {
+                    self.problem = Some(error.message);
+                    return self.clear(window, cx);
+                }
+            }
+        }
         self.running = Some(cx.spawn_in(window, async move |dialog, cx| {
             if waits {
                 cx.background_executor().timer(PAUSE).await;
             }
             let texts = dialog.update(cx, |dialog, cx| {
                 let open = dialog.open_texts(cx);
-                (dialog.scripts(&open, cx), open)
+                Some((dialog.finder(cx)?, dialog.scripts(&open, cx), open))
             });
-            let Ok((scripts, open)) = texts else { return };
-            let mut work = cx.background_spawn(async move { Work::new(scripts, open, search) }).await;
+            let Ok(Some((finder, scripts, open))) = texts else { return };
+            let mut work = cx.background_spawn(async move { Work::new(scripts, open, finder) }).await;
             let mut is_first = true;
             loop {
                 let step = cx.background_spawn(async move {
@@ -346,11 +429,15 @@ impl FindDialog {
 
     /// Keeps what the dialog is about for the next time.
     fn remember(&self, cx: &mut App) {
+        let chosen = self.row(self.selected).map(|(file, line)| (file.path.clone(), line.number));
+        if let Some(subject) = &self.subject {
+            return cx.set_global(LastSubject(subject.clone(), chosen));
+        }
         let last = Last {
             query: self.query(cx),
             with: self.with.read(cx).value().to_string(),
             scope: self.scopes[self.scope].clone(),
-            chosen: self.row(self.selected).map(|(file, line)| (file.path.clone(), line.number)),
+            chosen,
         };
         cx.set_global(last);
     }
@@ -360,9 +447,10 @@ impl FindDialog {
         let this = dialog.read(cx);
         let Some((file, line)) = this.row(this.selected) else { return false };
         let (script, place, app) = (file.script.clone(), line.place.clone(), this.app.clone());
+        let source = this.subject.as_ref().map(|subject| subject.source);
         // The dialog gives the focus back when it closes, so that has to come first.
         window.defer(cx, move |window, cx| {
-            let _ = app.update(cx, |app, cx| app.open_found(&script, place, window, cx));
+            let _ = app.update(cx, |app, cx| app.open_found(&script, place, source, window, cx));
         });
         true
     }
@@ -439,7 +527,7 @@ impl FindDialog {
     fn summary(&self) -> String {
         match &self.problem {
             Some(problem) => problem.clone(),
-            None if self.search.is_none() => String::new(),
+            None if self.search.is_none() && self.subject.is_none() => String::new(),
             None if self.rows.is_empty() && self.running.is_some() => tr!("Searching…").into(),
             None if self.rows.is_empty() => tr!("Nothing found").into(),
             None if self.rows.len() == MAX_LINES => tr!("Only the first {count} lines", count = MAX_LINES),
@@ -494,12 +582,14 @@ impl Render for FindDialog {
         let list = uniform_list("found", self.rows.len(), rows).track_scroll(&self.scroll).size_full();
         let list = div().h(ROW_HEIGHT * ROWS).child(list).vertical_scrollbar(&self.scroll);
         let preview = div().h(dp(PREVIEW_HEIGHT)).rounded(dp(6.)).overflow_hidden().bg(colors.island);
+        let is_text = self.subject.is_none();
         v_flex()
-            .key_context(search_list::CONTEXT)
+            .key_context(if is_text { search_list::CONTEXT } else { search_list::SOURCES_CONTEXT })
+            .when(!is_text, |list| list.track_focus(&self.focus))
             .on_action(cx.listener(Self::on_step))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(h_flex().gap(dp(8.)).child(field).child(options))
+            .when(is_text, |list| list.child(h_flex().gap(dp(8.)).child(field).child(options)))
             .children(with)
             .child(places)
             .child(list)
@@ -509,24 +599,32 @@ impl Render for FindDialog {
 
 impl MainWindow {
     pub(super) fn on_find_in_files(&mut self, _: &FindInFiles, window: &mut Window, cx: &mut Context<Self>) {
-        self.find_in_files(None, false, window, cx);
+        self.find_in_files(None, false, None, window, cx);
     }
 
     pub(super) fn on_replace_in_files(&mut self, _: &ReplaceInFiles, window: &mut Window, cx: &mut Context<Self>) {
-        self.find_in_files(None, true, window, cx);
+        self.find_in_files(None, true, None, window, cx);
     }
 
     pub(super) fn find_in_files(
         &mut self,
         scope: Option<Within>,
         replaces: bool,
+        subject: Option<Subject>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let start = Start { this: cx.weak_entity(), scope, replaces };
+        let usages = subject.as_ref().map(|subject| tr!("Usages of {name}", name = subject.name()));
+        let title = usages.unwrap_or_else(|| match replaces {
+            true => tr!("Replace in Files").into(),
+            false => tr!("Find in Files").into(),
+        });
+        let title = SharedString::from(title);
+        let start = Start { this: cx.weak_entity(), scope, replaces, subject };
         let dialog = cx.new(|cx| FindDialog::new(self, start, window, cx));
         dialog.update(cx, |dialog, cx| dialog.find(false, window, cx));
-        let focus = dialog.read(cx).field.focus_handle(cx);
+        let this = dialog.read(cx);
+        let focus = if this.subject.is_some() { this.focus.clone() } else { this.field.focus_handle(cx) };
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |frame, _, cx| {
             let (enter, click) = (dialog.clone(), dialog.clone());
@@ -557,7 +655,7 @@ impl MainWindow {
                 }
             });
             plain(frame, dp(860.), cx)
-                .title(if replaces { tr!("Replace in Files") } else { tr!("Find in Files") })
+                .title(title.clone())
                 .child(dialog.clone())
                 .on_ok(move |_, window, cx| FindDialog::open_selected(&enter, window, cx))
                 .footer(h_flex().justify_between().child(div().children(buttons)).child(open))
