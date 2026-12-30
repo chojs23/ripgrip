@@ -43,6 +43,7 @@ En la página Opciones puede configurar los siguientes ajustes para cada origen 
 | **Transacciones** | Determina si se hace commit de cada sentencia automáticamente o de forma manual |
 | **Nivel de aislamiento** | El nivel de aislamiento de las sesiones nuevas |
 | **Espera de conexión** | Tiempo que se espera a un servidor que no responde |
+| **Estructura** | Determina cuándo se cargan las columnas y los índices. Con **Primero los nombres**, se cargan al usar una tabla. Con **Automático**, esto se aplica a las bases de datos con más de 5.000 tablas o 500 colecciones de MongoDB |
 | **Límite de tiempo** | Las consultas que tardan más se detienen. El límite no se aplica a las exportaciones ni a las importaciones |
 | **Mantener conexión** | Envía una consulta a intervalos regulares para que los firewalls no cierren la conexión |
 | **Desconexión automática** | Cierra las conexiones que no se han usado durante este tiempo |

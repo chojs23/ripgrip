@@ -1,6 +1,11 @@
 //! Shows tables and the foreign keys between them as a picture that can be moved around.
 
-use std::{path::Path, rc::Rc, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashSet},
+    path::Path,
+    rc::Rc,
+    sync::Arc,
+};
 
 use gpui_kit::{
     AnyElement, App, Bounds, Context, Div, Entity, EventEmitter, FillOptions, FillRule, FocusHandle, Focusable,
@@ -124,6 +129,12 @@ impl DiagramTab {
         let Some(catalog) = &self.catalog else { return };
         let mut diagram = Diagram::new(catalog, &self.scope, self.keys_only);
         diagram.keep_places(&self.diagram);
+        let brief: BTreeSet<_> = {
+            let brief: HashSet<_> = catalog.brief_tables().map(|(schema, table)| (&schema.name, &table.name)).collect();
+            let shown = diagram.boxes.iter().filter(|own| brief.contains(&(&own.schema, &own.table)));
+            shown.map(|own| (own.schema.clone(), own.table.clone())).collect()
+        };
+        self.workspace.read(cx).look_closer(self.source.id, brief);
         self.diagram = Rc::new(diagram);
         self.selected = None;
         // There was nothing to show until now.

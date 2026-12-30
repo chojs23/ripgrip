@@ -48,3 +48,5 @@ Haga clic en el botón del ojo para cambiar las siguientes opciones:
 key: reload
 
 La estructura de una base de datos se carga la primera vez que se conecta a ella. Si modifica la estructura en ripgrip, el explorador también se actualiza. Si la estructura se ha modificado con otro programa, haga clic en el explorador y pulse {reload} para actualizarlo. Para actualizar un solo esquema, haga clic en él con el botón derecho y seleccione **Actualizar**.
+
+Si junto a un esquema aparece **solo nombres**, las columnas se cargan tabla por tabla. Para cargarlas todas, haga clic con el botón derecho en el esquema y seleccione **Cargar todas las columnas**.

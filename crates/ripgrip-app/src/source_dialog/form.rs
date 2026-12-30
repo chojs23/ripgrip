@@ -19,15 +19,16 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    Credentials, DataSource, Engine, MongoLogin, MongoOptions, MssqlLogin, MssqlOptions, ReadsFrom, Result,
+    Credentials, DataSource, Depth, Engine, MongoLogin, MongoOptions, MssqlLogin, MssqlOptions, ReadsFrom, Result,
     SourceColor, Ssh, Times, TlsFiles, TlsMode, UrlExtras,
 };
 
 use super::{Confirmed, ask_about_key, color_name, row};
 use crate::{
+    action::grouped,
     backend::{Backend, Tested},
     files::{choose_file, choose_files, choose_folder},
-    language::{self, isolation_label, time_span, tr},
+    language::{self, counted, isolation_label, time_span, tr},
     theme::{self, SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{choice, dialog_button, icon_label, spoken, tab, text_area, text_field, with_help},
 };
@@ -803,6 +804,24 @@ JOIN crm.customers c ON c.id = o.customer_id";
             |times| &mut times.connect,
             cx,
         );
+        let set_depth = {
+            let form = cx.weak_entity();
+            move |depth, _: &mut Window, cx: &mut App| {
+                let _ = form.update(cx, |form, cx| {
+                    form.source.depth = depth;
+                    cx.notify();
+                });
+            }
+        };
+        let label = |depth| {
+            let label = match depth {
+                Depth::Automatic => tr!("Automatic"),
+                Depth::Names => tr!("Names first"),
+                Depth::Everything => tr!("Everything"),
+            };
+            label.into()
+        };
+        let depth = choice(tr!("Structure"), Depth::ALL, self.source.depth, label, set_depth);
         let limit = Self::time_choice(
             tr!("Time limit"),
             &[10, 30, 60, 300, 600, 1800, 3600],
@@ -847,6 +866,15 @@ JOIN crm.customers c ON c.id = o.customer_id";
                 let explained =
                     tr!("By default 10 s to reach the server. PostgreSQL and DynamoDB have 30 s for the login.");
                 rows.child(row(tr!("Connect timeout"), with_help(connect, explained, cx)))
+            })
+            .when(!engine.is_file() && engine.has_tables() && engine != Engine::DynamoDb, |rows| {
+                let many = grouped(Depth::limit(engine) as u64);
+                let many = match engine {
+                    Engine::MongoDb => counted(many, "collection"),
+                    _ => counted(many, "table"),
+                };
+                let explained = tr!("Automatic: with more than {many}, columns are loaded when a table is used", many);
+                rows.child(row(tr!("Structure"), with_help(depth, explained, cx)))
             })
             .child(row(tr!("Time limit"), with_help(limit, tr!("Not for exports and imports"), cx)))
             .when(engine.stays_connected(), |rows| {

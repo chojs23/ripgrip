@@ -59,6 +59,8 @@ pub struct Table {
     pub columns: Vec<ColumnInfo>,
     pub indexes: Vec<Index>,
     pub foreign_keys: Vec<ForeignKey>,
+    /// Its columns and indexes are not known yet, see [`Depth`].
+    pub is_brief: bool,
     /// Empty in a catalog. See [`Session::details`](crate::Session::details).
     pub checks: Vec<Check>,
     /// Those that only the user knows. The database does not have them, so nothing that writes or compares structure
@@ -67,6 +69,20 @@ pub struct Table {
 }
 
 impl Table {
+    pub fn new(name: &str, kind: TableKind) -> Self {
+        Self {
+            name: name.to_owned(),
+            kind,
+            comment: None,
+            columns: Vec::new(),
+            indexes: Vec::new(),
+            foreign_keys: Vec::new(),
+            is_brief: false,
+            checks: Vec::new(),
+            virtual_keys: Vec::new(),
+        }
+    }
+
     /// Everything that leads from here to rows of other tables, whether the database knows about it or not.
     pub fn relations(&self) -> impl Iterator<Item = &ForeignKey> {
         self.foreign_keys.iter().chain(&self.virtual_keys)
@@ -268,8 +284,32 @@ impl RoutineKind {
     }
 }
 
-/// Which schemas [`Session::introspect_with`](crate::Session::introspect_with) loads.
-#[derive(Debug, Clone, Default)]
+/// How much of a database is loaded at once.
+///
+/// The columns take almost all of the time: of 20,000 tables in PostgreSQL, everything is there after 3.6 seconds, but
+/// their names and foreign keys after 0.3. One table then takes 0.03.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Depth {
+    /// Everything, unless there are too many tables for that.
+    #[default]
+    Automatic,
+    /// The tables are [brief](Table::is_brief) until somebody needs one of them.
+    Names,
+    Everything,
+}
+
+impl Depth {
+    pub const ALL: [Self; 3] = [Self::Automatic, Self::Names, Self::Everything];
+
+    /// Up to this number of tables, [`Self::Automatic`] loads everything. In PostgreSQL that takes a second. MongoDB
+    /// has to answer twice for each collection.
+    pub fn limit(engine: Engine) -> usize {
+        if engine == Engine::MongoDb { 500 } else { 5000 }
+    }
+}
+
+/// What [`Session::introspect_with`](crate::Session::introspect_with) loads.
+#[derive(Debug, Clone)]
 pub struct Wanted {
     /// Those that are left out unless somebody asks for them.
     pub more: BTreeSet<String>,
@@ -277,6 +317,25 @@ pub struct Wanted {
     pub hidden: BTreeSet<String>,
     /// Nothing but these.
     pub only: Option<BTreeSet<String>>,
+    /// Nothing but the tables with these names, each with everything. Some drivers load the others as well.
+    pub tables: Option<BTreeSet<String>>,
+    pub depth: Depth,
+    /// The schemas that come with everything in any case.
+    pub full: BTreeSet<String>,
+}
+
+/// All that somebody usually wants to see, with everything about it.
+impl Default for Wanted {
+    fn default() -> Self {
+        Self {
+            more: BTreeSet::new(),
+            hidden: BTreeSet::new(),
+            only: None,
+            tables: None,
+            depth: Depth::Everything,
+            full: BTreeSet::new(),
+        }
+    }
 }
 
 impl Wanted {
@@ -286,6 +345,24 @@ impl Wanted {
 
     pub fn only(schema: &str) -> Self {
         Self { only: Some(BTreeSet::from([schema.to_owned()])), ..Self::default() }
+    }
+
+    /// The schemas whose tables come with everything. `counts` are the tables of each, and `many` are too many.
+    pub(crate) fn in_full(
+        &self,
+        counts: &BTreeMap<String, usize>,
+        default: Option<&str>,
+        many: usize,
+    ) -> BTreeSet<String> {
+        let fits = counts.values().sum::<usize>() <= many;
+        let is_full = |name: &str, count: usize| match self.depth {
+            _ if self.tables.is_some() || self.full.contains(name) => true,
+            Depth::Everything => true,
+            Depth::Names => false,
+            // The one that somebody works in is worth more time than the others.
+            Depth::Automatic => fits || default == Some(name) && count <= many,
+        };
+        counts.iter().filter(|(name, count)| is_full(name, **count)).map(|(name, _)| name.clone()).collect()
     }
 
     /// `is_own` for one that is usually loaded.
@@ -314,6 +391,48 @@ impl Catalog {
                 }
             }
         }
+    }
+
+    /// Takes over what has been loaded for [`Wanted::tables`]. Some of these can be gone.
+    pub fn replace_tables(&mut self, wanted: &BTreeSet<(String, String)>, loaded: Catalog) {
+        for schema in &mut self.schemas {
+            let names: BTreeSet<&str> =
+                wanted.iter().filter(|(own, _)| *own == schema.name).map(|(_, table)| table.as_str()).collect();
+            let Some(new) = loaded.schemas.iter().find(|new| new.name == schema.name && !names.is_empty()) else {
+                continue;
+            };
+            let is_wanted = |name: &str| names.contains(name);
+            schema.tables.retain(|table| !is_wanted(&table.name));
+            schema.tables.extend(new.tables.iter().filter(|table| is_wanted(&table.name)).cloned());
+            schema.tables.sort_by(|a, b| a.name.cmp(&b.name));
+            schema.others.retain(|other| !is_wanted(&other.table));
+            schema.others.extend(new.others.iter().filter(|other| is_wanted(&other.table)).cloned());
+            others::sort(&mut schema.others);
+        }
+    }
+
+    /// Those that are only [brief](Table::is_brief), with their schemas.
+    pub fn brief_tables(&self) -> impl Iterator<Item = (&Schema, &Table)> {
+        let all = self.schemas.iter().flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
+        all.filter(|(_, table)| table.is_brief)
+    }
+
+    /// Keeps the columns and indexes that `known` has of tables that are only [brief](Table::is_brief) here. Returns
+    /// these tables, as they can have changed since.
+    pub fn keep_details(&mut self, known: &Catalog) -> BTreeSet<(String, String)> {
+        let mut kept = BTreeSet::new();
+        for schema in &mut self.schemas {
+            let old = known.schemas.iter().filter(|old| old.name == schema.name).flat_map(|old| &old.tables);
+            let old: HashMap<&str, &Table> =
+                old.filter(|table| !table.is_brief).map(|table| (table.name.as_str(), table)).collect();
+            for table in schema.tables.iter_mut().filter(|table| table.is_brief) {
+                let Some(old) = old.get(table.name.as_str()) else { continue };
+                (table.columns, table.indexes) = (old.columns.clone(), old.indexes.clone());
+                table.is_brief = false;
+                kept.insert((schema.name.clone(), table.name.clone()));
+            }
+        }
+        kept
     }
 
     pub fn schema(&self, name: &str) -> Option<&Schema> {
@@ -371,7 +490,7 @@ impl Catalog {
     /// who read them need not check that.
     pub fn set_virtual_keys(&mut self, keys: &VirtualKeys) {
         let has = |table: &Table, columns: &[String]| {
-            columns.iter().all(|name| table.columns.iter().any(|column| column.name == *name))
+            table.is_brief || columns.iter().all(|name| table.columns.iter().any(|column| column.name == *name))
         };
         let has_target = |key: &ForeignKey| {
             let schema = self.schemas.iter().find(|schema| schema.name == key.target_schema);
@@ -454,7 +573,7 @@ impl Scope<'_> {
 
     /// The condition for all that are loaded, from the one for those that usually are.
     pub fn visible(&self, own: &str, name: &str) -> String {
-        let Wanted { more, hidden, only } = self.wanted;
+        let Wanted { more, hidden, only, .. } = self.wanted;
         let list =
             |names: &BTreeSet<String>| names.iter().map(|name| self.literal(name)).collect::<Vec<_>>().join(", ");
         if let Some(only) = only {
@@ -472,6 +591,17 @@ impl Scope<'_> {
 
     fn literal(&self, text: &str) -> String {
         crate::edit::literal(self.engine, &Value::Text(text.to_owned()))
+    }
+
+    /// Adds that only the wanted tables count. `table` is what the query calls their name.
+    pub fn of_tables(&self, visible: &str, table: &str) -> String {
+        match &self.wanted.tables {
+            Some(names) => {
+                let names: Vec<_> = names.iter().map(|name| self.literal(name)).collect();
+                format!("{visible} AND {table} IN ({})", names.join(", "))
+            }
+            None => visible.to_owned(),
+        }
     }
 
     /// Lists the schemas, first those that are always loaded.
@@ -528,21 +658,13 @@ impl Assembler {
             let tables = &mut self.schemas[schema].tables;
             let Entry::Vacant(place) = self.tables.entry((text(row, 0), text(row, 1))) else { continue };
             place.insert((schema, tables.len()));
-            tables.push(Table {
-                name: text(row, 1),
-                kind: match text(row, 2).as_str() {
-                    "view" => TableKind::View,
-                    "matview" => TableKind::MaterializedView,
-                    "foreign" => TableKind::ForeignTable,
-                    _ => TableKind::Table,
-                },
-                comment: optional(row, 3),
-                columns: Vec::new(),
-                indexes: Vec::new(),
-                foreign_keys: Vec::new(),
-                checks: Vec::new(),
-                virtual_keys: Vec::new(),
-            });
+            let kind = match text(row, 2).as_str() {
+                "view" => TableKind::View,
+                "matview" => TableKind::MaterializedView,
+                "foreign" => TableKind::ForeignTable,
+                _ => TableKind::Table,
+            };
+            tables.push(Table { comment: optional(row, 3), ..Table::new(&text(row, 1), kind) });
         }
     }
 
@@ -584,6 +706,18 @@ impl Assembler {
                 let collation = column.attributes.take().map(|sql| sql + " ").unwrap_or_default();
                 column.attributes = Some(collation + &text(row, 3));
             }
+        }
+    }
+
+    /// How many tables each schema has.
+    pub fn counts(&self) -> BTreeMap<String, usize> {
+        self.schemas.iter().map(|schema| (schema.name.clone(), schema.tables.len())).collect()
+    }
+
+    /// Marks the tables of all other schemas as brief.
+    pub fn brief_outside(&mut self, full: &BTreeSet<String>) {
+        for schema in self.schemas.iter_mut().filter(|schema| !full.contains(&schema.name)) {
+            schema.tables.iter_mut().for_each(|table| table.is_brief = true);
         }
     }
 
@@ -679,7 +813,7 @@ impl Assembler {
     pub fn finish(self, default_schema: Option<String>, databases: &[Row]) -> Result<Catalog> {
         let Self { mut schemas, left_out, hidden, .. } = self;
         for schema in &mut schemas {
-            schema.others.sort_by(|a, b| (a.kind, &a.name, &a.table).cmp(&(b.kind, &b.name, &b.table)));
+            others::sort(&mut schema.others);
         }
         if schemas.is_empty() && left_out.is_empty() && hidden.is_empty() {
             return Err(DbError::new(ErrorKind::Query, "No schemas are visible to this user"));
@@ -733,7 +867,8 @@ pub(crate) const POSTGRES_SCHEMAS: &str =
 fn postgres(scope: &Scope<'_>) -> CatalogQueries {
     // CockroachDB adds a column to a table without a primary key, and to some indexes.
     let shown = if scope.engine == Engine::Cockroach { " AND a.attishidden IS NOT TRUE" } else { "" };
-    let visible = scope.is_loaded("n.nspname");
+    let in_schema = scope.is_loaded("n.nspname");
+    let visible = scope.of_tables(&in_schema, "c.relname");
     CatalogQueries {
         schemas: scope.schemas(&scope.own("n.nspname"), "n.nspname", POSTGRES_SCHEMAS),
         default_schema: "SELECT current_schema()".into(),
@@ -777,7 +912,7 @@ fn postgres(scope: &Scope<'_>) -> CatalogQueries {
         routines: Some(format!(
             "SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), (p.prokind = 'p')::int
              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-             WHERE {visible} AND NOT EXISTS (
+             WHERE {in_schema} AND NOT EXISTS (
                  SELECT 1 FROM pg_depend d
                  WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
              ORDER BY 1, 2, 3"
@@ -856,7 +991,7 @@ pub(crate) const MARIADB_CHECKS: &str = "SELECT CONSTRAINT_SCHEMA, TABLE_NAME, C
     FROM information_schema.CHECK_CONSTRAINTS WHERE LEVEL = 'Column'";
 
 fn mysql(scope: &Scope<'_>) -> CatalogQueries {
-    let in_schema = scope.is_loaded("TABLE_SCHEMA");
+    let in_schema = scope.of_tables(&scope.is_loaded("TABLE_SCHEMA"), "TABLE_NAME");
     CatalogQueries {
         schemas: scope.schemas(&scope.own("SCHEMA_NAME"), "SCHEMA_NAME", "information_schema.SCHEMATA"),
         default_schema: "SELECT DATABASE()".into(),
@@ -940,6 +1075,7 @@ fn mssql(scope: &Scope<'_>) -> CatalogQueries {
         true => scope.visible(&format!("(o.is_ms_shipped = 0 AND {})", scope.own("s.name")), "s.name"),
         false => format!("o.is_ms_shipped = 0 AND {}", scope.is_loaded("s.name")),
     };
+    let visible = scope.of_tables(&visible, "o.name");
     let comment = |minor: &str| {
         format!(
             "(SELECT TOP 1 CAST(e.value AS nvarchar(3750)) FROM sys.extended_properties e

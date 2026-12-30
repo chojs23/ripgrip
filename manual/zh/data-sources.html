@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>数据源</h1>
 <p>数据源包含连接数据库所需的信息，例如地址、用户和连接选项。使用数据库之前，需要先为其添加数据源。</p>
-<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="数据源窗口的“常规”页，左侧列出所有数据源" loading="lazy"></picture></section>
+<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="614" alt="数据源窗口的“常规”页，左侧列出所有数据源" loading="lazy"></picture></section>
 <section id="add-a-data-source"><h2>添加数据源</h2><aside><p>文件 <i>›</i> 数据源</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
 <ol><li>单击 <b>+</b>，然后选择数据库类型。</li><li>输入连接信息。如果将连接 URL 粘贴到 <b>URL</b> 中，其他字段会自动填写。也支持 JDBC URL 和 <code>mongodb+srv</code> URL。</li><li>单击<b>测试连接</b>检查连接，然后单击<b>确定</b>。</li></ol>
 <p>要通过 Unix 套接字连接，请在<b>主机</b>中输入套接字的路径，例如 PostgreSQL 为 <code>/tmp</code>，MySQL 为 <code>/tmp/mysql.sock</code>。</p>
@@ -63,13 +63,13 @@
 <p>可以为每个数据源指定一种颜色，属于该数据源的所有内容都会显示这种颜色。</p></section>
 <section id="ssh"><h2>SSH 和 TLS</h2>
 <p>如果只能通过另一台服务器访问数据库，请在 <b>SSH 服务器</b>中输入该服务器。连接时会使用 <code>ssh</code> 命令的密钥、ssh-agent 和 <code>~/.ssh/config</code> 文件。如果 SSH 端口或本地端口留空，则会自动选择端口。</p>
-<picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="“SSH/TLS”页" loading="lazy"></picture>
+<picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="614" alt="“SSH/TLS”页" loading="lazy"></picture>
 <p>首次连接 SSH 服务器时，会显示服务器密钥的指纹。请核对指纹，然后单击<b>连接</b>。密钥随后会保存到 <code>~/.ssh/known_hosts</code> 中。</p>
 <p>在 <b>TLS</b> 中，可以选择加密模式以及是否验证服务器证书。如有需要，还可以指定 CA 证书、客户端证书和客户端密钥。不支持带有口令的客户端密钥。</p></section>
 <section id="options"><h2>选项</h2>
 <p>在“选项”页上，可以为每个数据源配置以下设置。</p>
-<picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="“选项”页" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>选项</th><th>说明</th></tr></thead><tbody><tr><td><b>只读</b></td><td>阻止所有更改数据或结构的语句</td></tr><tr><td><b>更改前询问</b></td><td>运行会产生更改的语句之前，先显示该语句并要求确认</td></tr><tr><td><b>事务</b></td><td>指定自动提交每条语句，还是手动提交</td></tr><tr><td><b>隔离级别</b></td><td>新会话使用的事务隔离级别</td></tr><tr><td><b>连接超时</b></td><td>服务器无响应时的等待时间</td></tr><tr><td><b>时间限制</b></td><td>查询超过此时间后会被停止。此限制不适用于导出和导入</td></tr><tr><td><b>保持连接</b></td><td>定期发送查询，避免防火墙关闭连接</td></tr><tr><td><b>自动断开</b></td><td>连接闲置达到此时间后会被关闭</td></tr><tr><td><b>时区</b></td><td>显示时间时使用的时区</td></tr><tr><td><b>启动 SQL</b></td><td>每个会话开始时运行的 SQL，例如 <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="614" alt="“选项”页" loading="lazy"></picture>
+<div class="table"><table><thead><tr><th>选项</th><th>说明</th></tr></thead><tbody><tr><td><b>只读</b></td><td>阻止所有更改数据或结构的语句</td></tr><tr><td><b>更改前询问</b></td><td>运行会产生更改的语句之前，先显示该语句并要求确认</td></tr><tr><td><b>事务</b></td><td>指定自动提交每条语句，还是手动提交</td></tr><tr><td><b>隔离级别</b></td><td>新会话使用的事务隔离级别</td></tr><tr><td><b>连接超时</b></td><td>服务器无响应时的等待时间</td></tr><tr><td><b>结构</b></td><td>指定何时加载列和索引。选择<b>先加载名称</b>时，使用表时才加载。选择<b>自动</b>时，超过 5,000 张表或 500 个 MongoDB 集合的数据库采用这种方式</td></tr><tr><td><b>时间限制</b></td><td>查询超过此时间后会被停止。此限制不适用于导出和导入</td></tr><tr><td><b>保持连接</b></td><td>定期发送查询，避免防火墙关闭连接</td></tr><tr><td><b>自动断开</b></td><td>连接闲置达到此时间后会被关闭</td></tr><tr><td><b>时区</b></td><td>显示时间时使用的时区</td></tr><tr><td><b>启动 SQL</b></td><td>每个会话开始时运行的 SQL，例如 <code>SET ROLE reader</code></td></tr></tbody></table></div>
 <p class="note">要完全杜绝更改，请使用没有写入权限的数据库用户进行连接。启动 SQL 以未加密的形式保存，因此请勿在其中输入密码。</p></section>
 <section id="several-databases-on-one-server"><h2>一台服务器上的多个数据库</h2>
 <p>如果一台 PostgreSQL 或 SQL Server 服务器上有多个数据库，只需添加一个数据源。然后可以<a href="explorer.html#choose-schemas">选择要在资源管理器中显示的数据库</a>。</p></section>

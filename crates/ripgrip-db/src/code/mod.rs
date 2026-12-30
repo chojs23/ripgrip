@@ -5,6 +5,7 @@
 
 pub(crate) mod about;
 mod arguments;
+mod brief;
 pub(crate) mod changes;
 mod checks;
 mod describe;
@@ -18,6 +19,7 @@ mod units;
 mod usages;
 
 pub use arguments::{Call, Form, call_at};
+pub use brief::brief_tables;
 pub use changes::{changes, merge};
 pub use checks::{Change, Check, Problem, check, fix_all};
 pub use describe::{describe, describe_call};

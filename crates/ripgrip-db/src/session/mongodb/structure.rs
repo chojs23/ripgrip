@@ -1,13 +1,14 @@
 //! The databases, their collections, and what the documents in those look like.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use bson::{Bson, Document, doc};
 use futures_util::{StreamExt as _, stream};
 
 use super::{Connection, is_internal, types};
 use crate::{
-    Catalog, ColumnInfo, DbError, Index, Result, Schema, Table, TableKind, Wanted, edit::collection_path, shell,
+    Catalog, ColumnInfo, DbError, Depth, Engine, Index, Result, Schema, Table, TableKind, Wanted,
+    edit::collection_path, shell,
 };
 
 /// How many documents of a collection are looked at. Nothing says which fields the others have.
@@ -66,10 +67,23 @@ impl Connection {
             places.extend(collections.into_iter().map(|collection| (database.clone(), collection)));
         }
 
+        let mut counts = BTreeMap::new();
+        for (database, _) in &places {
+            *counts.entry(database.clone()).or_default() += 1;
+        }
+        let full = wanted.in_full(&counts, Some(&self.database), Depth::limit(Engine::MongoDb));
+        let is_wanted = |collection: &Collection| match &wanted.tables {
+            Some(names) => names.contains(&collection.name),
+            None => true,
+        };
+        places.retain(|(_, collection)| is_wanted(collection));
+        let (places, brief): (Vec<_>, Vec<_>) =
+            places.into_iter().enumerate().partition(|(_, (database, _))| full.contains(database));
+
         let lanes = places.len().div_ceil(COLLECTIONS_PER_LANE).clamp(1, LANES);
         let mut parts: Vec<Vec<_>> = (0..lanes).map(|_| Vec::new()).collect();
-        for (index, place) in places.into_iter().enumerate() {
-            parts[index % lanes].push((index, place));
+        for (lane, place) in places.into_iter().enumerate() {
+            parts[lane % lanes].push(place);
         }
         let first = parts.remove(0);
         let others = stream::iter(parts).map(|part| {
@@ -79,6 +93,10 @@ impl Connection {
         let others = others.buffer_unordered(LANES).collect::<Vec<_>>();
         let others = others.await;
         let mut tables = self.tables(first).await?;
+        tables.extend(brief.into_iter().map(|(index, (database, collection))| {
+            let table = Table { is_brief: true, ..Table::new(&collection.name, collection.table_kind()) };
+            (index, database, table)
+        }));
         for part in others {
             tables.extend(part?);
         }
@@ -146,16 +164,8 @@ impl Connection {
                 TableKind::Table => self.indexes(&database, &collection.name).await?,
                 _ => Vec::new(),
             };
-            let table = Table {
-                kind: collection.table_kind(),
-                name: collection.name,
-                comment: None,
-                columns,
-                indexes: indexes.iter().map(index_of).collect(),
-                foreign_keys: Vec::new(),
-                checks: Vec::new(),
-                virtual_keys: Vec::new(),
-            };
+            let indexes = indexes.iter().map(index_of).collect();
+            let table = Table { columns, indexes, ..Table::new(&collection.name, collection.table_kind()) };
             tables.push((index, database, table));
         }
         Ok(tables)

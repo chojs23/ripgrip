@@ -152,7 +152,8 @@ impl UndoTab {
     pub fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
         let (store, table) = (workspace.store.clone(), self.table(workspace).cloned());
-        let is_known = workspace.catalog(self.source.id).is_some();
+        let is_known =
+            workspace.catalog(self.source.id).is_some() && table.as_ref().is_none_or(|table| !table.is_brief);
         if self.running.is_some() || !is_known {
             return;
         }

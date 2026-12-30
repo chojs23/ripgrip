@@ -252,16 +252,7 @@ impl Reader {
             return;
         }
         let kind = if what == "FOREIGN TABLE" { TableKind::ForeignTable } else { TableKind::Table };
-        let table = Table {
-            name: path.1.clone(),
-            kind,
-            comment: None,
-            columns: Vec::new(),
-            indexes: Vec::new(),
-            foreign_keys: Vec::new(),
-            checks: Vec::new(),
-            virtual_keys: Vec::new(),
-        };
+        let table = Table::new(&path.1, kind);
         let mut entry = Entry {
             schema: path.0.clone(),
             object: Object {
@@ -541,16 +532,8 @@ impl Reader {
             Engine::SqlServer => tsql::with_name(words.sql, &self.name(&path), None),
             _ => format!("CREATE {what} {} {}", self.name(&path), words.rest()),
         };
-        let table = Table {
-            name: path.1.clone(),
-            kind: if kind == Kind::View { TableKind::View } else { TableKind::MaterializedView },
-            comment: None,
-            columns: Vec::new(),
-            indexes: Vec::new(),
-            foreign_keys: Vec::new(),
-            checks: Vec::new(),
-            virtual_keys: Vec::new(),
-        };
+        let what = if kind == Kind::View { TableKind::View } else { TableKind::MaterializedView };
+        let table = Table::new(&path.1, what);
         self.add(path, kind, sql).table = Some(table);
     }
 

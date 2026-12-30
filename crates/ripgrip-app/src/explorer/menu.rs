@@ -438,6 +438,9 @@ fn open_menu(
         Target::Schema(name) => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), node.refresh()))
+            .when(node.is_brief, |menu| {
+                menu.item(item(tr!("Load All Columns"), Action::LoadWholeSchema { source, schema: name.clone() }))
+            })
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .when(engine.is_relational(), |menu| {
                 let schema = name.clone();
@@ -717,7 +720,7 @@ fn virtual_key(nodes: &[Node], engine: Engine) -> Option<Action> {
 
 /// The statements that a table can start with, laid out as the user likes it.
 fn statements(source: Uuid, object: &DbObject, workspace: &Workspace, cx: &App) -> Vec<(&'static str, String)> {
-    let table = workspace.table(source, &object.schema, &object.name);
+    let table = workspace.table(source, &object.schema, &object.name).filter(|table| !table.is_brief);
     let Some((table, source)) = table.zip(workspace.source(source)) else { return Vec::new() };
     let (engine, catalog) = (source.engine, workspace.catalog(source.id));
     let write = |kind: Statement| {

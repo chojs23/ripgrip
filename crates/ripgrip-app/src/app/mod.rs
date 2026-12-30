@@ -145,7 +145,7 @@ use crate::{
     virtual_key_dialog::KeyForm,
     widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
     work_dialog::Done,
-    workspace::{Part, Workspace},
+    workspace::{Part, TableName, Workspace},
 };
 
 pub const NAME: &str = "ripgrip";
@@ -306,7 +306,7 @@ impl MainWindow {
         let settings = store.load_settings();
         let panels = store.load_window().panels;
         let bookmarks = Bookmarks::load(&store, cx);
-        let (workspace, error) = Workspace::open(store, backend.clone());
+        let (mut workspace, error) = Workspace::open(store, backend.clone());
         let error = error.or(settings.as_ref().err().cloned()).or(bookmarks.err());
         settings::apply(settings.unwrap_or_default(), cx);
         backend.use_proxy(settings::settings(cx).proxy.clone());
@@ -521,9 +521,39 @@ impl MainWindow {
     // Actions
     // ------------------------------------------------------------------------
 
+    /// Runs `then` once the columns of these tables are there. If they are already, it does not, and returns `false`.
+    fn wait_for_tables(
+        &mut self,
+        source: Uuid,
+        tables: BTreeSet<TableName>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> bool {
+        let waiting = self.workspace.update(cx, |workspace, cx| workspace.wait_for_tables(source, tables, cx));
+        let Some(waiting) = waiting else { return false };
+        cx.spawn_in(window, async move |app, cx| {
+            // The workspace tells about an error.
+            if let Ok(Ok(())) = waiting.await {
+                let _ = app.update_in(cx, then);
+            }
+        })
+        .detach();
+        true
+    }
+
     fn handle(&mut self, action: &Action, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(action) = self.workspace.read(cx).at_origin(action) {
             return self.handle(&action, window, cx);
+        }
+        if let Some((source, table)) = action.table() {
+            let action = action.clone();
+            let again = move |app: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                app.handle(&action, window, cx);
+            };
+            if self.wait_for_tables(source, BTreeSet::from([table]), window, cx, again) {
+                return;
+            }
         }
         let source = |id: &Uuid| self.workspace.read(cx).source(*id).cloned();
         match action {
@@ -995,6 +1025,9 @@ impl MainWindow {
             Action::ChooseShown(id, part) => {
                 self.explorer.update(cx, |explorer, cx| explorer.choose_shown(*id, *part, window, cx));
             }
+            Action::LoadWholeSchema { source, schema } => {
+                self.workspace.update(cx, |workspace, cx| workspace.load_whole_schema(*source, schema, cx));
+            }
             Action::HideSchema { source, schema } => {
                 let hide = [schema.clone()];
                 let saved =
@@ -1217,6 +1250,17 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let brief = self
+            .workspace
+            .read(cx)
+            .brief_tables(id, |known, table| known.name == schema && (names.is_empty() || names.contains(&table.name)));
+        let (again, what) = (folder.clone(), (schema.clone(), names.clone()));
+        let export = move |app: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            app.export_tables(again, id, what, window, cx);
+        };
+        if self.wait_for_tables(id, brief, window, cx, export) {
+            return;
+        }
         let workspace = self.workspace.clone();
         let known = workspace.read(cx);
         let Some((source, catalog)) = known.source(id).cloned().zip(known.catalog(id)) else { return };

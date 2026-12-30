@@ -205,7 +205,7 @@ impl Peek {
     fn show(&mut self, result: ResultSet, cx: &mut Context<Self>) {
         let End { schema, table, .. } = self.cell.end();
         let (id, workspace) = (self.source.id, self.workspace.read(cx));
-        let mut rows = match workspace.table(id, schema, table) {
+        let mut rows = match workspace.table(id, schema, table).filter(|table| !table.is_brief) {
             Some(table) => TableData::of_table(result, table, None, &[]),
             None => TableData::of_query(result, Arrangement::default()),
         };

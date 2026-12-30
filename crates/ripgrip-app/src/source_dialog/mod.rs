@@ -44,7 +44,7 @@ use crate::{
 };
 
 const WIDTH: f32 = 860.;
-const HEIGHT: f32 = 470.;
+const HEIGHT: f32 = 520.;
 
 /// The settings the user confirmed. Only holds the passwords that were typed.
 pub struct Confirmed {

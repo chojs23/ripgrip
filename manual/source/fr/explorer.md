@@ -48,3 +48,5 @@ Cliquez sur le bouton en forme d’œil pour modifier les options suivantes :
 key: reload
 
 La structure d’une base de données est chargée lors de la première connexion. Si vous la modifiez dans ripgrip, l’explorateur est mis à jour. Si elle a été modifiée dans un autre programme, cliquez dans l’explorateur et appuyez sur {reload} pour l’actualiser. Pour actualiser un seul schéma, faites un clic droit dessus et sélectionnez **Actualiser**.
+
+Si **noms seulement** est affiché à côté d’un schéma, les colonnes sont chargées table par table. Pour les charger toutes, faites un clic droit sur le schéma et sélectionnez **Charger toutes les colonnes**.

@@ -1741,7 +1741,14 @@
     "Manage Columns…": "列の管理…",
     "All Columns": "すべての列",
     "Copy Names and Types": "名前と型をコピー",
-    "To the Top": "一番上へ"
+    "To the Top": "一番上へ",
+    "names only": "名前のみ",
+    "Load All Columns": "すべてのカラムを読み込む",
+    "Automatic": "自動",
+    "Names first": "名前を先に",
+    "Everything": "すべて",
+    "Automatic: with more than {many}, columns are loaded when a table is used": "自動: {many}を超える場合、カラムはテーブルを使うときに読み込みます",
+    "{count} collection": "{count}個のコレクション"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

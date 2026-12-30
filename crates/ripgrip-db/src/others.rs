@@ -122,6 +122,10 @@ pub(crate) fn read(row: &Vec<Value>) -> Option<Other> {
     })
 }
 
+pub(crate) fn sort(others: &mut [Other]) {
+    others.sort_by(|a, b| (a.kind, &a.name, &a.table).cmp(&(b.kind, &b.name, &b.table)));
+}
+
 /// `schema, keyword, name, table, detail, is_disabled`
 ///
 /// These are several, as an older server does not know all of the system tables.
@@ -137,6 +141,7 @@ pub(crate) fn queries(scope: &Scope<'_>, schemas: &[String], is_mariadb: bool) -
 
 fn postgres(scope: &Scope<'_>) -> Vec<String> {
     let is_loaded = scope.is_loaded("n.nspname");
+    let of_table = scope.of_tables(&is_loaded, "c.relname");
     let no_extension = |class: &str, id: &str| {
         format!(
             "NOT EXISTS (SELECT 1 FROM pg_depend x
@@ -147,7 +152,7 @@ fn postgres(scope: &Scope<'_>) -> Vec<String> {
         format!(
             "SELECT n.nspname, 'CONSTRAINT', k.conname, c.relname, pg_get_constraintdef(k.oid, true), 0
              FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE k.contype = 'c' AND k.conislocal AND {is_loaded}"
+             WHERE k.contype = 'c' AND k.conislocal AND {of_table}"
         ),
         format!(
             "SELECT n.nspname, 'TRIGGER', t.tgname, c.relname,
@@ -159,7 +164,7 @@ fn postgres(scope: &Scope<'_>) -> Vec<String> {
                                              CASE WHEN t.tgtype::int & 32 > 0 THEN 'TRUNCATE' END], ' OR '),
                     (t.tgenabled = 'D')::int
              FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE NOT t.tgisinternal{own} AND {is_loaded}",
+             WHERE NOT t.tgisinternal{own} AND {of_table}",
             // Those of partitions belong to their parent. CockroachDB has none.
             own = match scope.engine {
                 Engine::Postgres => " AND COALESCE(to_jsonb(t) ->> 'tgparentid', '0') = '0'",
@@ -171,7 +176,7 @@ fn postgres(scope: &Scope<'_>) -> Vec<String> {
                     CASE y.polcmd WHEN 'r' THEN 'SELECT' WHEN 'a' THEN 'INSERT' WHEN 'w' THEN 'UPDATE'
                                   WHEN 'd' THEN 'DELETE' ELSE 'ALL' END, 0
              FROM pg_policy y JOIN pg_class c ON c.oid = y.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE {is_loaded}"
+             WHERE {of_table}"
         ),
         // Those of identity columns belong to their table.
         format!(
@@ -196,7 +201,7 @@ fn postgres(scope: &Scope<'_>) -> Vec<String> {
                     CASE r.ev_type WHEN '1' THEN 'SELECT' WHEN '2' THEN 'UPDATE' WHEN '3' THEN 'INSERT'
                                    ELSE 'DELETE' END, (r.ev_enabled = 'D')::int
              FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE r.rulename <> '_RETURN' AND {is_loaded}"
+             WHERE r.rulename <> '_RETURN' AND {of_table}"
         ));
         queries.push(format!(
             "SELECT n.nspname, 'EXTENSION', e.extname, '', e.extversion, 0
@@ -212,7 +217,7 @@ fn mysql(scope: &Scope<'_>, is_mariadb: bool) -> Vec<String> {
             "SELECT TRIGGER_SCHEMA, 'TRIGGER', TRIGGER_NAME, EVENT_OBJECT_TABLE,
                     CONCAT(ACTION_TIMING, ' ', EVENT_MANIPULATION), 0
              FROM information_schema.TRIGGERS WHERE {}",
-            scope.is_loaded("TRIGGER_SCHEMA")
+            scope.of_tables(&scope.is_loaded("TRIGGER_SCHEMA"), "EVENT_OBJECT_TABLE")
         ),
         format!(
             "SELECT EVENT_SCHEMA, 'EVENT', EVENT_NAME, '',
@@ -227,7 +232,7 @@ fn mysql(scope: &Scope<'_>, is_mariadb: bool) -> Vec<String> {
         true => format!(
             "SELECT CONSTRAINT_SCHEMA, 'CONSTRAINT', CONSTRAINT_NAME, TABLE_NAME, CONCAT('CHECK (', CHECK_CLAUSE, ')'), 0
              FROM information_schema.CHECK_CONSTRAINTS WHERE LEVEL = 'Table' AND {}",
-            scope.is_loaded("CONSTRAINT_SCHEMA")
+            scope.of_tables(&scope.is_loaded("CONSTRAINT_SCHEMA"), "TABLE_NAME")
         ),
         false => format!(
             "SELECT t.TABLE_SCHEMA, 'CONSTRAINT', t.CONSTRAINT_NAME, t.TABLE_NAME, CONCAT('CHECK ', c.CHECK_CLAUSE),
@@ -235,7 +240,7 @@ fn mysql(scope: &Scope<'_>, is_mariadb: bool) -> Vec<String> {
              FROM information_schema.TABLE_CONSTRAINTS t JOIN information_schema.CHECK_CONSTRAINTS c
                  ON c.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME = t.CONSTRAINT_NAME
              WHERE t.CONSTRAINT_TYPE = 'CHECK' AND {}",
-            scope.is_loaded("t.TABLE_SCHEMA")
+            scope.of_tables(&scope.is_loaded("t.TABLE_SCHEMA"), "t.TABLE_NAME")
         ),
     });
     if is_mariadb {
@@ -257,8 +262,9 @@ fn mssql(scope: &Scope<'_>) -> Vec<String> {
         format!(
             "SELECT s.name, 'CONSTRAINT', t.name, OBJECT_NAME(t.parent_object_id), 'CHECK ' + t.definition,
                     CASE WHEN t.is_disabled = 1 THEN 1 ELSE 0 END
-             FROM {} WHERE t.is_ms_shipped = 0 AND {is_loaded}",
-            of_schema("check_constraints")
+             FROM {} WHERE t.is_ms_shipped = 0 AND {}",
+            of_schema("check_constraints"),
+            scope.of_tables(&is_loaded, "OBJECT_NAME(t.parent_object_id)")
         ),
         format!(
             "SELECT s.name, 'TRIGGER', t.name, o.name,
@@ -267,7 +273,8 @@ fn mssql(scope: &Scope<'_>) -> Vec<String> {
                              ORDER BY e.type FOR XML PATH('')), 1, 2, ''),
                     CASE WHEN t.is_disabled = 1 THEN 1 ELSE 0 END
              FROM sys.triggers t JOIN sys.objects o ON o.object_id = t.parent_id
-             JOIN sys.schemas s ON s.schema_id = o.schema_id WHERE t.is_ms_shipped = 0 AND {is_loaded}"
+             JOIN sys.schemas s ON s.schema_id = o.schema_id WHERE t.is_ms_shipped = 0 AND {}",
+            scope.of_tables(&is_loaded, "o.name")
         ),
         format!(
             "SELECT s.name, 'SEQUENCE', t.name, '', TYPE_NAME(t.system_type_id), 0 FROM {} WHERE {is_loaded}",

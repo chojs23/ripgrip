@@ -48,3 +48,5 @@ Click the eye button to change the following options:
 key: reload
 
 The structure of a database is loaded when you first connect to it. If you change the structure in ripgrip, the explorer is updated as well. If the structure was changed in another program, click the explorer and press {reload} to refresh it. To refresh a single schema, right-click it and select **Refresh**.
+
+If **names only** is displayed next to a schema, its columns are loaded table by table. To load all of them, right-click the schema and select **Load All Columns**.

@@ -1530,16 +1530,26 @@ impl Session {
         let loaded = schemas.iter().filter(|row| catalog::flag(row, 1));
         let names: Vec<String> = loaded.map(|row| text(row, 0)).collect();
         let queries = CatalogQueries::new(&scope, &names);
+        let default = self.rows(&queries.default_schema).await?;
+        let default = default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty());
 
         let mut assembler = Assembler::default();
         assembler.schemas(&schemas);
         let tables = self.rows(&queries.tables).await?;
         assembler.tables(&tables);
-        let columns = match self.rows(&queries.columns).await {
+        let counts = assembler.counts();
+        let full = wanted.in_full(&counts, default.as_deref(), crate::Depth::limit(self.engine));
+        let of_full = Wanted { only: Some(full.clone()), ..wanted.clone() };
+        let large = match full.len() == counts.len() {
+            true => &queries,
+            // The rest comes when somebody needs it.
+            false => &CatalogQueries::new(&Scope { wanted: &of_full, ..scope }, &Vec::from_iter(full.clone())),
+        };
+        let columns = match self.rows_unless(full.is_empty(), &large.columns).await {
             // One view of a table that is gone is enough for this. The others are still fine.
             Err(_) if self.engine == Engine::Sqlite => {
                 let mut columns = Vec::new();
-                for table in &tables {
+                for table in tables.iter().filter(|table| full.contains(&text(table, 0))) {
                     let query = catalog::sqlite_columns(&text(table, 0), &text(table, 1));
                     columns.extend(self.rows(&query).await.unwrap_or_default());
                 }
@@ -1559,12 +1569,13 @@ impl Session {
         } else if self.engine == Engine::SqlServer {
             assembler.masks(&self.mssql_masks().await);
         }
-        assembler.indexes(&self.rows(&queries.indexes).await?);
+        assembler.brief_outside(&full);
+        assembler.indexes(&self.rows_unless(full.is_empty(), &large.indexes).await?);
         assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);
         if self.engine == Engine::Sqlite {
             assembler.spell_targets();
         }
-        if let Some(routines) = &queries.routines {
+        if let Some(routines) = queries.routines.as_ref().filter(|_| wanted.tables.is_none()) {
             assembler.routines(&self.rows(routines).await?);
         }
         for query in others::queries(&scope, &names, is_mariadb) {
@@ -1578,14 +1589,16 @@ impl Session {
             Some(databases) => self.rows(databases).await?,
             None => Vec::new(),
         };
-        let default = self.rows(&queries.default_schema).await?;
-        let default = default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty());
         Ok(Catalog { is_mariadb, ..assembler.finish(default, &databases)? })
     }
 
     pub(crate) async fn is_mariadb(&mut self) -> Result<bool> {
         let rows = self.rows("SELECT VERSION() LIKE '%MariaDB%'").await?;
         Ok(rows.first().is_some_and(|row| text(row, 0) == "1"))
+    }
+
+    async fn rows_unless(&mut self, is_needless: bool, sql: &str) -> Result<Vec<Vec<Value>>> {
+        if is_needless { Ok(Vec::new()) } else { self.rows(sql).await }
     }
 
     pub(crate) async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {

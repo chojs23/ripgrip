@@ -427,6 +427,9 @@ fn fits(rows: &RowsBefore, table: &Table) -> Result<(), String> {
     if table.kind.is_view() {
         return Err(format!("{} is a view", table.name));
     }
+    if table.is_brief {
+        return Err("the structure of the data source is not loaded yet".into());
+    }
     let mut key = table.columns.iter().filter(|column| column.primary_key).peekable();
     if key.peek().is_none() {
         return Err(format!("{} has no primary key", table.name));

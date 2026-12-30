@@ -43,6 +43,7 @@ La page Options vous permet de configurer les réglages suivants pour chaque sou
 | **Transactions** | Détermine si chaque instruction est validée automatiquement ou si vous validez manuellement |
 | **Niveau d’isolation** | Le niveau d’isolation des nouvelles sessions |
 | **Délai de connexion** | Durée d’attente lorsqu’un serveur ne répond pas |
+| **Structure** | Détermine quand les colonnes et les index sont chargés. Avec **Noms d’abord**, ils sont chargés à l’utilisation d’une table. Avec **Automatique**, c’est le cas des bases de données de plus de 5 000 tables ou de 500 collections MongoDB |
 | **Limite de temps** | Les requêtes qui dépassent cette durée sont arrêtées. La limite ne s’applique ni aux exports ni aux imports |
 | **Maintenir la connexion** | Envoie une requête à intervalles réguliers pour que les pare-feu ne ferment pas la connexion |
 | **Déconnexion auto** | Ferme les connexions restées inutilisées pendant cette durée |

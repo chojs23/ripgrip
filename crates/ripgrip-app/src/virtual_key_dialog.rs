@@ -46,6 +46,7 @@ pub struct KeyForm {
     target: Field,
     target_columns: Field,
     _typed: [Subscription; 3],
+    _workspace_changed: Subscription,
 }
 
 impl KeyForm {
@@ -70,7 +71,19 @@ impl KeyForm {
                     }
                 })
             });
-            Self { workspace: workspace.clone(), source, table, columns, target, target_columns, _typed: typed }
+            // The columns of the other table can arrive after its name.
+            let changed =
+                cx.observe_in(workspace, window, |dialog: &mut Self, _, window, cx| dialog.fill_in(window, cx));
+            Self {
+                workspace: workspace.clone(),
+                source,
+                table,
+                columns,
+                target,
+                target_columns,
+                _typed: typed,
+                _workspace_changed: changed,
+            }
         });
         let first = dialog.update(cx, |dialog, cx| {
             let columns = if columns.is_empty() { dialog.likely_column(cx) } else { columns.join(", ") };
@@ -131,6 +144,9 @@ impl KeyForm {
             _ => None,
         };
         self.target.offer(target.unwrap_or_default(), window, cx);
+        if let Some((schema, table)) = self.found(cx) {
+            let _ = self.workspace.read(cx).table(self.source, &schema.name, &table.name);
+        }
         let keys = self.found(cx).map(|(_, table)| {
             let keys = table.columns.iter().filter(|column| column.primary_key);
             keys.map(|column| column.name.as_str()).collect::<Vec<_>>().join(", ")

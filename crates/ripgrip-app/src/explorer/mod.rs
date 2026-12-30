@@ -400,7 +400,12 @@ impl Explorer {
     }
 
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.selection.only(self.nodes[index].id);
+        let node = &self.nodes[index];
+        self.selection.only(node.id);
+        if let Target::Object(DbObject { schema, name, kind: ObjectKind::Table(_) }) = &node.target {
+            // Its menu writes statements with the columns.
+            let _ = self.workspace.read(cx).table(node.source, schema, name);
+        }
         self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         cx.notify();
     }

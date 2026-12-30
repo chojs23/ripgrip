@@ -12,7 +12,7 @@ use std::{
 
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, ScrollStrategy,
-    SharedString, Subscription, UniformListScrollHandle, Window,
+    SharedString, Subscription, Task, UniformListScrollHandle, Window,
     assets::IconName,
     component::{
         Disableable as _, Icon, Sizable as _, Size,
@@ -49,7 +49,7 @@ use crate::{
         choice, error_bar, long_menu, opens_menu, small_text, spinner, spoken, text_button, text_field, toggle_button,
         toolbar,
     },
-    workspace::Workspace,
+    workspace::{TableName, Workspace},
 };
 
 const KINDS: [Match; 5] = [Match::Contains, Match::Is, Match::StartsWith, Match::EndsWith, Match::Pattern];
@@ -116,6 +116,8 @@ pub struct DataSearchTab {
     /// What the searches have done so far.
     pub journal: Option<Entity<Journal>>,
     task: Option<Entity<LongTask>>,
+    /// For the columns of the tables.
+    waiting: Option<Task<()>>,
     stop: Arc<AtomicBool>,
     error: Option<String>,
     scroll: UniformListScrollHandle,
@@ -187,6 +189,7 @@ impl DataSearchTab {
             session: None,
             journal: None,
             task: None,
+            waiting: None,
             stop: Arc::default(),
             error: None,
             scroll: UniformListScrollHandle::new(),
@@ -238,7 +241,7 @@ impl DataSearchTab {
 
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.field.read(cx).value().to_string();
-        if self.task.is_some() || text.is_empty() {
+        if self.task.is_some() || self.waiting.is_some() || text.is_empty() {
             return;
         }
         let search = DataSearch { text, ..self.options.clone() };
@@ -250,6 +253,10 @@ impl DataSearchTab {
         let (scope, engine) = (self.whole_scope(workspace), self.source.engine);
         let tables = catalog.schemas.iter().flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
         let tables: Vec<_> = tables.filter(|(schema, table)| scope.has(&schema.name, table)).collect();
+        if tables.iter().any(|(_, table)| table.is_brief) {
+            let missing = workspace.brief_tables(self.source.id, |schema, table| scope.has(&schema.name, table));
+            return self.find_later(missing, window, cx);
+        }
         self.total = tables.len();
         let mut statements = Vec::new();
         self.tables.clear();
@@ -275,6 +282,27 @@ impl DataSearchTab {
         };
         let title = format!("{} [{}]", self.title(), self.source.title());
         self.task = Some(LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx));
+        cx.notify();
+    }
+
+    /// Only the columns tell which tables can have the text.
+    fn find_later(&mut self, tables: BTreeSet<TableName>, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.source.id;
+        let waiting = self.workspace.update(cx, |workspace, cx| workspace.wait_for_tables(id, tables, cx));
+        let Some(waiting) = waiting else { return };
+        self.error = None;
+        self.waiting = Some(cx.spawn_in(window, async move |tab, cx| {
+            let answer = waiting.await;
+            let _ = tab.update_in(cx, |tab, window, cx| {
+                tab.waiting = None;
+                match answer {
+                    Ok(Ok(())) => tab.find(window, cx),
+                    Ok(Err(error)) => tab.error = Some(error.message),
+                    Err(_) => {}
+                }
+                cx.notify();
+            });
+        }));
         cx.notify();
     }
 
@@ -534,7 +562,7 @@ impl DataSearchTab {
         let has_more = hits.iter().any(|rows| rows.has_more);
         let all = counted(self.total, "table");
         match hits.len() {
-            0 if self.task.is_some() => tr!("Searching…").into(),
+            0 if self.task.is_some() || self.waiting.is_some() => tr!("Searching…").into(),
             0 => tr!("Nothing found in {tables}", tables = all),
             count if has_more => {
                 tr!("At least {rows} in {count} of {tables}", rows = counted(rows, "row"), count, tables = all)

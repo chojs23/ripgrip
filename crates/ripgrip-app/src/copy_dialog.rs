@@ -188,6 +188,9 @@ impl CopyForm {
         if existing.is_some_and(|existing| existing.kind.is_view()) {
             return Err(tr!("{name} is a view", name).into());
         }
+        if existing.is_some_and(|existing| existing.is_brief) {
+            return Err(tr!("Reading the structure of {source}…", source = target.title()).into());
+        }
         let to = EditTarget { engine: target.engine, schema, table: name };
         let from = (!self.source.is_same_database(&target)).then(|| Box::new(self.source.clone()));
         let engine = self.source.engine;

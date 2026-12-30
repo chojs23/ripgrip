@@ -14,7 +14,7 @@ use crate::{
     language::{number_signs, tenths},
     place::{Place, TablePlace},
     tasks::Origin,
-    workspace::Part,
+    workspace::{Part, TableName},
 };
 
 /// Something that only the user knows, and not the database.
@@ -349,6 +349,11 @@ pub enum Action {
     ShowRoles(Uuid),
     /// Asks which databases or schemas the explorer shows.
     ChooseShown(Uuid, Part),
+    /// Loads the columns of all tables of a large schema.
+    LoadWholeSchema {
+        source: Uuid,
+        schema: String,
+    },
     HideSchema {
         source: Uuid,
         schema: String,
@@ -406,6 +411,21 @@ pub struct Status {
 
 impl Action {
     /// What the user has to answer before the next try to connect.
+    /// The table whose columns this has to know from the start.
+    pub fn table(&self) -> Option<(Uuid, TableName)> {
+        let (source, schema, table) = match self {
+            Self::EditTable { source, schema, table: Some(table) } => (source, schema, table),
+            Self::AddVirtualKey { source, table, .. }
+            | Self::EditVirtualColumn { source, table, .. }
+            | Self::CompareRows { source, table }
+            | Self::CopyTable { source, table, .. }
+            | Self::Import { source, table }
+            | Self::GenerateData { source, table } => (source, &table.schema, &table.name),
+            _ => return None,
+        };
+        Some((*source, (schema.clone(), table.clone())))
+    }
+
     pub fn question(source: Uuid, error: &DbError) -> Option<Self> {
         let about_key = error.unknown_key().map(|fingerprint| Self::AskAboutKey {
             source,

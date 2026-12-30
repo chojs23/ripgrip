@@ -34,6 +34,7 @@ fn catalog(engine: Engine) -> Catalog {
         foreign_keys: Vec::new(),
         checks: Vec::new(),
         virtual_keys: Vec::new(),
+        is_brief: false,
     };
     let schema = Schema { name: "shop".into(), tables: vec![table], ..Schema::default() };
     Catalog { schemas: vec![schema], default_schema: Some("shop".into()), ..Catalog::default() }

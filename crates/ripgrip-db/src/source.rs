@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Canceller, ColumnInfo, DbError, ErrorKind, MongoLogin, MongoOptions, MssqlOptions, OnChange, Result, Ssh,
+    Canceller, ColumnInfo, DbError, Depth, ErrorKind, MongoLogin, MongoOptions, MssqlOptions, OnChange, Result, Ssh,
     mongo_options::is_default, source_url::host_and_port,
 };
 
@@ -412,6 +412,8 @@ pub struct DataSource {
     pub isolation: Option<Isolation>,
     #[serde(default, skip_serializing_if = "Times::is_default")]
     pub times: Times,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub depth: Depth,
     #[serde(default)]
     pub color: Option<SourceColor>,
     /// What the user wants to remember about it.
@@ -508,6 +510,7 @@ impl DataSource {
             manual_commit: false,
             isolation: None,
             times: Times::default(),
+            depth: Depth::default(),
             color: None,
             comment: String::new(),
             save_password: true,
@@ -601,6 +604,7 @@ impl DataSource {
             asks_before_changes: false,
             manual_commit: false,
             times: Times::default(),
+            depth: Depth::default(),
             save_password: false,
             ..source.clone()
         };

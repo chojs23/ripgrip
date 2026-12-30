@@ -115,6 +115,16 @@ impl CheckupTab {
         if self.checked.as_ref().is_some_and(|checked| Arc::ptr_eq(checked, &catalog)) {
             return;
         }
+        let workspace = self.workspace.read(cx);
+        let brief = workspace.brief_tables(self.source.id, |_, _| true);
+        let error = brief.iter().find_map(|(schema, table)| workspace.missing_details(self.source.id, schema, table));
+        if let Some(error) = error {
+            self.error = Some(error.to_owned());
+            return cx.notify();
+        }
+        if !brief.is_empty() {
+            return workspace.look_closer(self.source.id, brief);
+        }
         (self.busy, self.error) = (true, None);
         self.checked = Some(catalog.clone());
         self.session.send(Command::CheckUp(catalog));

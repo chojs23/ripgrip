@@ -43,6 +43,7 @@ On the Options page, you can configure the following settings for each data sour
 | **Transactions** | Specifies whether each statement is committed automatically or you commit manually |
 | **Isolation Level** | The isolation level for new sessions |
 | **Connect timeout** | The time to wait for a server that does not respond |
+| **Structure** | Specifies when columns and indexes are loaded. With **Names first**, they are loaded when a table is used. **Automatic** does this for databases with more than 5,000 tables or 500 MongoDB collections |
 | **Time limit** | Queries that take longer are stopped. The limit does not apply to exports and imports |
 | **Keep alive** | Sends a query at regular intervals so that firewalls do not close the connection |
 | **Auto-disconnect** | Closes connections that have not been used for this time |

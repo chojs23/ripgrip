@@ -264,7 +264,8 @@ impl TableTab {
     fn workspace_changed(&mut self, workspace: &Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = workspace.read(cx);
         let mut has_new_columns = false;
-        if let Some(table) = workspace.table(self.source.id, &self.schema, &self.table).filter(|t| **t != self.info) {
+        let known = workspace.table(self.source.id, &self.schema, &self.table).filter(|table| !table.is_brief);
+        if let Some(table) = known.filter(|table| **table != self.info) {
             has_new_columns = table.columns != self.info.columns;
             self.info = table.clone();
         }

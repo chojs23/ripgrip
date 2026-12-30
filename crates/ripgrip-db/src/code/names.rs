@@ -582,7 +582,7 @@ impl<'a> Names<'a> {
                     }
                 }
                 (Origin::Table(_), _) => {
-                    let (schema, table) = self.table(own)?;
+                    let (schema, table) = self.table(own).filter(|(_, table)| !table.is_brief)?;
                     let thing = |column: &ColumnInfo| Thing::Column {
                         schema: Some(lower(&schema.name)),
                         table: lower(&table.name),

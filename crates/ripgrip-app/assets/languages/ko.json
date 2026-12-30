@@ -1741,7 +1741,14 @@
     "Manage Columns…": "컬럼 관리…",
     "All Columns": "모든 컬럼",
     "Copy Names and Types": "이름과 타입 복사",
-    "To the Top": "맨 위로"
+    "To the Top": "맨 위로",
+    "names only": "이름만",
+    "Load All Columns": "모든 컬럼 불러오기",
+    "Automatic": "자동",
+    "Names first": "이름 먼저",
+    "Everything": "전체",
+    "Automatic: with more than {many}, columns are loaded when a table is used": "자동: {many}가 넘으면 컬럼은 테이블을 사용할 때 불러옵니다",
+    "{count} collection": "컬렉션 {count}개"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

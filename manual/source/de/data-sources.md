@@ -43,6 +43,7 @@ Auf der Seite „Optionen“ können Sie für jede Datenquelle die folgenden Ein
 | **Transaktionen** | Legt fest, ob jede Anweisung automatisch committet wird oder ob Sie selbst committen |
 | **Isolationsstufe** | Die Isolationsstufe für neue Sitzungen |
 | **Zeitlimit für Verbindung** | Wartezeit bei einem Server, der nicht antwortet |
+| **Struktur** | Legt fest, wann Spalten und Indizes geladen werden. Bei **Zuerst nur Namen** werden sie geladen, wenn eine Tabelle verwendet wird. Bei **Automatisch** gilt das für Datenbanken mit mehr als 5.000 Tabellen oder 500 MongoDB-Collections |
 | **Zeitlimit** | Abfragen, die länger dauern, werden gestoppt. Das Zeitlimit gilt nicht für Exporte und Importe |
 | **Verbindung halten** | Sendet in regelmäßigen Abständen eine Abfrage, damit Firewalls die Verbindung nicht trennen |
 | **Automatisch trennen** | Trennt Verbindungen, die für die angegebene Zeit nicht verwendet wurden |

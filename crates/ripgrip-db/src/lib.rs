@@ -138,8 +138,8 @@ mod words;
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
 pub use catalog::{
-    Catalog, Check, ColumnInfo, Deferral, ForeignKey, Index, IndexDetails, KeyRules, OnChange, Routine, RoutineKind,
-    Schema, Table, TableKind, Wanted,
+    Catalog, Check, ColumnInfo, Deferral, Depth, ForeignKey, Index, IndexDetails, KeyRules, OnChange, Routine,
+    RoutineKind, Schema, Table, TableKind, Wanted,
 };
 pub use csv_style::CsvStyle;
 pub use ddl::{DbObject, ObjectKind, as_script};

@@ -21,7 +21,12 @@ use ripgrip_db::{
     source_folders::{self, Line, Moved, Place},
     undo::Keeper,
 };
+use tokio::sync::mpsc;
 use uuid::Uuid;
+
+mod details;
+
+pub use details::TableName;
 
 use crate::{
     action::Action,
@@ -45,6 +50,9 @@ pub struct Workspace {
     mariadb: BTreeSet<Uuid>,
     files: FileSources,
     views: RefCell<Views>,
+    /// See [`Self::look_closer`].
+    looks: mpsc::UnboundedSender<(Uuid, BTreeSet<TableName>)>,
+    looks_to_follow: Option<mpsc::UnboundedReceiver<(Uuid, BTreeSet<TableName>)>>,
 }
 
 /// Structures with another default schema, each behind the one that it was made from.
@@ -67,6 +75,9 @@ pub struct SourceState {
     loading_only: Option<BTreeSet<String>>,
     /// What somebody works with, so it is loaded even if the explorer hides it.
     needed: BTreeSet<String>,
+    /// The large schemas that the user wants with everything.
+    whole: BTreeSet<String>,
+    details: details::Details,
     /// How the SQL files were when they were read.
     stamp: Stamp,
 }
@@ -114,6 +125,7 @@ impl Workspace {
             FileSources::default()
         });
         errors.extend(store.forget_old_changes().err());
+        let (looks, looks_to_follow) = mpsc::unbounded_channel();
         let mut workspace = Self {
             store,
             backend,
@@ -124,6 +136,8 @@ impl Workspace {
             mariadb,
             files,
             views: RefCell::default(),
+            looks,
+            looks_to_follow: Some(looks_to_follow),
         };
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
             errors.extend(workspace.load_consoles(id).err());
@@ -411,8 +425,14 @@ impl Workspace {
         saved
     }
 
+    /// If only its name is known, the rest is there soon after this.
     pub fn table(&self, source: Uuid, schema: &str, table: &str) -> Option<&Table> {
-        self.catalog(source)?.schemas.iter().find(|s| s.name == schema)?.tables.iter().find(|t| t.name == table)
+        let schema = self.catalog(source)?.schemas.iter().find(|s| s.name == schema)?;
+        let table = schema.tables.iter().find(|t| t.name == table)?;
+        if table.is_brief {
+            self.look_closer(source, BTreeSet::from([(schema.name.clone(), table.name.clone())]));
+        }
+        Some(table)
     }
 
     /// Changes the foreign keys of a table that only the user knows. Every panel then follows, as if the database had
@@ -523,7 +543,7 @@ impl Workspace {
     pub fn connects_anew(&self, changed: &DataSource) -> bool {
         let is_used = |state: &SourceState| state.catalog.is_some() || state.error.is_some() || state.is_loading();
         let old = self.source(changed.id).filter(|_| self.state(changed.id).is_some_and(is_used));
-        old.is_some_and(|old| !old.connects_like(changed))
+        old.is_some_and(|old| !old.connects_like(changed) || old.depth != changed.depth)
     }
 
     /// Adds the source, or replaces the one with the same id.
@@ -533,12 +553,19 @@ impl Workspace {
         let had = |secret: &Secret| old.as_ref().is_some_and(|old| takes(old, *secret));
         let unused: Vec<Secret> =
             Secret::ALL.into_iter().filter(|secret| had(secret) && !takes(&source, *secret)).collect();
+        let loads_less = old.as_ref().is_some_and(|old| old.depth != source.depth);
         match old {
             Some(old) => *old = source.clone(),
             None => self.sources.push(source.clone()),
         }
         for database in self.states.entry(source.id).or_default().databases.iter_mut() {
             *database = source.for_database(&database.database);
+        }
+        if loads_less {
+            // Otherwise, a refresh keeps the columns that are there.
+            for id in self.with_databases(source.id).map(|source| source.id).collect::<Vec<_>>() {
+                self.states.entry(id).and_modify(|state| state.catalog = None);
+            }
         }
         self.sources_changed();
         cx.notify();
@@ -679,8 +706,9 @@ impl Workspace {
         self.store.save_sources(&self.sources).and(self.store.save_source_folders(&self.folders))
     }
 
-    /// Shows which data sources are connected.
-    pub fn follow_connections(&self, cx: &mut Context<Self>) {
+    /// Shows which data sources are connected, and loads what somebody looks at.
+    pub fn follow_connections(&mut self, cx: &mut Context<Self>) {
+        self.follow_looks(cx);
         let mut connections = self.backend.connections();
         cx.spawn(
             async move |workspace, cx| {
@@ -737,7 +765,8 @@ impl Workspace {
             hidden.retain(|name| !state.needed.contains(name));
         }
         let (backend, own) = (self.backend.clone(), source.clone());
-        let wanted = Wanted { more, hidden, only: only.clone() };
+        let full = self.states.get(&id).map(|state| state.whole.clone()).unwrap_or_default();
+        let wanted = Wanted { more, hidden, only: only.clone(), depth: source.depth, full, ..Wanted::default() };
         let row_colors = self.store.notes_of(source).unwrap_or_default();
         let virtual_columns = self.store.notes_of(source).unwrap_or_default();
         let virtual_views = self.store.notes_of(source).unwrap_or_default();
@@ -750,6 +779,7 @@ impl Workspace {
         let task = LongTask::start(title, Origin::App, stop, cx);
         let state = self.states.entry(id).or_default();
         (state.error, state.row_colors, state.loading_only) = (None, row_colors, only);
+        state.details.forget_errors();
         (state.virtual_columns, state.virtual_views) = (virtual_columns, virtual_views);
         let loading = cx.spawn(async move |workspace, cx| {
             if own.is_written() {
@@ -812,7 +842,8 @@ impl Workspace {
             LongTask::end(&task, result.as_ref().err().map(|error| error.message.as_str()), cx);
         }
         match result {
-            Ok(catalog) => {
+            Ok(mut catalog) => {
+                let again = state.catalog.as_ref().map(|known| catalog.keep_details(known)).unwrap_or_default();
                 if let Some(source) = self.sources.iter().find(|s| s.id == id) {
                     let others = catalog.databases.iter().skip(1);
                     state.databases = others.map(|name| source.for_database(name)).collect();
@@ -826,6 +857,7 @@ impl Workspace {
                     log::warn!("mariadb.json: {}", error.message);
                 }
                 self.sources_changed();
+                self.load_tables(id, again, cx);
                 if let Some(default) = default {
                     self.need_schema(id, &default, cx);
                 }

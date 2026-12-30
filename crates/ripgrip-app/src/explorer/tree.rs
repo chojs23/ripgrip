@@ -2,7 +2,7 @@
 
 use std::{
     borrow::Cow,
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     rc::Rc,
 };
@@ -10,7 +10,7 @@ use std::{
 use gpui_kit::{Hsla, SharedString, assets::IconName, component::Icon};
 use ripgrip_db::{
     ColumnInfo, Console, DataSource, DbObject, Engine, ExplorerLook, ForeignKey, Index, ObjectKind, Other, OtherKind,
-    RoutineKind, Schema, Table, TableKind, VirtualColumn,
+    RoutineKind, Schema, Table, TableKind,
     change::{Item, PartKind},
     find::fuzzy,
     source_folders::{self, Entry, Line, folder_name},
@@ -119,6 +119,8 @@ pub(super) struct Node {
     pub(super) detail: String,
     /// How much of it the tree shows, if the user can choose that.
     pub(super) shown: Option<Shown>,
+    /// A schema with tables of which only the names are known.
+    pub(super) is_brief: bool,
     /// `None` for a leaf.
     pub(super) open: Option<bool>,
     /// Nil for a folder of data sources.
@@ -257,6 +259,7 @@ impl Tree<'_> {
             label: label.to_owned().into(),
             detail: String::new(),
             shown: None,
+            is_brief: false,
             open: None,
             source: self.source,
             schema: self.schema.clone(),
@@ -494,7 +497,11 @@ impl Tree<'_> {
         let id = NodeId::schema(self.source, &schema.name);
         let line = |tree: &mut Self| {
             let (tint, target) = (tree.colors.warning, Target::Schema(schema.name.clone()));
-            tree.push(id, depth, IconName::Layers, tint, &schema.name, target);
+            let node = tree.push(id, depth, IconName::Layers, tint, &schema.name, target);
+            node.is_brief = schema.tables.iter().any(|table| table.is_brief);
+            if node.is_brief {
+                node.detail = tr!("names only").into();
+            }
         };
         self.schema = Some(schema.name.clone().into());
         self.branch(id, &schema.name, line, |tree| tree.inside_schema(id, depth, schema, workspace));
@@ -515,8 +522,7 @@ impl Tree<'_> {
             let count = group.len() + virtual_views.len();
             if let Some((folder, depth)) = self.folder(id, depth + 1, kind, count, target) {
                 for table in group {
-                    let columns = workspace.virtual_columns(self.source, &schema.name, &table.name);
-                    self.table(folder, depth, schema, table, columns);
+                    self.table(folder, depth, schema, table, workspace);
                 }
                 for name in virtual_views {
                     let view = VirtualObject::View { schema: schema.name.clone(), name: name.clone() };
@@ -560,14 +566,9 @@ impl Tree<'_> {
         }
     }
 
-    fn table(
-        &mut self,
-        folder: NodeId,
-        depth: usize,
-        schema: &Schema,
-        table: &Table,
-        virtual_columns: &[VirtualColumn],
-    ) {
+    fn table(&mut self, folder: NodeId, depth: usize, schema: &Schema, table: &Table, workspace: &Workspace) {
+        let source = self.source;
+        let virtual_columns = workspace.virtual_columns(source, &schema.name, &table.name);
         let (colors, look) = (self.colors.clone(), self.look);
         let id = folder.with(&table.name);
         // Inside a table everything stays visible.
@@ -580,7 +581,13 @@ impl Tree<'_> {
         let node = self.push(id, depth, icon, tint, &table.name, Target::Object(object.clone()));
         node.open = Some(open);
         node.detail = table.comment.clone().filter(|_| look.comments).unwrap_or_default();
-        if !open {
+        if open && table.is_brief {
+            let name = (schema.name.clone(), table.name.clone());
+            let error = workspace.missing_details(source, &schema.name, &table.name);
+            node.detail = error.map_or(tr!("loading…").into(), |error| error.replace('\n', " "));
+            workspace.look_closer(source, BTreeSet::from([name]));
+        }
+        if !open || table.is_brief {
             self.filter = filter;
             return;
         }

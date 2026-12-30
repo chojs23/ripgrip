@@ -20,7 +20,8 @@ const PLACES: &str = "generate_series(1, 32) s (place)";
 const IDENTITY: &str = r#"'^("identity"|default_identity)'"#;
 
 pub(crate) fn catalog(scope: &Scope<'_>) -> CatalogQueries {
-    let visible = scope.visible(OWN, "n.nspname");
+    let in_schema = scope.visible(OWN, "n.nspname");
+    let visible = scope.of_tables(&in_schema, "c.relname");
     CatalogQueries {
         schemas: scope.schemas(OWN, "n.nspname", POSTGRES_SCHEMAS),
         default_schema: "SELECT current_schema()".into(),
@@ -81,7 +82,7 @@ pub(crate) fn catalog(scope: &Scope<'_>) -> CatalogQueries {
         routines: Some(format!(
             "SELECT n.nspname, p.proname, oidvectortypes(p.proargtypes), CASE WHEN p.prokind = 'p' THEN 1 ELSE 0 END
              FROM pg_proc_info p JOIN pg_namespace n ON n.oid = p.pronamespace
-             WHERE {visible} ORDER BY 1, 2, 3"
+             WHERE {in_schema} ORDER BY 1, 2, 3"
         )),
         databases: Some(
             "SELECT datname FROM pg_database

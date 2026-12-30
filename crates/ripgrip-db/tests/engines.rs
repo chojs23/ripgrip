@@ -13,7 +13,7 @@ use std::{
 
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Completing, Console, Credentials, CsvStyle, DataSource, DbError,
-    DbObject, Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak,
+    DbObject, Deferral, Depth, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak,
     ObjectKind, OnChange, OtherKind, Outcome, Qualify, Reader, ResultSet, Routine, RoutineKind, Session, Settings,
     ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind,
     VirtualColumn, VirtualKeys, Wanted, Window,
@@ -268,6 +268,30 @@ async fn introspects_the_structure(server: Server) {
     let completion =
         complete::complete(Some(&catalog), complete::Wishes::default(), engine, text, text.find(" FROM").unwrap());
     assert_eq!(completion.candidates[0].label, "customer_id");
+}
+
+async fn loads_the_details_of_a_table_when_they_are_needed(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    let of_schema = Wanted::only(&fixture.schema);
+    let full = session.introspect_with(&of_schema).await.unwrap();
+    let names = Wanted { depth: Depth::Names, ..of_schema.clone() };
+    let mut catalog = session.introspect_with(&names).await.unwrap();
+    let (_, orders) = catalog.table(None, "orders").unwrap();
+    assert!(orders.is_brief && orders.columns.is_empty() && orders.foreign_keys[0].target_table == "customers");
+
+    let table = |name: &str| (fixture.schema.clone(), name.to_owned());
+    let mut load = async |wanted: BTreeSet<(String, String)>| {
+        let tables = wanted.iter().map(|(_, name)| name.clone()).collect();
+        let found = session.introspect_with(&Wanted { tables: Some(tables), ..of_schema.clone() }).await.unwrap();
+        catalog.replace_tables(&wanted, found);
+        catalog.clone()
+    };
+    let some = load(BTreeSet::from([table("orders")])).await;
+    assert_eq!(some.table(None, "orders").unwrap().1, full.table(None, "orders").unwrap().1);
+    assert!(some.table(None, "customers").unwrap().1.is_brief);
+    let all = full.schema(&fixture.schema).unwrap().tables.iter().map(|own| table(&own.name)).collect();
+    assert_eq!(load(all).await.schemas, full.schemas);
 }
 
 async fn loads_the_schemas_of_the_server_for_who_asks(server: Server) {
@@ -4253,6 +4277,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
 
 for_each_engine!(
     introspects_the_structure,
+    loads_the_details_of_a_table_when_they_are_needed,
     loads_the_schemas_of_the_server_for_who_asks,
     completes_names_that_are_words_of_the_language,
     runs_the_short_names_that_come_with_a_table,

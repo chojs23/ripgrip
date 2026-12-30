@@ -1741,7 +1741,14 @@
     "Manage Columns…": "管理列…",
     "All Columns": "所有列",
     "Copy Names and Types": "复制名称和类型",
-    "To the Top": "移到顶部"
+    "To the Top": "移到顶部",
+    "names only": "仅名称",
+    "Load All Columns": "加载所有列",
+    "Automatic": "自动",
+    "Names first": "先加载名称",
+    "Everything": "全部",
+    "Automatic: with more than {many}, columns are loaded when a table is used": "自动：超过 {many}时，使用表时才加载列",
+    "{count} collection": "{count} 个集合"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

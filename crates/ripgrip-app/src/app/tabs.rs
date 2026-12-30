@@ -190,7 +190,8 @@ impl MainWindow {
                 Tab::Csv(self.follow(tab, window, cx))
             }
             TabContent::Table { schema, table, filter, order } => {
-                let Some(info) = workspace.read(cx).table(source.id, schema, table).cloned() else {
+                let known = workspace.read(cx).table(source.id, schema, table).filter(|table| !table.is_brief);
+                let Some(info) = known.cloned() else {
                     self.find_table(&source, schema, table, cx)?;
                     let waiting = cx.new(|cx| WaitingTab::new(source, saved.clone(), &self.workspace, cx));
                     cx.subscribe_in(&waiting, window, Self::try_again).detach();
@@ -287,6 +288,11 @@ impl MainWindow {
         }
         if let Some(error) = state.and_then(|state| state.error.clone()) {
             return Err(DbError::query(error));
+        }
+        if self.workspace.read(cx).table(source.id, schema, table).is_some() {
+            // Only its name is there so far.
+            let error = self.workspace.read(cx).missing_details(source.id, schema, table);
+            return error.map_or(Ok(()), |error| Err(DbError::query(error)));
         }
         if state.is_some_and(|state| state.catalog.is_some()) {
             let table = format!("{schema}.{table}");

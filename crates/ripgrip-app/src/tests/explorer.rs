@@ -1,7 +1,7 @@
 //! The tree of the explorer, and what can be done with several of its lines.
 
 use gpui_kit::{InputEvent as _, Modifiers, MouseDownEvent, MouseUpEvent, base::test_support::texts};
-use ripgrip_db::{Credentials, Session, Tunnels, Window as Rows};
+use ripgrip_db::{Credentials, Depth, Session, Tunnels, Window as Rows};
 
 use super::*;
 
@@ -745,4 +745,40 @@ fn a_schema_is_refreshed_alone() {
     assert!(!items.iter().any(|item| item.label() == Some("tables")));
     app.key("secondary-r");
     app.until_role(Role::TreeItem, "tables");
+}
+
+#[test]
+fn a_table_gets_its_columns_when_somebody_needs_them() {
+    let folder = Driver::folder_with(&[(
+        "shop",
+        "CREATE TABLE customers (id INTEGER PRIMARY KEY, city TEXT);
+         CREATE TABLE orders (id INTEGER PRIMARY KEY, placed TEXT);
+         INSERT INTO customers VALUES (1, 'Seoul')",
+    )]);
+    let store = Store::new(folder.path());
+    let mut sources = store.load_sources().unwrap();
+    sources[0].depth = Depth::Names;
+    store.save_sources(&sources).unwrap();
+    let mut app = Driver::start(folder);
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.screenshot("names only");
+
+    app.click_role(Role::TreeItem, "orders");
+    app.key("right");
+    app.open_tree_item("columns");
+    app.until_role(Role::TreeItem, "placed");
+
+    // Its name in a query is enough.
+    app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
+    app.until_role(Role::MultilineTextInput, "SQL");
+    app.type_text("SELECT  FROM customers");
+    (0.." FROM customers".len()).for_each(|_| app.key("left"));
+    app.type_text("cit");
+    app.until_label("city");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT city FROM customers");
+
+    app.open_tree_item("customers");
+    assert_eq!(app.copy_cell("city", 0), "Seoul");
 }

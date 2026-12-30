@@ -415,16 +415,11 @@ fn table(name: &str, found: &TableDescription) -> Table {
     let global = found.global_secondary_indexes().iter();
     let local = found.local_secondary_indexes().iter();
     Table {
-        name: name.to_owned(),
-        kind: TableKind::Table,
-        comment: None,
         columns,
         indexes: global
             .map(|found| index(found.index_name(), found.key_schema(), found.projection()))
             .chain(local.map(|found| index(found.index_name(), found.key_schema(), found.projection())))
             .collect(),
-        foreign_keys: Vec::new(),
-        checks: Vec::new(),
-        virtual_keys: Vec::new(),
+        ..Table::new(name, TableKind::Table)
     }
 }

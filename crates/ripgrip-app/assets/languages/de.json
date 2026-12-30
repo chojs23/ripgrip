@@ -1741,7 +1741,14 @@
     "Manage Columns…": "Spalten verwalten…",
     "All Columns": "Alle Spalten",
     "Copy Names and Types": "Namen und Typen kopieren",
-    "To the Top": "Ganz nach oben"
+    "To the Top": "Ganz nach oben",
+    "names only": "nur Namen",
+    "Load All Columns": "Alle Spalten laden",
+    "Automatic": "Automatisch",
+    "Names first": "Zuerst nur Namen",
+    "Everything": "Alles",
+    "Automatic: with more than {many}, columns are loaded when a table is used": "Automatisch: Bei mehr als {many} werden Spalten erst geladen, wenn eine Tabelle verwendet wird",
+    "{count} collection": "{count} Collection | {count} Collections"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

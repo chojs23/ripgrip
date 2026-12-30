@@ -171,7 +171,8 @@ impl RoutineChecker<'_> {
             let Some((schema, table)) = table.filter(|(_, table)| !changed.contains(&table.to_lowercase())) else {
                 continue;
             };
-            let Some((_, table)) = catalog.table(schema.as_deref(), table) else { continue };
+            let known = catalog.table(schema.as_deref(), table).filter(|(_, table)| !table.is_brief);
+            let Some((_, table)) = known else { continue };
             let name = unquote(&self.text[place.clone()]);
             if table.columns.iter().all(|column| !column.name.eq_ignore_ascii_case(&name)) {
                 let fixes = similar(place, &name, table.columns.iter().map(|column| column.name.as_str()));

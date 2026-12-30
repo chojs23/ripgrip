@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Catalog, Engine, Settings,
-    code::{Check, Problem, check},
+    code::{Check, Problem, brief_tables, check},
 };
 use ripgrip_sql::ParameterStyles;
 
@@ -131,8 +131,13 @@ impl SqlEditor {
         self.problems.catalog = self.language.catalog(cx);
         let (catalog, text) = (self.problems.catalog.clone(), self.rope(cx));
         let wanted = Wanted::new(settings(cx), is_locked);
+        let brief = move |catalog: Option<&Catalog>, text: &str| {
+            catalog.map(|catalog| brief_tables(catalog, engine, text)).unwrap_or_default()
+        };
         if text.len() <= SMALL {
-            self.problems.found = wanted.check(catalog.as_deref(), engine, &text.to_string());
+            let text = text.to_string();
+            workspace.look_closer(source, brief(catalog.as_deref(), &text));
+            self.problems.found = wanted.check(catalog.as_deref(), engine, &text);
             self.problems.check = None;
             return self.mark_problems(cx);
         }
@@ -140,10 +145,14 @@ impl SqlEditor {
         self.mark_problems(cx);
         self.problems.check = Some(cx.spawn(async move |editor, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let check = async move { wanted.check(catalog.as_deref(), engine, &text.to_string()) };
-            let found = cx.background_executor().spawn(check).await;
+            let check = async move {
+                let (catalog, text) = (catalog.as_deref(), text.to_string());
+                (brief(catalog, &text), wanted.check(catalog, engine, &text))
+            };
+            let (brief, found) = cx.background_executor().spawn(check).await;
             // A change of the text in the meantime has replaced this task.
             let _ = editor.update(cx, |editor, cx| {
+                editor.language.workspace.read(cx).look_closer(source, brief);
                 editor.problems.found = found;
                 editor.mark_problems(cx);
             });
