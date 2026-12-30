@@ -164,9 +164,11 @@ fn a_part_of_the_sql_can_be_picked_to_run() {
     app.until_label("1-400 of 400");
 
     app.click("Settings");
-    app.click_role(Role::ListItem, "SQL Editor");
+    app.click_field("Find Setting");
+    app.type_text("execute runs");
     app.click("Without a selection, Execute runs");
     app.click_role(Role::MenuItem, "From the caret to the end");
+    app.key("escape");
     app.key("escape");
     app.run_command("Execute or Submit");
     app.until_label("three");

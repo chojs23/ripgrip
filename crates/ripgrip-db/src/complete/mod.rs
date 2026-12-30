@@ -21,8 +21,8 @@ use crate::{
     Catalog, Engine, RoutineKind, Schema, Table,
     code::about,
     edit::{collection_name, collection_path, quote, table_query},
-    find::rank,
-    settings::Completing,
+    find::{rank, rank_in_case},
+    settings::{Completing, Qualify},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +102,7 @@ pub struct Wishes<'a> {
 pub fn complete(catalog: Option<&Catalog>, wishes: Wishes, engine: Engine, text: &str, offset: usize) -> Completion {
     match engine {
         Engine::Redis => return redis_commands(text, offset),
-        Engine::MongoDb => return mongo::complete(catalog, wishes.templates, text, offset),
+        Engine::MongoDb => return mongo::complete(catalog, wishes, text, offset),
         _ => {}
     }
     match routine::complete(catalog, wishes, engine, text, offset) {
@@ -225,8 +225,9 @@ fn complete_with(
     variables: Vec<Candidate>,
 ) -> Completion {
     let context = completion_context(text, offset, engine.dialect());
-    let typed = &text[context.prefix.clone()];
-    let prefix = unquote(typed).trim_start_matches(['"', '`', '[']).to_lowercase();
+    let typed = unquote(&text[context.prefix.clone()]);
+    let typed = typed.trim_start_matches(['"', '`', '[']);
+    let prefix = typed.to_lowercase();
     let case = Case::of(text, &context.prefix, engine);
 
     let is_apart = matches!(context.expected, Expected::Nothing | Expected::Statement | Expected::Database);
@@ -249,7 +250,7 @@ fn complete_with(
         found.splice(after..after, variables);
     }
     // Columns of the statement come before functions, and those before keywords.
-    let mut candidates = best(found, &prefix);
+    let mut candidates = best(found, typed, wishes.names.match_case);
     // Only now, as there can be thousands of tables.
     for candidate in &mut candidates {
         let is_table = matches!(candidate.kind, CandidateKind::Table | CandidateKind::View);
@@ -272,8 +273,13 @@ fn by_context(
     let own = wishes.templates;
     let mut found = Vec::new();
     if let Some(catalog) = catalog {
-        from_catalog(&mut found, catalog, engine, context);
-        found.extend(templates::for_table(catalog, engine, text, context, case));
+        let mut names = wishes.names;
+        // An index or a trigger of SQLite cannot name the schema of its table.
+        if engine == Engine::Sqlite && names.qualify == Qualify::Always {
+            names.qualify = Qualify::WhereNeeded;
+        }
+        from_catalog(&mut found, catalog, names, engine, context);
+        found.extend(templates::for_table(catalog, wishes.names.qualify, engine, text, context, case));
     }
     match context.expected {
         Expected::Relation => {
@@ -290,9 +296,9 @@ fn by_context(
         }
         Expected::Expression => {
             if is_call(engine, &text[..context.prefix.start]) {
-                found.extend(called(catalog, engine, RoutineKind::Procedure, text, context.prefix.end));
+                found.extend(called(catalog, wishes.names, engine, RoutineKind::Procedure, text, context.prefix.end));
             }
-            found.extend(called(catalog, engine, RoutineKind::Function, text, context.prefix.end));
+            found.extend(called(catalog, wishes.names, engine, RoutineKind::Function, text, context.prefix.end));
             found.extend(built_in(engine, text, context.prefix.end, case));
             found.extend(keywords(engine, case));
         }
@@ -404,12 +410,24 @@ impl Case {
 }
 
 /// The candidates that fit. Within a rank they keep their order.
-fn best(found: Vec<Candidate>, prefix: &str) -> Vec<Candidate> {
+fn best(found: Vec<Candidate>, typed: &str, match_case: bool) -> Vec<Candidate> {
+    let prefix = typed.to_lowercase();
+    let is_name = |c: &Candidate| match c.kind {
+        CandidateKind::Keyword | CandidateKind::Function => false,
+        CandidateKind::Template | CandidateKind::OwnTemplate => false,
+        // `ON o.customer_id = c.id` starts with a keyword, and `orders o ON …` with a name.
+        CandidateKind::Condition => !c.label.get(..3).is_some_and(|start| start.eq_ignore_ascii_case("ON ")),
+        _ => true,
+    };
+    let fits = |c: &Candidate| match match_case && is_name(c) {
+        true => rank_in_case(&c.label, typed),
+        false => rank(&c.label, &prefix),
+    };
     // A template is only shorter than a keyword, not more likely. But who has made one and types
     // its whole name wants it.
     let own = |c: &Candidate, rank: usize| if c.kind == CandidateKind::Template { rank.max(1) } else { rank };
     let mut ranked: Vec<(usize, Candidate)> =
-        found.into_iter().filter_map(|c| rank(&c.label, prefix).map(|r| (own(&c, r), c))).collect();
+        found.into_iter().filter_map(|c| fits(&c).map(|r| (own(&c, r), c))).collect();
     ranked.sort_by_key(|(rank, _)| *rank);
     let mut seen = HashSet::new();
     ranked.retain(|(_, c)| seen.insert((c.insert.to_lowercase(), c.start)));
@@ -427,13 +445,19 @@ fn redis_commands(text: &str, offset: usize) -> Completion {
         .iter()
         .map(|command| Candidate::new(command.name, command.name, CandidateKind::Keyword).detail(command.arguments));
     let is_name = !typed.starts_with('#') && typed.split_ascii_whitespace().count() <= 2;
-    let candidates = if is_name { best(candidates.collect(), &typed.to_lowercase()) } else { Vec::new() };
+    let candidates = if is_name { best(candidates.collect(), typed, false) } else { Vec::new() };
     Completion { replace: start..offset, candidates, letters: 1 }
 }
 
-fn from_catalog(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine, context: &CompletionContext) {
+fn from_catalog(
+    found: &mut Vec<Candidate>,
+    catalog: &Catalog,
+    names: Completing,
+    engine: Engine,
+    context: &CompletionContext,
+) {
     match &context.expected {
-        Expected::Relation => relations(found, catalog, engine),
+        Expected::Relation => relations(found, catalog, names, engine),
         Expected::Member(qualifier) => {
             let relation = context.relations.iter().find(|r| r.label().eq_ignore_ascii_case(qualifier));
             if let Some(relation) = relation
@@ -469,25 +493,31 @@ fn from_catalog(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine, c
 }
 
 /// What can be read from: the tables of the default schema, all schemas, and other tables.
-fn relations(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine) {
+fn relations(found: &mut Vec<Candidate>, catalog: &Catalog, names: Completing, engine: Engine) {
     let default = catalog.default_schema.as_deref().and_then(|name| catalog.schema(name));
-    if let Some(schema) = default {
-        found.extend(schema.tables.iter().map(|t| table(engine, schema, t)));
-    }
+    let tables = |schema: &Schema| -> Vec<Candidate> {
+        let insert = |t: &Table| relation_name(catalog, names.qualify, engine, schema, t);
+        schema.tables.iter().map(|t| Candidate { insert: insert(t), ..table(engine, schema, t) }).collect()
+    };
+    found.extend(default.into_iter().flat_map(tables));
     // A statement of DynamoDB cannot name its only schema, which is the region.
     if engine != Engine::DynamoDb {
         found.extend(catalog.schemas.iter().map(|s| named(engine, &s.name, CandidateKind::Schema, "")));
     }
-    for schema in catalog.schemas.iter().filter(|s| default.is_none_or(|d| d.name != s.name)) {
-        let insert = |t: &Table| relation_name(catalog, engine, schema, t);
-        found.extend(schema.tables.iter().map(|t| Candidate { insert: insert(t), ..table(engine, schema, t) }));
+    if names.all_schemas || default.is_none() {
+        let others = catalog.schemas.iter().filter(|s| default.is_none_or(|d| d.name != s.name));
+        found.extend(others.flat_map(tables));
     }
 }
 
 /// The name of a table for a statement. Tables outside of the default schema only work with
 /// their schema in front.
-fn relation_name(catalog: &Catalog, engine: Engine, schema: &Schema, table: &Table) -> String {
-    object_name(Some(catalog), engine, &schema.name, &table.name)
+fn relation_name(catalog: &Catalog, qualify: Qualify, engine: Engine, schema: &Schema, table: &Table) -> String {
+    match qualify {
+        Qualify::WhereNeeded => object_name(Some(catalog), engine, &schema.name, &table.name),
+        Qualify::Always => object_name(None, engine, &schema.name, &table.name),
+        Qualify::Never => identifier(engine, &table.name),
+    }
 }
 
 /// The same for anything in a schema, and for every engine.
@@ -528,15 +558,26 @@ fn is_call(engine: Engine, before: &str) -> bool {
 }
 
 /// The functions or the procedures of the catalog.
-fn called(catalog: Option<&Catalog>, engine: Engine, kind: RoutineKind, text: &str, end: usize) -> Vec<Candidate> {
+fn called(
+    catalog: Option<&Catalog>,
+    names: Completing,
+    engine: Engine,
+    kind: RoutineKind,
+    text: &str,
+    end: usize,
+) -> Vec<Candidate> {
     let mut found = Vec::new();
     let is_own = |schema: &Schema| catalog.is_some_and(|own| own.default_schema.as_ref() == Some(&schema.name));
     let (own, others): (Vec<_>, Vec<_>) =
         catalog.into_iter().flat_map(|catalog| &catalog.schemas).partition(|schema| is_own(schema));
+    let others = if names.all_schemas || own.is_empty() { others } else { Vec::new() };
     for schema in own.into_iter().chain(others) {
-        let is_default = is_own(schema);
         // SQL Server only finds its own functions without a schema.
-        let is_short = is_default && engine != Engine::SqlServer;
+        let is_short = match names.qualify {
+            Qualify::WhereNeeded => is_own(schema) && engine != Engine::SqlServer,
+            Qualify::Always => false,
+            Qualify::Never => engine != Engine::SqlServer || kind == RoutineKind::Procedure,
+        };
         let before = if is_short { String::new() } else { format!("{}.", identifier(engine, &schema.name)) };
         found.extend(called_in(schema, &before, engine, kind, text, end));
     }

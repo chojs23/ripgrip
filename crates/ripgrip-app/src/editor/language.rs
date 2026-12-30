@@ -236,11 +236,11 @@ impl CompletionProvider for SqlLanguage {
     }
 
     /// The popup opens while a name is typed. Once open, every change updates it.
-    fn is_completion_trigger(&self, _: usize, typed: &str, _: &mut App) -> bool {
+    fn is_completion_trigger(&self, _: usize, typed: &str, cx: &mut App) -> bool {
+        let opens = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '`' | ' ');
         // A new name for several places is up to the user.
         !self.has_carets.get()
-            && (self.popup_open.get()
-                || typed.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '`' | ' ')))
+            && (self.popup_open.get() || settings(cx).completing.while_typing && typed.ends_with(opens))
     }
 }
 

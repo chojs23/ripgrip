@@ -250,11 +250,41 @@ impl Default for EditorLook {
 }
 
 /// How the editor completes what the user types.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Completing {
+    /// Otherwise the names only come with the key for them.
+    pub while_typing: bool,
+    /// `or` does not find `Orders`. Keywords and functions are the same in any case.
+    pub match_case: bool,
+    pub qualify: Qualify,
+    /// Otherwise only the tables and routines of the current schema come up.
+    pub all_schemas: bool,
     /// A table comes with a short name behind it, such as `customers c`.
     pub table_aliases: bool,
+}
+
+impl Default for Completing {
+    fn default() -> Self {
+        Self {
+            while_typing: true,
+            match_case: false,
+            qualify: Qualify::default(),
+            all_schemas: true,
+            table_aliases: false,
+        }
+    }
+}
+
+/// When a completed name has its schema in front of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Qualify {
+    /// Outside of the current schema.
+    #[default]
+    WhereNeeded,
+    Always,
+    Never,
 }
 
 impl Default for Settings {

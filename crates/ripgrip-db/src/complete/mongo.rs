@@ -6,8 +6,8 @@ use ripgrip_sql::{
     statement_at, tokenize,
 };
 
-use super::{Candidate, CandidateKind, Completion, best, call, templates};
-use crate::{Catalog, Schema, Table, complete::Template, document::Node};
+use super::{Candidate, CandidateKind, Completion, Wishes, best, call, templates};
+use crate::{Catalog, Schema, Table, document::Node};
 
 /// What compares a field, or joins several filters.
 const FILTERS: &[&str] = &[
@@ -206,8 +206,8 @@ impl<'a> Place<'a> {
     }
 }
 
-/// `own` are the templates of the user.
-pub fn complete(catalog: Option<&Catalog>, own: &[Template], text: &str, offset: usize) -> Completion {
+pub fn complete(catalog: Option<&Catalog>, wishes: Wishes, text: &str, offset: usize) -> Completion {
+    let own = wishes.templates;
     let none = || Completion { replace: offset..offset, candidates: Vec::new(), letters: 1 };
     let start = statement_at(text, offset, Dialect::Mongo).map(|statement| statement.range.start);
     let start = start.filter(|start| *start <= offset).unwrap_or(offset);
@@ -292,8 +292,8 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], text: &str, offset:
             place.inside(&mut found, known, method, (call, commas), in_text);
         }
     }
-    let prefix = text[typed..offset].to_lowercase();
-    Completion { replace: typed..offset, candidates: best(found, &prefix), letters }
+    let candidates = best(found, &text[typed..offset], wishes.names.match_case);
+    Completion { replace: typed..offset, candidates, letters }
 }
 
 const REPLICA_SET_METHODS: &[Method] = &[

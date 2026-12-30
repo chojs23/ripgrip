@@ -1694,7 +1694,21 @@
     "autocomplete suggest short name from join": "autocomplétion suggestion nom court jointure",
     "Show Arguments": "Afficher les arguments",
     "Find Usages": "Rechercher les utilisations",
-    "Usages of {name}": "Utilisations de {name}"
+    "Usages of {name}": "Utilisations de {name}",
+    "Show completions while typing": "Afficher la complétion pendant la saisie",
+    "autocomplete suggest automatic popup intellisense arguments": "autocomplétion suggérer automatique fenêtre arguments",
+    "Match the case of names": "Respecter la casse des noms",
+    "autocomplete suggest capital upper lower sensitive": "autocomplétion suggérer majuscules minuscules",
+    "Keywords and functions are found in any case": "Les mots-clés et les fonctions sont trouvés quelle que soit la casse",
+    "Offer names from": "Proposer les noms de",
+    "autocomplete suggest objects tables current search path": "autocomplétion suggérer objets tables actuel chemin de recherche",
+    "All schemas": "Tous les schémas",
+    "The current schema": "Le schéma actuel",
+    "Write the schema before names": "Écrire le schéma devant les noms",
+    "autocomplete suggest qualify qualified prefix": "autocomplétion suggérer qualifier qualifié préfixe",
+    "Only where needed": "Seulement si nécessaire",
+    "Always": "Toujours",
+    "Not at all": "Ne pas l’écrire"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

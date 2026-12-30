@@ -3,8 +3,8 @@
 use std::ops::Range;
 
 use ripgrip_db::{
-    Catalog, ColumnInfo, Completing, DbObject, Engine, ForeignKey, Index, ObjectKind, Routine, RoutineKind, Schema,
-    Table, TableKind,
+    Catalog, ColumnInfo, Completing, DbObject, Engine, ForeignKey, Index, ObjectKind, Qualify, Routine, RoutineKind,
+    Schema, Table, TableKind,
     code::{
         Check, Form, UsageSearch, call_at, changes, check, describe, extend, fix_all, hints, merge, surround, usages,
     },
@@ -1006,7 +1006,7 @@ fn writes_a_short_name_behind_a_table() {
     for name in ["order_items", "OldNames", "tax_offices"] {
         catalog.schemas[0].tables.push(table(name, Vec::new(), Vec::new()));
     }
-    let aliases = Completing { table_aliases: true };
+    let aliases = Completing { table_aliases: true, ..Completing::default() };
     let first = |engine: Engine, text: &str| offered_with(aliases, &catalog, engine, text);
     let postgres = |text: &str| first(Engine::Postgres, text);
     assert_eq!(postgres("select * from cust|"), "customers c");
@@ -1024,6 +1024,70 @@ fn writes_a_short_name_behind_a_table() {
     // Some databases know none here, or want a word in front.
     assert_eq!(first(Engine::SqlServer, "DELETE FROM cust|"), "customers");
     assert_eq!(first(Engine::Sqlite, "DELETE FROM cust|"), "customers AS c");
+}
+
+/// The shop, and a second schema with a table and a function.
+fn two_schemas() -> Catalog {
+    let mut catalog = shop();
+    let routine = |name: &str| Routine {
+        name: name.into(),
+        arguments: "day date".into(),
+        kind: RoutineKind::Function,
+        is_table: false,
+    };
+    catalog.schemas[0].routines.push(routine("tax_of"));
+    let tables = vec![table("Offices", vec![column("id", "integer")], Vec::new())];
+    catalog.schemas.push(Schema {
+        name: "staff".into(),
+        tables,
+        routines: vec![routine("days_off")],
+        ..Schema::default()
+    });
+    catalog
+}
+
+#[test]
+fn names_have_their_schema_as_it_is_set() {
+    let first = |qualify, text: &str| {
+        offered_with(Completing { qualify, ..Completing::default() }, &two_schemas(), Engine::Postgres, text)
+    };
+    assert_eq!(first(Qualify::WhereNeeded, "select * from cus|"), "customers");
+    assert_eq!(first(Qualify::WhereNeeded, "select * from off|"), "staff.\"Offices\"");
+    assert_eq!(first(Qualify::Always, "select * from cus|"), "public.customers");
+    assert_eq!(first(Qualify::Always, "select * from public.cus|"), "customers");
+    assert_eq!(first(Qualify::Always, "select tax|"), "public.tax_of()");
+    assert_eq!(
+        first(Qualify::Always, "select * from customers join |"),
+        "public.orders on orders.customer_id = customers.id"
+    );
+    assert_eq!(first(Qualify::Never, "select * from off|"), "\"Offices\"");
+    assert_eq!(first(Qualify::Never, "select days|"), "days_off()");
+}
+
+#[test]
+fn names_come_from_the_current_schema_only_if_it_is_set() {
+    let offered = |all_schemas, text: &str| {
+        let (text, offset) = at_caret(text);
+        let wishes = Wishes { names: Completing { all_schemas, ..Completing::default() }, ..Wishes::default() };
+        let found = complete(Some(&two_schemas()), wishes, Engine::Postgres, &text, offset).candidates;
+        found.into_iter().map(|candidate| candidate.insert).collect::<Vec<_>>()
+    };
+    assert_eq!(offered(true, "select * from |")[..5], ["customers", "orders", "public", "staff", "staff.\"Offices\""]);
+    // The way into the other schema stays open.
+    assert_eq!(offered(false, "select * from |"), ["customers", "orders", "public", "staff"]);
+    assert_eq!(offered(false, "select * from staff.|")[0], "\"Offices\"");
+    assert!(!offered(false, "select days|").contains(&"staff.days_off()".to_owned()));
+}
+
+#[test]
+fn finds_names_only_in_their_own_case_if_it_is_set() {
+    let names = Completing { match_case: true, ..Completing::default() };
+    let first = |text: &str| offered_with(names, &two_schemas(), Engine::Postgres, text);
+    assert_eq!(first("select * from o|"), "orders");
+    assert_eq!(first("select * from O|"), "staff.\"Offices\"");
+    // Keywords and functions are the same in any case.
+    assert_eq!(first("SEL|"), "SELECT");
+    assert_eq!(first("SELECT TAX|"), "tax_of()");
 }
 
 #[test]

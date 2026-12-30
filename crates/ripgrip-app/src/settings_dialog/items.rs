@@ -16,7 +16,9 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use ripgrip_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScope, Settings, code::Check};
+use ripgrip_db::{
+    AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, Qualify, RunScope, Settings, code::Check,
+};
 
 use crate::{
     app::ZOOMS,
@@ -62,6 +64,7 @@ impl Item {
             "asks-before-risks" => tr!("Changes that lose data, or keep others waiting on a large table"),
             "digits" | "dates" => tr!("For display only. Editing and copying use the original value."),
             "tell-after" => tr!("Shown while you are in another app"),
+            "match-case" => tr!("Keywords and functions are found in any case"),
             _ => return None,
         })
     }
@@ -105,7 +108,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 34] = [
+const OTHERS: [Item; 38] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -269,6 +272,55 @@ const OTHERS: [Item; 34] = [
         words: "mouse zoom scroll",
         control: |_, label, cx| {
             check(label, settings(cx).editor.wheel_zoom, |settings, on| settings.editor.wheel_zoom = on, cx)
+        },
+    },
+    Item {
+        id: "complete-while-typing",
+        page: Page::Editor,
+        group: "Completion",
+        label: "Show completions while typing",
+        words: "autocomplete suggest automatic popup intellisense arguments",
+        control: |_, label, cx| {
+            check(label, settings(cx).completing.while_typing, |settings, on| settings.completing.while_typing = on, cx)
+        },
+    },
+    Item {
+        id: "match-case",
+        page: Page::Editor,
+        group: "Completion",
+        label: "Match the case of names",
+        words: "autocomplete suggest capital upper lower sensitive",
+        control: |_, label, cx| {
+            check(label, settings(cx).completing.match_case, |settings, on| settings.completing.match_case = on, cx)
+        },
+    },
+    Item {
+        id: "all-schemas",
+        page: Page::Editor,
+        group: "Completion",
+        label: "Offer names from",
+        words: "autocomplete suggest objects tables current search path",
+        control: |_, label, cx| {
+            let name = |all| if all { tr!("All schemas").into() } else { tr!("The current schema").into() };
+            let all = settings(cx).completing.all_schemas;
+            pick(label, [true, false], all, name, |settings, all| settings.completing.all_schemas = all, cx)
+        },
+    },
+    Item {
+        id: "qualify",
+        page: Page::Editor,
+        group: "Completion",
+        label: "Write the schema before names",
+        words: "autocomplete suggest qualify qualified prefix",
+        control: |_, label, cx| {
+            let options = [Qualify::WhereNeeded, Qualify::Always, Qualify::Never];
+            let name = |qualify| match qualify {
+                Qualify::WhereNeeded => tr!("Only where needed").into(),
+                Qualify::Always => tr!("Always").into(),
+                Qualify::Never => tr!("Not at all").into(),
+            };
+            let now = settings(cx).completing.qualify;
+            pick(label, options, now, name, |settings, qualify| settings.completing.qualify = qualify, cx)
         },
     },
     Item {

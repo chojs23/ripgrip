@@ -122,7 +122,7 @@ impl<'a> Caret<'a, '_> {
             self.joins(found, catalog, query, source);
             let ctes = context.ctes.iter().filter(|name| self.outline.cte(name, self.index).is_some());
             found.extend(ctes.map(|name| named(self.engine, name, CandidateKind::View, "CTE")));
-            relations(found, catalog, self.engine);
+            relations(found, catalog, self.wishes.names, self.engine);
         }
         if self.wishes.names.table_aliases && self.outline.queries[query].sources[source].alias.is_none() {
             self.add_aliases(found, query, source);
@@ -209,7 +209,7 @@ impl<'a> Caret<'a, '_> {
         for other in (0..source).filter_map(|other| Side::new(self.names, query, other)) {
             for (schema, joined) in related(catalog, &other) {
                 let is_taken = taken.iter().any(|name| name.eq_ignore_ascii_case(&joined.name));
-                let relation = relation_name(catalog, self.engine, schema, joined);
+                let relation = relation_name(catalog, self.wishes.names.qualify, self.engine, schema, joined);
                 let short = (has_aliases || is_taken).then(|| alias(self.engine, &joined.name, &all_taken));
                 let label = short.clone().unwrap_or_else(|| joined.name.clone());
                 let short = short.map(|short| format!(" {short}")).unwrap_or_default();
@@ -391,7 +391,7 @@ impl<'a> Caret<'a, '_> {
         if self.outline.is(self.index.wrapping_sub(1), "(") {
             found.extend(words(&["SELECT"], self.case));
         }
-        found.extend(called(self.catalog, self.engine, RoutineKind::Function, text, prefix.end));
+        found.extend(called(self.catalog, self.wishes.names, self.engine, RoutineKind::Function, text, prefix.end));
         found.extend(built_in(self.engine, text, prefix.end, self.case));
         found.extend(keywords(self.engine, self.case));
     }

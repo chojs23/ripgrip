@@ -1694,7 +1694,21 @@
     "autocomplete suggest short name from join": "autovervollständigung vorschlag kurzname join",
     "Show Arguments": "Argumente anzeigen",
     "Find Usages": "Verwendungen suchen",
-    "Usages of {name}": "Verwendungen von {name}"
+    "Usages of {name}": "Verwendungen von {name}",
+    "Show completions while typing": "Vervollständigung beim Tippen anzeigen",
+    "autocomplete suggest automatic popup intellisense arguments": "autovervollständigung vorschlag automatisch popup argumente",
+    "Match the case of names": "Groß-/Kleinschreibung von Namen beachten",
+    "autocomplete suggest capital upper lower sensitive": "autovervollständigung vorschlag großbuchstaben kleinbuchstaben",
+    "Keywords and functions are found in any case": "Schlüsselwörter und Funktionen werden in jeder Schreibweise gefunden",
+    "Offer names from": "Namen vorschlagen aus",
+    "autocomplete suggest objects tables current search path": "autovervollständigung vorschlag objekte tabellen aktuell suchpfad",
+    "All schemas": "Alle Schemas",
+    "The current schema": "Das aktuelle Schema",
+    "Write the schema before names": "Schema vor Namen schreiben",
+    "autocomplete suggest qualify qualified prefix": "autovervollständigung vorschlag qualifizieren qualifiziert präfix",
+    "Only where needed": "Nur wo nötig",
+    "Always": "Immer",
+    "Not at all": "Gar nicht"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

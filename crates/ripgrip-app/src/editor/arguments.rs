@@ -9,6 +9,7 @@ use ripgrip_db::code::{Call, Form, call_at};
 use super::{SqlEditor, highlight::LONG_STATEMENT};
 use crate::{
     language::tr,
+    settings::settings,
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{speaks, spoken},
 };
@@ -29,6 +30,7 @@ pub(super) struct Arguments {
 impl SqlEditor {
     /// Opens the list when a call is typed, and lets it follow the caret from then on.
     pub(super) fn follow_arguments(&mut self, is_typed: bool, cx: &mut Context<Self>) {
+        let is_typed = is_typed && settings(cx).completing.while_typing;
         let caret = self.state.read(cx).selected_range().start;
         let at = Some((self.version, caret));
         // It also runs when the caret blinks.

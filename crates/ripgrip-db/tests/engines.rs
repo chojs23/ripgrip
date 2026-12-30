@@ -14,9 +14,9 @@ use std::{
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Completing, Console, Credentials, CsvStyle, DataSource, DbError,
     DbObject, Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak,
-    ObjectKind, OnChange, OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas,
-    SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualColumn,
-    VirtualKeys, Wanted, Window,
+    ObjectKind, OnChange, OtherKind, Outcome, Qualify, Reader, ResultSet, Routine, RoutineKind, Session, Settings,
+    ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind,
+    VirtualColumn, VirtualKeys, Wanted, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -337,14 +337,16 @@ async fn runs_the_short_names_that_come_with_a_table(server: Server) {
     run(&mut session, "CREATE TABLE order_items (id INT)").await;
     run(&mut session, "INSERT INTO order_items VALUES (1)").await;
     let catalog = session.introspect().await.unwrap();
-    let names = Completing { table_aliases: true };
-    let wishes = complete::Wishes { names, ..complete::Wishes::default() };
-    for (text, rest) in [
+    let texts = [
         ("SELECT * FROM order_it", ""),
         ("SELECT * FROM order_items i JOIN order_it", " ON 1 = 1"),
         ("UPDATE order_it", " SET id = 2"),
         ("DELETE FROM order_it", " WHERE 1 = 1"),
-    ] {
+    ];
+    let both = [Qualify::WhereNeeded, Qualify::Always].into_iter();
+    for (qualify, (text, rest)) in both.flat_map(|qualify| texts.map(|text| (qualify, text))) {
+        let names = Completing { table_aliases: true, qualify, ..Completing::default() };
+        let wishes = complete::Wishes { names, ..complete::Wishes::default() };
         let found = complete::complete(Some(&catalog), wishes, server.engine(), text, text.len());
         let written = format!("{}{}{rest}", &text[..found.replace.start], found.candidates[0].insert);
         run(&mut session, &written).await;

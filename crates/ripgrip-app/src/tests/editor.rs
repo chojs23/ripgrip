@@ -174,6 +174,22 @@ fn the_arguments_of_a_call_are_shown_while_it_is_written() {
 }
 
 #[test]
+fn completions_come_only_with_the_key_if_it_is_set() {
+    let mut app = Driver::open_editor("SELECT * FROM |");
+    app.click("Settings");
+    app.click_role(Role::ListItem, "SQL Editor");
+    app.click("Show completions while typing");
+    app.screenshot("settings-completion");
+    app.key("escape");
+    app.type_text("ord");
+    app.key("enter");
+    app.type_text(", cust");
+    app.key("ctrl-space");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT * FROM ord\n, customers");
+}
+
+#[test]
 fn a_part_of_a_statement_is_folded_away() {
     let mut app = Driver::open_editor("SELECT id\nFROM orders\nWHERE id IN (\n  SELECT 1\n  UNION\n  SELECT |2\n);");
     app.key("secondary--");

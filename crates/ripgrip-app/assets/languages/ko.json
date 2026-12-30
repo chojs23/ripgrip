@@ -1694,7 +1694,21 @@
     "autocomplete suggest short name from join": "자동 완성 제안 짧은 이름 조인",
     "Show Arguments": "인자 보기",
     "Find Usages": "사용 위치 찾기",
-    "Usages of {name}": "{name}을(를) 쓴 곳"
+    "Usages of {name}": "{name}을(를) 쓴 곳",
+    "Show completions while typing": "입력하는 동안 자동 완성 보기",
+    "autocomplete suggest automatic popup intellisense arguments": "자동 완성 제안 자동 팝업 인자",
+    "Match the case of names": "이름의 대소문자 구분",
+    "autocomplete suggest capital upper lower sensitive": "자동 완성 제안 대문자 소문자",
+    "Keywords and functions are found in any case": "키워드와 함수는 대소문자에 상관없이 찾습니다",
+    "Offer names from": "이름을 제안할 범위",
+    "autocomplete suggest objects tables current search path": "자동 완성 제안 객체 테이블 현재 검색 경로",
+    "All schemas": "모든 스키마",
+    "The current schema": "현재 스키마",
+    "Write the schema before names": "이름 앞에 스키마 쓰기",
+    "autocomplete suggest qualify qualified prefix": "자동 완성 제안 한정 접두사",
+    "Only where needed": "필요할 때만",
+    "Always": "항상",
+    "Not at all": "쓰지 않음"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

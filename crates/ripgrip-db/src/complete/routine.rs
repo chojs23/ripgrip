@@ -47,9 +47,9 @@ pub(super) fn complete(
         .filter(|token| !token.is_trivia() && body.start + token.start < prefix.start)
         .map(|token| &text[body.start + token.start..body.start + token.end])
         .collect();
-    let caret = Caret { engine, text, routine: &routine, before: &words, prefix, case: Case::Lower };
+    let caret = Caret { engine, wishes, text, routine: &routine, before: &words, prefix, case: Case::Lower };
     let caret = Caret { case: Case::of(text, &caret.prefix, engine), ..caret };
-    Some(caret.complete(catalog, wishes, &whole))
+    Some(caret.complete(catalog, &whole))
 }
 
 fn nothing(offset: usize) -> Completion {
@@ -58,6 +58,7 @@ fn nothing(offset: usize) -> Completion {
 
 struct Caret<'a> {
     engine: Engine,
+    wishes: Wishes<'a>,
     text: &'a str,
     routine: &'a Routine,
     /// The words of the body in front of the one at the caret.
@@ -67,7 +68,7 @@ struct Caret<'a> {
 }
 
 impl Caret<'_> {
-    fn complete(&self, catalog: Option<&Catalog>, wishes: Wishes, whole: &str) -> Completion {
+    fn complete(&self, catalog: Option<&Catalog>, whole: &str) -> Completion {
         let at = self.prefix.start;
         if let [.., row, "."] = self.before
             && let Some(found) = self.members(catalog, &unquote(row))
@@ -94,7 +95,7 @@ impl Caret<'_> {
                     &whole[at + WORD.len()..end]
                 );
                 let caret = front.len() + self.prefix.end - start;
-                let mut completion = complete_with(catalog, wishes, self.engine, &sql, caret, self.variables());
+                let mut completion = complete_with(catalog, self.wishes, self.engine, &sql, caret, self.variables());
                 let moved = |offset: usize| (offset + start).saturating_sub(front.len()).max(start);
                 completion.replace = moved(completion.replace.start)..moved(completion.replace.end);
                 for start in completion.candidates.iter_mut().filter_map(|candidate| candidate.start.as_mut()) {
@@ -102,13 +103,14 @@ impl Caret<'_> {
                 }
                 completion
             }
-            _ => self.ranked(self.next_words(wishes.templates), 1),
+            _ => self.ranked(self.next_words(self.wishes.templates), 1),
         }
     }
 
     fn ranked(&self, found: Vec<Candidate>, letters: usize) -> Completion {
-        let typed = unquote(&self.text[self.prefix.clone()]).trim_start_matches(['"', '`']).to_lowercase();
-        Completion { replace: self.prefix.clone(), candidates: best(found, &typed), letters }
+        let typed = unquote(&self.text[self.prefix.clone()]);
+        let candidates = best(found, typed.trim_start_matches(['"', '`']), self.wishes.names.match_case);
+        Completion { replace: self.prefix.clone(), candidates, letters }
     }
 
     fn known(&self) -> impl Iterator<Item = &Variable> {

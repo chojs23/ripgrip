@@ -41,21 +41,29 @@ pub(crate) fn rank(name: &str, typed: &str) -> Option<usize> {
     if !typed.chars().all(|typed| letters.any(|letter| letter == typed)) {
         return None;
     }
-    let lower = name.to_lowercase();
-    if lower == typed {
+    place(&name.to_lowercase(), typed, || words(name).iter().map(|word| word.to_lowercase()).collect())
+}
+
+/// The same, but `or` does not find `Orders`.
+pub(crate) fn rank_in_case(name: &str, typed: &str) -> Option<usize> {
+    place(name, typed, || words(name))
+}
+
+fn place(name: &str, typed: &str, words: impl FnOnce() -> Vec<String>) -> Option<usize> {
+    if name == typed {
         Some(0)
-    } else if lower.starts_with(typed) {
+    } else if name.starts_with(typed) {
         Some(1)
-    } else if starts_words(&words(name), typed) {
+    } else if starts_words(&words(), typed) {
         Some(2)
-    } else if typed.len() > 1 && lower.contains(typed) {
+    } else if typed.len() > 1 && name.contains(typed) {
         Some(3)
     } else {
         None
     }
 }
 
-/// The words of `order_items` and `OrderItems`, in lower case.
+/// The words of `order_items` and `OrderItems`.
 fn words(name: &str) -> Vec<String> {
     let mut words = vec![String::new()];
     let mut after_small = false;
@@ -65,7 +73,7 @@ fn words(name: &str) -> Vec<String> {
             words.push(String::new());
         }
         if is_letter {
-            words.last_mut().expect("there is always one").extend(c.to_lowercase());
+            words.last_mut().expect("there is always one").push(c);
         }
         after_small = is_letter && !c.is_uppercase();
     }

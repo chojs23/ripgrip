@@ -1694,7 +1694,21 @@
     "autocomplete suggest short name from join": "自动补全 建议 短名称 连接",
     "Show Arguments": "显示参数",
     "Find Usages": "查找引用",
-    "Usages of {name}": "{name} 的引用"
+    "Usages of {name}": "{name} 的引用",
+    "Show completions while typing": "键入时显示补全",
+    "autocomplete suggest automatic popup intellisense arguments": "自动补全 建议 自动 弹出 参数",
+    "Match the case of names": "名称区分大小写",
+    "autocomplete suggest capital upper lower sensitive": "自动补全 建议 大写 小写",
+    "Keywords and functions are found in any case": "关键字和函数不区分大小写",
+    "Offer names from": "名称的补全范围",
+    "autocomplete suggest objects tables current search path": "自动补全 建议 对象 表 当前 搜索路径",
+    "All schemas": "所有 Schema",
+    "The current schema": "当前 Schema",
+    "Write the schema before names": "在名称前写上 Schema",
+    "autocomplete suggest qualify qualified prefix": "自动补全 建议 限定 前缀",
+    "Only where needed": "仅在需要时",
+    "Always": "始终",
+    "Not at all": "不写"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

@@ -1694,7 +1694,21 @@
     "autocomplete suggest short name from join": "入力候補 補完 短い名前 エイリアス 結合",
     "Show Arguments": "引数を表示",
     "Find Usages": "使用箇所を検索",
-    "Usages of {name}": "{name} の使用箇所"
+    "Usages of {name}": "{name} の使用箇所",
+    "Show completions while typing": "入力中に候補を表示",
+    "autocomplete suggest automatic popup intellisense arguments": "入力候補 補完 自動 ポップアップ 引数",
+    "Match the case of names": "名前の大文字と小文字を区別",
+    "autocomplete suggest capital upper lower sensitive": "入力候補 補完 大文字 小文字",
+    "Keywords and functions are found in any case": "キーワードと関数は大文字と小文字を区別しません",
+    "Offer names from": "候補に出す名前の範囲",
+    "autocomplete suggest objects tables current search path": "入力候補 補完 オブジェクト テーブル 現在 検索パス",
+    "All schemas": "すべてのスキーマ",
+    "The current schema": "現在のスキーマ",
+    "Write the schema before names": "名前の前にスキーマを付ける",
+    "autocomplete suggest qualify qualified prefix": "入力候補 補完 修飾 接頭辞",
+    "Only where needed": "必要な場合のみ",
+    "Always": "常に",
+    "Not at all": "付けない"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

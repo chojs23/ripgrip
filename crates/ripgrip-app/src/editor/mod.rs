@@ -329,7 +329,8 @@ impl SqlEditor {
                 // The user waits for the tables that belong behind this dot.
                 let state = editor.state.read(cx);
                 let is_after_dot = state.cursor().checked_sub(1).is_some_and(|dot| state.text().byte(dot) == b'.');
-                if is_after_dot && state.focus_handle(cx).is_focused(window) {
+                let is_wanted = settings::settings(cx).completing.while_typing;
+                if is_after_dot && is_wanted && state.focus_handle(cx).is_focused(window) {
                     window.dispatch_action(Box::new(ShowCompletions), cx);
                 }
             }

@@ -5,7 +5,7 @@ use std::ops::Range;
 use ripgrip_sql::{CompletionContext, Expected, statement_at, tokenize};
 use serde::{Deserialize, Serialize};
 
-use super::{Candidate, CandidateKind, Case, identifier, relation_name};
+use super::{Candidate, CandidateKind, Case, Qualify, identifier, relation_name};
 use crate::{
     Catalog, ColumnInfo, Engine,
     code::{
@@ -145,6 +145,7 @@ pub(super) fn is_given(engine: Engine, column: &ColumnInfo) -> bool {
 /// `customers.from` becomes a query of the table.
 pub(super) fn for_table(
     catalog: &Catalog,
+    qualify: Qualify,
     engine: Engine,
     text: &str,
     context: &CompletionContext,
@@ -160,10 +161,12 @@ pub(super) fn for_table(
         3 => text[start..before].split('.').next().map(ripgrip_sql::unquote),
         _ => return Vec::new(),
     };
+    // Whoever has written the schema needs it.
+    let qualify = if schema.is_some() && qualify == Qualify::Never { Qualify::WhereNeeded } else { qualify };
     let Some((schema, table)) = catalog.table(schema.as_deref(), name).filter(|_| engine != Engine::DynamoDb) else {
         return Vec::new();
     };
-    let relation = relation_name(catalog, engine, schema, table);
+    let relation = relation_name(catalog, qualify, engine, schema, table);
     let columns: Vec<String> = table.columns.iter().map(|column| identifier(engine, &column.name)).collect();
     let short = alias(engine, &table.name, &[]);
     let [select, from, filter, join, on] = ["SELECT", "FROM", "WHERE", "JOIN", "ON"].map(|word| case.write(word));
@@ -180,7 +183,7 @@ pub(super) fn for_table(
     let own = Side { schema, table, label: table.name.clone() };
     let others = related(catalog, &own).into_iter().filter(|(_, other)| other.name != table.name);
     all.extend(others.take(JOINS).filter_map(|(schema, other)| {
-        let relation_of_other = relation_name(catalog, engine, schema, other);
+        let relation_of_other = relation_name(catalog, qualify, engine, schema, other);
         let condition = conditions(engine, &Side { schema, table: other, label: other.name.clone() }, &own);
         let condition = condition.into_iter().next()?;
         let joined = format!("{select} * {from} {relation} {join} {relation_of_other} {on} {condition}");
