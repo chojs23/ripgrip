@@ -235,7 +235,7 @@ impl Engine {
 
     /// Whether several servers can belong together, and one of them leads to the others.
     pub fn has_several_hosts(self) -> bool {
-        self == Engine::MongoDb
+        matches!(self, Engine::MongoDb | Engine::Redis)
     }
 
     /// Whether the times that a session shows depend on its time zone.
@@ -579,8 +579,9 @@ impl DataSource {
         }
     }
 
-    /// The servers that the host names. For MongoDB that can be several, as in `one,two:27018`, so that it does not
-    /// matter which of them is away. Those without a port have that of the data source.
+    /// The servers that the host names. For MongoDB and a Redis Cluster that can be several, as in
+    /// `one,two:27018`, so that it does not matter which of them is away. Those without a port have
+    /// that of the data source.
     pub fn hosts(&self) -> Result<Vec<(String, u16)>> {
         if !self.has_several_hosts() {
             return Ok(vec![(self.host.clone(), self.port)]);

@@ -208,6 +208,29 @@ services:
       test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 -a ripgrip get ready | grep -q 1"]
       interval: 1s
       retries: 60
+  # Three masters that share the keys. As above, both sides use the same ports. Only this computer can reach
+  # those that the masters have for each other. After a restart, they still know each other.
+  redis-cluster:
+    image: redis:8-alpine
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        for port in 57001 57002 57003; do
+          mkdir -p /data/$$port
+          redis-server --port $$port --dir /data/$$port --requirepass ripgrip --masterauth ripgrip --save "" \
+            --cluster-enabled yes --cluster-port $$((port - 40000)) --cluster-announce-ip 127.0.0.1 \
+            --cluster-bus-port-protected-mode no &
+        done
+        export REDISCLI_AUTH=ripgrip
+        for port in 57001 57002 57003; do until redis-cli -p $$port ping | grep -q PONG; do sleep 0.1; done; done
+        redis-cli --cluster create 127.0.0.1:57001 127.0.0.1:57002 127.0.0.1:57003 --cluster-yes || true
+        wait
+    ports: ["127.0.0.1:57001:57001", "127.0.0.1:57002:57002", "127.0.0.1:57003:57003"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=ripgrip redis-cli -p 57003 cluster info | grep -q cluster_state:ok"]
+      interval: 1s
+      retries: 60
   # Keeps the tables of each access key apart, so every test uses its own.
   dynamodb:
     image: amazon/dynamodb-local:latest

@@ -63,6 +63,8 @@ pub struct ListedSession {
     /// What it runs now, or has run last.
     pub query: Option<String>,
     pub is_running: bool,
+    /// The one of a Redis Cluster that it is connected to.
+    pub(crate) server: Option<String>,
 }
 
 impl ListedSession {
@@ -104,7 +106,9 @@ impl ListedSession {
             return None;
         }
         let id = text(id).filter(|id| !id.is_empty() && id.chars().all(|digit| digit.is_ascii_hexdigit()))?;
-        Some(Self { engine, id, user, client: text("client"), since: text("since"), query: text(query), is_running })
+        let server = text("server").filter(|_| engine == Engine::Redis);
+        let (client, since, query) = (text("client"), text("since"), text(query));
+        Some(Self { engine, id, user, client, since, query, is_running, server })
     }
 
     /// The statement that stops it.
@@ -131,8 +135,8 @@ impl ListedSession {
     /// Whether both are the same connection. The number alone does not tell: it can be used again,
     /// and each server of a cluster has its own. The client has its port with it.
     pub(crate) fn is_same(&self, other: &Self) -> bool {
-        let own = (&self.id, &self.user, &self.client, &self.since);
-        own == (&other.id, &other.user, &other.client, &other.since)
+        let own = (&self.id, &self.user, &self.client, &self.since, &self.server);
+        own == (&other.id, &other.user, &other.client, &other.since, &other.server)
     }
 }
 

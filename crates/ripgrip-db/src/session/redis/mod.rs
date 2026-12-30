@@ -1,6 +1,7 @@
 mod browse;
 mod changes;
 mod channels;
+mod cluster;
 mod groups;
 mod memory;
 mod protocol;
@@ -8,12 +9,15 @@ mod rows;
 mod status;
 
 use std::{
-    collections::BTreeMap,
-    net::Ipv4Addr,
-    sync::Arc,
+    collections::{BTreeMap, HashMap},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
+use futures_util::FutureExt as _;
 use ripgrip_sql::{Effect, redis_arguments, redis_command};
 use rustls::{ClientConfig, pki_types::ServerName};
 use tokio::{
@@ -24,18 +28,30 @@ use tokio::{
 };
 use tokio_rustls::TlsConnector;
 
-use self::protocol::Reply;
+use self::{
+    cluster::{Cluster, key_of},
+    protocol::Reply,
+};
 use super::{Finish, Sink, connection_error, patience};
 use crate::{
     Catalog, DataSource, DbError, ErrorKind, Flow, Result, TlsMode, Window,
+    key_edit::Arguments,
     sql_log::{self, Answer, SessionLog},
     tls::Tls,
+    ways::{Place, Way, Ways, first_of},
 };
 
 pub struct Connection {
     server: Server,
-    /// `None` after a command was cancelled, as its reply may still come.
-    stream: Option<Stream>,
+    /// One for each server that was needed so far. It is missing after a command was cancelled, as its reply may
+    /// still come.
+    streams: HashMap<Place, Stream>,
+    /// The server for everything that belongs to no key.
+    home: Place,
+    /// Redis 6 and later. They have the new protocol, and `SCAN` can look for a type.
+    is_modern: bool,
+    /// The servers that share the keys, if there are several.
+    cluster: Option<Cluster>,
     cancelled: Arc<Notify>,
     /// Where the last page ended.
     reader: Option<browse::Reader>,
@@ -47,9 +63,14 @@ pub struct Connection {
 
 /// What it takes to connect again.
 struct Server {
-    host: String,
-    port: u16,
-    tls: Option<(TlsConnector, ServerName<'static>)>,
+    ways: Ways,
+    /// Those that the user has named.
+    seeds: Vec<Place>,
+    /// How the first one of a cluster was reached.
+    first_host: Mutex<Option<String>>,
+    /// The others are not where they say, but where the first one is.
+    are_beside: AtomicBool,
+    tls: Option<TlsConnector>,
     user: String,
     password: String,
     database: String,
@@ -59,8 +80,10 @@ struct Server {
 
 struct Stream {
     wire: BufReader<Box<dyn Wire>>,
-    /// Redis 6 and later. They have the new protocol, and `SCAN` can look for a type.
+    /// The name that has led to it.
+    place: Place,
     is_modern: bool,
+    is_cluster: bool,
 }
 
 trait Wire: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -77,22 +100,21 @@ impl Canceller {
 }
 
 impl Connection {
-    /// `tunnel` is the local port that leads to the server, if there is one.
-    pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
+    pub async fn open(source: &DataSource, password: Option<&str>, ways: Ways) -> Result<Self> {
         // Redis cannot say whether it wants encryption, so "prefer" has no meaning here and
         // counts as the safe choice.
         let tls = match source.tls {
             TlsMode::Disable => None,
             _ => {
                 let config: ClientConfig = Tls::load(source).await?.config()?;
-                // The certificate is still checked against `host` if there is a tunnel.
-                let name = ServerName::try_from(source.host.clone()).map_err(connection_error)?;
-                Some((TlsConnector::from(Arc::new(config)), name))
+                Some(TlsConnector::from(Arc::new(config)))
             }
         };
         let server = Server {
-            host: if tunnel.is_some() { Ipv4Addr::LOCALHOST.to_string() } else { source.host.clone() },
-            port: tunnel.unwrap_or(source.port),
+            ways,
+            seeds: source.hosts()?,
+            first_host: Mutex::default(),
+            are_beside: AtomicBool::new(false),
             tls,
             user: source.user.clone(),
             password: password.unwrap_or_default().to_owned(),
@@ -100,9 +122,29 @@ impl Connection {
             read_only: source.read_only,
             time_to_connect: source.times.to_connect(patience::ANSWER_TIME),
         };
-        let stream = Some(server.connect().await?);
-        let (reader, notices, queued) = (None, Vec::new(), Vec::new());
-        Ok(Self { server, stream, cancelled: Arc::default(), reader, notices, queued, log: None })
+        let stream =
+            first_of(server.seeds.iter().map(|place| server.connect_once(place, None).boxed()).collect()).await?;
+        let home = stream.place.clone();
+        let (is_modern, is_cluster) = (stream.is_modern, stream.is_cluster);
+        if is_cluster {
+            *server.first_host.lock().unwrap() = Some(home.0.clone());
+        }
+        let mut connection = Self {
+            server,
+            streams: HashMap::from([(home.clone(), stream)]),
+            home,
+            is_modern,
+            cluster: None,
+            cancelled: Arc::default(),
+            reader: None,
+            notices: Vec::new(),
+            queued: Vec::new(),
+            log: None,
+        };
+        if is_cluster {
+            connection.read_slots().await?;
+        }
+        Ok(connection)
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -112,7 +154,12 @@ impl Connection {
     pub async fn ping(&mut self) -> Result<()> {
         // The log is for what the user or the app wants to know.
         let log = self.log.take();
-        let answer = self.call(&["PING"]).await;
+        let mut answer = Ok(Vec::new());
+        // Each connection to a server of a cluster closes for itself if nobody uses it.
+        let others = self.streams.keys().filter(|place| **place != self.home).cloned().collect::<Vec<_>>();
+        for place in others.iter().chain([&self.home.clone()]) {
+            answer = self.send_to(Some(place), &[vec![b"PING".to_vec()]]).await;
+        }
         self.log = log;
         answer.map(|_| ())
     }
@@ -122,25 +169,49 @@ impl Connection {
     }
 
     /// Sends commands together and waits for all replies.
-    async fn send(&mut self, commands: &[Vec<Vec<u8>>]) -> Result<Vec<Reply>> {
-        // It stays away if this does not come to its end.
-        let mut stream = match self.stream.take() {
-            Some(stream) => stream,
-            None => self.server.connect().await?,
+    async fn send(&mut self, commands: &[Arguments]) -> Result<Vec<Reply>> {
+        self.send_to(None, commands).await
+    }
+
+    /// In a cluster, `None` stands for the servers that have the keys.
+    async fn send_to(&mut self, place: Option<&Place>, commands: &[Arguments]) -> Result<Vec<Reply>> {
+        let (started, cancelled) = (Instant::now(), self.cancelled.clone());
+        let sending = async {
+            match place {
+                Some(place) => self.exchange(place, commands).await,
+                None => self.deliver(commands).await,
+            }
         };
-        let started = Instant::now();
         let replies = tokio::select! {
-            replies = stream.exchange(commands) => replies,
-            () = self.cancelled.notified() => {
+            replies = sending => replies,
+            () = cancelled.notified() => {
                 Err(DbError::new(ErrorKind::Cancelled, "Cancelled. The server may still be working on it."))
             }
         };
         if let Some(log) = &self.log {
             write_down(log, commands, &replies, started);
         }
-        let replies = replies?;
-        self.stream = Some(stream);
+        replies
+    }
+
+    /// Asks all servers that share the keys. Usually, that is just one.
+    async fn ask_all<A: AsRef<[u8]>>(&mut self, command: &[A]) -> Result<Vec<(Place, Reply)>> {
+        let primaries = self.cluster.iter().flat_map(Cluster::primaries).map(|node| node.place.clone());
+        let mut places: Vec<Place> = primaries.collect();
+        if places.is_empty() {
+            places.push(self.home.clone());
+        }
+        let mut replies = Vec::with_capacity(places.len());
+        for place in places {
+            let reply = self.ask_one(&place, command).await?;
+            replies.push((place, reply));
+        }
         Ok(replies)
+    }
+
+    async fn ask_one<A: AsRef<[u8]>>(&mut self, place: &Place, command: &[A]) -> Result<Reply> {
+        let command = command.iter().map(|argument| argument.as_ref().to_vec()).collect();
+        self.send_to(Some(place), &[command]).await?.pop().unwrap_or(Reply::Nil).accepted()
     }
 
     async fn call<A: AsRef<[u8]>>(&mut self, command: &[A]) -> Result<Reply> {
@@ -156,8 +227,9 @@ impl Connection {
         let is = |name: &str| arguments.first().is_some_and(|word| word.eq_ignore_ascii_case(name.as_bytes()));
         if is("RESET") || is("QUIT") {
             // The server has forgotten who this is, so the next command has to log in again.
-            self.stream = None;
+            self.streams.clear();
         }
+        self.tell_who_has_answered(&arguments);
         if is("RESET") {
             self.server.database = "0".to_owned();
         }
@@ -194,6 +266,26 @@ impl Connection {
             }
         }
         Ok(Finish::Rows)
+    }
+
+    /// What belongs to no key is different on each server of a cluster.
+    fn tell_who_has_answered(&mut self, arguments: &Arguments) {
+        let Some(count) = self.cluster.as_ref().map(|cluster| cluster.primaries().len()) else { return };
+        let words: Vec<_> = arguments.iter().take(2).map(|word| String::from_utf8_lossy(word)).collect();
+        const FOR_ALL: [&str; 12] = [
+            "DBSIZE", "KEYS", "FLUSHDB", "FLUSHALL", "ECHO", "PING", "TIME", "MULTI", "EXEC", "DISCARD", "PUBLISH",
+            "WAIT",
+        ];
+        let is_same_everywhere = redis_command(words.iter().map(AsRef::as_ref)).is_none_or(|command| {
+            let group = command.name.split(' ').next().unwrap_or_default();
+            command.effect == Effect::Connection
+                || FOR_ALL.contains(&command.name)
+                || matches!(group, "CLUSTER" | "COMMAND" | "SCRIPT" | "FUNCTION" | "EVAL" | "EVALSHA" | "FCALL")
+        });
+        if key_of(arguments).is_none() && !is_same_everywhere && count > 1 {
+            let (host, port) = &self.home;
+            self.notices.push(format!("This is only from {host}:{port}, one of {count} servers that share the keys."));
+        }
     }
 
     /// Runs all of these commands, and does not wait for one before it sends the next. After an
@@ -271,14 +363,19 @@ impl Connection {
     /// The databases of the server that hold keys, starting with the own one.
     pub async fn introspect(&mut self) -> Result<Catalog> {
         // Such as `db0:keys=12,expires=3,avg_ttl=0`.
-        let info = self.call(&["INFO", "keyspace"]).await?.into_text();
+        let info = self.ask_all(&["INFO", "keyspace"]).await?;
         let database = |line: &str| {
             let (name, facts) = line.strip_prefix("db")?.split_once(":keys=")?;
-            let keys = facts.split(',').next()?.trim().parse().ok()?;
+            let keys: u64 = facts.split(',').next()?.trim().parse().ok()?;
             Some((name.parse::<u64>().ok()?, keys))
         };
         let own = self.server.database.clone();
-        let found: BTreeMap<u64, u64> = info.lines().filter_map(database).collect();
+        let mut found: BTreeMap<u64, u64> = BTreeMap::new();
+        for (_, info) in info {
+            for (name, keys) in info.into_text().lines().filter_map(database) {
+                *found.entry(name).or_default() += keys;
+            }
+        }
         let mut key_counts: BTreeMap<String, u64> = [(own.clone(), 0)].into();
         key_counts.extend(found.iter().map(|(name, keys)| (name.to_string(), *keys)));
         let others = found.keys().map(u64::to_string).filter(|name| *name != own);
@@ -291,33 +388,67 @@ impl Connection {
 }
 
 impl Server {
-    async fn connect(&self) -> Result<Stream> {
-        let connecting = async {
-            let mut wire = self.wire().await?;
-            let is_modern = self.log_in(&mut wire).await?;
-            Ok(Stream { wire, is_modern })
-        };
-        timeout(self.time_to_connect, connecting)
-            .await
-            .unwrap_or_else(|_| Err(connection_error(format!("{}:{} does not answer", self.host, self.port))))
+    /// Connects to a server of this name, which can be one that another server has named. `id` is what it has to be
+    /// called in its cluster.
+    async fn connect_to(&self, place: &Place, id: Option<&str>) -> Result<Stream> {
+        let (host, port) = place;
+        let first = self.first_host.lock().unwrap().clone();
+        let Some(first) = first.filter(|first| first != host) else { return self.connect_once(place, id).await };
+        // In a container or behind a router, servers often only know addresses that lead nowhere from here. Then
+        // they usually have the same ports next to the first one.
+        let mut places = [place.clone(), (first, *port)];
+        if self.are_beside.load(Ordering::Relaxed) {
+            places.reverse();
+        }
+        let ways = places.iter().map(|place| self.connect_once(place, id).boxed()).collect();
+        let stream = first_of(ways).await.map_err(|error| {
+            let is_lost = error.kind == ErrorKind::Connection;
+            let message = format!("The server {host}:{port} of the cluster cannot be reached\n{}", error.message);
+            if is_lost { connection_error(message) } else { error }
+        })?;
+        self.are_beside.store(stream.place.0 != *host, Ordering::Relaxed);
+        Ok(stream)
     }
 
-    async fn wire(&self) -> Result<BufReader<Box<dyn Wire>>> {
-        let socket = TcpStream::connect((self.host.as_str(), self.port)).await.map_err(connection_error)?;
+    async fn connect_once(&self, place: &Place, id: Option<&str>) -> Result<Stream> {
+        let (host, port) = place;
+        let way = self.ways.to(place).await?;
+        let connecting = async {
+            let mut wire = self.wire(host, &way).await?;
+            let (is_modern, is_cluster) = self.log_in(&mut wire).await?;
+            if let Some(id) = id {
+                let own = ask(&mut wire, &["CLUSTER", "MYID"]).await?.accepted();
+                if own.is_ok_and(|own| own.into_text() != id) {
+                    return Err(connection_error(format!("{host}:{port} is another server than the cluster says")));
+                }
+            }
+            Ok(Stream { wire, place: place.clone(), is_modern, is_cluster })
+        };
+        let silence = || Err(connection_error(format!("{host}:{port} does not answer")));
+        match timeout(self.time_to_connect, connecting).await.unwrap_or_else(|_| silence()) {
+            Err(error) => Err(way.explain(error).await),
+            stream => stream,
+        }
+    }
+
+    async fn wire(&self, host: &str, way: &Way) -> Result<BufReader<Box<dyn Wire>>> {
+        let socket = TcpStream::connect((way.address.as_str(), way.port)).await.map_err(connection_error)?;
         // A command is one small packet that must not wait for another.
         socket.set_nodelay(true).map_err(connection_error)?;
         patience::watch(&socket);
         let wire: Box<dyn Wire> = match &self.tls {
-            Some((connector, name)) => {
-                Box::new(connector.connect(name.clone(), socket).await.map_err(connection_error)?)
+            Some(connector) => {
+                // The certificate is still checked against `host` if there is a tunnel.
+                let name = ServerName::try_from(host.to_owned()).map_err(connection_error)?;
+                Box::new(connector.connect(name, socket).await.map_err(connection_error)?)
             }
             None => Box::new(socket),
         };
         Ok(BufReader::new(wire))
     }
 
-    /// Returns whether the server knows the new protocol.
-    async fn log_in(&self, wire: &mut BufReader<Box<dyn Wire>>) -> Result<bool> {
+    /// Returns whether the server knows the new protocol, and whether it belongs to a cluster.
+    async fn log_in(&self, wire: &mut BufReader<Box<dyn Wire>>) -> Result<(bool, bool)> {
         if !self.password.is_empty() || !self.user.is_empty() {
             let mut login = vec!["AUTH"];
             // Users are new in Redis 6. A password alone works everywhere.
@@ -334,13 +465,28 @@ impl Server {
         }
         // The new protocol tells pairs from lists. Old servers do not know it, and go on with
         // the other one.
-        let is_modern = match ask(wire, &["HELLO", "3", "SETNAME", "ripgrip"]).await?.accepted() {
+        let facts = match ask(wire, &["HELLO", "3", "SETNAME", "ripgrip"]).await?.accepted() {
             Err(error) if error.kind == ErrorKind::Auth => return Err(error),
-            answer => answer.is_ok(),
+            answer => answer.ok().map(Reply::into_list),
         };
         // This also makes an old server ask for a missing password.
-        ask(wire, &["SELECT", &self.database]).await?.accepted()?;
-        Ok(is_modern)
+        ask(wire, &["SELECT", &self.database]).await?.accepted().map_err(|error| {
+            match error.message.contains("not allowed in cluster mode") {
+                true => DbError { message: "A cluster only has the database 0".into(), ..error },
+                false => error,
+            }
+        })?;
+        let is_cluster = match &facts {
+            Some(facts) => facts.chunks(2).any(|fact| {
+                let words = fact.iter().cloned().map(Reply::into_text).collect::<Vec<_>>();
+                words == ["mode", "cluster"]
+            }),
+            None => {
+                let info = ask(wire, &["INFO", "cluster"]).await?.accepted();
+                info.is_ok_and(|info| info.into_text().contains("cluster_enabled:1"))
+            }
+        };
+        Ok((facts.is_some(), is_cluster))
     }
 }
 

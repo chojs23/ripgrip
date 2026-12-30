@@ -133,6 +133,135 @@ async fn shows_what_is_in_a_key() {
     assert_eq!(show("stream", KeyKind::Stream, second).await, ["id | fields", r#"5-0 | {"a":"1"}"#]);
 }
 
+/// Three servers that share the keys. There is only one database, so each test has a prefix of its own.
+async fn cluster(prefix: &str, commands: &[&str]) -> Session {
+    let source = DataSource { host: "localhost:1,127.0.0.1".into(), port: 57001, ..source(0) };
+    let mut session = connect(&source).await;
+    for key in run(&mut session, &format!("KEYS *{prefix}:*")).await.split_off(1) {
+        session.query(&format!("DEL {key}"), Window::ALL).await.unwrap();
+    }
+    for command in commands {
+        session.query(command, Window::ALL).await.unwrap_or_else(|error| panic!("{error}\n{command}"));
+    }
+    session
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn finds_and_measures_the_keys_of_all_servers_of_a_cluster() {
+    let fill: Vec<String> = (0..2000).map(|index| format!("SET found:{index} {index}")).collect();
+    let mut session = cluster("found", &[]).await;
+    session.execute(&fill).await.unwrap();
+    let (mut found, mut offset) = (BTreeSet::new(), 0);
+    loop {
+        let page = session.browse(&browse_keys("found:*", None), Window { offset, limit: Some(300) }).await.unwrap();
+        found.extend(page.rows.iter().map(|row| row[0].display()));
+        offset += page.rows.len();
+        if !page.has_more {
+            break;
+        }
+    }
+    assert_eq!((found.len(), offset), (2000, 2000));
+
+    let (mut folders, mut next) = session.key_folders(None).await.unwrap();
+    while next.is_some() {
+        let (found, rest) = session.key_folders(next).await.unwrap();
+        folders.merge(found);
+        next = rest;
+    }
+    assert_eq!(folders.folders["found"].keys, 2000);
+    let first = session.key_memory(KeyMemory::default(), 500).await.unwrap();
+    assert!(!first.is_complete && first.total >= 2000, "{:?}", first.all);
+    let memory = session.key_memory(first, u64::MAX).await.unwrap();
+    assert!(memory.is_complete && memory.all.keys >= 2000, "{:?}", memory.all);
+    let catalog = session.introspect().await.unwrap();
+    assert!(catalog.databases == ["0"] && catalog.key_counts["0"] >= 2000, "{:?}", catalog.key_counts);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn changes_keys_on_the_right_server_of_a_cluster() {
+    let mut session = cluster("changed", &[]).await;
+    for name in ["changed:a", "changed:b", "changed:c", "changed:d"] {
+        session.query(&format!("HSET {name} name Ada city Seoul"), Window::ALL).await.unwrap();
+        let edit = KeyEdit {
+            key: name.into(),
+            kind: KeyKind::Hash,
+            changes: vec![change(KeyKind::Hash, "name|Ada", "name|Grace")],
+        };
+        session.change_key(&edit).await.unwrap();
+        assert_eq!(run(&mut session, &format!("HGET {name} name")).await, ["value", "Grace"]);
+    }
+
+    let same_slot = key_commands::rename(b"changed:a", "{changed:a}:new");
+    session.make_key(b"{changed:a}:new", &[same_slot]).await.unwrap();
+    let other_slot = key_commands::rename(b"changed:b", "changed:new");
+    let error = session.make_key(b"changed:new", &[other_slot]).await.unwrap_err();
+    assert!(error.message.contains("in different slots of the cluster"), "{error}");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn runs_commands_where_their_keys_are_in_a_cluster() {
+    let mut session = cluster("typed", &["MSET typed:{a} 1 typed:{b} 2 typed:{c} 3"]).await;
+    assert_eq!(run(&mut session, "MGET typed:{c} typed:missing typed:{a}").await, ["value", "3", "(nil)", "1"]);
+    assert_eq!(run(&mut session, "EVAL 'return redis.call(\"GET\", KEYS[1])' 1 typed:{b}").await, ["value", "2"]);
+
+    // Only the first command of a transaction tells where it has to be.
+    for command in ["WATCH typed:{b}", "MULTI", "INCR typed:{b}", "INCR typed:{b}"] {
+        session.query(command, Window::ALL).await.unwrap();
+    }
+    assert_eq!(run(&mut session, "EXEC").await, ["value", "3", "4"]);
+    session.query("MULTI", Window::ALL).await.unwrap();
+    session.query("INCR typed:{c}", Window::ALL).await.unwrap();
+    assert_eq!(run(&mut session, "EXEC").await, ["value", "4"]);
+    assert_eq!(run(&mut session, "DEL typed:{a} typed:{b} typed:{c}").await, ["value", "3"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn follows_a_key_to_another_server_of_the_cluster() {
+    let mut session = cluster("moved", &["SET moved:a 1"]).await;
+    let slot = run(&mut session, "CLUSTER KEYSLOT moved:a").await.remove(1);
+    let mut servers = Vec::new();
+    for port in [57002, 57001] {
+        let mut server = connect(&DataSource { port, ..source(0) }).await;
+        let id = run(&mut server, "CLUSTER MYID").await.remove(1);
+        servers.push((server, id, port));
+    }
+    // There and back again, so that the next test finds it where it was.
+    for (from, to) in [(0, 1), (1, 0)] {
+        let (from_id, to_id, to_port) = (servers[from].1.clone(), servers[to].1.clone(), servers[to].2);
+        let mut on = async |at: usize, command: String| {
+            servers[at].0.query(&command, Window::ALL).await.unwrap_or_else(|error| panic!("{error}\n{command}"));
+        };
+        on(to, format!("CLUSTER SETSLOT {slot} IMPORTING {from_id}")).await;
+        on(from, format!("CLUSTER SETSLOT {slot} MIGRATING {to_id}")).await;
+        on(from, format!("MIGRATE 127.0.0.1 {to_port} moved:a 0 5000 AUTH ripgrip")).await;
+        assert_eq!(run(&mut session, "INCR moved:a").await.len(), 2);
+        on(to, format!("CLUSTER SETSLOT {slot} NODE {to_id}")).await;
+        on(from, format!("CLUSTER SETSLOT {slot} NODE {to_id}")).await;
+        assert_eq!(run(&mut session, "INCR moved:a").await.len(), 2);
+    }
+    assert_eq!(run(&mut session, "GET moved:a").await, ["value", "5"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn tells_how_the_servers_of_a_cluster_are_doing() {
+    let mut session = cluster("told", &[]).await;
+    let mut other = cluster("told", &["SET told:{a} 1", "SET told:{b} 1", "SET told:{c} 1"]).await;
+    other.query("CLIENT SETNAME told", Window::ALL).await.unwrap();
+    let mut lists = session.status().await.unwrap().lists.into_iter().map(|list| list.rows.unwrap());
+    let (servers, clients) = (text(&lists.next().unwrap()), lists.next().unwrap());
+    assert!(servers[1].starts_with("127.0.0.1:57001 | primary | 0-"), "{servers:?}");
+    assert_eq!(servers.len(), 4);
+
+    let found = clients.rows.iter().find(|row| row[2] == Value::Text("told".into())).unwrap();
+    let found = ListedSession::read(Engine::Redis, &clients.columns, |column| &found[column]).unwrap();
+    assert_eq!(session.stop(&[found], Stop::Session).await.unwrap().count, 1);
+}
+
 /// A row as it was loaded, and as it is going to be. Its cells are separated by `|`.
 fn change(kind: KeyKind, old: &str, new: &str) -> KeyChange {
     let row = |text: &str| -> Option<Vec<Value>> {

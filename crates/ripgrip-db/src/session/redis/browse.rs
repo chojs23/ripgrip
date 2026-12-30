@@ -7,6 +7,7 @@ use std::{
 
 use super::{
     Connection,
+    cluster::Cluster,
     protocol::Reply,
     rows::{self, column},
 };
@@ -15,6 +16,7 @@ use crate::{
     document::Node,
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind, is_pattern},
+    ways::Place,
 };
 
 /// How many keys or parts of a value the server looks at in one step.
@@ -152,15 +154,30 @@ impl Connection {
         options: &[&[u8]],
     ) -> Result<(Vec<Reply>, Option<Next>)> {
         let cursor = if let Next::Cursor(cursor) = next { cursor } else { b"0".into() };
+        // The servers of a cluster each have a part of the keys, and one comes after the other. Which one it is
+        // stands behind the cursor.
+        let primaries = self.cluster.iter().filter(|_| command == [b"SCAN"]).flat_map(Cluster::primaries);
+        let places: Vec<Place> = primaries.map(|node| node.place.clone()).collect();
+        let (cursor, at) = match cursor.iter().position(|byte| *byte == b'@') {
+            Some(end) => (cursor[..end].to_vec(), String::from_utf8_lossy(&cursor[end + 1..]).parse().unwrap_or(0)),
+            None => (cursor, 0),
+        };
         let step = STEP.to_string();
         let mut arguments = command.to_vec();
         arguments.extend([cursor.as_slice(), b"COUNT", step.as_bytes()]);
         arguments.extend(options);
-        let mut parts = self.call(&arguments).await?.into_list().into_iter();
+        let arguments = [arguments.into_iter().map(<[u8]>::to_vec).collect()];
+        let reply = self.send_to(places.get(at), &arguments).await?.pop().unwrap_or(Reply::Nil);
+        let mut parts = reply.accepted()?.into_list().into_iter();
         let cursor = parts.next().map(Reply::into_bytes).unwrap_or_default();
         let found = parts.next().map(Reply::into_list).unwrap_or_default();
         let is_end = cursor.is_empty() || cursor == b"0";
-        Ok((found, (!is_end).then_some(Next::Cursor(cursor))))
+        let next = match is_end {
+            false if places.is_empty() => Some(cursor),
+            false => Some([&cursor, format!("@{at}").as_bytes()].concat()),
+            true => (at + 1 < places.len()).then(|| format!("0@{}", at + 1).into_bytes()),
+        };
+        Ok((found, next.map(Next::Cursor)))
     }
 
     async fn keys(&mut self, pattern: &str, kind: Option<KeyKind>, next: Next) -> Result<Rows> {
@@ -170,8 +187,7 @@ impl Connection {
                 options.extend([b"MATCH", pattern.as_bytes()]);
             }
             // Before Redis 6 the types are only compared below.
-            let is_modern = self.stream.as_ref().is_some_and(|stream| stream.is_modern);
-            if let Some(kind) = kind.filter(|_| is_modern) {
+            if let Some(kind) = kind.filter(|_| self.is_modern) {
                 options.extend([b"TYPE", kind.type_name().as_bytes()]);
             }
             let (found, next) = self.scan(&[b"SCAN"], next, &options).await?;

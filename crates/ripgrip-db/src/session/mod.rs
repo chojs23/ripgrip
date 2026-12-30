@@ -267,7 +267,7 @@ impl Session {
             }
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
-            Engine::Redis => redis::Connection::open(source, password, port).await.map(Box::new).map(Driver::Redis),
+            Engine::Redis => redis::Connection::open(source, password, ways).await.map(Box::new).map(Driver::Redis),
             Engine::DynamoDb => {
                 dynamodb::Connection::open(source, password, proxy).await.map(Box::new).map(Driver::DynamoDb)
             }

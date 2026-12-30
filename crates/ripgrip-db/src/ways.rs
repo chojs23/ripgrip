@@ -3,14 +3,18 @@
 //! Which ones there are is only known after the first one has told, and it can change at any time. So their
 //! connections cannot get one tunnel at the start, as those to a single server do.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
-use tokio::sync::Mutex;
+use futures_util::{StreamExt as _, future::BoxFuture, stream::FuturesUnordered};
+use tokio::{sync::Mutex, time::sleep};
 
 use crate::{
-    Credentials, DataSource, DbError, ProxyLogin, Result,
+    Credentials, DataSource, DbError, ErrorKind, ProxyLogin, Result,
     tunnel::{Tunnel, Tunnels},
 };
+
+/// A server that is gone may never answer. After this time, the next one is asked as well.
+pub(crate) const HEAD_START: Duration = Duration::from_millis(500);
 
 /// The name and the port of a server, as the others know it.
 pub(crate) type Place = (String, u16);
@@ -63,6 +67,30 @@ impl Ways {
             Some(tunnel) => Way { address: "127.0.0.1".into(), port: tunnel.port, tunnel: Some(tunnel) },
             None => Way { address: host.clone(), port: *port, tunnel: None },
         })
+    }
+}
+
+/// Returns the first of these that works. The next one starts if one has failed, or takes long.
+pub(crate) async fn first_of<T>(ways: Vec<BoxFuture<'_, Result<T>>>) -> Result<T> {
+    let mut waiting = ways.into_iter();
+    let mut running = FuturesUnordered::new();
+    let mut problem = None;
+    loop {
+        if running.is_empty() {
+            match (waiting.next(), problem.take()) {
+                (Some(next), last) => (problem, _) = (last, running.push(next)),
+                (None, Some(problem)) => return Err(problem),
+                (None, None) => return Err(DbError::new(ErrorKind::Connection, "There is no server to connect to")),
+            }
+        }
+        tokio::select! {
+            Some(result) = running.next() => match result {
+                // The others have the same login, and too many wrong passwords can lock somebody out.
+                Err(error) if error.kind == ErrorKind::Connection => _ = problem.get_or_insert(error),
+                result => return result,
+            },
+            () = sleep(HEAD_START) => running.extend(waiting.next()),
+        }
     }
 }
 

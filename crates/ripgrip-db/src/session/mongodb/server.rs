@@ -33,7 +33,7 @@ use super::super::{connection_error, patience};
 use crate::{
     DataSource, DbError, ErrorKind, MongoLogin, MongoOptions, ReadsFrom, Result, TlsMode, cluster,
     tls::Tls,
-    ways::{Place, Way, Ways},
+    ways::{HEAD_START, Place, Way, Ways},
 };
 
 /// The number of the only kind of message that is left.
@@ -41,8 +41,6 @@ const OP_MSG: i32 = 2013;
 const HEADER: usize = 16;
 /// A document has up to 16 MB, and a reply can have a few more bytes around it.
 const LARGEST_MESSAGE: usize = 64 << 20;
-/// A server that is gone may never answer. After this time, the next one is asked as well.
-const HEAD_START: Duration = Duration::from_millis(500);
 /// So long, one that is better than nothing waits for a better one.
 const SPARE_TIME: Duration = Duration::from_secs(3);
 /// The servers need up to 10 s to notice that the primary is gone, and a moment to choose a new one.

@@ -96,6 +96,8 @@ impl DataSource {
             "mongodb" => Engine::MongoDb,
             _ => return Err(no_url()),
         };
+        // The app finds out by itself whether it is a cluster.
+        let rest = if engine == Engine::Redis { strip_start(rest, "cluster:") } else { rest };
         let mut read = Self { engine, ..self.clone() };
         if engine != self.engine {
             read.tls = engine.default_tls();
@@ -435,6 +437,7 @@ mod tests {
         same("jdbc:aws-wrapper:mysql://db/shop?useSSL=false", "Mysql   db:3306 shop", TlsMode::Disable, "");
         same("mariadb://neo:a@b@db", "Mysql neo a@b db:3306 ", TlsMode::Prefer, "");
         same("rediss://:secret@cache:6380/2", "Redis  secret cache:6380 2", TlsMode::VerifyFull, "");
+        same("jdbc:redis:cluster://one:7001,two:7002/0", "Redis   one,two:7002:7001 0", TlsMode::Disable, "");
         same(
             "jdbc:sqlserver://db:1444;databaseName=shop;user=sa;password=x;encrypt=true;trustServerCertificate=true",
             "SqlServer sa x db:1444 shop",

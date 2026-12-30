@@ -91,8 +91,7 @@ impl Connection {
         }
 
         // `KEEPTTL` is as new as the protocol.
-        let is_modern = self.stream.as_ref().is_some_and(|stream| stream.is_modern);
-        if edit.kind == KeyKind::String && !is_modern {
+        if edit.kind == KeyKind::String && !self.is_modern {
             let rest = self.call(&[b"PTTL", key]).await?.into_text();
             for command in &mut commands {
                 command.pop();

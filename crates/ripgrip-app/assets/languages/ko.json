@@ -2317,6 +2317,15 @@
     "{name}:{port} does not belong to the replica set {set}": "{name}:{port}은(는) 복제본 세트 {set}에 속한 서버가 아닙니다",
     "The login with a client certificate needs TLS, and the files of the certificate and its key": "클라이언트 인증서로 로그인하려면 TLS와 인증서 파일, 키 파일이 필요합니다",
     "The server has no user for this client certificate, or does not trust it": "서버에 이 클라이언트 인증서에 해당하는 사용자가 없거나, 서버가 인증서를 신뢰하지 않습니다",
-    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "서버에 암호화가 없어서, LDAP로 로그인하면 중간에서 누구나 비밀번호를 볼 수 있습니다"
+    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "서버에 암호화가 없어서, LDAP로 로그인하면 중간에서 누구나 비밀번호를 볼 수 있습니다",
+    "These keys are in different slots of the cluster, so they cannot be used together. Keys with the same text in curly brackets are always in the same slot.": "키가 클러스터의 서로 다른 슬롯에 있어서 함께 쓸 수 없습니다. 중괄호 안의 글자가 같은 키는 항상 같은 슬롯에 있습니다.",
+    "The key moves from one server to another. Try it again": "키가 다른 서버로 옮겨지는 중입니다. 다시 시도하세요",
+    "A cluster only has the database 0": "클러스터에는 데이터베이스 0만 있습니다",
+    "The server {server} of the cluster cannot be reached": "클러스터의 서버 {server}에 연결할 수 없습니다",
+    "{server} is another server than the cluster says": "{server}은(는) 클러스터가 알려 준 서버와 다릅니다",
+    "This is only from {server}, one of {count} servers that share the keys.": "키를 나누어 가진 서버 {count}개 중 {server}의 결과입니다.",
+    "There is no server to connect to": "연결할 서버가 없습니다",
+    "Servers": "서버",
+    "Cluster": "클러스터"
   }
 }

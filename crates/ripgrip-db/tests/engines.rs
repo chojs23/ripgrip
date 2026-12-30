@@ -4490,6 +4490,14 @@ async fn connects_through_an_ssh_server() {
     let mut session = Session::connect(&source, &credentials(source.engine), &tunnels).await.unwrap();
     run(&mut session, "db.ways.insertOne({})").await;
 
+    // These servers name themselves 127.0.0.1, which the bastion is as well. Each of them has one of the keys.
+    let ssh = Some(Ssh { server: "bastion".into(), ..Ssh::default() });
+    let source = DataSource { host: "redis-cluster".into(), port: 57001, ssh, ..DataSource::new(Engine::Redis) };
+    let mut session = Session::connect(&source, &credentials(source.engine), &tunnels).await.unwrap();
+    run(&mut session, "MSET tunnel:{a} 1 tunnel:{b} 2 tunnel:{c} 3").await;
+    let found = rows(&mut session, "MGET tunnel:{a} tunnel:{b} tunnel:{c}").await;
+    assert_eq!(found, ["1", "2", "3"].map(|value| [Some(value.to_owned())]));
+
     // Other programs can use a tunnel whose port the user has chosen.
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let ssh = Some(Ssh { server: "bastion".into(), local_port: Some(port), ..Ssh::default() });

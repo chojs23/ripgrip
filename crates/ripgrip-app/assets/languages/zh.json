@@ -2317,6 +2317,15 @@
     "{name}:{port} does not belong to the replica set {set}": "{name}:{port} 不属于副本集 {set}",
     "The login with a client certificate needs TLS, and the files of the certificate and its key": "使用客户端证书登录需要 TLS，以及证书和密钥文件",
     "The server has no user for this client certificate, or does not trust it": "服务器没有此客户端证书对应的用户，或者不信任该证书",
-    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "服务器没有加密，使用 LDAP 登录会让途中的任何人看到密码"
+    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "服务器没有加密，使用 LDAP 登录会让途中的任何人看到密码",
+    "These keys are in different slots of the cluster, so they cannot be used together. Keys with the same text in curly brackets are always in the same slot.": "这些键位于集群的不同槽中，不能一起使用。花括号中文字相同的键始终在同一个槽中。",
+    "The key moves from one server to another. Try it again": "该键正在移动到另一台服务器。再试一次",
+    "A cluster only has the database 0": "集群只有数据库 0",
+    "The server {server} of the cluster cannot be reached": "无法访问集群的服务器 {server}",
+    "{server} is another server than the cluster says": "{server} 不是集群所指的服务器",
+    "This is only from {server}, one of {count} servers that share the keys.": "这只是 {server} 的结果，共有 {count} 台服务器分担这些键。",
+    "There is no server to connect to": "没有可连接的服务器",
+    "Servers": "服务器",
+    "Cluster": "集群"
   }
 }

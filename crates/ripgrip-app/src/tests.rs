@@ -2070,6 +2070,30 @@ fn the_status_of_a_server_is_shown() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn a_cluster_is_used_like_one_server() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut source = DataSource { name: "cache".into(), ..DataSource::new(Engine::Redis) };
+    source.read_url("jdbc:redis:cluster://127.0.0.1:57002,127.0.0.1:57003").unwrap();
+    Store::new(folder.path()).save_sources(&[source]).unwrap();
+    let mut app = Driver::start(folder);
+    app.open_tree_item("cache");
+    app.enter_password();
+    app.until_role(Role::TreeItem, "db0");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("MGET shown:{a} shown:{b} shown:{c}");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "value");
+    app.screenshot("cluster console");
+
+    app.choose_in_menu(Role::TreeItem, "cache", "Show Status");
+    app.until_label("Role: Cluster");
+    app.until_role(Role::ColumnHeader, "slots");
+    app.screenshot("cluster status");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn a_client_of_a_server_can_be_disconnected() {
     // Other tests use the server too, so these have names to filter by.
     let client = |name: &str| {

@@ -22,7 +22,7 @@ use super::{
     write_down,
 };
 use crate::{
-    DbError, Result, ResultSet, ValueKind,
+    DbError, Result, ResultSet, Value, ValueKind,
     channels::{Heard, Message},
     keys::is_pattern,
 };
@@ -44,10 +44,7 @@ impl Connection {
 
     async fn try_listen(&mut self, names: &[Vec<u8>], on_heard: impl FnMut(Heard) + Send) -> Result<Infallible> {
         // A connection that listens does nothing else, so it does not come back.
-        let mut wire = match self.stream.take() {
-            Some(stream) => stream.wire,
-            None => self.server.connect().await?.wire,
-        };
+        let mut wire = self.take(&self.home.clone()).await?.wire;
         let (patterns, channels): (Vec<_>, Vec<_>) =
             names.iter().cloned().partition(|name| is_pattern(&String::from_utf8_lossy(name)));
         let command = |(name, names): (&str, Vec<Vec<u8>>)| {
@@ -90,18 +87,25 @@ impl Connection {
     /// The channels that somebody listens to, with how many do. Those who listen to a pattern are
     /// not counted, as the server does not tell which channels they mean.
     pub async fn channels(&mut self) -> Result<ResultSet> {
-        let found = self.call(&["PUBSUB", "CHANNELS"]).await?.into_list();
-        let mut names: Vec<Vec<u8>> = found.into_iter().map(Reply::into_bytes).collect();
+        // A server of a cluster only knows its own listeners, but passes on the messages for all.
+        let found = self.ask_all(&["PUBSUB", "CHANNELS"]).await?.into_iter();
+        let mut names: Vec<Vec<u8>> = found.flat_map(|(_, names)| names.into_list()).map(Reply::into_bytes).collect();
         names.sort_unstable();
+        names.dedup();
         let has_more = names.len() > MAX_CHANNELS;
         names.truncate(MAX_CHANNELS);
         let mut rows = Vec::with_capacity(names.len());
         if !names.is_empty() {
-            let command = [vec![b"PUBSUB".to_vec(), b"NUMSUB".to_vec()], names].concat();
-            let mut counts = self.call(&command).await?.into_list().into_iter();
-            while let (Some(name), Some(count)) = (counts.next(), counts.next()) {
-                rows.push(vec![rows::cell(name), rows::cell(count)]);
+            let command = [vec![b"PUBSUB".to_vec(), b"NUMSUB".to_vec()], names.clone()].concat();
+            let mut totals = vec![0; names.len()];
+            for (_, counts) in self.ask_all(&command).await? {
+                let counts = counts.into_list().into_iter().skip(1).step_by(2);
+                for (total, count) in totals.iter_mut().zip(counts) {
+                    *total += count.into_text().parse::<u64>().unwrap_or_default();
+                }
             }
+            let row = |(name, total): (_, u64)| vec![rows::text(name), Value::Number(total.to_string())];
+            rows.extend(names.into_iter().zip(totals).map(row));
         }
         let columns = vec![column("channel", ValueKind::Text), column("listeners", ValueKind::Number)];
         Ok(ResultSet { columns, rows, has_more, ..ResultSet::default() })

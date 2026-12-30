@@ -233,7 +233,7 @@ impl Session {
     async fn stop_one(&mut self, session: &ListedSession, stop: Stop) -> Result<bool> {
         let command = session.command(stop);
         match &mut self.driver {
-            Driver::Redis(connection) => connection.kill(&command).await,
+            Driver::Redis(connection) => connection.kill(&command, session.server.as_deref()).await,
             Driver::MongoDb(connection) => connection.stop(&session.id).await,
             Driver::Mysql(connection) => connection.kill(&command).await,
             Driver::SqlServer(connection) => connection.kill(&command).await,
