@@ -167,8 +167,10 @@ fn hand_over(store: &Store, wish: &Wish) -> Option<String> {
         if let Ok(mut app) = tell(store, wish) {
             let mut answer = String::new();
             if wish.has_answer() {
-                // This can take as long as the user needs for a file.
-                let read = app.set_read_timeout(None).and_then(|()| app.read_to_string(&mut answer));
+                // This can take as long as the user needs for a file. macOS refuses the change once the answer is
+                // here and the app has closed its end, and then nobody has to wait any more.
+                let _ = app.set_read_timeout(None);
+                let read = app.read_to_string(&mut answer);
                 read.inspect_err(|error| log::warn!("no answer: {error}")).ok();
             }
             return Some(answer);
