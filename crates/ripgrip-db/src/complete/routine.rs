@@ -9,7 +9,7 @@ use ripgrip_sql::{
 };
 
 use super::{
-    Candidate, CandidateKind, Case, Completion, Template, best, columns, complete_with, named, templates, words,
+    Candidate, CandidateKind, Case, Completion, Template, Wishes, best, columns, complete_with, named, templates, words,
 };
 use crate::{Catalog, Engine, code::routine_at};
 
@@ -19,7 +19,7 @@ const WORD: &str = "caret_";
 /// `None` if the caret is not in a body.
 pub(super) fn complete(
     catalog: Option<&Catalog>,
-    own: &[Template],
+    wishes: Wishes,
     engine: Engine,
     text: &str,
     offset: usize,
@@ -49,7 +49,7 @@ pub(super) fn complete(
         .collect();
     let caret = Caret { engine, text, routine: &routine, before: &words, prefix, case: Case::Lower };
     let caret = Caret { case: Case::of(text, &caret.prefix, engine), ..caret };
-    Some(caret.complete(catalog, own, &whole))
+    Some(caret.complete(catalog, wishes, &whole))
 }
 
 fn nothing(offset: usize) -> Completion {
@@ -67,7 +67,7 @@ struct Caret<'a> {
 }
 
 impl Caret<'_> {
-    fn complete(&self, catalog: Option<&Catalog>, own: &[Template], whole: &str) -> Completion {
+    fn complete(&self, catalog: Option<&Catalog>, wishes: Wishes, whole: &str) -> Completion {
         let at = self.prefix.start;
         if let [.., row, "."] = self.before
             && let Some(found) = self.members(catalog, &unquote(row))
@@ -94,7 +94,7 @@ impl Caret<'_> {
                     &whole[at + WORD.len()..end]
                 );
                 let caret = front.len() + self.prefix.end - start;
-                let mut completion = complete_with(catalog, own, self.engine, &sql, caret, self.variables());
+                let mut completion = complete_with(catalog, wishes, self.engine, &sql, caret, self.variables());
                 let moved = |offset: usize| (offset + start).saturating_sub(front.len()).max(start);
                 completion.replace = moved(completion.replace.start)..moved(completion.replace.end);
                 for start in completion.candidates.iter_mut().filter_map(|candidate| candidate.start.as_mut()) {
@@ -102,7 +102,7 @@ impl Caret<'_> {
                 }
                 completion
             }
-            _ => self.ranked(self.next_words(own), 1),
+            _ => self.ranked(self.next_words(wishes.templates), 1),
         }
     }
 

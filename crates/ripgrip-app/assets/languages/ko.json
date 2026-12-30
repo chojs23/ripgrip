@@ -1687,7 +1687,11 @@
     "Changes always go to the primary.": "변경 사항은 항상 기본 서버로 갑니다.",
     "Only connect to this host": "이 호스트에만 연결",
     "Otherwise, the server can name others of its replica set, and the primary is used.": "끄면 서버가 알려 주는 같은 복제본 세트의 서버 중 기본 서버를 사용합니다.",
-    "Without TLS, everybody on the way to the server can read the password.": "TLS가 없으면 서버까지 가는 길에서 누구나 비밀번호를 읽을 수 있습니다."
+    "Without TLS, everybody on the way to the server can read the password.": "TLS가 없으면 서버까지 가는 길에서 누구나 비밀번호를 읽을 수 있습니다.",
+    "alias": "별칭",
+    "Completion": "자동 완성",
+    "Add an alias to tables": "테이블에 별칭 추가",
+    "autocomplete suggest short name from join": "자동 완성 제안 짧은 이름 조인"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

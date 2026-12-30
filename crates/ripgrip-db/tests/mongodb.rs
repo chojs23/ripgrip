@@ -9,7 +9,7 @@ use ripgrip_db::{
     Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MongoLogin, MongoOptions,
     ObjectKind, Reader, ReadsFrom, ResultSet, Session, Submitted, TableKind, TlsMode, Tunnels, Value, Wanted, Window,
     change,
-    complete::complete,
+    complete::{Wishes, complete},
     condition::{both, conditions},
     documents::{Content, DocumentImport, Empty, Field, json_documents},
     edit::{
@@ -459,9 +459,9 @@ async fn reads_and_changes_the_structure() {
     assert!(index.unique && index.columns == ["email", "orders"], "{index:?}");
     assert_eq!(schema.tables.iter().find(|table| table.name == "with mail").unwrap().kind, TableKind::View);
 
-    let completion = complete(Some(&catalog), &[], Engine::MongoDb, "db.ord", 6);
+    let completion = complete(Some(&catalog), Wishes::default(), Engine::MongoDb, "db.ord", 6);
     assert_eq!(completion.candidates[0].insert, "orders");
-    let completion = complete(Some(&catalog), &[], Engine::MongoDb, "db.orders.find({ema", 19);
+    let completion = complete(Some(&catalog), Wishes::default(), Engine::MongoDb, "db.orders.find({ema", 19);
     assert_eq!(completion.candidates[0].insert, "email");
 
     // The DDL makes the same collection again.

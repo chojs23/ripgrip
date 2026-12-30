@@ -12,7 +12,7 @@ use std::{
 };
 
 use ripgrip_db::{
-    Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
+    Catalog, Charset, Collector, Column, ColumnInfo, Completing, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
     Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak, ObjectKind,
     OnChange, OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas, SqlLog,
     Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualColumn,
@@ -263,7 +263,8 @@ async fn introspects_the_structure(server: Server) {
     assert!(catalog.table(None, "big_orders").unwrap().1.kind.is_view());
 
     let text = "SELECT o.cust FROM orders o";
-    let completion = complete::complete(Some(&catalog), &[], engine, text, text.find(" FROM").unwrap());
+    let completion =
+        complete::complete(Some(&catalog), complete::Wishes::default(), engine, text, text.find(" FROM").unwrap());
     assert_eq!(completion.candidates[0].label, "customer_id");
 }
 
@@ -321,12 +322,34 @@ async fn completes_names_that_are_words_of_the_language(server: Server) {
     let catalog = session.introspect().await.unwrap();
 
     let insert = |text: &str, offset: usize, label: &str| {
-        let candidates = complete::complete(Some(&catalog), &[], engine, text, offset).candidates;
+        let candidates =
+            complete::complete(Some(&catalog), complete::Wishes::default(), engine, text, offset).candidates;
         candidates.into_iter().find(|candidate| candidate.label == label).unwrap().insert
     };
     let table = insert("SELECT * FROM use", 17, "user");
     let column = insert(&format!("SELECT ran FROM {user}"), 10, "rank");
     assert_eq!(rows(&mut session, &format!("SELECT {column} FROM {table}")).await, [[Some("41".into())]]);
+}
+
+async fn runs_the_short_names_that_come_with_a_table(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE order_items (id INT)").await;
+    run(&mut session, "INSERT INTO order_items VALUES (1)").await;
+    let catalog = session.introspect().await.unwrap();
+    let names = Completing { table_aliases: true };
+    let wishes = complete::Wishes { names, ..complete::Wishes::default() };
+    for (text, rest) in [
+        ("SELECT * FROM order_it", ""),
+        ("SELECT * FROM order_items i JOIN order_it", " ON 1 = 1"),
+        ("UPDATE order_it", " SET id = 2"),
+        ("DELETE FROM order_it", " WHERE 1 = 1"),
+    ] {
+        let found = complete::complete(Some(&catalog), wishes, server.engine(), text, text.len());
+        let written = format!("{}{}{rest}", &text[..found.replace.start], found.candidates[0].insert);
+        run(&mut session, &written).await;
+    }
+    assert!(rows(&mut session, "SELECT id FROM order_items").await.is_empty());
 }
 
 async fn pages_through_a_query(server: Server) {
@@ -4155,6 +4178,7 @@ for_each_engine!(
     introspects_the_structure,
     loads_the_schemas_of_the_server_for_who_asks,
     completes_names_that_are_words_of_the_language,
+    runs_the_short_names_that_come_with_a_table,
     pages_through_a_query,
     counts_the_rows_of_a_query,
     saves_grid_edits,

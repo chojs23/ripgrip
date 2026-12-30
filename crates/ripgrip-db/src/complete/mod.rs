@@ -22,6 +22,7 @@ use crate::{
     code::about,
     edit::{collection_name, collection_path, quote, table_query},
     find::rank,
+    settings::Completing,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +31,8 @@ pub enum CandidateKind {
     Table,
     View,
     Schema,
+    /// Another name for the table in front of it.
+    Alias,
     Function,
     Keyword,
     /// Of the routine around the caret.
@@ -88,16 +91,23 @@ pub struct Completion {
 
 const LIMIT: usize = 50;
 
-/// `own` are the templates of the user.
-pub fn complete(catalog: Option<&Catalog>, own: &[Template], engine: Engine, text: &str, offset: usize) -> Completion {
+/// What the user has set about the candidates.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Wishes<'a> {
+    /// Those that the user has made.
+    pub templates: &'a [Template],
+    pub names: Completing,
+}
+
+pub fn complete(catalog: Option<&Catalog>, wishes: Wishes, engine: Engine, text: &str, offset: usize) -> Completion {
     match engine {
         Engine::Redis => return redis_commands(text, offset),
-        Engine::MongoDb => return mongo::complete(catalog, own, text, offset),
+        Engine::MongoDb => return mongo::complete(catalog, wishes.templates, text, offset),
         _ => {}
     }
-    match routine::complete(catalog, own, engine, text, offset) {
+    match routine::complete(catalog, wishes, engine, text, offset) {
         Some(completion) => completion,
-        None => complete_with(catalog, own, engine, text, offset, Vec::new()),
+        None => complete_with(catalog, wishes, engine, text, offset, Vec::new()),
     }
 }
 
@@ -165,7 +175,7 @@ impl Clause {
 /// Completes the text of such a field as if the rest of the query stood in front of it.
 pub fn complete_clause(
     catalog: Option<&Catalog>,
-    own: &[Template],
+    wishes: Wishes,
     engine: Engine,
     (schema, table): (&str, &str),
     clause: Clause,
@@ -190,7 +200,7 @@ pub fn complete_clause(
         }
     };
     let start = front.len();
-    let mut completion = complete(catalog, own, engine, &format!("{front}{text}"), start + offset);
+    let mut completion = complete(catalog, wishes, engine, &format!("{front}{text}"), start + offset);
     let has_query = tokens.iter().any(|token| text[token.range()].eq_ignore_ascii_case("SELECT"));
     let is_sql = engine != Engine::MongoDb;
     completion.candidates.retain(|candidate| {
@@ -208,7 +218,7 @@ pub fn complete_clause(
 /// `variables` are those of the routine that the SQL is a part of.
 fn complete_with(
     catalog: Option<&Catalog>,
-    own: &[Template],
+    wishes: Wishes,
     engine: Engine,
     text: &str,
     offset: usize,
@@ -221,15 +231,16 @@ fn complete_with(
 
     let is_apart = matches!(context.expected, Expected::Nothing | Expected::Statement | Expected::Database);
     let in_query = (engine != Engine::DynamoDb && !is_apart)
-        .then(|| query::candidates(catalog, engine, text, &context, case))
+        .then(|| query::candidates(catalog, wishes, engine, text, &context, case))
         .flatten();
     let (mut found, letters) = in_query.unwrap_or_else(|| {
         let letters = usize::from(context.expected != Expected::Database);
-        (by_context(catalog, own, engine, text, &context, case), letters)
+        (by_context(catalog, wishes, engine, text, &context, case), letters)
     });
     // Inside of a statement they only come when somebody types them. The names there matter more.
     if matches!(context.expected, Expected::Relation | Expected::Expression) && !prefix.is_empty() {
-        found.extend(templates::own(own).filter(|template| template.label.to_lowercase().starts_with(&prefix)));
+        let own = templates::own(wishes.templates);
+        found.extend(own.filter(|template| template.label.to_lowercase().starts_with(&prefix)));
     }
     if context.expected == Expected::Expression {
         // They come after the columns.
@@ -252,12 +263,13 @@ fn complete_with(
 
 fn by_context(
     catalog: Option<&Catalog>,
-    own: &[Template],
+    wishes: Wishes,
     engine: Engine,
     text: &str,
     context: &CompletionContext,
     case: Case,
 ) -> Vec<Candidate> {
+    let own = wishes.templates;
     let mut found = Vec::new();
     if let Some(catalog) = catalog {
         from_catalog(&mut found, catalog, engine, context);

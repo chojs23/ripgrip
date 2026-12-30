@@ -1687,7 +1687,11 @@
     "Changes always go to the primary.": "Les modifications vont toujours au serveur primaire.",
     "Only connect to this host": "Se connecter uniquement à cet hôte",
     "Otherwise, the server can name others of its replica set, and the primary is used.": "Sinon, le serveur peut en indiquer d'autres de son jeu de réplicas, et le serveur primaire est utilisé.",
-    "Without TLS, everybody on the way to the server can read the password.": "Sans TLS, n'importe qui sur le chemin vers le serveur peut lire le mot de passe."
+    "Without TLS, everybody on the way to the server can read the password.": "Sans TLS, n'importe qui sur le chemin vers le serveur peut lire le mot de passe.",
+    "alias": "alias",
+    "Completion": "Complétion",
+    "Add an alias to tables": "Ajouter un alias aux tables",
+    "autocomplete suggest short name from join": "autocomplétion suggestion nom court jointure"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

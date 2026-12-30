@@ -1,7 +1,7 @@
 //! Other names for tables and columns.
 
 use ripgrip_sql::{
-    Edit, TokenKind,
+    Edit, KEYWORDS, TokenKind,
     outline::{ClauseKind, Item, Origin, Role, Span},
 };
 
@@ -303,23 +303,54 @@ impl Writer<'_, '_> {
 
 /// A short name for a table that is still free: `oi` for `order_items`.
 pub(crate) fn alias(engine: Engine, table: &str, taken: &[String]) -> String {
-    let mut short = String::new();
+    let mut short: String = words(table).iter().filter_map(|word| word.chars().next()).collect();
+    if short.is_empty() {
+        short.push('t');
+    }
+    let numbered = (2..).map(|number| format!("{short}{number}"));
+    let mut all = [short.clone()].into_iter().chain(numbered);
+    all.find(|name| is_free(engine, name, taken)).expect("there is always a next number")
+}
+
+/// The same with others to choose from: also `items` for `order_items`, and `cus` for `customers`.
+pub(crate) fn aliases(engine: Engine, table: &str, taken: &[String]) -> Vec<String> {
+    let longer = match &words(table)[..] {
+        [] => None,
+        [word] => word.get(..3).map(str::to_owned),
+        [.., last] => Some(last.clone()),
+    };
+    // The start of a keyword, such as `ord`, would be in the way of somebody who types that.
+    let starts_word = |name: &str| KEYWORDS.iter().any(|word| word.starts_with(&name.to_ascii_uppercase()));
+    let longer = longer.filter(|name| {
+        let is_other = name.len() > 1 && !name.eq_ignore_ascii_case(table);
+        is_other && !starts_word(name) && is_free(engine, name, taken)
+    });
+    [alias(engine, table, taken)].into_iter().chain(longer).collect()
+}
+
+/// The words of `order_items` and `OrderItems` in small letters, as far as they need no quotes.
+fn words(table: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
     let mut is_start = true;
     let mut was_small = false;
     for letter in table.chars() {
-        // Any other letter would need quotes.
-        if letter.is_ascii_alphabetic() && (is_start || was_small && letter.is_uppercase()) {
-            short.push(letter.to_ascii_lowercase());
+        if is_start || was_small && letter.is_uppercase() {
+            words.push(String::new());
+        }
+        // A name cannot start with a number, and any other letter would need quotes.
+        if let Some(word) = words.last_mut()
+            && (letter.is_ascii_alphabetic() || letter.is_ascii_digit() && !word.is_empty())
+        {
+            word.push(letter.to_ascii_lowercase());
         }
         is_start = !letter.is_alphanumeric();
         was_small = letter.is_lowercase();
     }
-    if short.is_empty() {
-        short.push('t');
-    }
-    let is_free = |name: &String| {
-        identifier(engine, name) == *name && !taken.iter().any(|taken| taken.eq_ignore_ascii_case(name))
-    };
-    let numbered = (2..).map(|number| format!("{short}{number}"));
-    [short.clone()].into_iter().chain(numbered).find(is_free).expect("there is always a next number")
+    words.retain(|word| !word.is_empty());
+    words
+}
+
+/// Whether nothing else has the name, and it is no word of the language.
+fn is_free(engine: Engine, name: &str, taken: &[String]) -> bool {
+    identifier(engine, name) == name && !taken.iter().any(|taken| taken.eq_ignore_ascii_case(name))
 }

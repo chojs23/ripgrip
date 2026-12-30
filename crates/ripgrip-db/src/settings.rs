@@ -36,6 +36,7 @@ pub struct Settings {
     /// Whether Save also formats the SQL. Consoles that save themselves stay as they are.
     pub format_on_save: bool,
     pub editor: EditorLook,
+    pub completing: Completing,
     pub run_scope: RunScope,
     /// What comes of a statement is shown right below it, instead of in a panel.
     pub results_in_editor: bool,
@@ -248,6 +249,14 @@ impl Default for EditorLook {
     }
 }
 
+/// How the editor completes what the user types.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Completing {
+    /// A table comes with a short name behind it, such as `customers c`.
+    pub table_aliases: bool,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -263,6 +272,7 @@ impl Default for Settings {
             column_names: true,
             format_on_save: false,
             editor: EditorLook::default(),
+            completing: Completing::default(),
             run_scope: RunScope::default(),
             results_in_editor: false,
             keeps_old_rows: true,

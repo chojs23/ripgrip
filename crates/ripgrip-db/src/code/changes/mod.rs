@@ -16,7 +16,7 @@ use ripgrip_sql::{
     statement_at,
 };
 
-pub(crate) use self::names::alias;
+pub(crate) use self::names::{alias, aliases};
 use super::{Change, Names, checks::changed_tables, unit_at};
 use crate::{Catalog, Engine, complete::identifier};
 

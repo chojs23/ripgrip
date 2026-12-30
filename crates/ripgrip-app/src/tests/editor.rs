@@ -134,6 +134,25 @@ fn a_join_and_a_new_row_are_written_with_their_columns() {
 }
 
 #[test]
+fn a_table_gets_a_short_name() {
+    let mut app = Driver::open_editor("SELECT * FROM |");
+    app.type_text("customers ");
+    app.key("ctrl-space");
+    app.screenshot("aliases");
+    app.key("escape");
+
+    app.click("Settings");
+    app.click_role(Role::ListItem, "SQL Editor");
+    app.click("Add an alias to tables");
+    app.screenshot("settings-editor");
+    app.key("escape");
+    app.key("secondary-a");
+    app.type_text("SELECT * FROM ord");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT * FROM orders o");
+}
+
+#[test]
 fn a_part_of_a_statement_is_folded_away() {
     let mut app = Driver::open_editor("SELECT id\nFROM orders\nWHERE id IN (\n  SELECT 1\n  UNION\n  SELECT |2\n);");
     app.key("secondary--");

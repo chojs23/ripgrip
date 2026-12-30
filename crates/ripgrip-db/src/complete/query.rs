@@ -1,22 +1,25 @@
 //! What can be written at a place in a query.
 
-use std::{collections::HashMap, ops::Range};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
 
 use ripgrip_sql::{
     CompletionContext, TokenKind,
-    outline::{ClauseKind, Outline, Role},
+    outline::{ClauseKind, Origin, Outline, Role},
     statement_at,
 };
 
 use super::{
-    Candidate, CandidateKind, Case, built_in, called, called_in, identifier, keywords, named, relation_name, relations,
-    table, templates, words,
+    Candidate, CandidateKind, Case, Wishes, built_in, called, called_in, identifier, keywords, named, relation_name,
+    relations, table, templates, words,
 };
 use crate::{
     Catalog, Engine, RoutineKind,
     code::{
         Names, about,
-        changes::alias,
+        changes::{alias, aliases},
         joins::{Side, conditions, related},
         names::{Field, Found},
     },
@@ -29,6 +32,7 @@ const WORD: &str = "caret_";
 /// not in a query.
 pub(super) fn candidates(
     catalog: Option<&Catalog>,
+    wishes: Wishes,
     engine: Engine,
     text: &str,
     context: &CompletionContext,
@@ -41,7 +45,7 @@ pub(super) fn candidates(
     let index = outline.tokens.iter().position(|token| token.start == prefix.start)?;
     let query = outline.query_at(index)?;
     let names = Names::new(&outline, engine, catalog);
-    let caret = Caret { names: &names, outline: &outline, engine, catalog, index, query, case };
+    let caret = Caret { names: &names, outline: &outline, wishes, engine, catalog, index, query, case };
     let mut found = Vec::new();
     let is_certain = match outline.role(index) {
         Role::Schema => {
@@ -65,6 +69,10 @@ pub(super) fn candidates(
         _ if names.is_qualified(index) => {
             caret.members(&mut found, text, prefix);
             false
+        }
+        Role::SourceAlias(query, source) if outline.is(index - 1, "AS") => {
+            found.extend(caret.new_aliases(query, source));
+            true
         }
         Role::SourceAlias(..) | Role::ItemAlias(..) if !caret.next_words(&mut found) => {
             // Mostly this is a new short name, and Enter behind it should start a new line.
@@ -91,6 +99,7 @@ pub(super) fn candidates(
 struct Caret<'a, 'b> {
     names: &'b Names<'a>,
     outline: &'b Outline<'a>,
+    wishes: Wishes<'b>,
     engine: Engine,
     catalog: Option<&'a Catalog>,
     index: usize,
@@ -109,12 +118,74 @@ impl<'a> Caret<'a, '_> {
             if let Some(schema) = catalog.schema(&self.outline.name(self.index - 2)) {
                 found.extend(schema.tables.iter().map(|own| table(self.engine, schema, own)));
             }
-            return;
+        } else {
+            self.joins(found, catalog, query, source);
+            let ctes = context.ctes.iter().filter(|name| self.outline.cte(name, self.index).is_some());
+            found.extend(ctes.map(|name| named(self.engine, name, CandidateKind::View, "CTE")));
+            relations(found, catalog, self.engine);
         }
-        self.joins(found, catalog, query, source);
-        let ctes = context.ctes.iter().filter(|name| self.outline.cte(name, self.index).is_some());
-        found.extend(ctes.map(|name| named(self.engine, name, CandidateKind::View, "CTE")));
-        relations(found, catalog, self.engine);
+        if self.wishes.names.table_aliases && self.outline.queries[query].sources[source].alias.is_none() {
+            self.add_aliases(found, query, source);
+        }
+    }
+
+    /// Writes a new short name behind each table.
+    fn add_aliases(&self, found: &mut [Candidate], query: usize, source: usize) {
+        let Some(front) = self.before_alias(query, source) else { return };
+        let taken = self.taken(query, source);
+        // Behind an alias, `customers.name` would not work any more.
+        let outline = self.outline;
+        let is_used = |index: &usize| outline.role(*index) == Role::Used && outline.is(index + 1, ".");
+        let used: HashSet<String> =
+            (0..outline.tokens.len()).filter(is_used).map(|index| outline.name(index).to_lowercase()).collect();
+        let is_table = |own: &&mut Candidate| matches!(own.kind, CandidateKind::Table | CandidateKind::View);
+        for own in found.iter_mut().filter(is_table).filter(|own| !used.contains(&own.label.to_lowercase())) {
+            own.insert = format!("{} {front}{}", own.insert, alias(self.engine, &own.label, &taken));
+        }
+    }
+
+    /// What stands between a table and its short name. `None` if there can be no such name.
+    fn before_alias(&self, query: usize, source: usize) -> Option<&'static str> {
+        let own = &self.outline.queries[query];
+        if own.target != Some(source) {
+            return Some("");
+        }
+        let is_delete = self.outline.is(own.span.start, "DELETE");
+        let is_mariadb = self.catalog.is_some_and(|catalog| catalog.is_mariadb);
+        match self.engine {
+            _ if !is_delete && !self.outline.is(own.span.start, "UPDATE") => None,
+            // It names the table in a `FROM` of its own.
+            Engine::SqlServer => None,
+            Engine::Redshift if is_delete => None,
+            // Only its latest versions can do this.
+            Engine::Mysql if is_delete && is_mariadb => None,
+            Engine::Sqlite => Some(if self.case == Case::Upper { "AS " } else { "as " }),
+            _ => Some(""),
+        }
+    }
+
+    /// All names in the statement that the short name of a table must not have.
+    fn taken(&self, query: usize, source: usize) -> Vec<String> {
+        let outline = self.outline;
+        let sources = outline.queries.iter().enumerate().flat_map(|(own, query)| {
+            query.sources.iter().enumerate().map(move |(position, source)| ((own, position), source))
+        });
+        let others = sources.filter(|(place, _)| *place != (query, source));
+        let labels = others.filter_map(|(_, other)| outline.label(other));
+        labels.chain(outline.ctes.iter().map(|cte| outline.name(cte.name))).collect()
+    }
+
+    /// Short names for the table in front of the caret.
+    fn new_aliases(&self, query: usize, source: usize) -> impl Iterator<Item = Candidate> {
+        let names = match &self.outline.queries[query].sources[source].origin {
+            Origin::Table(names) => names.last().map(|name| self.outline.name(*name)),
+            _ => None,
+        };
+        let front = self.before_alias(query, source);
+        let all = names.filter(|_| front.is_some()).map(|name| aliases(self.engine, &name, &self.taken(query, source)));
+        let front = front.filter(|_| !self.outline.is(self.index - 1, "AS")).unwrap_or_default();
+        let candidate = move |name: String| Candidate::new(&name, format!("{front}{name}"), CandidateKind::Alias);
+        all.into_iter().flatten().map(candidate)
     }
 
     /// Tables that belong together with one that is already there, with the condition.
@@ -133,12 +204,13 @@ impl<'a> Caret<'a, '_> {
             .filter(|own| *own != source)
             .filter_map(|own| self.outline.label(&sources[own]))
             .collect();
-        let has_aliases = sources.iter().any(|own| own.alias.is_some());
+        let has_aliases = self.wishes.names.table_aliases || sources.iter().any(|own| own.alias.is_some());
+        let all_taken = self.taken(query, source);
         for other in (0..source).filter_map(|other| Side::new(self.names, query, other)) {
             for (schema, joined) in related(catalog, &other) {
                 let is_taken = taken.iter().any(|name| name.eq_ignore_ascii_case(&joined.name));
                 let relation = relation_name(catalog, self.engine, schema, joined);
-                let short = (has_aliases || is_taken).then(|| alias(self.engine, &joined.name, &taken));
+                let short = (has_aliases || is_taken).then(|| alias(self.engine, &joined.name, &all_taken));
                 let label = short.clone().unwrap_or_else(|| joined.name.clone());
                 let short = short.map(|short| format!(" {short}")).unwrap_or_default();
                 let side = Side { schema, table: joined, label };
@@ -353,6 +425,10 @@ impl<'a> Caret<'a, '_> {
         let start = own.span.start;
         let is_insert = outline.is_any(start, &["INSERT", "REPLACE"]);
         let mut is_certain = false;
+        let aliases = || match outline.role(self.index) {
+            Role::SourceAlias(query, source) => self.new_aliases(query, source).collect(),
+            _ => Vec::new(),
+        };
         let next: &[&str] = match clause {
             _ if is_insert && matches!(clause, Some(ClauseKind::Target | ClauseKind::Other) | None) => {
                 is_certain = self.row(found);
@@ -367,6 +443,7 @@ impl<'a> Caret<'a, '_> {
             Some(ClauseKind::Select) => &["FROM", "AS", "OVER"],
             Some(ClauseKind::From) => {
                 self.join_condition(found);
+                found.extend(aliases());
                 AFTER_TABLE
             }
             Some(ClauseKind::Where | ClauseKind::Having) => AFTER_CONDITION,
@@ -388,6 +465,10 @@ impl<'a> Caret<'a, '_> {
                 }
             }
             _ => found.extend(words(next, self.case)),
+        }
+        // In front of it, they would only be in the way of `SET`.
+        if clause == Some(ClauseKind::Target) {
+            found.extend(aliases());
         }
         if clause != Some(ClauseKind::Where) {
             found.extend(words(OPERATORS, self.case));

@@ -2,7 +2,7 @@
 
 use ripgrip_db::{
     Credentials, DataSource, Engine, ForeignKey, Session, Tunnels, Value, VirtualKeys, Window,
-    complete::complete,
+    complete::{Wishes, complete},
     design::Design,
     edit::{EditTarget, RowKey},
     related::{Choice, ChosenRows},
@@ -43,7 +43,7 @@ async fn a_join_uses_a_key_that_the_ddl_does_not_have() {
     let mut catalog = shop(&tempfile::tempdir().unwrap()).await.introspect().await.unwrap();
     catalog.set_virtual_keys(&latest_order());
     let text = "SELECT * FROM orders o JOIN people p ON ";
-    let found = complete(Some(&catalog), &[], Engine::Sqlite, text, text.len()).candidates;
+    let found = complete(Some(&catalog), Wishes::default(), Engine::Sqlite, text, text.len()).candidates;
     let offered: Vec<_> = found.iter().map(|candidate| candidate.insert.as_str()).collect();
     assert_eq!(offered[..2], ["p.latest = o.id", "p.id = o.buyer"]);
 

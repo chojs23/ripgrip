@@ -16,7 +16,7 @@ use aws_sdk_dynamodb::{
 use ripgrip_db::{
     Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet,
     Session, Submitted, TableKind, Tunnels, Value, Window,
-    complete::complete,
+    complete::{Wishes, complete},
     condition::conditions,
     edit::{
         EditTarget, Edits, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey, read_cell,
@@ -358,7 +358,7 @@ async fn reads_the_keys_and_indexes_of_tables() {
     assert_eq!(definition["GlobalSecondaryIndexes"][0]["Projection"]["ProjectionType"], "KEYS_ONLY");
     assert_eq!(definition["BillingMode"], "PAY_PER_REQUEST");
 
-    let completion = complete(Some(&catalog), &[], Engine::DynamoDb, "SELECT * FROM mus", 17);
+    let completion = complete(Some(&catalog), Wishes::default(), Engine::DynamoDb, "SELECT * FROM mus", 17);
     assert_eq!(completion.candidates[0].insert, "\"music-shop\"");
 }
 

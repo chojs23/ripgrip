@@ -1687,7 +1687,11 @@
     "Changes always go to the primary.": "Los cambios siempre van al servidor primario.",
     "Only connect to this host": "Conectar solo con este host",
     "Otherwise, the server can name others of its replica set, and the primary is used.": "Si no, el servidor puede indicar otros de su conjunto de réplicas, y se usa el primario.",
-    "Without TLS, everybody on the way to the server can read the password.": "Sin TLS, cualquiera en el camino al servidor puede leer la contraseña."
+    "Without TLS, everybody on the way to the server can read the password.": "Sin TLS, cualquiera en el camino al servidor puede leer la contraseña.",
+    "alias": "alias",
+    "Completion": "Sugerencias",
+    "Add an alias to tables": "Agregar un alias a las tablas",
+    "autocomplete suggest short name from join": "autocompletar sugerir nombre corto join"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

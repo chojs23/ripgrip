@@ -9,7 +9,7 @@ use ripgrip_db::{
     Collector, Credentials, DataSource, Engine, ErrorKind, Finish, Reader, ResultSet, Session, TlsFiles, TlsMode,
     Tunnels, Value, Window,
     channels::{self, Heard},
-    complete::complete,
+    complete::{Wishes, complete},
     export::{FileExporter, FileFormat, Format},
     key_commands::{self, NewKey},
     key_edit::{KeyChange, KeyEdit},
@@ -606,7 +606,7 @@ fn only_sends_scores_that_the_server_can_keep() {
 #[test]
 fn completes_commands_with_their_second_word() {
     let labels = |text: &str| {
-        let completion = complete(None, &[], Engine::Redis, text, text.len());
+        let completion = complete(None, Wishes::default(), Engine::Redis, text, text.len());
         let labels = completion.candidates.into_iter().take(2).map(|candidate| candidate.label);
         (completion.replace, labels.collect::<Vec<_>>())
     };

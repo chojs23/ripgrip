@@ -105,7 +105,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 33] = [
+const OTHERS: [Item; 34] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -269,6 +269,21 @@ const OTHERS: [Item; 33] = [
         words: "mouse zoom scroll",
         control: |_, label, cx| {
             check(label, settings(cx).editor.wheel_zoom, |settings, on| settings.editor.wheel_zoom = on, cx)
+        },
+    },
+    Item {
+        id: "table-aliases",
+        page: Page::Editor,
+        group: "Completion",
+        label: "Add an alias to tables",
+        words: "autocomplete suggest short name from join",
+        control: |_, label, cx| {
+            check(
+                label,
+                settings(cx).completing.table_aliases,
+                |settings, on| settings.completing.table_aliases = on,
+                cx,
+            )
         },
     },
     Item {

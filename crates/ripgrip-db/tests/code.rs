@@ -1,9 +1,9 @@
 //! What the editor knows about SQL. None of this needs a server.
 
 use ripgrip_db::{
-    Catalog, ColumnInfo, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
+    Catalog, ColumnInfo, Completing, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
     code::{Check, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
-    complete::{Clause, Template, complete, complete_clause},
+    complete::{Clause, Template, Wishes, complete, complete_clause},
     template::{Statement, statement},
 };
 
@@ -846,14 +846,22 @@ fn offered(text: &str) -> Vec<String> {
         ("recent", "placed > CURRENT_DATE - ${7}"),
     ];
     let own = own.map(|(name, text)| Template { name: name.into(), text: text.into() });
-    let found = complete(Some(&shop()), &own, Engine::Postgres, &text, offset).candidates;
+    let wishes = Wishes { templates: &own, ..Wishes::default() };
+    let found = complete(Some(&shop()), wishes, Engine::Postgres, &text, offset).candidates;
     found.into_iter().map(|candidate| candidate.insert).collect()
+}
+
+/// The first candidate, for somebody who has changed how names are completed.
+fn offered_with(names: Completing, catalog: &Catalog, engine: Engine, text: &str) -> String {
+    let (text, offset) = at_caret(text);
+    let wishes = Wishes { names, ..Wishes::default() };
+    complete(Some(catalog), wishes, engine, &text, offset).candidates.remove(0).insert
 }
 
 /// The first candidates in one of the fields above the rows of `orders`.
 fn offered_in_field(engine: Engine, clause: Clause, text: &str) -> Vec<String> {
     let (text, offset) = at_caret(text);
-    let found = complete_clause(Some(&shop()), &[], engine, ("public", "orders"), clause, &text, offset);
+    let found = complete_clause(Some(&shop()), Wishes::default(), engine, ("public", "orders"), clause, &text, offset);
     assert_eq!(found.replace.end, offset);
     found.candidates.into_iter().map(|candidate| candidate.insert).collect()
 }
@@ -887,6 +895,42 @@ fn offers_joins_with_their_conditions() {
 }
 
 #[test]
+fn writes_a_short_name_behind_a_table() {
+    let mut catalog = shop();
+    for name in ["order_items", "OldNames", "tax_offices"] {
+        catalog.schemas[0].tables.push(table(name, Vec::new(), Vec::new()));
+    }
+    let aliases = Completing { table_aliases: true };
+    let first = |engine: Engine, text: &str| offered_with(aliases, &catalog, engine, text);
+    let postgres = |text: &str| first(Engine::Postgres, text);
+    assert_eq!(postgres("select * from cust|"), "customers c");
+    assert_eq!(postgres("select * from public.order_i|"), "order_items oi");
+    assert_eq!(postgres("select * from oldn|"), "\"OldNames\" on2");
+    assert_eq!(postgres("select * from tax|"), "tax_offices to2");
+    // Every name in the statement counts.
+    assert_eq!(postgres("select * from orders c where exists (select 1 from cust|)"), "customers c2");
+    assert_eq!(postgres("select * from customers c join |"), "orders o on o.customer_id = c.id");
+    assert_eq!(postgres("update cust| set name = 'a'"), "customers c");
+    // There is one already, or the table is used by its own name.
+    assert_eq!(postgres("select * from cust| x"), "customers");
+    assert_eq!(postgres("select customers.name from cust|"), "customers");
+    assert_eq!(postgres("insert into cust|"), "customers");
+    // Some databases know none here, or want a word in front.
+    assert_eq!(first(Engine::SqlServer, "DELETE FROM cust|"), "customers");
+    assert_eq!(first(Engine::Sqlite, "DELETE FROM cust|"), "customers AS c");
+}
+
+#[test]
+fn offers_short_names_behind_a_table() {
+    assert_eq!(offered("select * from customers |")[..3], ["c", "cus", "join"]);
+    assert_eq!(offered("select * from customers as |"), ["c", "cus"]);
+    assert_eq!(offered("select * from orders c join customers |")[3..5], ["c2", "cus"]);
+    // It would be in the way of `ORDER BY`.
+    assert!(!offered("select * from orders |").contains(&"ord".to_owned()));
+    assert_eq!(offered("update customers |")[..3], ["set", "c", "cus"]);
+}
+
+#[test]
 fn offers_the_columns_of_every_source() {
     assert_eq!(offered("SELECT s.| FROM (SELECT id, count(*) AS n FROM orders GROUP BY id) s"), ["id", "n"]);
     assert_eq!(offered("WITH big AS (SELECT total AS much FROM orders) SELECT | FROM big")[0], "much");
@@ -903,7 +947,7 @@ fn offers_the_columns_of_every_source() {
 fn replaces_the_quotes_around_the_caret() {
     let written = |engine: Engine, text: &str| {
         let (text, offset) = at_caret(text);
-        let mut completion = complete(Some(&shop()), &[], engine, &text, offset);
+        let mut completion = complete(Some(&shop()), Wishes::default(), engine, &text, offset);
         let name = completion.candidates.remove(0).insert;
         format!("{}{name}{}", &text[..completion.replace.start], &text[completion.replace.end..])
     };
@@ -924,7 +968,7 @@ fn offers_names_that_run_as_they_are() {
         catalog.schemas[0].tables = names.map(|name| table(name, Vec::new(), Vec::new())).into();
         let found = |name: &str| {
             let text = format!("SELECT * FROM {name}");
-            complete(Some(&catalog), &[], engine, &text, text.len()).candidates.remove(0).insert
+            complete(Some(&catalog), Wishes::default(), engine, &text, text.len()).candidates.remove(0).insert
         };
         names.map(found)
     };
@@ -938,7 +982,7 @@ fn offers_names_that_run_as_they_are() {
 fn offers_the_routines_of_a_schema_behind_its_name() {
     let first = |engine: Engine, text: &str| {
         let (text, offset) = at_caret(text);
-        complete(Some(&stock()), &[], engine, &text, offset).candidates[0].insert.clone()
+        complete(Some(&stock()), Wishes::default(), engine, &text, offset).candidates[0].insert.clone()
     };
     for engine in [Engine::Postgres, Engine::SqlServer] {
         assert_eq!(first(engine, "select public.ta|"), "tax()");
@@ -957,7 +1001,7 @@ fn offers_the_function_of_the_default_schema_first() {
         ..Schema::default()
     };
     catalog.schemas.insert(0, archive);
-    let offered = complete(Some(&catalog), &[], Engine::Postgres, "select tax", 10).candidates;
+    let offered = complete(Some(&catalog), Wishes::default(), Engine::Postgres, "select tax", 10).candidates;
     let inserts: Vec<&str> = offered.iter().map(|candidate| &*candidate.insert).take(2).collect();
     assert_eq!(inserts, ["tax()", "archive.tax()"]);
 }
@@ -971,7 +1015,7 @@ fn offers_what_a_session_can_go_into() {
     };
     let used = |engine: Engine, text: &str| -> Vec<String> {
         let (text, offset) = at_caret(text);
-        let completion = complete(Some(&catalog), &[], engine, &text, offset);
+        let completion = complete(Some(&catalog), Wishes::default(), engine, &text, offset);
         assert_eq!(completion.letters, 0);
         completion.candidates.into_iter().map(|candidate| candidate.insert).collect()
     };
@@ -986,7 +1030,7 @@ fn offers_what_a_session_can_go_into() {
 fn offers_what_the_shell_can_show() {
     let shown = |text: &str| -> Vec<String> {
         let (text, offset) = at_caret(text);
-        let completion = complete(None, &[], Engine::MongoDb, &text, offset);
+        let completion = complete(None, Wishes::default(), Engine::MongoDb, &text, offset);
         completion.candidates.into_iter().map(|candidate| candidate.insert).collect()
     };
     assert_eq!(shown("sho|"), ["show collections", "show dbs", "show users", "show roles"]);

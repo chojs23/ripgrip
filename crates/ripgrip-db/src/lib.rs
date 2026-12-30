@@ -155,8 +155,8 @@ pub use session::{
     Canceller, Finish, Flow, Outcome, Reader, Session, Sink, Submitted, may_change, may_change_schema, one_statement,
 };
 pub use settings::{
-    AfterClosing, CODE_SIZES, Colors, EditorLook, ExplorerLook, Keymap, Keys, Language, Look, Parameters, RunScope,
-    Settings,
+    AfterClosing, CODE_SIZES, Colors, Completing, EditorLook, ExplorerLook, Keymap, Keys, Language, Look, Parameters,
+    RunScope, Settings,
 };
 pub use source::{DataSource, Engine, Isolation, SourceColor, Times, TlsFiles, TlsMode};
 pub use source_changes::{ListedSource, SourceChange, SourceStep};

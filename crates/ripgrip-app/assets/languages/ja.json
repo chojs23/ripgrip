@@ -1687,7 +1687,11 @@
     "Changes always go to the primary.": "変更は常にプライマリに送られます。",
     "Only connect to this host": "このホストにのみ接続",
     "Otherwise, the server can name others of its replica set, and the primary is used.": "オフの場合、サーバーが知らせる同じレプリカセットの中からプライマリを使います。",
-    "Without TLS, everybody on the way to the server can read the password.": "TLSがないと、サーバーまでの経路上の誰でもパスワードを読めます。"
+    "Without TLS, everybody on the way to the server can read the password.": "TLSがないと、サーバーまでの経路上の誰でもパスワードを読めます。",
+    "alias": "別名",
+    "Completion": "入力補完",
+    "Add an alias to tables": "テーブルに別名を追加",
+    "autocomplete suggest short name from join": "入力候補 補完 短い名前 エイリアス 結合"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

@@ -19,7 +19,7 @@ use lsp_types::{
 use ripgrip_db::{
     Catalog, Engine,
     code::{describe, describe_call, hints},
-    complete::{Candidate, CandidateKind, Clause, complete, complete_clause},
+    complete::{Candidate, CandidateKind, Clause, Wishes, complete, complete_clause},
     navigate::{Declaration, declaration},
 };
 use uuid::Uuid;
@@ -197,13 +197,14 @@ impl CompletionProvider for SqlLanguage {
             self.templates.take();
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
-        let own = &settings(cx).templates;
+        let settings = settings(cx);
+        let wishes = Wishes { templates: &settings.templates, names: settings.completing };
         let completion = match &self.part {
             Some(Part { clause, table }) => {
                 let (schema, table) = &*table.borrow();
-                complete_clause(catalog, own, engine, (schema, table), *clause, sql, caret)
+                complete_clause(catalog, wishes, engine, (schema, table), *clause, sql, caret)
             }
-            None => complete(catalog, own, engine, sql, caret),
+            None => complete(catalog, wishes, engine, sql, caret),
         };
         let typed = &sql[completion.replace.clone()];
         let is_after_word = sql[..caret].ends_with([' ', '.']) || !typed.is_empty();
@@ -301,6 +302,7 @@ fn item(candidate: &Candidate, replace: lsp_types::Range) -> CompletionItem {
         CandidateKind::Table => tr!("table"),
         CandidateKind::View => tr!("view"),
         CandidateKind::Schema => tr!("schema"),
+        CandidateKind::Alias => tr!("alias"),
         CandidateKind::Function => tr!("function"),
         CandidateKind::Variable => tr!("variable"),
         CandidateKind::Keyword | CandidateKind::Condition | CandidateKind::Template | CandidateKind::OwnTemplate => "",

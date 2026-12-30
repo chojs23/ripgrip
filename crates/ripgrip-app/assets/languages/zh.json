@@ -1687,7 +1687,11 @@
     "Changes always go to the primary.": "更改始终发送到主节点。",
     "Only connect to this host": "仅连接此主机",
     "Otherwise, the server can name others of its replica set, and the primary is used.": "否则，服务器可以给出其副本集中的其他服务器，并使用主节点。",
-    "Without TLS, everybody on the way to the server can read the password.": "没有 TLS，通往服务器途中的任何人都能读取密码。"
+    "Without TLS, everybody on the way to the server can read the password.": "没有 TLS，通往服务器途中的任何人都能读取密码。",
+    "alias": "别名",
+    "Completion": "补全",
+    "Add an alias to tables": "为表添加别名",
+    "autocomplete suggest short name from join": "自动补全 建议 短名称 连接"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
