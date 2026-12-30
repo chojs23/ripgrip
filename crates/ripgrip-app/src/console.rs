@@ -1148,6 +1148,9 @@ impl ConsoleTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(request, ResultRequest::GoToStatement) {
+            return self.go_to_statement(view, window, cx);
+        }
         // What takes no session also works while a statement runs.
         let Some(command) = answer(view, request, &self.source, &self.workspace, window, cx) else { return };
         let is_refresh = matches!(request, ResultRequest::Refresh);
@@ -1167,9 +1170,23 @@ impl ConsoleTab {
             ResultRequest::Follow { .. }
             | ResultRequest::ExportRelated(_)
             | ResultRequest::Copy(..)
-            | ResultRequest::Choose(_) => return,
+            | ResultRequest::Choose(_)
+            | ResultRequest::GoToStatement => return,
         };
         self.start(kind, command, cx);
+    }
+
+    /// The text can have changed since the statement ran. Of several that are the same, the closest one is meant.
+    fn go_to_statement(&self, view: &Entity<ResultView>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((start, sql)) = view.read(cx).statement.clone() else { return };
+        let text = self.text(cx);
+        match text.match_indices(&sql).map(|(place, _)| place).min_by_key(|place| place.abs_diff(start)) {
+            Some(place) => self.editor.update(cx, |editor, cx| {
+                editor.go_to(place..place + sql.len(), cx);
+                gpui_kit::Focusable::focus_handle(editor, cx).focus(window, cx);
+            }),
+            None => cx.emit(Action::info(tr!("The query was changed or removed"))),
+        }
     }
 
     fn submitted(&mut self, result: ripgrip_db::Result<()>, window: &mut Window, cx: &mut Context<Self>) {
@@ -1404,9 +1421,16 @@ impl ConsoleTab {
             cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())),
         ];
         let schema = self.session.read(cx).schema().map(str::to_owned);
+        let step = match self.run.as_ref().map(|run| &run.kind) {
+            Some(RunKind::Script(script)) => script.get(index),
+            _ => None,
+        };
+        let statement = step.map(|step| (step.part.start, step.part.sql.clone()));
+        let name = step.and_then(|step| step.part.title.clone());
         view.update(cx, |view, _| {
             view.belong_to(owner.into());
             view.schema = schema;
+            view.statement = statement;
         });
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();
@@ -1418,10 +1442,6 @@ impl ConsoleTab {
         if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) {
             return below.results.push(view);
         }
-        let name = match self.run.as_ref().map(|run| &run.kind) {
-            Some(RunKind::Script(script)) => script.get(index).and_then(|step| step.part.title.clone()),
-            _ => None,
-        };
         self.output.update(cx, |output, cx| output.add(Pane::Result(view), name, cx));
     }
 

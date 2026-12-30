@@ -1748,7 +1748,10 @@
     "Names first": "先加载名称",
     "Everything": "全部",
     "Automatic: with more than {many}, columns are loaded when a table is used": "自动：超过 {many}时，使用表时才加载列",
-    "{count} collection": "{count} 个集合"
+    "{count} collection": "{count} 个集合",
+    "Show Query": "显示查询",
+    "Go to Query": "转到查询",
+    "The query was changed or removed": "该查询已被更改或删除"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

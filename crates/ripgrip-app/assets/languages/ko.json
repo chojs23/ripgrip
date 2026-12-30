@@ -1748,7 +1748,10 @@
     "Names first": "이름 먼저",
     "Everything": "전체",
     "Automatic: with more than {many}, columns are loaded when a table is used": "자동: {many}가 넘으면 컬럼은 테이블을 사용할 때 불러옵니다",
-    "{count} collection": "컬렉션 {count}개"
+    "{count} collection": "컬렉션 {count}개",
+    "Show Query": "쿼리 보기",
+    "Go to Query": "쿼리로 이동",
+    "The query was changed or removed": "쿼리가 변경되었거나 삭제되었습니다"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

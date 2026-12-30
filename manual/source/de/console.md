@@ -45,6 +45,8 @@ Wenn Sie die Abfrage erneut ausführen, wird das vorherige Ergebnis durch das ne
 
 Stammt das Ergebnis aus einer einzigen Tabelle und enthält es den Primärschlüssel, können Sie die Daten direkt im Ergebnis [bearbeiten](editing).
 
+Um die Abfrage eines Ergebnisses anzuzeigen, klicken Sie in der Symbolleiste auf **Abfrage anzeigen**. Sie können die Abfrage kopieren oder mit **Zur Abfrage** in der Konsole aufrufen.
+
 ## Ergebnisse unter den Anweisungen
 menu: Ausführen > Ergebnisse unter den Anweisungen
 

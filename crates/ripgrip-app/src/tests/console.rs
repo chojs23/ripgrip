@@ -27,6 +27,28 @@ fn a_pinned_result_stays_next_to_new_ones() {
 }
 
 #[test]
+fn a_result_shows_its_query_and_leads_back_to_it() {
+    let mut app = Driver::open_editor("SELECT * FROM customers;\n\nSELECT id, total FROM orders WHERE id < :last|");
+    app.key("secondary-enter");
+    app.click_field(":last");
+    app.type_text("5");
+    app.key("enter");
+    app.until_label("1-4 of 4");
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-up");
+    app.type_text("-- Changed\n");
+    app.click("Show Query");
+    app.until_label("SELECT id, total FROM orders WHERE id < 5");
+    app.screenshot("query of a result");
+    app.click("Copy");
+    assert_eq!(app.clipboard(), "SELECT id, total FROM orders WHERE id < 5");
+    app.click("Show Query");
+    app.click("Go to Query");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "SELECT id, total FROM orders WHERE id < :last");
+}
+
+#[test]
 fn two_results_are_compared_row_by_row() {
     let mut app = Driver::open_editor(
         "-- Before\nSELECT id, name, city FROM customers WHERE id < 6;\n\n-- After\n\

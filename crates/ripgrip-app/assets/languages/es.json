@@ -1748,7 +1748,10 @@
     "Names first": "Primero los nombres",
     "Everything": "Todo",
     "Automatic: with more than {many}, columns are loaded when a table is used": "Automático: con más de {many}, las columnas se cargan al usar una tabla",
-    "{count} collection": "{count} colección | {count} colecciones"
+    "{count} collection": "{count} colección | {count} colecciones",
+    "Show Query": "Mostrar consulta",
+    "Go to Query": "Ir a la consulta",
+    "The query was changed or removed": "La consulta se ha modificado o eliminado"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

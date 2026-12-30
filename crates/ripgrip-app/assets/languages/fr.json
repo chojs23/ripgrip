@@ -1748,7 +1748,10 @@
     "Names first": "Noms d'abord",
     "Everything": "Tout",
     "Automatic: with more than {many}, columns are loaded when a table is used": "Automatique : au-delà de {many}, les colonnes sont chargées à l'utilisation d'une table",
-    "{count} collection": "{count} collection | {count} collections"
+    "{count} collection": "{count} collection | {count} collections",
+    "Show Query": "Afficher la requête",
+    "Go to Query": "Aller à la requête",
+    "The query was changed or removed": "La requête a été modifiée ou supprimée"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

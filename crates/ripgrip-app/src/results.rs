@@ -5,11 +5,15 @@ use std::{collections::HashSet, path::PathBuf};
 use gpui_kit::{
     App, Bounds, Context, Div, Entity, EventEmitter, Pixels, SharedString, Subscription, Window,
     assets::IconName,
+    base::TestSupportExt as _,
     canvas,
     component::{
+        Sizable as _,
+        button::Button,
         h_flex,
         input::{InputEvent, InputState},
         menu::PopupMenuItem,
+        popover::Popover,
         v_flex,
     },
     div,
@@ -34,14 +38,15 @@ use crate::{
     choice_list::ChoiceList,
     concerns::{agree, changing},
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
+    editor::colored,
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
     pages::{PageMove, Pages, page_label, pager},
     settings,
     table_data::{Arrangement, TableData},
-    theme::{dp, palette},
-    widgets::{error_bar, icon_button, opens_menu, rows_filter, small_text, toolbar, toolbar_separator},
+    theme::{TEXT, code_font, dp, palette},
+    widgets::{error_bar, icon_button, opens_menu, rows_filter, small_text, speaks, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -55,6 +60,10 @@ pub struct ResultView {
     /// The statement only reads, so it may run again to get another page or to
     /// export every row. Running an `INSERT ... RETURNING` again would add rows.
     pub repeatable: bool,
+    /// The statement in the text of the console that the rows come from, and where it was. Its
+    /// parameters still have their names. `None` in a tab of its own.
+    pub statement: Option<(usize, String)>,
+    shows_sql: bool,
     has_pages: bool,
     pages: Pages,
     /// The data source of the rows, once the console is on another one. Then nothing can be asked
@@ -94,6 +103,8 @@ pub enum ResultRequest {
     ExportRelated(ChosenRows),
     /// Opens the list of what can stand in the current cell, and looks for this text.
     Choose(String),
+    /// Selects the statement in the text of the console.
+    GoToStatement,
 }
 
 impl EventEmitter<ResultRequest> for ResultView {}
@@ -190,6 +201,8 @@ impl ResultView {
             sql,
             schema: None,
             repeatable,
+            statement: None,
+            shows_sql: false,
             has_pages: true,
             pages: Pages::default(),
             left: None,
@@ -284,6 +297,7 @@ impl ResultView {
 
     pub fn belong_to(&mut self, owner: Vec<Subscription>) {
         self.owner = owner;
+        self.statement = None;
     }
 
     /// Tells how submitting the edits has ended. If the database has them, this returns the command that loads the page
@@ -411,6 +425,52 @@ impl ResultView {
         agree(self, &[sql], &source, window, cx, move |view, _, cx| then(view, cx));
     }
 
+    fn show_sql(&mut self, shows: bool, cx: &mut Context<Self>) {
+        self.shows_sql = shows;
+        cx.notify();
+    }
+
+    /// The button that shows what has run, with the values of its parameters.
+    fn sql_button(&self, cx: &mut Context<Self>) -> Option<Popover> {
+        if self.sql.is_empty() {
+            return None;
+        }
+        let view = cx.entity();
+        let button = icon_button(IconName::FileCode, tr!("Show Query"), true, cx);
+        let popover = Popover::new("sql")
+            .trigger(button)
+            .open(self.shows_sql)
+            .on_open_change(cx.listener(|view, open: &bool, _, cx| view.show_sql(*open, cx)))
+            .content(move |_, _, cx| view.update(cx, |view, cx| view.query(cx)));
+        Some(popover)
+    }
+
+    fn query(&self, cx: &mut Context<Self>) -> Div {
+        let sql = SharedString::from(self.sql.clone());
+        let text = speaks(div().id("query"), sql.clone())
+            .test_support()
+            .max_h(dp(260.))
+            .overflow_y_scroll()
+            .font_family(code_font(cx))
+            .child(colored(sql, self.engine.dialect(), cx));
+        let copy = Button::new("copy").small().label(tr!("Copy")).on_click(cx.listener(|view, _, _, cx| {
+            cx.emit(Action::Copy(view.sql.clone()));
+            view.show_sql(false, cx);
+        }));
+        let go = self.statement.is_some().then(|| {
+            Button::new("go").small().label(tr!("Go to Query")).on_click(cx.listener(|view, _, _, cx| {
+                cx.emit(ResultRequest::GoToStatement);
+                view.show_sql(false, cx);
+            }))
+        });
+        v_flex()
+            .w(dp(520.))
+            .gap(dp(10.))
+            .text_size(TEXT)
+            .child(text)
+            .child(h_flex().gap(dp(8.)).child(copy).children(go))
+    }
+
     fn copy(&mut self, cx: &mut Context<Self>) {
         let query = self.repeatable.then(|| self.sql.clone());
         let result = CopiedResult::new(self.title.clone(), self.result(cx), query, self.engine);
@@ -477,6 +537,8 @@ pub fn answer<T: EventEmitter<Action>>(
             let data = result.data.clone();
             ChoiceList::open(&data, &search, source, workspace, window, cx);
         }
+        // Only a console has a text.
+        ResultRequest::GoToStatement => {}
     }
     None
 }
@@ -514,6 +576,7 @@ impl Render for ResultView {
             .children(edits)
             .child(exports)
             .children(compare)
+            .children(self.sql_button(cx))
             .child(totals(&self.data, cx))
             .children(notes(&self.data, window, cx))
             .child(filter)

@@ -45,6 +45,8 @@ Si vuelve a ejecutar la consulta, el nuevo resultado reemplaza al anterior. Haga
 
 Si el resultado procede de una sola tabla e incluye la clave primaria, puede [editar](editing) los datos directamente en el resultado.
 
+Para ver la consulta de un resultado, haga clic en **Mostrar consulta** en la barra de herramientas. Puede copiar la consulta o seleccionar **Ir a la consulta** para encontrarla en la consola.
+
 ## Resultados debajo de las sentencias
 menu: Ejecutar > Resultados debajo de sus sentencias
 

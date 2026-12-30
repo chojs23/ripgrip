@@ -410,7 +410,6 @@ pub struct Status {
 }
 
 impl Action {
-    /// What the user has to answer before the next try to connect.
     /// The table whose columns this has to know from the start.
     pub fn table(&self) -> Option<(Uuid, TableName)> {
         let (source, schema, table) = match self {
@@ -426,6 +425,7 @@ impl Action {
         Some((*source, (schema.clone(), table.clone())))
     }
 
+    /// What the user has to answer before the next try to connect.
     pub fn question(source: Uuid, error: &DbError) -> Option<Self> {
         let about_key = error.unknown_key().map(|fingerprint| Self::AskAboutKey {
             source,

@@ -45,6 +45,8 @@ If you run the query again, the new result replaces the previous one. Right-clic
 
 If the result comes from a single table and includes the primary key, you can [edit](editing) the data in the result.
 
+To view the query of a result, click **Show Query** in the toolbar. You can copy the query, or select **Go to Query** to find it in the console.
+
 ## Results below statements #below
 menu: Run > Results Below Their Statements
 

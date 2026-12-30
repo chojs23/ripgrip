@@ -45,6 +45,8 @@ Si vous exécutez de nouveau la requête, le nouveau résultat remplace le préc
 
 Si le résultat provient d’une seule table et contient la clé primaire, vous pouvez y [modifier](editing) les données.
 
+Pour voir la requête d’un résultat, cliquez sur **Afficher la requête** dans la barre d’outils. Vous pouvez copier la requête ou cliquer sur **Aller à la requête** pour la retrouver dans la console.
+
 ## Résultats sous les instructions
 menu: Exécuter > Résultats sous leur instruction
 
