@@ -178,6 +178,26 @@ fn a_text_is_found_and_replaced_in_all_consoles_and_files() {
 }
 
 #[test]
+fn sql_of_a_form_is_found_and_replaced() {
+    let mut app = Driver::open_editor("SELECT ifnull(note,\n  'no, nothing'), IFNULL(lower(status), 0) FROM orders|");
+    app.key("secondary-shift-r");
+    app.until_label("Text to find");
+    app.click("SQL Pattern");
+    app.type_text("ifnull($a$, $b$)");
+    app.cx.advance_clock(Duration::from_secs(1));
+    app.until_label("2 lines in 1 file");
+    app.click_field("Replace with");
+    app.type_text("coalesce($a$, $b$)");
+    app.screenshot("find pattern");
+    app.click("Replace All…");
+    app.click("Replace All");
+    app.until_label("Nothing found");
+    app.key("escape");
+    let text = "SELECT coalesce(note, 'no, nothing'), coalesce(lower(status), 0) FROM orders";
+    assert_eq!(app.copy_all(), text);
+}
+
+#[test]
 fn what_uses_a_table_or_a_column_is_found_in_all_consoles_and_files() {
     let mut app = Driver::open_editor("SELECT o.id FROM orders o;\nSELECT 'total', tot|al FROM orders -- total");
     let folder = app.folder.path().join("reports");

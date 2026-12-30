@@ -13,6 +13,7 @@ use ripgrip_db::{
     Catalog, Console, Ended, SavedTab, Store, TabContent,
     text_search::{FoundLine, TextSearch},
 };
+use ripgrip_sql::Dialect;
 use uuid::Uuid;
 
 use crate::{
@@ -100,10 +101,14 @@ pub(super) fn read(path: &Path, open: Option<&Rope>) -> Option<String> {
     }
 }
 
+/// The language of the text of a path.
+pub(super) type Language = Arc<dyn Fn(&Path) -> Dialect + Send + Sync>;
+
 /// What to put in the place of what was found.
 pub(super) struct Replacement {
     pub search: Arc<TextSearch>,
     pub with: String,
+    pub language: Language,
     /// The files, each with the only line that changes if not all do.
     pub files: HashMap<PathBuf, Option<FoundLine>>,
 }
@@ -113,7 +118,7 @@ impl Replacement {
     fn write(&self, path: &Path, store: &Store) -> Option<String> {
         let only = self.files.get(path)?.as_ref();
         let written = SqlFile::open(path.to_owned()).and_then(|(mut file, mut text)| {
-            if let Some((edit, _)) = self.search.replace(&text, &self.with, only) {
+            if let Some((edit, _)) = self.search.replace(&text, (self.language)(path), &self.with, only) {
                 store.keep_version(path, &text, Ended::Replaced)?;
                 text.replace_range(edit.range, &edit.text);
                 file.write(&text)?;

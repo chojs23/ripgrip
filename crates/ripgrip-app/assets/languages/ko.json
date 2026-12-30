@@ -1798,7 +1798,8 @@
     "Column Names": "컬럼명",
     "Row Numbers": "행 번호",
     "Table Definition": "테이블 정의",
-    "Skip Computed Columns": "계산되는 컬럼 제외"
+    "Skip Computed Columns": "계산되는 컬럼 제외",
+    "SQL Pattern": "SQL 패턴"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

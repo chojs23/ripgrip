@@ -26,6 +26,7 @@ mod named;
 pub mod outline;
 mod parameters;
 pub mod partiql;
+mod pattern;
 mod redis;
 mod redis_commands;
 pub mod redshift;
@@ -55,6 +56,7 @@ pub use lines::{
 pub use live::{Around, LiveScript};
 pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Hidden, Parameter, ParameterStyles, Place, parameters};
+pub use pattern::{Fit, Pattern};
 pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};
 pub use redis_commands::COMMANDS as REDIS_COMMANDS;
 pub use runnable::{is_runnable, unknown_start};

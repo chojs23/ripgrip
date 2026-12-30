@@ -1798,7 +1798,8 @@
     "Column Names": "Nombres de columnas",
     "Row Numbers": "Números de fila",
     "Table Definition": "Definición de la tabla",
-    "Skip Computed Columns": "Omitir columnas calculadas"
+    "Skip Computed Columns": "Omitir columnas calculadas",
+    "SQL Pattern": "Patrón SQL"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

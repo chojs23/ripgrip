@@ -61,7 +61,8 @@
 <p>Sie können jeden Befehl von ripgrip nach Namen suchen und ausführen.</p></section>
 <section id="in-files"><h2>Text in Dateien suchen</h2><aside><p>Bearbeiten <i>›</i> In Dateien suchen</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
 <p>Sie können Text in allen Konsolen und in den Ordnern des Panels <b>Dateien</b> suchen. Reguläre Ausdrücke werden unterstützt.</p>
-<p>Um Text zu ersetzen, drücken Sie <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. Vor dem Ersetzen werden alle Treffer angezeigt. Einzelne Treffer können Sie ausschließen.</p></section>
+<p>Um Text zu ersetzen, drücken Sie <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. Vor dem Ersetzen werden alle Treffer angezeigt. Einzelne Treffer können Sie ausschließen.</p>
+<p>Mit <b>SQL-Muster</b> können Sie SQL anhand der Struktur suchen. Namen zwischen <code>$</code>-Zeichen stehen für beliebiges SQL, Zeilenumbrüche und Kommentare werden ignoriert. Mit <code>nvl($a$, $b$)</code> finden Sie zum Beispiel alle Aufrufe von <code>nvl</code> mit zwei Argumenten und können sie durch <code>coalesce($a$, $b$)</code> ersetzen.</p></section>
 <section id="in-data"><h2>Werte in Tabellen suchen</h2><aside><p>Bearbeiten <i>›</i> In Daten suchen</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
 <p>Wenn Sie nicht wissen, in welcher Tabelle ein Wert enthalten ist, können Sie die Daten aller Tabellen danach durchsuchen.</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="Drei Produkte mit dem Wort „lamp“" loading="lazy"></picture>

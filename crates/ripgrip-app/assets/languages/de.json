@@ -1798,7 +1798,8 @@
     "Column Names": "Spaltennamen",
     "Row Numbers": "Zeilennummern",
     "Table Definition": "Tabellendefinition",
-    "Skip Computed Columns": "Berechnete Spalten auslassen"
+    "Skip Computed Columns": "Berechnete Spalten auslassen",
+    "SQL Pattern": "SQL-Muster"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

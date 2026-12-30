@@ -22,6 +22,8 @@ Sie können Text in allen Konsolen und in den Ordnern des Panels **Dateien** suc
 
 Um Text zu ersetzen, drücken Sie {replace-in-files}. Vor dem Ersetzen werden alle Treffer angezeigt. Einzelne Treffer können Sie ausschließen.
 
+Mit **SQL-Muster** können Sie SQL anhand der Struktur suchen. Namen zwischen `$`-Zeichen stehen für beliebiges SQL, Zeilenumbrüche und Kommentare werden ignoriert. Mit `nvl($a$, $b$)` finden Sie zum Beispiel alle Aufrufe von `nvl` mit zwei Argumenten und können sie durch `coalesce($a$, $b$)` ersetzen.
+
 ## Werte in Tabellen suchen
 menu: Bearbeiten > In Daten suchen
 key: find-in-data

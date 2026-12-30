@@ -22,6 +22,8 @@ Puede buscar texto en todas las consolas y en las carpetas del panel **Archivos*
 
 Para reemplazar texto, pulse {replace-in-files}. Antes del reemplazo se muestran todas las coincidencias, y puede excluir las que no desee reemplazar.
 
+Con **Patrón SQL** puede buscar SQL por su estructura. Los nombres entre signos `$` representan cualquier SQL, y se ignoran los saltos de línea y los comentarios. Por ejemplo, `nvl($a$, $b$)` encuentra todas las llamadas a `nvl` con dos argumentos, que puede reemplazar por `coalesce($a$, $b$)`.
+
 ## Valores en tablas
 menu: Editar > Buscar en los datos
 key: find-in-data

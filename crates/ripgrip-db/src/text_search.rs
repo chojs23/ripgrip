@@ -4,7 +4,7 @@ use std::{ops::Range, path::PathBuf};
 
 use ignore::WalkBuilder;
 use regex::{Captures, Regex, RegexBuilder};
-use ripgrip_sql::Edit;
+use ripgrip_sql::{Dialect, Edit, Fit, Pattern};
 
 use crate::{DbError, ErrorKind, Result};
 
@@ -18,11 +18,28 @@ pub struct TextQuery {
     pub match_case: bool,
     pub whole_words: bool,
     pub is_regex: bool,
+    /// The text is a [`Pattern`].
+    pub is_pattern: bool,
 }
 
-pub struct TextSearch {
-    regex: Regex,
-    is_regex: bool,
+pub enum TextSearch {
+    Text { regex: Regex, is_regex: bool },
+    Pattern { text: String, match_case: bool },
+}
+
+/// A place that was found, and what is needed to write something else there.
+enum Found<'t> {
+    Text(Captures<'t>),
+    Pattern(Fit),
+}
+
+impl Found<'_> {
+    fn range(&self) -> Range<usize> {
+        match self {
+            Found::Text(found) => found.get_match().range(),
+            Found::Pattern(fit) => fit.range.clone(),
+        }
+    }
 }
 
 /// A line with at least one place that was looked for.
@@ -42,6 +59,9 @@ pub struct FoundLine {
 
 impl TextSearch {
     pub fn new(query: &TextQuery) -> Result<Self> {
+        if query.is_pattern {
+            return Ok(Self::Pattern { text: query.text.clone(), match_case: query.match_case });
+        }
         let pattern = if query.is_regex { query.text.clone() } else { regex::escape(&query.text) };
         // This also works for a text that starts or ends with a sign, unlike `\b`.
         let pattern = if query.whole_words { format!(r"\b{{start-half}}(?:{pattern})\b{{end-half}}") } else { pattern };
@@ -52,24 +72,48 @@ impl TextSearch {
             let reason = error.rsplit("error: ").next().unwrap_or_default().trim();
             DbError::new(ErrorKind::Query, reason)
         })?;
-        Ok(Self { regex, is_regex: query.is_regex })
+        Ok(Self::Text { regex, is_regex: query.is_regex })
     }
 
-    /// What `a*` finds between the letters is of no use.
-    fn matches<'t>(&self, text: &'t str) -> impl Iterator<Item = Captures<'t>> {
-        self.regex.captures_iter(text).filter(|found| !found.get_match().is_empty())
+    /// A pattern depends on the language of the text, unlike the others.
+    fn pattern(&self, dialect: Dialect) -> Option<Pattern> {
+        match self {
+            Self::Text { .. } => None,
+            Self::Pattern { text, match_case } => Pattern::new(text, dialect, *match_case),
+        }
     }
 
-    pub fn lines(&self, text: &str) -> Vec<FoundLine> {
-        lines_with(text, self.regex.find_iter(text).map(|found| found.range()).filter(|place| !place.is_empty()))
+    fn found<'t>(&self, text: &'t str, pattern: Option<&Pattern>) -> Vec<Found<'t>> {
+        match self {
+            // What `a*` finds between the letters is of no use.
+            Self::Text { regex, .. } => {
+                regex.captures_iter(text).filter(|found| !found.get_match().is_empty()).map(Found::Text).collect()
+            }
+            Self::Pattern { .. } => {
+                pattern.into_iter().flat_map(|pattern| pattern.find(text)).map(Found::Pattern).collect()
+            }
+        }
+    }
+
+    pub fn lines(&self, text: &str, dialect: Dialect) -> Vec<FoundLine> {
+        match self {
+            // The groups are of no interest here, and it is faster without them.
+            Self::Text { regex, .. } => {
+                lines_with(text, regex.find_iter(text).map(|found| found.range()).filter(|place| !place.is_empty()))
+            }
+            Self::Pattern { .. } => {
+                lines_with(text, self.found(text, self.pattern(dialect).as_ref()).iter().map(Found::range))
+            }
+        }
     }
 
     /// Replaces every place, or only those of one line. That one has to be as it was found.
     /// The number says how many places change. There is no edit if the text has none.
-    pub fn replace(&self, text: &str, with: &str, only: Option<&FoundLine>) -> Option<(Edit, usize)> {
+    pub fn replace(&self, text: &str, dialect: Dialect, with: &str, only: Option<&FoundLine>) -> Option<(Edit, usize)> {
+        let pattern = self.pattern(dialect);
         let part = match only {
             Some(line) => {
-                let current = self.lines(text);
+                let current = self.lines(text, dialect);
                 let index = current.iter().position(|other| other == line)?;
                 line.place.start..current.get(index + 1).map_or(text.len(), |next| next.place.start)
             }
@@ -77,16 +121,19 @@ impl TextSearch {
         };
         let mut edit: Option<Edit> = None;
         let mut count = 0;
-        for found in self.matches(text) {
-            let place = found.get_match().range();
+        for found in self.found(text, pattern.as_ref()) {
+            let place = found.range();
             if !part.contains(&place.start) {
                 continue;
             }
             let edit = edit.get_or_insert_with(|| Edit { range: place.start..place.start, text: String::new() });
             edit.text.push_str(&text[edit.range.end..place.start]);
-            match self.is_regex {
-                true => found.expand(with, &mut edit.text),
-                false => edit.text.push_str(with),
+            match (&found, &pattern) {
+                (Found::Text(found), _) if matches!(self, Self::Text { is_regex: true, .. }) => {
+                    found.expand(with, &mut edit.text);
+                }
+                (Found::Pattern(fit), Some(pattern)) => edit.text.push_str(&pattern.fill(with, text, fit)),
+                _ => edit.text.push_str(with),
             }
             edit.range.end = place.end;
             count += 1;
@@ -182,15 +229,15 @@ mod tests {
     #[test]
     fn finds_lines_with_all_their_places() {
         let text = "SELECT id\n  FROM orders o, Orders p\nWHERE orders_id = 1";
-        let lines = search("orders", |_| {}).lines(text);
+        let lines = search("orders", |_| {}).lines(text, Dialect::Postgres);
         assert_eq!(lines.iter().map(|line| (line.number, line.count)).collect::<Vec<_>>(), [(2, 2), (3, 1)]);
         assert_eq!((&*lines[0].text, &*lines[0].marks), ("FROM orders o, Orders p", &[5..11, 15..21][..]));
         assert_eq!(&text[lines[1].place.clone()], "orders");
         let exact = search("orders", |query| (query.match_case, query.whole_words) = (true, true));
-        assert_eq!(exact.lines(text).iter().map(|line| line.count).collect::<Vec<_>>(), [1]);
+        assert_eq!(exact.lines(text, Dialect::Postgres).iter().map(|line| line.count).collect::<Vec<_>>(), [1]);
         // Only the part of a long line around the place is shown.
         let long = format!("{}orders{}", "가".repeat(500), "나".repeat(500));
-        let line = search("orders", |_| {}).lines(&long).remove(0);
+        let line = search("orders", |_| {}).lines(&long, Dialect::Postgres).remove(0);
         assert!(line.text.len() <= SHOWN && &line.text[line.marks[0].clone()] == "orders", "{line:?}");
     }
 
@@ -198,9 +245,9 @@ mod tests {
     fn replaces_all_places_or_those_of_one_line() {
         let text = "a_1 a_2\nb\na_3";
         let numbers = search(r"a_(\d)", |query| query.is_regex = true);
-        let lines = numbers.lines(text);
+        let lines = numbers.lines(text, Dialect::Postgres);
         let change = |only| {
-            let (edit, count) = numbers.replace(text, "${1}x", only).unwrap();
+            let (edit, count) = numbers.replace(text, Dialect::Postgres, "${1}x", only).unwrap();
             let mut text = text.to_owned();
             text.replace_range(edit.range, &edit.text);
             (text, count)
@@ -209,7 +256,16 @@ mod tests {
         assert_eq!(change(Some(&lines[0])), ("1x 2x\nb\na_3".into(), 2));
         assert_eq!(change(Some(&lines[1])), ("a_1 a_2\nb\n3x".into(), 1));
         // Without a regular expression, `$` has no meaning.
-        let (edit, _) = search("b", |_| {}).replace(text, "$1", None).unwrap();
+        let (edit, _) = search("b", |_| {}).replace(text, Dialect::Postgres, "$1", None).unwrap();
         assert_eq!(edit.text, "$1");
+    }
+
+    #[test]
+    fn replaces_sql_of_a_form() {
+        let text = "SELECT nvl(a, 0),\n  NVL( max(b), \"c\" ) FROM t";
+        let search = search("nvl($a$, $b$)", |query| query.is_pattern = true);
+        assert_eq!(search.lines(text, Dialect::Postgres).len(), 2);
+        let (edit, count) = search.replace(text, Dialect::Postgres, "coalesce($a$, $b$)", None).unwrap();
+        assert_eq!((&*edit.text, count), ("coalesce(a, 0),\n  coalesce(max(b), \"c\")", 2));
     }
 }

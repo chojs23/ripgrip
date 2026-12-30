@@ -61,7 +61,8 @@
 <p>ripgrip의 모든 명령을 이름으로 찾아 실행할 수 있습니다.</p></section>
 <section id="in-files"><h2>파일에서 찾기</h2><aside><p>편집 <i>›</i> 파일에서 찾기</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
 <p>모든 콘솔과 <b>파일</b> 패널에 추가한 폴더에서 텍스트를 찾습니다. 정규식도 사용할 수 있습니다.</p>
-<p>텍스트를 찾아서 바꾸려면 <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd> 키를 누릅니다. 바꾸기 전에 일치하는 항목이 모두 표시되며, 바꾸지 않을 항목은 제외할 수 있습니다.</p></section>
+<p>텍스트를 찾아서 바꾸려면 <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd> 키를 누릅니다. 바꾸기 전에 일치하는 항목이 모두 표시되며, 바꾸지 않을 항목은 제외할 수 있습니다.</p>
+<p><b>SQL 패턴</b>을 켜면 SQL을 구조로 검색할 수 있습니다. <code>$</code> 사이의 이름은 임의의 SQL을 나타내며, 줄 바꿈과 주석은 무시합니다. 예를 들어 <code>nvl($a$, $b$)</code>로 인수가 두 개인 <code>nvl</code> 호출을 모두 찾아 <code>coalesce($a$, $b$)</code>로 바꿀 수 있습니다.</p></section>
 <section id="in-data"><h2>데이터에서 찾기</h2><aside><p>편집 <i>›</i> 데이터에서 찾기</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
 <p>값이 어느 테이블에 있는지 모를 때 모든 테이블의 데이터에서 값을 찾을 수 있습니다.</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="lamp가 포함된 상품 세 개" loading="lazy"></picture>

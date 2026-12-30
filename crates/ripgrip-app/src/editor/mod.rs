@@ -497,7 +497,7 @@ impl SqlEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((edit, _)) = search.replace(&self.text(cx), with, only) {
+        if let Some((edit, _)) = search.replace(&self.text(cx), self.dialect(), with, only) {
             self.change(edit, window, cx);
         }
     }

@@ -1798,7 +1798,8 @@
     "Column Names": "列名",
     "Row Numbers": "行番号",
     "Table Definition": "テーブル定義",
-    "Skip Computed Columns": "計算列を除く"
+    "Skip Computed Columns": "計算列を除く",
+    "SQL Pattern": "SQLパターン"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

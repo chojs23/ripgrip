@@ -1798,7 +1798,8 @@
     "Column Names": "列名",
     "Row Numbers": "行号",
     "Table Definition": "表定义",
-    "Skip Computed Columns": "跳过计算列"
+    "Skip Computed Columns": "跳过计算列",
+    "SQL Pattern": "SQL 模式匹配"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

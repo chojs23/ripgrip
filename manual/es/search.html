@@ -61,7 +61,8 @@
 <p>Puede buscar cualquier comando de ripgrip por su nombre y ejecutarlo.</p></section>
 <section id="in-files"><h2>Texto en archivos</h2><aside><p>Editar <i>›</i> Buscar en archivos</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
 <p>Puede buscar texto en todas las consolas y en las carpetas del panel <b>Archivos</b>. Se admiten expresiones regulares.</p>
-<p>Para reemplazar texto, pulse <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. Antes del reemplazo se muestran todas las coincidencias, y puede excluir las que no desee reemplazar.</p></section>
+<p>Para reemplazar texto, pulse <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. Antes del reemplazo se muestran todas las coincidencias, y puede excluir las que no desee reemplazar.</p>
+<p>Con <b>Patrón SQL</b> puede buscar SQL por su estructura. Los nombres entre signos <code>$</code> representan cualquier SQL, y se ignoran los saltos de línea y los comentarios. Por ejemplo, <code>nvl($a$, $b$)</code> encuentra todas las llamadas a <code>nvl</code> con dos argumentos, que puede reemplazar por <code>coalesce($a$, $b$)</code>.</p></section>
 <section id="in-data"><h2>Valores en tablas</h2><aside><p>Editar <i>›</i> Buscar en los datos</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
 <p>Si no sabe qué tabla contiene un valor, puede buscarlo en los datos de todas las tablas.</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="Tres productos con la palabra lamp" loading="lazy"></picture>

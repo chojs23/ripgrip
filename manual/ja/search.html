@@ -61,7 +61,8 @@
 <p>ripgripのすべてのコマンドを名前で検索し、実行できます。</p></section>
 <section id="in-files"><h2>ファイル内のテキストの検索</h2><aside><p>編集 <i>›</i> ファイル内を検索</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
 <p>すべてのコンソールと、<b>ファイル一覧</b>パネルのフォルダーから、テキストを検索できます。正規表現も使用できます。</p>
-<p>テキストを置換するには、<kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>キーを押します。置換する前に、一致した箇所がすべて表示され、置換しない箇所を個別に除外できます。</p></section>
+<p>テキストを置換するには、<kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>キーを押します。置換する前に、一致した箇所がすべて表示され、置換しない箇所を個別に除外できます。</p>
+<p><b>SQLパターン</b>をオンにすると、SQLを構造で検索できます。<code>$</code> で囲んだ名前は任意のSQLを表し、改行とコメントは無視されます。たとえば <code>nvl($a$, $b$)</code> で引数が2つの <code>nvl</code> の呼び出しをすべて検索し、<code>coalesce($a$, $b$)</code> に置き換えられます。</p></section>
 <section id="in-data"><h2>テーブル内の値の検索</h2><aside><p>編集 <i>›</i> データを検索</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
 <p>値がどのテーブルにあるかわからない場合は、すべてのテーブルのデータからその値を検索できます。</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="「lamp」という語を含む3つの商品" loading="lazy"></picture>

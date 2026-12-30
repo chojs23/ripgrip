@@ -22,6 +22,8 @@ Vous pouvez rechercher du texte dans toutes les consoles et dans les dossiers du
 
 Pour remplacer du texte, appuyez sur {replace-in-files}. Toutes les occurrences s’affichent avant le remplacement, et vous pouvez en exclure certaines.
 
+Avec **Modèle SQL**, vous pouvez rechercher du SQL d’après sa structure. Les noms entre signes `$` représentent n’importe quel SQL ; les sauts de ligne et les commentaires sont ignorés. Par exemple, `nvl($a$, $b$)` trouve tous les appels de `nvl` à deux arguments, que vous pouvez remplacer par `coalesce($a$, $b$)`.
+
 ## Valeurs dans les tables
 menu: Modifier > Rechercher dans les données
 key: find-in-data

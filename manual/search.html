@@ -61,7 +61,8 @@
 <p>You can find any command of ripgrip by name and run it.</p></section>
 <section id="in-files"><h2>Text in files</h2><aside><p>Edit <i>›</i> Find in Files</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
 <p>You can search for text in all consoles and in the folders of the <b>Files</b> panel. Regular expressions are supported.</p>
-<p>To replace text, press <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. All matches are displayed before anything is replaced, and you can exclude individual matches.</p></section>
+<p>To replace text, press <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>. All matches are displayed before anything is replaced, and you can exclude individual matches.</p>
+<p>With <b>SQL Pattern</b>, you can search for SQL by its structure. Names between <code>$</code> signs stand for any SQL, and line breaks and comments are ignored. For example, <code>nvl($a$, $b$)</code> finds all calls of <code>nvl</code> with two arguments, and you can replace them with <code>coalesce($a$, $b$)</code>.</p></section>
 <section id="in-data"><h2>Values in tables</h2><aside><p>Edit <i>›</i> Find in Data</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
 <p>If you do not know which table contains a value, you can search the data of all tables for it.</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="Three products with the word lamp" loading="lazy"></picture>

@@ -21,6 +21,7 @@ use ripgrip_db::{
     source_folders::{self, Line, Moved, Place},
     undo::Keeper,
 };
+use ripgrip_sql::Dialect;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
@@ -702,6 +703,17 @@ impl Workspace {
     /// The data source that the user has chosen for a file or for a folder around it.
     pub fn target_of(&self, path: &Path) -> Option<&Target> {
         self.files.of(path, |target| self.source(target.source).is_some())
+    }
+
+    /// Says for the path of any file in which language it is, if the user has chosen a data source for it.
+    pub fn languages_of_files(&self) -> impl Fn(&Path) -> Option<Dialect> + Send + Sync + use<> {
+        let dialects: HashMap<_, _> =
+            self.sources().iter().map(|source| (source.id, source.engine.dialect())).collect();
+        let files = self.files.clone();
+        move |path| {
+            let target = files.of(path, |target| dialects.contains_key(&target.source))?;
+            dialects.get(&target.source).copied()
+        }
     }
 
     /// The same, but not if it comes from a folder around it.

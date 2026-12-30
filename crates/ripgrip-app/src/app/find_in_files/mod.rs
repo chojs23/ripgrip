@@ -32,13 +32,14 @@ use ripgrip_db::{
     code::UsageSearch,
     text_search::{FoundLine, TextQuery, TextSearch, files_in, lines_with},
 };
+use ripgrip_sql::Dialect;
 use uuid::Uuid;
 
 use crate::{
     app::{
         MainWindow,
         commands::{FindInFiles, ReplaceInFiles},
-        find_in_files::texts::{Finder, FoundFile, Replacement, Script, Work, read},
+        find_in_files::texts::{Finder, FoundFile, Language, Replacement, Script, Work, read},
     },
     editor::SqlEditor,
     files::MAX_SIZE,
@@ -58,6 +59,7 @@ const PREVIEW_HEIGHT: f32 = 190.;
 const MAX_LINES: usize = 5000;
 /// Typing goes on for a moment before the search starts.
 const PAUSE: Duration = Duration::from_millis(150);
+const PATTERN: &str = "SELECT $columns$ FROM $table$";
 
 #[derive(Clone, PartialEq)]
 pub enum Within {
@@ -130,6 +132,8 @@ pub struct FindDialog {
     /// Position in `scopes`.
     scope: usize,
     search: Option<Arc<TextSearch>>,
+    /// The language of files that belong to no data source.
+    usual: Dialect,
     /// Without it, the dialog is about a text.
     subject: Option<Subject>,
     /// Has the focus if there is no field.
@@ -181,7 +185,8 @@ impl FindDialog {
         let text = selected.unwrap_or_else(|| options.text.clone());
         let is_same = text == options.text;
         let with = last.as_ref().map(|last| last.with.clone()).unwrap_or_default();
-        let (field, with) = (field(text, tr!("Text to find")), field(with, tr!("Replace with")));
+        let hint = if options.is_pattern { PATTERN } else { tr!("Text to find") };
+        let (field, with) = (field(text, hint), field(with, tr!("Replace with")));
         let typed = cx.subscribe_in(&field, window, |dialog: &mut Self, _, event, window, cx| {
             if matches!(event, InputEvent::Change) {
                 dialog.find(true, window, cx);
@@ -210,6 +215,7 @@ impl FindDialog {
             scopes,
             scope,
             search: None,
+            usual: if engine.dialect().is_sql() { engine.dialect() } else { Dialect::Postgres },
             subject,
             focus: cx.focus_handle(),
             problem: None,
@@ -282,10 +288,28 @@ impl FindDialog {
         }))
     }
 
+    /// A text has the language of the data source that it runs on.
+    fn language(&self, cx: &App) -> Language {
+        let workspace = self.workspace.read(cx);
+        let mut known = HashMap::new();
+        for source in workspace.sources() {
+            let consoles = workspace.state(source.id).into_iter().flat_map(|state| &state.consoles);
+            known.extend(consoles.map(|console| (workspace.store.console_path(console), source.engine.dialect())));
+        }
+        let open = self.app.upgrade().map(|app| app.read(cx).databases_of_texts(cx)).unwrap_or_default();
+        let open = open.into_iter().filter_map(|(path, (id, _))| Some((path, workspace.source(id)?.engine.dialect())));
+        known.extend(open);
+        let (of_file, usual) = (workspace.languages_of_files(), self.usual);
+        Arc::new(move |path| known.get(path).copied().or_else(|| of_file(path)).unwrap_or(usual))
+    }
+
     fn finder(&self, cx: &App) -> Option<Finder> {
         match (&self.subject, self.search.clone()) {
             (Some(subject), _) => self.usage_finder(subject, cx),
-            (None, Some(search)) => Some(Arc::new(move |_: &Path, text: &str| search.lines(text))),
+            (None, Some(search)) => {
+                let language = self.language(cx);
+                Some(Arc::new(move |path: &Path, text: &str| search.lines(text, language(path))))
+            }
             (None, None) => None,
         }
     }
@@ -479,7 +503,8 @@ impl FindDialog {
         };
         // The next line is the one that the user goes on with.
         self.wanted = only.and_then(|row| self.row(row + 1)).map(|(file, line)| (file.path.clone(), line.number));
-        let replacement = Arc::new(Replacement { search, with: self.with.read(cx).value().to_string(), files });
+        let (with, language) = (self.with.read(cx).value().to_string(), self.language(cx));
+        let replacement = Arc::new(Replacement { search, with, language, files });
         let done = app.update(cx, |app, cx| app.replace_found(replacement, window, cx));
         cx.spawn_in(window, async move |dialog, cx| {
             let problems = done.await;
@@ -544,16 +569,26 @@ impl Render for FindDialog {
         let colors = palette(cx);
         let option = |icon, label, is_on: bool, turn: fn(&mut TextQuery)| {
             let turn = cx.listener(move |dialog: &mut Self, _: &ClickEvent, window, cx| {
+                let was_pattern = dialog.options.is_pattern;
                 dialog.change(|dialog| turn(&mut dialog.options), window, cx);
+                if dialog.options.is_pattern != was_pattern {
+                    let hint = if was_pattern { tr!("Text to find") } else { PATTERN };
+                    dialog.field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
+                }
             });
             toggle_button(icon, label, is_on, cx).on_click(turn)
         };
-        let TextQuery { match_case, whole_words, is_regex, .. } = self.options;
+        let TextQuery { match_case, whole_words, is_regex, is_pattern, .. } = self.options;
         let options = h_flex()
             .gap(dp(2.))
             .child(option(IconName::CaseSensitive, tr!("Match Case"), match_case, |o| o.match_case = !o.match_case))
-            .child(option(IconName::WholeWord, tr!("Whole Words"), whole_words, |o| o.whole_words = !o.whole_words))
-            .child(option(IconName::Regex, tr!("Regular Expression"), is_regex, |o| o.is_regex = !o.is_regex));
+            .child(option(IconName::WholeWord, tr!("Whole Words"), whole_words && !is_pattern, |o| {
+                (o.whole_words, o.is_pattern) = (!o.whole_words || o.is_pattern, false);
+            }))
+            .child(option(IconName::Regex, tr!("Regular Expression"), is_regex && !is_pattern, |o| {
+                (o.is_regex, o.is_pattern) = (!o.is_regex || o.is_pattern, false);
+            }))
+            .child(option(IconName::Braces, tr!("SQL Pattern"), is_pattern, |o| o.is_pattern = !o.is_pattern));
         let field = div().flex_1().child(text_field(&self.field).aria_label(tr!("Text to find")));
         let with = self.replaces.then(|| text_field(&self.with).aria_label(tr!("Replace with")));
 

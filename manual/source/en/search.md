@@ -22,6 +22,8 @@ You can search for text in all consoles and in the folders of the **Files** pane
 
 To replace text, press {replace-in-files}. All matches are displayed before anything is replaced, and you can exclude individual matches.
 
+With **SQL Pattern**, you can search for SQL by its structure. Names between `$` signs stand for any SQL, and line breaks and comments are ignored. For example, `nvl($a$, $b$)` finds all calls of `nvl` with two arguments, and you can replace them with `coalesce($a$, $b$)`.
+
 ## Values in tables #in-data
 menu: Edit > Find in Data
 key: find-in-data

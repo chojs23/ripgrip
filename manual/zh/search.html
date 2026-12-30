@@ -61,7 +61,8 @@
 <p>ripgrip 的所有命令都可以按名称查找并运行。</p></section>
 <section id="in-files"><h2>在文件中查找</h2><aside><p>编辑 <i>›</i> 在文件中查找</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
 <p>可以在所有控制台以及<b>文件列表</b>面板的文件夹中搜索文本。支持正则表达式。</p>
-<p>要替换文本，请按 <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>。替换之前会显示所有匹配项，可以排除不需要替换的项。</p></section>
+<p>要替换文本，请按 <kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>。替换之前会显示所有匹配项，可以排除不需要替换的项。</p>
+<p>启用<b>SQL 模式匹配</b>后，可以按结构搜索 SQL。<code>$</code> 之间的名称代表任意 SQL，换行和注释会被忽略。例如，用 <code>nvl($a$, $b$)</code> 可以找到所有带两个参数的 <code>nvl</code> 调用，并将其替换为 <code>coalesce($a$, $b$)</code>。</p></section>
 <section id="in-data"><h2>在数据中查找</h2><aside><p>编辑 <i>›</i> 在数据中查找</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
 <p>如果不知道某个值在哪张表中，可以在所有表的数据中搜索该值。</p>
 <picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="包含 lamp 一词的三件商品" loading="lazy"></picture>
