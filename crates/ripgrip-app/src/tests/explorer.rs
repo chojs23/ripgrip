@@ -304,6 +304,25 @@ fn a_table_becomes_like_another_one_that_is_selected_too() {
 }
 
 #[test]
+fn a_view_becomes_like_another_one() {
+    let shop = "CREATE TABLE orders (id INTEGER PRIMARY KEY, total REAL, note TEXT);
+                CREATE VIEW all_orders AS SELECT id, total, note FROM orders;
+                CREATE VIEW big_orders AS SELECT id FROM orders WHERE total > 5;";
+    let mut app = Driver::open_files(&[("shop", shop)]);
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "big_orders", "Compare Structure…");
+    app.until_label("Choose an object to compare with");
+    app.click("Object to match");
+    app.click_role(Role::MenuItem, "all_orders");
+    app.until_label("1 difference, 1 chosen");
+    app.screenshot("compare two views");
+    app.click("Apply…");
+    app.click("Apply");
+    app.until_label("Both have the same structure");
+    assert_eq!(app.scalar("SELECT count(*) FROM pragma_table_info('big_orders')"), "3");
+}
+
+#[test]
 fn the_ddl_of_several_tables_goes_to_a_console_or_the_clipboard() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

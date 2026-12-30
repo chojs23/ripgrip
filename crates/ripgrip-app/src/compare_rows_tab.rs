@@ -23,7 +23,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    DataSource, DbError, DbObject, ErrorKind, ObjectKind, Outcome, Table,
+    DataSource, DbError, DbObject, ErrorKind, ObjectKind, Outcome,
     compare_rows::{RowChanges, RowComparison, RowDifferences},
     complete::Clause,
     edit::{self, EditTarget},
@@ -38,7 +38,7 @@ use crate::{
     data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
     editor::{ClauseField, FieldEvent},
     language::{self, counted, tr},
-    place::{Place, TablePlace, table_picker},
+    place::{ObjectPlace, ObjectType, Place, object_picker},
     table_data::TableData,
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
@@ -63,7 +63,7 @@ enum Running {
 pub struct CompareRowsTab {
     /// The data source of the table that changes.
     pub source: DataSource,
-    sides: [TablePlace; 2],
+    sides: [ObjectPlace; 2],
     workspace: Entity<Workspace>,
     /// Columns that may differ, such as the time of the last change.
     ignored: BTreeSet<String>,
@@ -138,11 +138,11 @@ impl CompareRowsTab {
             }),
             cx.observe(workspace, |tab, _, cx| tab.follow(cx)),
         ];
-        let target = TablePlace { place: Place::new(source.id, table.schema.clone()), table: Some(table.name.clone()) };
+        let target = ObjectPlace { place: Place::new(source.id, table.schema.clone()), name: Some(table.name.clone()) };
         // A server can have the other table too, but a file seldom has the same one twice.
         let model = Place { source: (!source.engine.is_file()).then_some(source.id), schema: None };
         let mut tab = Self {
-            sides: [TablePlace { place: model, table: None }, target],
+            sides: [ObjectPlace { place: model, name: None }, target],
             source,
             workspace: workspace.clone(),
             ignored: BTreeSet::new(),
@@ -163,10 +163,10 @@ impl CompareRowsTab {
     }
 
     pub fn title(&self) -> String {
-        tr!("{name} Data Compare", name = self.sides[TARGET].table.as_deref().unwrap_or(&self.source.name))
+        tr!("{name} Data Compare", name = self.sides[TARGET].name.as_deref().unwrap_or(&self.source.name))
     }
 
-    fn choose(&mut self, sides: [TablePlace; 2], cx: &mut Context<Self>) {
+    fn choose(&mut self, sides: [ObjectPlace; 2], cx: &mut Context<Self>) {
         self.sides = sides;
         self.ignored.clear();
         let ids: Vec<Uuid> = self.sides.iter().filter_map(|side| side.place.source).collect();
@@ -178,8 +178,8 @@ impl CompareRowsTab {
     fn follow(&mut self, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
         let [model, target] = self.sides.clone();
-        self.sides[MODEL].settle(&target, workspace);
-        self.sides[TARGET].settle(&model, workspace);
+        self.sides[MODEL].settle(&target, ObjectType::TableOrView, workspace);
+        self.sides[TARGET].settle(&model, ObjectType::Table, workspace);
         if let Some(source) = self.sides[TARGET].place.source.and_then(|id| workspace.source(id)) {
             self.source = source.clone();
         }
@@ -396,16 +396,8 @@ impl CompareRowsTab {
             });
         };
         // The rows of a view can be a model, but not change.
-        let is_offered = |table: &Table| side == MODEL || !table.kind.is_view();
-        table_picker(
-            names,
-            &self.sides[side],
-            &self.workspace,
-            |source| !source.is_written(),
-            is_offered,
-            on_choose,
-            cx,
-        )
+        let subject = if side == MODEL { ObjectType::TableOrView } else { ObjectType::Table };
+        object_picker(names, &self.sides[side], &self.workspace, |source| !source.is_written(), subject, on_choose, cx)
     }
 
     /// The columns with a mark, which the user takes away from those that may differ.

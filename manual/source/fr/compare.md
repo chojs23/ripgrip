@@ -11,7 +11,7 @@ Vous pouvez afficher les différences entre deux schémas et modifier l’un d�
 
 ![Modification de staging d’après shop](compare-structure)
 
-Pour comparer deux tables, sélectionnez-les dans l’explorateur, faites un clic droit dessus et sélectionnez **Comparer la structure…**.
+Pour comparer deux tables, vues ou routines, sélectionnez-les dans l’explorateur, faites un clic droit dessus et sélectionnez **Comparer la structure…**.
 
 Si le schéma à modifier est constitué de [fichiers SQL](data-sources#sql-files), cliquez sur **Mettre à jour les fichiers…** pour écrire les différences dans les fichiers.
 

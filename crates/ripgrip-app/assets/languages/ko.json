@@ -1760,7 +1760,11 @@
     "Copy {tables}": "{tables} 복사",
     "Choose where to copy the tables to": "테이블을 복사할 위치를 고르세요",
     "Choose another schema": "다른 스키마를 고르세요",
-    "Two tables have the name {name}": "이름이 {name}인 테이블이 두 개입니다"
+    "Two tables have the name {name}": "이름이 {name}인 테이블이 두 개입니다",
+    "Choose an object": "개체 선택",
+    "Choose an object to compare with": "비교할 개체를 고르세요",
+    "Object to change": "변경할 개체",
+    "Object to match": "기준 개체"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

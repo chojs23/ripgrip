@@ -12,7 +12,7 @@ use crate::{
     app::Subject,
     data_search_tab::SearchScope,
     language::{number_signs, tenths},
-    place::{Place, TablePlace},
+    place::{ObjectPlace, ObjectType, Place},
     tasks::Origin,
     workspace::{Part, TableName},
 };
@@ -215,8 +215,8 @@ pub enum Action {
         objects: Vec<VirtualObject>,
     },
     NewSchema(Uuid),
-    /// Opens a tab that shows what differs between two schemas or tables. The first one is what can change.
-    CompareStructure(Box<(TablePlace, Option<TablePlace>)>),
+    /// Opens a tab that shows what differs between two schemas or objects.
+    CompareStructure(Box<Compared>),
     /// Opens a tab that runs a routine step by step.
     Debug {
         source: Uuid,
@@ -370,6 +370,17 @@ pub enum Action {
     /// Something runs in the tab, and the user wants to see what comes of it.
     ShowOutput,
     Status(Status),
+}
+
+/// Two schemas or objects whose structure is compared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Compared {
+    /// `None` for whole schemas.
+    pub subject: Option<ObjectType>,
+    /// What can change.
+    pub target: ObjectPlace,
+    /// What it should be like. The user can also choose that later.
+    pub model: Option<ObjectPlace>,
 }
 
 /// The rows of a result that become those of a table.

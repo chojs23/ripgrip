@@ -822,10 +822,9 @@ impl MainWindow {
                 NameForm::open(None, source, &workspace, on_done, window, cx);
             }
             Action::CompareStructure(sides) => {
-                let (target, model) = (**sides).clone();
-                let Some(source) = target.place.source.as_ref().and_then(source) else { return };
-                let workspace = self.workspace.clone();
-                let tab = cx.new(|cx| CompareTab::new(&workspace, source, target, model, window, cx));
+                let Some(source) = sides.target.place.source.as_ref().and_then(source) else { return };
+                let (workspace, sides) = (self.workspace.clone(), (**sides).clone());
+                let tab = cx.new(|cx| CompareTab::new(&workspace, source, sides, window, cx));
                 let tab = Tab::Compare(self.follow(tab, window, cx));
                 self.add_tab(tab, window, cx);
             }

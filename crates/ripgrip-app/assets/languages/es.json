@@ -1760,7 +1760,11 @@
     "Copy {tables}": "Copiar {tables}",
     "Choose where to copy the tables to": "Elija dónde copiar las tablas",
     "Choose another schema": "Elija otro esquema",
-    "Two tables have the name {name}": "Hay dos tablas con el nombre {name}"
+    "Two tables have the name {name}": "Hay dos tablas con el nombre {name}",
+    "Choose an object": "Elegir un objeto",
+    "Choose an object to compare with": "Elija un objeto con el que comparar",
+    "Object to change": "Objeto a cambiar",
+    "Object to match": "Objeto de referencia"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

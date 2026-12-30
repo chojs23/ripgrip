@@ -1,9 +1,9 @@
-//! Chooses a schema in one of the data sources, or a table in it.
+//! Chooses a schema in one of the data sources, or a table or another object in it.
 
 use std::rc::Rc;
 
 use gpui_kit::{App, Div, Entity, SharedString, Window, component::h_flex, prelude::*};
-use ripgrip_db::{DataSource, Table, edit::EditTarget};
+use ripgrip_db::{DataSource, DbObject, ObjectKind, RoutineKind, Schema, Table, TableKind, edit::EditTarget};
 use uuid::Uuid;
 
 use crate::{language::tr, theme::dp, widgets::choice, workspace::Workspace};
@@ -38,30 +38,94 @@ impl Place {
     }
 }
 
-/// A table, as far as the user has chosen it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TablePlace {
-    pub place: Place,
-    pub table: Option<String>,
+/// The kind of object that can be chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObjectType {
+    Table,
+    TableOrView,
+    View,
+    Routine(RoutineKind),
 }
 
-impl TablePlace {
+impl ObjectType {
+    /// What can be compared with this object. `None` for one that cannot be.
+    pub fn of(object: &DbObject) -> Option<Self> {
+        match &object.kind {
+            ObjectKind::Table(TableKind::Table) => Some(Self::Table),
+            ObjectKind::Table(kind) if kind.is_view() => Some(Self::View),
+            ObjectKind::Routine { kind, .. } => Some(Self::Routine(*kind)),
+            ObjectKind::Table(_) | ObjectKind::Other { .. } => None,
+        }
+    }
+
+    /// Everything of this kind, by the names that the user chooses from.
+    fn objects(self, schema: &Schema) -> Vec<(String, DbObject)> {
+        let object = |name: &str, kind| DbObject { schema: schema.name.clone(), name: name.into(), kind };
+        if let Self::Routine(kind) = self {
+            let routines = schema.routines.iter().filter(|routine| routine.kind == kind);
+            let objects = routines.map(|routine| {
+                object(&routine.name, ObjectKind::Routine { kind, arguments: routine.arguments.clone() })
+            });
+            return objects.map(|object| (Self::name(&object), object)).collect();
+        }
+        let is_offered = |kind: TableKind| match self {
+            Self::Table => kind == TableKind::Table,
+            Self::View => kind.is_view(),
+            Self::TableOrView | Self::Routine(_) => true,
+        };
+        let tables = schema.tables.iter().filter(|table| is_offered(table.kind));
+        tables.map(|table| (table.name.clone(), object(&table.name, ObjectKind::Table(table.kind)))).collect()
+    }
+
+    /// Routines can share a name, so their arguments belong to it.
+    pub fn name(object: &DbObject) -> String {
+        match &object.kind {
+            ObjectKind::Routine { arguments, .. } => format!("{}({arguments})", object.name),
+            _ => object.name.clone(),
+        }
+    }
+}
+
+/// A table or another object, as far as the user has chosen it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ObjectPlace {
+    pub place: Place,
+    /// As in [`ObjectType::name`].
+    pub name: Option<String>,
+}
+
+impl ObjectPlace {
     pub fn resolve<'a>(&self, workspace: &'a Workspace) -> Option<(DataSource, EditTarget, &'a Table)> {
         let (source, schema) = self.place.resolve(workspace)?;
-        let table = workspace.table(source.id, &schema, self.table.as_ref()?)?;
+        let table = workspace.table(source.id, &schema, self.name.as_ref()?)?;
         let name = EditTarget { engine: source.engine, schema, table: table.name.clone() };
         Some((source, name, table))
     }
 
-    /// Takes the table with the same name as on the other side, and forgets one that is gone.
-    pub fn settle(&mut self, other: &Self, workspace: &Workspace) {
+    /// The object itself, if it is there.
+    pub fn object(&self, subject: ObjectType, workspace: &Workspace) -> Option<DbObject> {
+        let (source, schema) = self.place.resolve(workspace)?;
+        let schema = workspace.catalog(source.id)?.schema(&schema)?;
+        let objects = subject.objects(schema).into_iter();
+        objects.into_iter().find(|(name, _)| Some(name) == self.name.as_ref()).map(|(_, object)| object)
+    }
+
+    /// Takes the object with the same name as on the other side, and forgets one that is gone.
+    pub fn settle(&mut self, other: &Self, subject: ObjectType, workspace: &Workspace) {
         self.place.settle(&other.place, workspace);
         let Place { source: Some(source), schema: Some(schema) } = &self.place else { return };
-        if workspace.catalog(*source).is_none() {
+        let Some(catalog) = workspace.catalog(*source) else { return };
+        let objects = catalog.schema(schema).map(|schema| subject.objects(schema)).unwrap_or_default();
+        let has = |name: &&String| objects.iter().any(|(known, _)| known == *name);
+        let Some(wished) = other.name.as_ref().filter(|_| self.name.is_none() && self.place != other.place) else {
+            self.name = self.name.take().filter(|name| has(&name));
             return;
-        }
-        let name = self.table.as_ref().or(other.table.as_ref().filter(|_| self.place != other.place));
-        self.table = name.filter(|name| workspace.table(*source, schema, name).is_some()).cloned();
+        };
+        // The arguments of a routine can be what differs.
+        let bare = |name: &str| name.split('(').next().map(str::to_owned);
+        let mut alike = objects.iter().filter(|(name, _)| bare(name) == bare(wished));
+        let only = alike.next().filter(|_| alike.next().is_none() && matches!(subject, ObjectType::Routine(_)));
+        self.name = Some(wished).filter(has).or(only.map(|(name, _)| name)).cloned();
     }
 }
 
@@ -113,37 +177,38 @@ pub fn place_picker(
     h_flex().gap(dp(4.)).child(source).children(schema)
 }
 
-/// The same with a third list, for the tables that `is_offered`.
-pub fn table_picker(
+/// The same with a third list, for the objects of one kind.
+pub fn object_picker(
     names: [&'static str; 3],
-    chosen: &TablePlace,
+    chosen: &ObjectPlace,
     workspace: &Entity<Workspace>,
     fits: impl Fn(&DataSource) -> bool,
-    is_offered: impl Fn(&Table) -> bool,
-    on_choose: impl Fn(TablePlace, &mut Window, &mut App) + 'static,
+    subject: ObjectType,
+    on_choose: impl Fn(ObjectPlace, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Div {
     let on_choose = Rc::new(on_choose);
     let choose = on_choose.clone();
     let on_place = move |place, window: &mut Window, cx: &mut App| {
-        choose(TablePlace { place, table: None }, window, cx);
+        choose(ObjectPlace { place, name: None }, window, cx);
     };
     let place = place_picker([names[0], names[1]], &chosen.place, workspace, fits, on_place, cx);
     let known = workspace.read(cx);
-    let schema = chosen.place.resolve(known).and_then(|(source, schema)| {
-        let catalog = known.catalog(source.id)?;
-        catalog.schemas.iter().find(|known| known.name == schema)
-    });
-    let tables = schema.map(|schema| {
-        let tables = schema.tables.iter().filter(|table| is_offered(table));
-        let tables: Vec<SharedString> = tables.map(|table| table.name.clone().into()).collect();
-        let current = tables.iter().position(|name| Some(&**name) == chosen.table.as_deref());
-        let (options, listed, place) = ((0..tables.len()).map(Some), tables.clone(), chosen.place.clone());
-        let label = move |index: Option<usize>| index.map_or(tr!("Choose a table").into(), |at| tables[at].clone());
+    let schema = chosen.place.resolve(known).and_then(|(source, schema)| known.catalog(source.id)?.schema(&schema));
+    let objects = schema.map(|schema| {
+        let objects = subject.objects(schema).into_iter();
+        let objects: Vec<SharedString> = objects.map(|(name, _)| name.into()).collect();
+        let current = objects.iter().position(|name| Some(&**name) == chosen.name.as_deref());
+        let (options, listed, place) = ((0..objects.len()).map(Some), objects.clone(), chosen.place.clone());
+        let none = match subject {
+            ObjectType::Table | ObjectType::TableOrView => tr!("Choose a table"),
+            ObjectType::View | ObjectType::Routine(_) => tr!("Choose an object"),
+        };
+        let label = move |index: Option<usize>| index.map_or(none.into(), |at| objects[at].clone());
         choice(names[2], options, current, label, move |index, window, cx| {
-            let table = index.map(|index| listed[index].to_string());
-            on_choose(TablePlace { place: place.clone(), table }, window, cx);
+            let name = index.map(|index| listed[index].to_string());
+            on_choose(ObjectPlace { place: place.clone(), name }, window, cx);
         })
     });
-    h_flex().gap(dp(4.)).child(place).children(tables)
+    h_flex().gap(dp(4.)).child(place).children(objects)
 }

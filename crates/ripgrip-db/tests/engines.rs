@@ -2757,7 +2757,12 @@ async fn a_table_becomes_like_another(server: Server) {
     let compare = async |session: &mut Session| {
         let [model, target] =
             [session.structure(&fixture.schema).await.unwrap(), session.structure(&fixture.schema).await.unwrap()];
-        Comparison::of_tables(model, "customers", target, "clients").unwrap()
+        let [wanted, changed] = ["customers", "clients"].map(|name| DbObject {
+            schema: fixture.schema.clone(),
+            name: name.into(),
+            kind: ObjectKind::Table(TableKind::Table),
+        });
+        Comparison::of_objects(model, &wanted, target, &changed).unwrap()
     };
     let comparison = compare(&mut session).await;
     let [found] = comparison.differences.as_slice() else { panic!("{:#?}", comparison.differences) };
@@ -2772,6 +2777,65 @@ async fn a_table_becomes_like_another(server: Server) {
     session.execute(&statements).await.unwrap_or_else(|error| panic!("{error}\n{}", statements.join("\n")));
     assert_eq!(compare(&mut session).await.differences, []);
     assert_eq!(rows(&mut session, "SELECT name FROM clients").await, [[Some("ada".into())]]);
+}
+
+/// All of them are in one schema, and another view reads the one that changes.
+async fn views_and_routines_become_like_others(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "CREATE VIEW all_orders AS SELECT id, total FROM orders WHERE total > 5").await;
+    run(&mut session, "CREATE VIEW ids AS SELECT id FROM big_orders").await;
+    let view = |name: &str| DbObject {
+        schema: fixture.schema.clone(),
+        name: name.into(),
+        kind: ObjectKind::Table(TableKind::View),
+    };
+    let mut pairs = vec![[view("all_orders"), view("big_orders")]];
+    if engine != Engine::Sqlite {
+        let functions = match engine {
+            Engine::Postgres | Engine::Cockroach => [
+                "CREATE FUNCTION old_price(n INT) RETURNS INT LANGUAGE sql AS 'SELECT n * 2'",
+                "CREATE FUNCTION new_price(n INT, more INT) RETURNS INT LANGUAGE sql AS 'SELECT n * 3 + more'",
+            ],
+            Engine::SqlServer => [
+                "CREATE FUNCTION old_price(@n INT) RETURNS INT AS BEGIN RETURN @n * 2 END",
+                "CREATE FUNCTION new_price(@n INT, @more INT) RETURNS INT AS BEGIN RETURN @n * 3 + @more END",
+            ],
+            _ => [
+                "CREATE FUNCTION old_price(n INT) RETURNS INT DETERMINISTIC RETURN n * 2",
+                "CREATE FUNCTION new_price(n INT, more INT) RETURNS INT DETERMINISTIC RETURN n * 3 + more",
+            ],
+        };
+        for sql in functions {
+            run(&mut session, sql).await;
+        }
+        let catalog = session.introspect().await.unwrap();
+        let routines = &catalog.schema(&fixture.schema).unwrap().routines;
+        pairs.push(["new_price", "old_price"].map(|name| {
+            let routine = routines.iter().find(|routine| routine.name == name).unwrap();
+            DbObject {
+                schema: fixture.schema.clone(),
+                name: name.into(),
+                kind: ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() },
+            }
+        }));
+    }
+    for [wanted, changed] in &pairs {
+        let model = session.structure(&fixture.schema).await.unwrap();
+        let target = session.structure(&fixture.schema).await.unwrap();
+        let comparison = Comparison::of_objects(model, wanted, target, changed).unwrap();
+        let [found] = comparison.differences.as_slice() else { panic!("{:#?}", comparison.differences) };
+        assert_eq!((found.change, &found.name), (Change::Alter, &changed.name));
+        let statements = comparison.migration(|_| true);
+        session.execute(&statements).await.unwrap_or_else(|error| panic!("{error}\n{}", statements.join("\n")));
+    }
+    run(&mut session, "INSERT INTO orders (customer_id, total) VALUES (1, 7)").await;
+    assert_eq!(rows(&mut session, "SELECT id FROM ids").await, [[Some("1".into())]]);
+    if engine != Engine::Sqlite {
+        let call = if engine == Engine::SqlServer { "dbo.old_price" } else { "old_price" };
+        assert_eq!(rows(&mut session, &format!("SELECT {call}(5, 1)")).await, [[Some("16".into())]]);
+    }
 }
 
 /// The server only takes this as a new column, together with the index on it.
@@ -4333,6 +4397,7 @@ for_each_engine!(
     dumps_a_schema_and_restores_it,
     sql_files_are_like_the_schema_they_create,
     a_table_becomes_like_another,
+    views_and_routines_become_like_others,
     works_out_virtual_columns,
     rows_bring_along_what_belongs_to_them,
     fills_tables_with_made_up_rows,

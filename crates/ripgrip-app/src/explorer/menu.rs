@@ -28,11 +28,11 @@ use super::{
     tree::{Node, Target, ddl_of, names, new_virtual_key, open_object, opening, removal, search_scope, usages_of},
 };
 use crate::{
-    action::{Action, DdlPlace},
+    action::{Action, Compared, DdlPlace},
     app::{FindInData, NewConsole, Reload},
     language::{self, tr},
     logos::logo,
-    place::{Place, TablePlace},
+    place::{ObjectPlace, ObjectType, Place},
     settings,
     source_dialog::color_name,
     theme::{self, dp},
@@ -696,27 +696,27 @@ pub(super) fn disconnection(nodes: &[Node], workspace: &Workspace) -> Option<Act
     (!sources.is_empty()).then_some(Action::Disconnect(sources))
 }
 
-/// For a schema or a table, or for two of them. The other ones cannot be compared.
+/// For a schema, a table, a view or a routine, or for two of them. The other ones cannot be compared.
 fn compare_structure(nodes: &[Node], workspace: &Workspace) -> Option<Action> {
     let engine = |node: &Node| workspace.source(node.source).map(|source| source.engine);
     let side = |node: &Node| {
-        let (schema, table) = match &node.target {
+        let (schema, object) = match &node.target {
             Target::Schema(name) => (name, None),
-            Target::Object(DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) }) => {
-                (schema, Some(name.clone()))
-            }
+            Target::Object(object) => (&object.schema, Some((ObjectType::of(object)?, ObjectType::name(object)))),
             _ => return None,
         };
-        Some(TablePlace { place: Place::new(node.source, schema), table })
+        let (subject, name) = object.unzip();
+        Some((subject, ObjectPlace { place: Place::new(node.source, schema), name }))
     };
     let (first, second) = match nodes {
         [first] => (first, None),
         [first, second] if engine(first) == engine(second) => (first, Some(side(second)?)),
         _ => return None,
     };
-    let target = side(first).filter(|_| engine(first).is_some_and(Engine::has_structure))?;
-    let is_alike = second.as_ref().is_none_or(|second| second.table.is_some() == target.table.is_some());
-    is_alike.then(|| Action::CompareStructure(Box::new((target, second))))
+    let (subject, target) = side(first).filter(|_| engine(first).is_some_and(Engine::has_structure))?;
+    let is_alike = second.as_ref().is_none_or(|(other, _)| *other == subject);
+    let model = second.map(|(_, model)| model);
+    is_alike.then(|| Action::CompareStructure(Box::new(Compared { subject, target, model })))
 }
 
 fn find_in_data(nodes: &[Node], engine: Engine) -> Option<Action> {

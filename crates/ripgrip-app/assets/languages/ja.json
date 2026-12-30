@@ -1760,7 +1760,11 @@
     "Copy {tables}": "{tables}をコピー",
     "Choose where to copy the tables to": "テーブルのコピー先を選択してください",
     "Choose another schema": "別のスキーマを選択してください",
-    "Two tables have the name {name}": "{name}という名前のテーブルが2つあります"
+    "Two tables have the name {name}": "{name}という名前のテーブルが2つあります",
+    "Choose an object": "オブジェクトを選択",
+    "Choose an object to compare with": "比較するオブジェクトを選択してください",
+    "Object to change": "変更するオブジェクト",
+    "Object to match": "基準のオブジェクト"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

@@ -1760,7 +1760,11 @@
     "Copy {tables}": "复制 {tables}",
     "Choose where to copy the tables to": "选择要把这些表复制到哪里",
     "Choose another schema": "选择其他 Schema",
-    "Two tables have the name {name}": "有两张表都叫 {name}"
+    "Two tables have the name {name}": "有两张表都叫 {name}",
+    "Choose an object": "选择对象",
+    "Choose an object to compare with": "选择要对比的对象",
+    "Object to change": "要更改的对象",
+    "Object to match": "作为基准的对象"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
