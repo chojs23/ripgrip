@@ -53,6 +53,8 @@ You can save the structure and data of a database as a `.sql` file. It is also p
 
 To restore a dump, select **Restore a Backup…**. To run other SQL scripts, select **Run SQL File…**. If you select several files, they run in the order of their names.
 
+To run SQL files on several databases, select **Run** > **Run SQL Files…** and add the files and the databases. The databases are processed one after another. To use the same files and databases again, enter a name and click **Save Configuration**.
+
 ## Export with related rows #related
 where: Right-click a row > Export with Related Rows
 

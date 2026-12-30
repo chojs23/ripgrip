@@ -1764,7 +1764,19 @@
     "Choose an object": "Choisir un objet",
     "Choose an object to compare with": "Choisir un objet à comparer",
     "Object to change": "Objet à modifier",
-    "Object to match": "Objet de référence"
+    "Object to match": "Objet de référence",
+    "Run SQL Files…": "Exécuter des fichiers SQL…",
+    "Run SQL Files": "Exécuter des fichiers SQL",
+    "Run in": "Exécuter dans",
+    "Add Target": "Ajouter une cible",
+    "Remove Target": "Retirer la cible",
+    "Remove File": "Retirer le fichier",
+    "Save Configuration": "Enregistrer la configuration",
+    "Delete Configuration": "Supprimer la configuration",
+    "Saved Configurations": "Configurations enregistrées",
+    "{statements} of {file} run in {targets}": "Exécuté depuis {file} dans {targets} : {statements}",
+    "Finished before that: {names}": "Terminé auparavant : {names}",
+    "{count} target": "{count} cible | {count} cibles"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

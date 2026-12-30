@@ -76,7 +76,8 @@
 <p>要将查询结果复制到另一个数据库，请在结果的导出菜单中选择<b>数据源中的表</b>。</p></section>
 <section id="dumps"><h2>转储</h2><aside><p>右键单击 Schema 或表 <i>›</i> 转储到 SQL 文件</p></aside>
 <p>可以将数据库的结构和数据保存为 <code>.sql</code> 文件，也可以只保存结构、只保存数据或只保存所选的表。如果安装了 <code>pg_dump</code> 或 <code>mysqldump</code>，可以使用它们创建转储。</p>
-<p>要恢复转储，请选择<b>恢复备份</b>。要运行其他 SQL 脚本，请选择<b>运行 SQL 文件</b>。如果选择多个文件，则按名称顺序运行。</p></section>
+<p>要恢复转储，请选择<b>恢复备份</b>。要运行其他 SQL 脚本，请选择<b>运行 SQL 文件</b>。如果选择多个文件，则按名称顺序运行。</p>
+<p>要在多个数据库中运行 SQL 文件，请选择<b>运行</b> &gt; <b>运行 SQL 文件…</b>，然后添加文件和数据库。各数据库依次运行。要再次使用相同的文件和数据库，请输入名称并点击<b>保存配置</b>。</p></section>
 <section id="related"><h2>连同关联的行导出</h2><aside><p>右键单击行 <i>›</i> 连同关联的行导出</p></aside>
 <p>导出选中的行时，可以一并导出其他表中通过外键与之关联的行。例如，如果选择一个订单，则该订单的客户、订单明细和商品也会一起导出。</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="一个订单，以及另外三张表中的行" loading="lazy"></picture>

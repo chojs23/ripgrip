@@ -53,6 +53,8 @@ Vous pouvez enregistrer la structure et les données d’une base de données da
 
 Pour restaurer un dump, sélectionnez **Restaurer une sauvegarde…**. Pour exécuter d’autres scripts SQL, sélectionnez **Exécuter un fichier SQL…**. Si vous sélectionnez plusieurs fichiers, ils sont exécutés dans l’ordre de leurs noms.
 
+Pour exécuter des fichiers SQL dans plusieurs bases de données, sélectionnez **Exécuter** > **Exécuter des fichiers SQL…**, puis ajoutez les fichiers et les bases de données. Les bases de données sont traitées l’une après l’autre. Pour réutiliser les mêmes fichiers et bases de données, saisissez un nom et cliquez sur **Enregistrer la configuration**.
+
 ## Exporter avec les lignes liées
 where: Clic droit sur une ligne > Exporter avec les lignes liées
 

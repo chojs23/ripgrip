@@ -871,6 +871,11 @@ pub enum Work {
 
 impl Work {
     /// Whether some of it stays if it fails.
+    /// Whether the user wants the same in the next place, also if this one fails.
+    pub fn goes_on(&self) -> bool {
+        matches!(self, Work::Script(script) if script.keep_going)
+    }
+
     pub fn leaves_parts(&self) -> bool {
         match self {
             // What MongoDB did is taken back afterwards, and that can fail.

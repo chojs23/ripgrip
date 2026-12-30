@@ -1853,7 +1853,7 @@ fn a_dump_is_run_in_another_data_source() {
     app.until_label("1206 rows written to shop.sql");
 
     app.act(|window, cx| {
-        main.update(cx, |main, cx| main.run_files(vec![path], sources[0].id, Some("main".into()), window, cx));
+        main.update(cx, |main, cx| main.run_files(vec![path], Some((sources[0].id, Some("main".into()))), window, cx));
     });
     app.until_label("Continue after errors");
     app.screenshot("run file");

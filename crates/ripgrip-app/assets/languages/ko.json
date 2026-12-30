@@ -1764,7 +1764,19 @@
     "Choose an object": "개체 선택",
     "Choose an object to compare with": "비교할 개체를 고르세요",
     "Object to change": "변경할 개체",
-    "Object to match": "기준 개체"
+    "Object to match": "기준 개체",
+    "Run SQL Files…": "SQL 파일 실행…",
+    "Run SQL Files": "SQL 파일 실행",
+    "Run in": "실행 위치",
+    "Add Target": "실행 위치 추가",
+    "Remove Target": "실행 위치 제거",
+    "Remove File": "파일 제거",
+    "Save Configuration": "구성 저장",
+    "Delete Configuration": "구성 삭제",
+    "Saved Configurations": "저장된 구성",
+    "{statements} of {file} run in {targets}": "{file}: {targets}에서 {statements}를 실행했습니다",
+    "Finished before that: {names}": "그 전에 완료된 위치: {names}",
+    "{count} target": "{count}곳"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

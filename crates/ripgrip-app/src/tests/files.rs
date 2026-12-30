@@ -302,7 +302,7 @@ fn several_files_run_one_after_the_other() {
         path
     });
     let main = app.main.clone();
-    app.act(|window, cx| main.update(cx, |main, cx| main.run_files(paths.to_vec(), source, None, window, cx)));
+    app.act(|window, cx| main.update(cx, |main, cx| main.run_files(paths.to_vec(), Some((source, None)), window, cx)));
     app.click_role(Role::ListItem, "V1.sql");
     app.until("the start of the file", |window| {
         let editors = window.find_all_by_role(Role::MultilineTextInput);
@@ -316,6 +316,40 @@ fn several_files_run_one_after_the_other() {
 }
 
 const NOTES: &str = "CREATE TABLE notes (id INTEGER);";
+
+#[test]
+fn files_run_in_several_places_again_and_again() {
+    let mut app = Driver::open_files(&[("archive", "CREATE TABLE a (id)"), ("shop", "CREATE TABLE a (id)")]);
+    app.until_role(Role::TreeItem, "shop");
+    let path = app.folder.path().join("V1.sql");
+    std::fs::write(&path, "CREATE TABLE IF NOT EXISTS notes (id INTEGER); INSERT INTO notes VALUES (1);").unwrap();
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    let main = app.main.clone();
+    app.act(|window, cx| {
+        main.update(cx, |main, cx| main.run_files(vec![path], Some((sources[0].id, None)), window, cx))
+    });
+    app.click("Add Target");
+    app.click_field("Name");
+    app.type_text("migrate");
+    app.click("Save Configuration");
+    app.until_ready("Delete Configuration");
+    app.screenshot("run in several places");
+    app.agree_to_run();
+    app.until_label("4 statements of V1.sql run in 2 targets");
+
+    app.run_command("Run SQL Files…");
+    app.click("Saved Configurations");
+    app.click_role(Role::MenuItem, "migrate");
+    app.until_role(Role::ListItem, "V1.sql");
+    app.agree_to_run();
+    app.until("the rows of both runs", |_| {
+        let count = |source: &DataSource| {
+            let database = rusqlite::Connection::open(&source.database).unwrap();
+            database.query_row("SELECT count(*) FROM notes", [], |row| row.get::<_, i64>(0)).unwrap()
+        };
+        (sources.iter().map(count).collect::<Vec<_>>() == [2, 2]).then_some(())
+    });
+}
 
 #[test]
 fn a_terminal_opens_a_file_at_a_line_and_compares_two() {

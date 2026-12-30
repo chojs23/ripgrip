@@ -53,6 +53,8 @@ Puede guardar la estructura y los datos de una base de datos en un archivo `.sql
 
 Para restaurar un volcado, seleccione **Restaurar copia de seguridad…**. Para ejecutar otros scripts SQL, seleccione **Ejecutar archivo SQL…**. Si selecciona varios archivos, se ejecutan por orden de nombre.
 
+Para ejecutar archivos SQL en varias bases de datos, seleccione **Ejecutar** > **Ejecutar archivos SQL…** y añada los archivos y las bases de datos. Las bases de datos se procesan una tras otra. Para volver a usar los mismos archivos y bases de datos, escriba un nombre y haga clic en **Guardar configuración**.
+
 ## Exportar con filas relacionadas
 where: Clic derecho en una fila > Exportar con filas relacionadas
 

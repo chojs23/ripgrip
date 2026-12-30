@@ -1764,7 +1764,19 @@
     "Choose an object": "オブジェクトを選択",
     "Choose an object to compare with": "比較するオブジェクトを選択してください",
     "Object to change": "変更するオブジェクト",
-    "Object to match": "基準のオブジェクト"
+    "Object to match": "基準のオブジェクト",
+    "Run SQL Files…": "SQLファイルを実行…",
+    "Run SQL Files": "SQLファイルを実行",
+    "Run in": "実行先",
+    "Add Target": "実行先を追加",
+    "Remove Target": "実行先を削除",
+    "Remove File": "ファイルを一覧から削除",
+    "Save Configuration": "構成を保存",
+    "Delete Configuration": "構成を削除",
+    "Saved Configurations": "保存した構成",
+    "{statements} of {file} run in {targets}": "{file}の{statements}を{targets}で実行しました",
+    "Finished before that: {names}": "それより前に完了した実行先: {names}",
+    "{count} target": "{count}か所"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

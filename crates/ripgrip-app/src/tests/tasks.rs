@@ -16,7 +16,7 @@ fn work_goes_on_without_its_dialog_until_it_is_stopped() {
     std::fs::write(&path, format!("UPDATE customers SET name = ({endless});")).unwrap();
     let source = Store::new(app.folder.path()).load_sources().unwrap()[0].id;
     let main = app.main.clone();
-    app.act(|window, cx| main.update(cx, |main, cx| main.run_files(vec![path], source, None, window, cx)));
+    app.act(|window, cx| main.update(cx, |main, cx| main.run_files(vec![path], Some((source, None)), window, cx)));
     app.agree_to_run();
     app.click("Run in Background");
     // The app can be used in the meantime.

@@ -53,6 +53,8 @@ Sie können die Struktur und die Daten einer Datenbank in einer `.sql`-Datei spe
 
 Um einen Dump wiederherzustellen, wählen Sie **Backup wiederherstellen…** aus. Für andere SQL-Skripte verwenden Sie **SQL-Datei ausführen…**. Mehrere Dateien werden in der Reihenfolge ihrer Namen ausgeführt.
 
+Um SQL-Dateien in mehreren Datenbanken auszuführen, wählen Sie **Ausführen** > **SQL-Dateien ausführen…** und fügen Sie die Dateien und Datenbanken hinzu. Die Datenbanken werden nacheinander bearbeitet. Um dieselben Dateien und Datenbanken erneut zu verwenden, geben Sie einen Namen ein und klicken Sie auf **Konfiguration speichern**.
+
 ## Mit verknüpften Zeilen exportieren
 where: Rechtsklick auf eine Zeile > Mit verknüpften Zeilen exportieren
 

@@ -8,6 +8,7 @@ use std::{
 
 use ripgrip_sql::{ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{CsvStyle, Display, McpAccess, Proxy, Result, Store, complete::Template, store::write_atomic};
 
@@ -54,6 +55,7 @@ pub struct Settings {
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
     pub csv_styles: Vec<CsvStyle>,
+    pub scripts: Vec<SavedScript>,
     /// Where the user has found programs such as `pg_dump`, by their names.
     pub programs: BTreeMap<String, PathBuf>,
     pub mcp: McpAccess,
@@ -318,6 +320,7 @@ impl Default for Settings {
             ignored_checks: BTreeSet::new(),
             templates: Vec::new(),
             csv_styles: Vec::new(),
+            scripts: Vec::new(),
             programs: BTreeMap::new(),
             mcp: McpAccess::default(),
             proxy: None,
@@ -329,6 +332,26 @@ impl Default for Settings {
             shortcuts: BTreeMap::new(),
         }
     }
+}
+
+/// SQL files that the user runs together, and where.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedScript {
+    pub name: String,
+    pub paths: Vec<PathBuf>,
+    pub targets: Vec<ScriptTarget>,
+    #[serde(default)]
+    pub keep_going: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScriptTarget {
+    /// The data source that the user has set up.
+    pub source: Uuid,
+    /// The database on its server, unless that is the one of the data source itself.
+    pub database: Option<String>,
+    /// Where names without a schema belong. Without it, the connection decides.
+    pub schema: Option<String>,
 }
 
 impl Settings {

@@ -76,7 +76,8 @@
 <p>To copy a query result to another database, select <b>Table of a Data Source…</b> from the export menu of the result.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Right-click a schema or table <i>›</i> Dump to SQL File</p></aside>
 <p>You can save the structure and data of a database as a <code>.sql</code> file. It is also possible to save only the structure, only the data or only the tables that you select. If <code>pg_dump</code> or <code>mysqldump</code> is installed, you can use it to create the dump.</p>
-<p>To restore a dump, select <b>Restore a Backup</b>. To run other SQL scripts, select <b>Run SQL File</b>. If you select several files, they run in the order of their names.</p></section>
+<p>To restore a dump, select <b>Restore a Backup</b>. To run other SQL scripts, select <b>Run SQL File</b>. If you select several files, they run in the order of their names.</p>
+<p>To run SQL files on several databases, select <b>Run</b> &gt; <b>Run SQL Files…</b> and add the files and the databases. The databases are processed one after another. To use the same files and databases again, enter a name and click <b>Save Configuration</b>.</p></section>
 <section id="related"><h2>Export with related rows</h2><aside><p>Right-click a row <i>›</i> Export with Related Rows</p></aside>
 <p>When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="One order, with rows of three more tables" loading="lazy"></picture>

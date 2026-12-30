@@ -79,9 +79,9 @@ use crate::{
             ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CompareWith, FindCommand, Forward, GoToName, Hide,
             HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile,
             OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, ReopenTab,
-            ResultsInEditor, Run, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitAndMoveDown,
-            SplitAndMoveRight, SplitDown, SplitRight, SwitchTab, TurnSplit, UndoChanges, Unsplit, UnsplitAll, Zoom,
-            commands, menus,
+            ResultsInEditor, Run, RunFiles, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions,
+            SplitAndMoveDown, SplitAndMoveRight, SplitDown, SplitRight, SwitchTab, TurnSplit, UndoChanges, Unsplit,
+            UnsplitAll, Zoom, commands, menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},
@@ -107,7 +107,7 @@ use crate::{
     data_view,
     debug_tab::{Debug, DebugTab},
     diff_dialog,
-    dump_dialog::{DumpForm, ScriptForm, file_name, files_name},
+    dump_dialog::{DumpForm, file_name},
     editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
     export_tables_dialog::ExportTablesForm,
@@ -132,6 +132,7 @@ use crate::{
     place::Place,
     related_dialog::RelatedDialog,
     roles_dialog::RolesForm,
+    script_dialog::{ScriptForm, files_name},
     search_list,
     settings::{self, settings},
     settings_dialog::SettingsDialog,
@@ -1024,7 +1025,7 @@ impl MainWindow {
                 let (source, schema) = (*source, schema.clone());
                 if self.writable(source, cx).is_some() {
                     choose_files(window, cx, move |app, paths, window, cx| {
-                        app.run_files(paths, source, schema, window, cx);
+                        app.run_files(paths, Some((source, schema)), window, cx);
                     });
                 }
             }
@@ -1386,33 +1387,49 @@ impl MainWindow {
         });
     }
 
+    /// Without a target, the user chooses one in the dialog.
     pub fn run_files(
         &mut self,
         paths: Vec<PathBuf>,
-        id: Uuid,
-        schema: Option<String>,
+        target: Option<(Uuid, Option<String>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(source) = self.writable(id, cx) else { return };
+        let target = match target {
+            Some((id, schema)) => {
+                let Some(source) = self.writable(id, cx) else { return };
+                Some((source, schema))
+            }
+            None => None,
+        };
         let workspace = self.workspace.clone();
         let app = cx.weak_entity();
-        let on_done = move |Done { work, outcome, .. }: Done, window: &mut Window, cx: &mut App| {
-            let Work::Script(script) = &*work else { return };
-            let name = files_name(&script.paths);
-            let text = tr!("{statements} of {file} run", statements = counted(outcome.count, "statement"), file = name);
+        let on_done = move |done: Vec<Done>, window: &mut Window, cx: &mut App| {
+            let Some(Work::Script(script)) = done.first().map(|done| &*done.work) else { return };
+            let count: usize = done.iter().map(|done| done.outcome.count).sum();
+            let (statements, file) = (counted(count, "statement"), files_name(&script.paths));
+            let text = match done.len() {
+                1 => tr!("{statements} of {file} run", statements, file),
+                many => {
+                    tr!("{statements} of {file} run in {targets}", statements, file, targets = counted(many, "target"))
+                }
+            };
+            let ids: BTreeSet<Uuid> = done.iter().map(|done| done.source.id).collect();
             let _ = app.update(cx, |app, cx| {
                 app.say(Status { text, is_error: false }, cx);
-                app.all_changed(id, window, cx);
+                ids.into_iter().for_each(|id| app.all_changed(id, window, cx));
             });
-            if let Some(warning) = outcome.warning {
-                tell(tr!("Not Everything Has Worked"), warning, window, cx);
+            let has_many = done.len() > 1;
+            let warnings = done.into_iter().filter_map(|Done { source, outcome, .. }| {
+                let warning = outcome.warning?;
+                Some(if has_many { format!("{}: {warning}", source.title()) } else { warning })
+            });
+            let warnings = warnings.collect::<Vec<_>>().join("\n\n");
+            if !warnings.is_empty() {
+                tell(tr!("Not Everything Has Worked"), warnings, window, cx);
             }
         };
-        let opened = ScriptForm::open(source, schema, paths, &workspace, on_done, window, cx);
-        if opened.is_err() {
-            self.show(opened, cx);
-        }
+        ScriptForm::open(target, paths, &workspace, on_done, window, cx);
     }
 
     fn copy_tables(
@@ -2004,6 +2021,15 @@ impl MainWindow {
         }
     }
 
+    fn on_run_files(&mut self, _: &RunFiles, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.has_active_dialog(cx) {
+            let workspace = self.workspace.read(cx);
+            let current = self.current_source(cx).and_then(|id| workspace.source(id));
+            let target = current.filter(|source| source.engine.is_relational() && !source.read_only);
+            self.run_files(Vec::new(), target.map(|source| (source.id, None)), window, cx);
+        }
+    }
+
     fn on_mcp_server(&mut self, _: &OpenMcpServer, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
             McpDialog::open(&self.workspace, window, cx);
@@ -2303,6 +2329,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_undo_changes))
             .on_action(cx.listener(Self::on_mcp_server))
+            .on_action(cx.listener(Self::on_run_files))
             .on_action(cx.listener(Self::on_reload))
             .on_action(cx.listener(Self::on_debug))
             .size_full()

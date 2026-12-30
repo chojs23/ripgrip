@@ -1764,7 +1764,19 @@
     "Choose an object": "选择对象",
     "Choose an object to compare with": "选择要对比的对象",
     "Object to change": "要更改的对象",
-    "Object to match": "作为基准的对象"
+    "Object to match": "作为基准的对象",
+    "Run SQL Files…": "运行 SQL 文件…",
+    "Run SQL Files": "运行 SQL 文件",
+    "Run in": "运行位置",
+    "Add Target": "添加运行位置",
+    "Remove Target": "移除运行位置",
+    "Remove File": "移除文件",
+    "Save Configuration": "保存配置",
+    "Delete Configuration": "删除配置",
+    "Saved Configurations": "已保存的配置",
+    "{statements} of {file} run in {targets}": "{file}：已在 {targets}运行 {statements}",
+    "Finished before that: {names}": "此前已完成：{names}",
+    "{count} target": "{count} 个位置"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
