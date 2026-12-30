@@ -1792,7 +1792,9 @@
     "Comment of {name}": "Kommentar zu {name}",
     "Comments of Columns": "Spaltenkommentare",
     "Sort suggestions by name": "Vorschläge nach Namen sortieren",
-    "Add parentheses to functions": "Funktionen Klammern hinzufügen"
+    "Add parentheses to functions": "Funktionen Klammern hinzufügen",
+    "autocomplete suggest alphabetically order": "Autovervollständigung Vorschläge alphabetisch Reihenfolge",
+    "autocomplete suggest brackets call": "Autovervollständigung Vorschläge Klammern Aufruf"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

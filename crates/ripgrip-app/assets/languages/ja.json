@@ -1792,7 +1792,9 @@
     "Comment of {name}": "{name}のコメント",
     "Comments of Columns": "列のコメント",
     "Sort suggestions by name": "候補を名前順に並べ替える",
-    "Add parentheses to functions": "関数に括弧を追加"
+    "Add parentheses to functions": "関数に括弧を追加",
+    "autocomplete suggest alphabetically order": "補完 候補 名前順 アルファベット順 並べ替え",
+    "autocomplete suggest brackets call": "補完 候補 括弧 呼び出し"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

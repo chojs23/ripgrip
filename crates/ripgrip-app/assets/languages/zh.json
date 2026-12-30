@@ -1792,7 +1792,9 @@
     "Comment of {name}": "{name} 的注释",
     "Comments of Columns": "列注释",
     "Sort suggestions by name": "按名称对建议排序",
-    "Add parentheses to functions": "为函数添加括号"
+    "Add parentheses to functions": "为函数添加括号",
+    "autocomplete suggest alphabetically order": "自动补全 建议 字母顺序 排序",
+    "autocomplete suggest brackets call": "自动补全 建议 括号 调用"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

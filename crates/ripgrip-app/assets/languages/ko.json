@@ -1792,7 +1792,9 @@
     "Comment of {name}": "{name} 설명",
     "Comments of Columns": "컬럼 설명",
     "Sort suggestions by name": "제안을 이름순으로 정렬",
-    "Add parentheses to functions": "함수에 괄호 추가"
+    "Add parentheses to functions": "함수에 괄호 추가",
+    "autocomplete suggest alphabetically order": "자동완성 제안 가나다순 이름순 정렬 순서",
+    "autocomplete suggest brackets call": "자동완성 제안 괄호 호출"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
