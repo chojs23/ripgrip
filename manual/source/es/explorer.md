@@ -18,7 +18,7 @@ Con **Nueva sentencia** puede crear una sentencia `SELECT`, `INSERT` o `UPDATE` 
 ## Filtrar
 key: explorer.filter
 
-Pulse {explorer.filter} y escriba parte de un nombre.
+Pulse {explorer.filter} y escriba parte de un nombre o solo algunas de sus letras. Por ejemplo, `cstm` encuentra `customers`.
 
 ![El filtro con el texto cust](explorer-filter)
 

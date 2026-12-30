@@ -79,6 +79,8 @@ pub struct Palette {
     pub link: Hsla,
     pub danger: Hsla,
     pub warning: Hsla,
+    /// Behind the letters of a name that the user has typed. They are black on it.
+    pub found_letters: Hsla,
     pub success: Hsla,
 
     pub code: Hsla,
@@ -184,6 +186,7 @@ static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
     link: rgb(0x71a1fe),
     danger: rgb(0xf57e84),
     warning: rgb(0xd59637),
+    found_letters: rgb(0xd9ac4a),
     success: rgb(0x6db083),
     code: rgb(0xbcbec4),
     keyword: rgb(0xcf8e6d),
@@ -223,6 +226,7 @@ static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
     link: rgb(0x2f5eb9),
     danger: rgb(0xc54e58),
     warning: rgb(0xa56906),
+    found_letters: rgb(0xffdb5c),
     success: rgb(0x338555),
     code: rgb(0x080808),
     keyword: rgb(0x0033b3),

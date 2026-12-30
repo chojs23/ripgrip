@@ -1,8 +1,6 @@
 //! Two ways to find something by its name. The filter above the tree only leaves what leads to a match, and finds
 //! everything that is loaded. Typing in the tree goes to the next visible line with these letters, and hides nothing.
 
-use std::ops::Range;
-
 use gpui_kit::{
     App, Context, Entity, Focusable as _, KeyDownEvent, ScrollStrategy, Subscription, Window,
     assets::IconName,
@@ -13,6 +11,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
+use ripgrip_db::find::{Found, fuzzy};
 
 use super::{
     Explorer,
@@ -64,28 +63,11 @@ pub(super) struct Wanted {
 }
 
 impl Wanted {
-    /// Where it is in the label of a line.
-    pub(super) fn place_in(&self, node: &Node) -> Option<Range<usize>> {
+    /// Where it is in the label of a line, and how well it fits.
+    pub(super) fn found_in(&self, node: &Node) -> Option<Found> {
         let is_name = !matches!(node.target, Target::Folder | Target::Tables(_));
         let counts = node.target != Target::Message && (is_name || !self.only_names);
-        if self.text.is_empty() || !counts || !node.label.to_lowercase().contains(&self.text) {
-            return None;
-        }
-        // Small letters can take more or fewer bytes than the ones in the label.
-        let end_from = |start: usize| {
-            let mut read = String::new();
-            for (at, letter) in node.label[start..].char_indices() {
-                read.extend(letter.to_lowercase());
-                if read.starts_with(&self.text) {
-                    return Some(start + at + letter.len_utf8());
-                }
-                if !self.text.starts_with(&read) {
-                    break;
-                }
-            }
-            None
-        };
-        node.label.char_indices().find_map(|(start, _)| Some(start..end_from(start)?))
+        if counts { fuzzy(&node.label, &self.text) } else { None }
     }
 }
 
@@ -241,7 +223,15 @@ impl Explorer {
             Step::On => (start + offset + 1) % count,
             Step::Back => (start + count - offset - 1) % count,
         };
-        if let Some(index) = (0..count).map(place).find(|index| wanted.place_in(&self.nodes[*index]).is_some()) {
+        let mut matches = (0..count).map(place).filter_map(|index| {
+            let found = wanted.found_in(&self.nodes[index])?;
+            Some((index, found.rank))
+        });
+        let index = match step {
+            Step::Stay => matches.min_by_key(|(_, rank)| *rank),
+            Step::On | Step::Back => matches.next(),
+        };
+        if let Some((index, _)) = index {
             self.select(index, cx);
             self.show_start(cx);
         }
@@ -256,7 +246,7 @@ impl Explorer {
             None => text_field(&self.filter).aria_label(tr!("Filter")),
         };
         let result = self.wanted(cx).map(|wanted| {
-            let count = self.nodes.iter().filter(|node| wanted.place_in(node).is_some()).count();
+            let count = self.nodes.iter().filter(|node| wanted.found_in(node).is_some()).count();
             let (text, color) = match count {
                 0 => (tr!("Not found").to_owned(), colors.danger),
                 _ => (count.to_string(), colors.text_muted),
@@ -278,7 +268,7 @@ impl Explorer {
 
 #[derive(Clone, Copy)]
 enum Step {
-    /// The selected line is fine if it matches.
+    /// To the line that fits best. The selected one is fine if no other fits better.
     Stay,
     On,
     Back,

@@ -12,6 +12,7 @@ use ripgrip_db::{
     ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, RoutineKind, Schema, Table,
     TableKind,
     change::{Item, PartKind},
+    find::fuzzy,
     source_folders::{self, Entry, Line, folder_name},
 };
 use uuid::Uuid;
@@ -292,7 +293,7 @@ impl Tree<'_> {
     }
 
     fn matches(&self, name: &str) -> bool {
-        self.filter.is_empty() || name.to_lowercase().contains(&self.filter)
+        self.filter.is_empty() || fuzzy(name, &self.filter).is_some()
     }
 
     /// The data sources and folders in a folder.

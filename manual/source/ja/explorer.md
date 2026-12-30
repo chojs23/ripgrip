@@ -18,7 +18,7 @@ key: explorer
 ## フィルター
 key: explorer.filter
 
-{explorer.filter}キーを押し、名前の一部を入力します。
+{explorer.filter}キーを押し、名前の一部、または名前に含まれる数文字を入力します。たとえば、`cstm`と入力すると`customers`が表示されます。
 
 ![「cust」でフィルターしたツリー](explorer-filter)
 

@@ -106,7 +106,7 @@ pub struct TreeRow {
     pub mark: Option<Hsla>,
     pub label: SharedString,
     /// The letters of the label that the user is looking for.
-    pub found: Option<Range<usize>>,
+    pub found: Vec<Range<usize>>,
     /// Stands next to the label.
     pub badge: Option<AnyElement>,
     pub detail: SharedString,
@@ -140,12 +140,17 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
     let name = div()
         .when(!is_message, |name| name.flex_none())
         .when(is_message, |name| name.min_w_0().truncate().text_color(colors.danger))
-        .map(|name| match found {
-            Some(found) => {
-                let mark = HighlightStyle { background_color: Some(colors.found()), ..HighlightStyle::default() };
-                name.child(StyledText::new(label.clone()).with_highlights([(found, mark)]))
+        .map(|name| match found.is_empty() {
+            true => name.child(label.clone()),
+            false => {
+                let mark = HighlightStyle {
+                    color: Some(gpui_kit::black()),
+                    background_color: Some(colors.found_letters),
+                    ..HighlightStyle::default()
+                };
+                let marks = found.into_iter().map(|place| (place, mark));
+                name.child(StyledText::new(label.clone()).with_highlights(marks.collect::<Vec<_>>()))
             }
-            None => name.child(label.clone()),
         });
     let detail = div().min_w_0().truncate().text_size(SMALL_TEXT).text_color(colors.text_faint).child(detail);
     h_flex()

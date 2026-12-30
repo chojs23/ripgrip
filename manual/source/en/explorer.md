@@ -18,7 +18,7 @@ With **New Statement**, you can create a `SELECT`, `INSERT` or `UPDATE` statemen
 ## Filter
 key: explorer.filter
 
-Press {explorer.filter} and type part of a name.
+Press {explorer.filter} and type part of a name, or only some of its letters. For example, `cstm` finds `customers`.
 
 ![The filter with the text cust](explorer-filter)
 

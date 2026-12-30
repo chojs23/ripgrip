@@ -18,7 +18,7 @@ La commande **Nouvelle instruction** vous permet de créer une instruction `SELE
 ## Filtrer l’arborescence
 key: explorer.filter
 
-Appuyez sur {explorer.filter} et saisissez une partie d’un nom.
+Appuyez sur {explorer.filter} et saisissez une partie d’un nom ou seulement quelques-unes de ses lettres. Par exemple, `cstm` trouve `customers`.
 
 ![Le filtre avec le texte cust](explorer-filter)
 

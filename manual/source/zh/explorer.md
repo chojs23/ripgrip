@@ -18,7 +18,7 @@ key: explorer
 ## 筛选
 key: explorer.filter
 
-按 {explorer.filter}，然后输入名称的一部分。
+按 {explorer.filter}，然后输入名称的一部分，或只输入其中的几个字母。例如，输入 `cstm` 可以找到 `customers`。
 
 ![用 cust 筛选的结果](explorer-filter)
 

@@ -18,7 +18,7 @@ key: explorer
 ## 필터
 key: explorer.filter
 
-{explorer.filter} 키를 누르고 이름의 일부를 입력합니다.
+{explorer.filter} 키를 누르고 이름의 일부나 몇 글자를 입력합니다. 예를 들어 `cstm`을 입력하면 `customers`가 표시됩니다.
 
 ![cust로 필터링한 트리](explorer-filter)
 

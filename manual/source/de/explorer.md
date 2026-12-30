@@ -18,7 +18,7 @@ Mit **Neue Anweisung** können Sie eine `SELECT`-, `INSERT`- oder `UPDATE`-Anwei
 ## Explorer filtern
 key: explorer.filter
 
-Drücken Sie {explorer.filter} und geben Sie einen Teil des Namens ein.
+Drücken Sie {explorer.filter} und geben Sie einen Teil des Namens oder nur einige Buchstaben daraus ein. Mit `cstm` finden Sie zum Beispiel `customers`.
 
 ![Filter mit dem Text „cust“](explorer-filter)
 

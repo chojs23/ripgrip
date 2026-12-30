@@ -143,6 +143,24 @@ fn the_filter_leaves_what_leads_to_a_match() {
 }
 
 #[test]
+fn the_filter_finds_letters_that_are_apart() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "customers");
+    app.key("secondary-f");
+    app.type_text("cstm");
+    assert_eq!(app.lines(), ["shop", "main", "tables", "customers"]);
+    app.key("secondary-f");
+    app.type_text("oor");
+    assert_eq!(app.lines(), ["shop", "main", "views", "open_orders"]);
+    app.screenshot("fuzzy filter in explorer");
+    // Goes on to the line that fits best, although the selected one still matches.
+    app.key("secondary-f");
+    app.type_text("orders");
+    assert_eq!(app.selected_lines(), ["orders"]);
+}
+
+#[test]
 fn a_data_source_that_the_filter_finds_can_be_opened() {
     let mut app = Driver::open();
     app.click_role(Role::TreeItem, "shop");

@@ -561,7 +561,8 @@ impl Explorer {
         let focused = self.contains_focus(window, cx) || self.find.is_some();
         let wanted = self.wanted(cx);
         let row = |index| {
-            let found = wanted.as_ref().and_then(|wanted| wanted.place_in(&self.nodes[index]));
+            let found = wanted.as_ref().and_then(|wanted| wanted.found_in(&self.nodes[index]));
+            let found = found.map(|found| found.places).unwrap_or_default();
             div().w_full().px(dp(6.)).child(self.row(index, found, focused, cx)).into_any_element()
         };
         range.map(row).collect()
@@ -609,7 +610,7 @@ impl Explorer {
     fn row(
         &self,
         index: usize,
-        found: Option<Range<usize>>,
+        found: Vec<Range<usize>>,
         focused: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {

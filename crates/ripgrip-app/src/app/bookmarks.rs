@@ -205,7 +205,7 @@ impl BookmarkList {
             mark: None,
             tint: source.color.map_or(colors.text_muted, theme::source_color),
             label: label.into(),
-            found: None,
+            found: Vec::new(),
             badge: None,
             detail: detail.into(),
             is_message: false,
