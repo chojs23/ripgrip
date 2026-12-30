@@ -3,17 +3,24 @@
 use std::{
     env,
     ffi::OsString,
+    fmt,
     io::{self, Read as _, Write as _},
     ops::ControlFlow,
     path::{self, Path, PathBuf},
     process::ExitCode,
 };
 
-use ripgrip_db::{DataSource, Engine, ListedSource, SourceChange, Store, Wish, change_sources, keychain};
+use ripgrip_db::{
+    DataSource, Engine, ListedSource, Settings, SourceChange, Store, Versions, Wish, change_sources, code::check,
+    keychain, text_search::files_in, wait_for_app,
+};
 use ripgrip_sql::{Style, format};
-use serde::Deserialize as _;
+use serde::{Deserialize as _, Serialize};
 
-use crate::files::SqlFile;
+use crate::{
+    files::{MAX_SIZE, SqlFile},
+    merge_dialog::DONE,
+};
 
 const HELP: &str = "\
 ripgrip [--line NUMBER] [--wait] [FILE]...
@@ -23,6 +30,14 @@ ripgrip [--line NUMBER] [--wait] [FILE]...
 
 ripgrip diff FILE FILE
     Compares two files in the app.
+
+ripgrip merge FILE FILE [BASE] OUTPUT
+    Brings two versions of a file together in the app, and waits for it. BASE is what both were made from. Fails if
+    nothing was saved. For Git: git config mergetool.ripgrip.cmd 'ripgrip merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"'
+
+ripgrip inspect [--engine ENGINE] [--json] FILE...
+    Lists the problems in SQL files, and in the .sql files of folders. Leaves out the inspections that are off in the
+    settings. Fails if there is a warning. For -, reads from the standard input.
 
 ripgrip format [--engine ENGINE] FILE...
     Formats SQL files with the code style of the settings. For -, reads from the standard input and writes to the
@@ -45,7 +60,9 @@ const WRONG_USE: u8 = 2;
 enum Call {
     Start(Wish),
     Print(String),
+    Merge(Versions),
     Format { engine: Engine, files: Vec<PathBuf> },
+    Inspect { engine: Engine, as_json: bool, files: Vec<PathBuf> },
     List,
     Change(SourceChange),
 }
@@ -59,15 +76,35 @@ pub fn command(store: &Store) -> ControlFlow<ExitCode, Wish> {
             return ControlFlow::Break(ExitCode::from(WRONG_USE));
         }
     };
-    if let Call::Start(Wish::Compare(files)) = &call
-        && let Some(missing) = files.iter().find(|file| !file.is_file())
-    {
+    let needed: Vec<&PathBuf> = match &call {
+        Call::Start(Wish::Compare(files)) => files.iter().collect(),
+        Call::Merge(Versions { sides, base, .. }) => sides.iter().chain(base).collect(),
+        _ => Vec::new(),
+    };
+    if let Some(missing) = needed.into_iter().find(|file| !file.is_file()) {
         complain(&format!("There is no file {}", missing.display()));
         return ControlFlow::Break(ExitCode::FAILURE);
     }
     let done = match call {
         Call::Start(wish) => return ControlFlow::Continue(wish),
         Call::Print(text) => Ok(text),
+        Call::Merge(versions) => match wait_for_app(store, &Wish::Merge(versions)) {
+            Ok(answer) if answer == DONE => Ok(String::new()),
+            Ok(_) => return ControlFlow::Break(ExitCode::FAILURE),
+            Err(error) => Err(error.message),
+        },
+        Call::Inspect { engine, as_json, files } => {
+            let found = store.load_settings().map_err(|error| error.message);
+            match found.and_then(|settings| inspect_files(&files, engine, &settings)) {
+                Ok(found) => {
+                    let text = if as_json { json(&found) } else { found.iter().map(Found::to_string).collect() };
+                    let _ = io::stdout().write_all(text.as_bytes());
+                    let is_fine = found.iter().all(|found| found.is_hint);
+                    return ControlFlow::Break(if is_fine { ExitCode::SUCCESS } else { ExitCode::FAILURE });
+                }
+                Err(problem) => Err(problem),
+            }
+        }
         Call::Format { engine, files } => {
             let style = store.load_settings().map_err(|error| error.message);
             style.and_then(|settings| format_files(&files, engine, settings.format))
@@ -174,6 +211,23 @@ fn read(arguments: impl Iterator<Item = OsString>) -> Result<Call, String> {
             let files = files.try_into().map_err(|_| "Expected two files".to_owned())?;
             Ok(Call::Start(Wish::Compare(files)))
         }
+        "merge" => {
+            let mut files = Arguments::new(arguments.skip(1), &[], &[])?.files()?;
+            if !matches!(files.len(), 3 | 4) {
+                return Err("Expected two files, perhaps their base, and the output".into());
+            }
+            let output = files.pop().expect("there are three");
+            let base = (files.len() == 3).then(|| files.pop()).flatten();
+            let sides = files.try_into().expect("two are left");
+            Ok(Call::Merge(Versions { sides, base, output }))
+        }
+        "inspect" => {
+            let mut arguments = Arguments::new(arguments.skip(1), &["--json"], &["--engine"])?;
+            let as_json = arguments.take("--json").is_some();
+            let engine = arguments.take("--engine").map_or(Ok(Engine::Postgres), |name| engine(&name))?;
+            let files: Vec<_> = arguments.rest.into_iter().map(PathBuf::from).collect();
+            if files.is_empty() { Err("Expected a file".into()) } else { Ok(Call::Inspect { engine, as_json, files }) }
+        }
         "format" => {
             let mut arguments = Arguments::new(arguments.skip(1), &[], &["--engine"])?;
             let engine = arguments.take("--engine").map_or(Ok(Engine::Postgres), |name| engine(&name))?;
@@ -270,6 +324,72 @@ fn format_files(files: &[PathBuf], engine: Engine, style: Style) -> Result<Strin
     Ok(output)
 }
 
+// ----------------------------------------------------------------------------
+// Inspections
+// ----------------------------------------------------------------------------
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct Found {
+    file: String,
+    /// Counted from 1, and columns in letters.
+    line: usize,
+    column: usize,
+    #[serde(rename = "hint")]
+    is_hint: bool,
+    /// Its name in the settings file.
+    inspection: &'static str,
+    message: String,
+}
+
+impl fmt::Display for Found {
+    /// Like a compiler, so that editors find the place.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { file, line, column, is_hint, inspection, message } = self;
+        let kind = if *is_hint { "hint" } else { "warning" };
+        writeln!(f, "{file}:{line}:{column}: {kind}: {message} [{inspection}]")
+    }
+}
+
+fn inspect_files(paths: &[PathBuf], engine: Engine, settings: &Settings) -> Result<Vec<Found>, String> {
+    let mut found = Vec::new();
+    for path in paths {
+        if path.as_os_str() == "-" {
+            let mut text = String::new();
+            io::stdin().read_to_string(&mut text).map_err(|error| error.to_string())?;
+            found.extend(problems("-", &text, engine, settings));
+            continue;
+        }
+        let is_sql = |path: &PathBuf| path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("sql"));
+        let files = match path.is_dir() {
+            true => files_in(std::slice::from_ref(path), MAX_SIZE).filter(is_sql).collect(),
+            false => vec![path.clone()],
+        };
+        for file in files {
+            let (_, text) = SqlFile::open(file.clone()).map_err(|error| error.message)?;
+            found.extend(problems(&file.display().to_string(), &text, engine, settings));
+        }
+    }
+    Ok(found)
+}
+
+fn problems(file: &str, text: &str, engine: Engine, settings: &Settings) -> Vec<Found> {
+    let problems = check(None, engine, text, false).into_iter();
+    let shown = problems.filter(|problem| !settings.ignored_checks.contains(problem.check.id()));
+    let found = shown.map(|problem| {
+        let before = &text[..problem.range.start];
+        let line = &before[before.rfind('\n').map_or(0, |end| end + 1)..];
+        Found {
+            file: file.to_owned(),
+            line: before.matches('\n').count() + 1,
+            column: line.chars().count() + 1,
+            is_hint: problem.is_hint,
+            inspection: problem.check.id(),
+            message: problem.message,
+        }
+    });
+    found.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,6 +410,32 @@ mod tests {
         assert_eq!(call(&["sources", "add", "--name", "shop", "sqlite:shop.db"]), Ok(Call::Change(add)));
         let change = SourceChange::Change { source: "shop".into(), name: Some("old shop".into()), url: None };
         assert_eq!(call(&["sources", "change", "shop", "--name", "old shop"]), Ok(Call::Change(change)));
+    }
+
+    #[test]
+    fn a_terminal_merges_with_and_without_a_base() {
+        let file = |name: &str| path::absolute(name).unwrap();
+        let versions = |base| Versions { sides: [file("a.sql"), file("b.sql")], base, output: file("c.sql") };
+        assert_eq!(call(&["merge", "a.sql", "b.sql", "c.sql"]), Ok(Call::Merge(versions(None))));
+        let merge = call(&["merge", "a.sql", "b.sql", "base.sql", "c.sql"]);
+        assert_eq!(merge, Ok(Call::Merge(versions(Some(file("base.sql"))))));
+    }
+
+    #[test]
+    fn the_sql_files_of_a_folder_are_inspected() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("a.sql"), "SELECT 1;\nDELETE FROM orders;").unwrap();
+        std::fs::write(folder.path().join("b.sql"), "SELECT '가', id FROM orders WHERE id = NULL;").unwrap();
+        std::fs::write(folder.path().join("notes.txt"), "DELETE FROM orders").unwrap();
+        let mut settings = Settings::default();
+        let paths = [folder.path().to_path_buf()];
+        let places = |settings: &Settings| {
+            let found = inspect_files(&paths, Engine::Mysql, settings).unwrap();
+            found.into_iter().map(|found| (found.inspection, found.line, found.column)).collect::<Vec<_>>()
+        };
+        assert_eq!(places(&settings), [("every-row", 2, 1), ("null-comparison", 1, 37)]);
+        settings.ignored_checks.insert("every-row".into());
+        assert_eq!(places(&settings), [("null-comparison", 1, 37)]);
     }
 
     #[test]

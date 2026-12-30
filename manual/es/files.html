@@ -68,16 +68,21 @@
 <p>Puede restaurar versiones anteriores de las consolas y los archivos. Las versiones se conservan durante 30 días y se guarda como máximo una por minuto. Compare una versión anterior con el texto actual y restaure líneas individuales o el texto completo.</p>
 <p>Para restaurar un archivo eliminado, cree un archivo vacío con el mismo nombre y abra sus versiones anteriores.</p></section>
 <section id="command-line"><h2>Línea de comandos</h2>
-<p>Desde un terminal puede abrir y comparar archivos, formatear SQL y gestionar orígenes de datos.</p>
+<p>Desde un terminal puede abrir, comparar y combinar archivos, inspeccionar y formatear SQL, y gestionar orígenes de datos.</p>
 <pre><code>ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources</code></pre>
 <p>Para ver todos los comandos y opciones, escriba <code>ripgrip --help</code>.</p>
 <p>En macOS, cree primero un enlace al programa:</p>
 <pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
 <p>Para usar ripgrip como editor de Git, escriba el siguiente comando:</p>
-<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre>
+<p>Para resolver conflictos de fusión de Git en ripgrip, escriba los siguientes comandos. Después, use <code>git mergetool -t ripgrip</code>.</p>
+<pre><code>git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true</code></pre></section>
 <footer><a href="search.html" rel="prev">Buscar</a><a href="settings.html" rel="next">Configuración</a></footer>
 </main>
 </body>

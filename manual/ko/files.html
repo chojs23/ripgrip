@@ -68,16 +68,21 @@
 <p>콘솔과 파일을 이전 내용으로 복원할 수 있습니다. 이전 내용은 30일 동안 보관되며, 1분에 최대 하나씩 저장됩니다. 현재 내용과 비교해 일부 줄만 복원하거나 전체를 복원할 수 있습니다.</p>
 <p>삭제한 파일을 복원하려면 같은 이름으로 빈 파일을 만든 다음 이전 내용을 엽니다.</p></section>
 <section id="command-line"><h2>명령줄</h2>
-<p>터미널에서 파일을 열거나 비교하고, SQL 서식을 적용하고, 데이터 소스를 관리할 수 있습니다.</p>
+<p>터미널에서 파일을 열거나 비교하거나 병합하고, SQL을 검사하고, SQL 서식을 적용하고, 데이터 소스를 관리할 수 있습니다.</p>
 <pre><code>ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources</code></pre>
 <p>전체 명령과 옵션을 보려면 <code>ripgrip --help</code>를 입력합니다.</p>
 <p>macOS에서는 먼저 프로그램의 링크를 만듭니다.</p>
 <pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
 <p>ripgrip을 Git의 편집기로 사용하려면 다음 명령을 입력합니다.</p>
-<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre>
+<p>Git의 병합 충돌을 ripgrip에서 해결하려면 다음 명령을 입력합니다. 그런 다음 <code>git mergetool -t ripgrip</code>을 사용합니다.</p>
+<pre><code>git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true</code></pre></section>
 <footer><a href="search.html" rel="prev">검색</a><a href="settings.html" rel="next">설정</a></footer>
 </main>
 </body>

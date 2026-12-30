@@ -65,6 +65,7 @@ mod logos;
 mod map;
 mod mcp_server;
 mod memory_tab;
+mod merge_dialog;
 mod notifications;
 mod object_dialogs;
 mod outdated_dialog;

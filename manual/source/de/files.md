@@ -32,11 +32,13 @@ Um eine gelöschte Datei wiederherzustellen, erstellen Sie eine leere Datei mit 
 
 ## Befehlszeile
 
-Sie können in einem Terminal Dateien öffnen und vergleichen, SQL formatieren und Datenquellen verwalten.
+Sie können in einem Terminal Dateien öffnen, vergleichen und zusammenführen, SQL prüfen und formatieren und Datenquellen verwalten.
 
 ```
 ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources
 ```
@@ -53,4 +55,11 @@ Um ripgrip als Editor für Git zu verwenden, geben Sie den folgenden Befehl ein:
 
 ```
 git config --global core.editor "ripgrip --wait"
+```
+
+Um Merge-Konflikte von Git in ripgrip zu lösen, geben Sie die folgenden Befehle ein. Verwenden Sie dann `git mergetool -t ripgrip`.
+
+```
+git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true
 ```

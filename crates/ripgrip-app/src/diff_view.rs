@@ -52,7 +52,35 @@ enum Row {
     Hidden { place: usize, count: usize },
 }
 
-type Runs = Vec<(Range<usize>, Option<&'static str>)>;
+pub type Runs = Vec<(Range<usize>, Option<&'static str>)>;
+
+/// The first letters of a line, with the colours of the SQL and a mark on some of its words.
+pub fn code_line(
+    text: &str,
+    whole: Range<usize>,
+    runs: &Runs,
+    words: &[Range<usize>],
+    mark: Hsla,
+    cx: &App,
+) -> StyledText {
+    let all = &text[whole.clone()];
+    let end = whole.start + all.char_indices().nth(WIDTH).map_or(all.len(), |(end, _)| end);
+    let place = whole.start..end;
+    // Both lists are sorted, and only what is in this line matters.
+    let inside = move |range: &Range<usize>| {
+        let (start, end) = (range.start.max(place.start), range.end.min(place.end));
+        (start < end).then(|| start - place.start..end - place.start)
+    };
+    let theme = &cx.theme().highlight_theme;
+    let first = runs.partition_point(|(run, _)| run.end <= whole.start);
+    let runs = runs[first..].iter().take_while(|(run, _)| run.start < end);
+    let runs = runs.filter_map(|(run, name)| Some((inside(run)?, theme.style((*name)?)?)));
+    let first = words.partition_point(|word| word.end <= whole.start);
+    let words = words[first..].iter().take_while(|word| word.start < end).filter_map(&inside);
+    let words = words.map(|word| (word, HighlightStyle { background_color: Some(mark), ..Default::default() }));
+    let styles: Vec<_> = combine_highlights(runs, words).collect();
+    StyledText::new(text[whole.start..end].to_owned()).with_highlights(styles)
+}
 
 /// All that takes time to find out.
 #[derive(Default)]
@@ -281,31 +309,11 @@ impl DiffView {
             .child((line + 1).to_string());
         // Words stand out from a line that differs less than they do.
         let base = color.map(|color| if sides.iter().all(Option::is_some) { color.opacity(0.45) } else { color });
-        let text = self.text(side, line, color.unwrap_or_default(), compared, cx);
+        let (place, words) = (compared.diff.lines[side][line].clone(), &compared.diff.words[side]);
+        let mark = color.unwrap_or_default();
+        let text = code_line(&compared.texts[side], place, &compared.runs[side], words, mark, cx);
         let text = div().flex_1().min_w_0().h_full().overflow_hidden().child(div().ml(-self.shift).child(text));
         cell.when_some(base, |cell, color| cell.bg(color)).child(number).child(text)
-    }
-
-    fn text(&self, side: usize, line: usize, mark: Hsla, compared: &Compared, cx: &App) -> StyledText {
-        let whole = compared.diff.lines[side][line].clone();
-        let all = &compared.texts[side][whole.clone()];
-        let end = whole.start + all.char_indices().nth(WIDTH).map_or(all.len(), |(end, _)| end);
-        let place = whole.start..end;
-        // Both lists are sorted, and only what is in this line matters.
-        let inside = move |range: &Range<usize>| {
-            let (start, end) = (range.start.max(place.start), range.end.min(place.end));
-            (start < end).then(|| start - place.start..end - place.start)
-        };
-        let (runs, theme) = (&compared.runs[side], &cx.theme().highlight_theme);
-        let first = runs.partition_point(|(run, _)| run.end <= whole.start);
-        let runs = runs[first..].iter().take_while(|(run, _)| run.start < end);
-        let runs = runs.filter_map(|(run, name)| Some((inside(run)?, theme.style((*name)?)?)));
-        let words = &compared.diff.words[side];
-        let first = words.partition_point(|word| word.end <= whole.start);
-        let words = words[first..].iter().take_while(|word| word.start < end).filter_map(&inside);
-        let words = words.map(|word| (word, HighlightStyle { background_color: Some(mark), ..Default::default() }));
-        let styles: Vec<_> = combine_highlights(runs, words).collect();
-        StyledText::new(compared.texts[side][whole.start..end].to_owned()).with_highlights(styles)
     }
 
     fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

@@ -32,11 +32,13 @@ To restore a deleted file, create an empty file with the same name and open its 
 
 ## Command line #command-line
 
-You can open and compare files, format SQL and manage data sources from a terminal.
+You can open, compare and merge files, inspect and format SQL, and manage data sources from a terminal.
 
 ```
 ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources
 ```
@@ -53,4 +55,11 @@ To use ripgrip as the editor of Git, enter the following command:
 
 ```
 git config --global core.editor "ripgrip --wait"
+```
+
+To resolve merge conflicts of Git in ripgrip, enter the following commands. Then use `git mergetool -t ripgrip`.
+
+```
+git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true
 ```

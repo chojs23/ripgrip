@@ -32,11 +32,13 @@ menu: 編集 > 以前のバージョン
 
 ## コマンドライン
 
-ターミナルから、ファイルを開く、比較する、SQLを整形する、データソースを管理するなどの操作ができます。
+ターミナルから、ファイルを開く、比較する、マージする、SQLを検査する、整形する、データソースを管理するなどの操作ができます。
 
 ```
 ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources
 ```
@@ -53,4 +55,11 @@ ripgripをGitのエディターとして使用するには、次のコマンド�
 
 ```
 git config --global core.editor "ripgrip --wait"
+```
+
+Gitのマージの競合をripgripで解決するには、次のコマンドを入力します。その後、`git mergetool -t ripgrip`を使用します。
+
+```
+git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true
 ```

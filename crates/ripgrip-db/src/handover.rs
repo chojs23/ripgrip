@@ -10,10 +10,12 @@
 //! passwords in a wish, and none that lets anybody run something.
 
 use std::{
+    env,
     fs::{self, File, TryLockError},
     io::{Read as _, Write as _},
     net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
     path::PathBuf,
+    process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -29,6 +31,8 @@ const LOCK: &str = "handover.lock";
 const ADDRESS: &str = "handover";
 /// After that, the other process is taken for one that does not answer any more.
 const PATIENCE: Duration = Duration::from_secs(2);
+/// How long the app can take until it has its first window.
+const STARTING: Duration = Duration::from_secs(20);
 /// Windows takes two seconds to say that nobody listens at a port.
 const CONNECTING: Duration = Duration::from_millis(200);
 const MAX_MESSAGE: u64 = 1 << 20;
@@ -44,7 +48,18 @@ pub enum Wish {
         waits: bool,
     },
     Compare([PathBuf; 2]),
+    Merge(Versions),
     Change(SourceChange),
+}
+
+/// Two versions of a file that become one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Versions {
+    pub sides: [PathBuf; 2],
+    /// What both were made from.
+    pub base: Option<PathBuf>,
+    /// Where the result goes.
+    pub output: PathBuf,
 }
 
 impl Wish {
@@ -53,7 +68,7 @@ impl Wish {
     }
 
     fn has_answer(&self) -> bool {
-        matches!(self, Self::Open { waits: true, .. } | Self::Change(_))
+        matches!(self, Self::Open { waits: true, .. } | Self::Merge(_) | Self::Change(_))
     }
 }
 
@@ -115,6 +130,28 @@ pub fn has_to_start(store: &Store, wish: Wish, inbox: UnboundedSender<Asked>) ->
         }
     });
     true
+}
+
+/// Lets the app do it, and waits for the answer. An app that does not run yet starts in a process of its own, so that
+/// this one can end before the user closes it.
+pub fn wait_for_app(store: &Store, wish: &Wish) -> Result<String> {
+    let (_, is_taken) = lock(store);
+    if !is_taken {
+        let mut app = Command::new(env::current_exe()?);
+        app.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        // Ctrl+C in the terminal is only for this process.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut app, 0);
+        app.spawn()?;
+    }
+    let start = Instant::now();
+    loop {
+        match hand_over(store, wish) {
+            Some(answer) => return Ok(answer),
+            None if start.elapsed() < STARTING => {}
+            None => return Err(DbError::new(ErrorKind::Io, "ripgrip runs, but does not answer")),
+        }
+    }
 }
 
 /// Lets the app do it if it runs, as it keeps the list in its memory.

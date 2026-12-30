@@ -32,11 +32,13 @@ menu: 编辑 > 历史版本
 
 ## 命令行
 
-可以在终端中打开和对比文件、格式化 SQL 以及管理数据源。
+可以在终端中打开、对比和合并文件，检查和格式化 SQL，以及管理数据源。
 
 ```
 ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources
 ```
@@ -53,4 +55,11 @@ sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgr
 
 ```
 git config --global core.editor "ripgrip --wait"
+```
+
+要在 ripgrip 中解决 Git 的合并冲突，请输入以下命令，然后使用 `git mergetool -t ripgrip`。
+
+```
+git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true
 ```

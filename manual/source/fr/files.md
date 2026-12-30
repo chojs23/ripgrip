@@ -32,11 +32,13 @@ Pour restaurer un fichier supprimé, créez un fichier vide portant le même nom
 
 ## Ligne de commande
 
-Depuis un terminal, vous pouvez ouvrir et comparer des fichiers, formater du SQL et gérer les sources de données.
+Depuis un terminal, vous pouvez ouvrir, comparer et fusionner des fichiers, inspecter et formater du SQL, et gérer les sources de données.
 
 ```
 ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources
 ```
@@ -53,4 +55,11 @@ Pour utiliser ripgrip comme éditeur de Git, saisissez la commande suivante :
 
 ```
 git config --global core.editor "ripgrip --wait"
+```
+
+Pour résoudre les conflits de fusion de Git dans ripgrip, saisissez les commandes suivantes. Utilisez ensuite `git mergetool -t ripgrip`.
+
+```
+git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true
 ```

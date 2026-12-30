@@ -68,16 +68,21 @@
 <p>You can restore earlier versions of consoles and files. They are kept for 30 days, and at most one version is saved per minute. Compare an earlier version with the current text and restore single lines or the whole text.</p>
 <p>To restore a deleted file, create an empty file with the same name and open its earlier versions.</p></section>
 <section id="command-line"><h2>Command line</h2>
-<p>You can open and compare files, format SQL and manage data sources from a terminal.</p>
+<p>You can open, compare and merge files, inspect and format SQL, and manage data sources from a terminal.</p>
 <pre><code>ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources</code></pre>
 <p>To view all commands and options, enter <code>ripgrip --help</code>.</p>
 <p>On macOS, create a link to the program first:</p>
 <pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
 <p>To use ripgrip as the editor of Git, enter the following command:</p>
-<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre>
+<p>To resolve merge conflicts of Git in ripgrip, enter the following commands. Then use <code>git mergetool -t ripgrip</code>.</p>
+<pre><code>git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true</code></pre></section>
 <footer><a href="search.html" rel="prev">Search</a><a href="settings.html" rel="next">Settings</a></footer>
 </main>
 </body>

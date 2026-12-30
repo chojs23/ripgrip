@@ -32,11 +32,13 @@ Para restaurar un archivo eliminado, cree un archivo vacío con el mismo nombre 
 
 ## Línea de comandos
 
-Desde un terminal puede abrir y comparar archivos, formatear SQL y gestionar orígenes de datos.
+Desde un terminal puede abrir, comparar y combinar archivos, inspeccionar y formatear SQL, y gestionar orígenes de datos.
 
 ```
 ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources
 ```
@@ -53,4 +55,11 @@ Para usar ripgrip como editor de Git, escriba el siguiente comando:
 
 ```
 git config --global core.editor "ripgrip --wait"
+```
+
+Para resolver conflictos de fusión de Git en ripgrip, escriba los siguientes comandos. Después, use `git mergetool -t ripgrip`.
+
+```
+git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true
 ```

@@ -14,6 +14,7 @@ use gpui_kit::{
 use ripgrip_db::{
     Asked, Caller, Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent, Target, Wish,
 };
+use ripgrip_sql::Dialect;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
@@ -30,6 +31,7 @@ use crate::{
     files::{choose_folder, is_file_name},
     language::tr,
     line_dialog::ask_for_text,
+    merge_dialog::MergeDialog,
     theme::palette,
 };
 
@@ -114,6 +116,12 @@ impl MainWindow {
                 }
             }
             Wish::Compare([left, right]) => self.compare_files(left, right, window, cx),
+            Wish::Merge(versions) => {
+                let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
+                let dialect = source.map_or(Dialect::Postgres, |source| source.engine.dialect());
+                let opened = MergeDialog::open(versions, dialect, caller, window, cx);
+                self.show(opened, cx);
+            }
             Wish::Change(change) => {
                 let changed = self.change_source(&change, window, cx).map_err(|error| error.message);
                 caller.answer(&serde_json::to_string(&changed).expect("it has only texts"));

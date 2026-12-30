@@ -32,11 +32,13 @@ menu: 편집 > 이전 내용
 
 ## 명령줄
 
-터미널에서 파일을 열거나 비교하고, SQL 서식을 적용하고, 데이터 소스를 관리할 수 있습니다.
+터미널에서 파일을 열거나 비교하거나 병합하고, SQL을 검사하고, SQL 서식을 적용하고, 데이터 소스를 관리할 수 있습니다.
 
 ```
 ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources
 ```
@@ -53,4 +55,11 @@ ripgrip을 Git의 편집기로 사용하려면 다음 명령을 입력합니다.
 
 ```
 git config --global core.editor "ripgrip --wait"
+```
+
+Git의 병합 충돌을 ripgrip에서 해결하려면 다음 명령을 입력합니다. 그런 다음 `git mergetool -t ripgrip`을 사용합니다.
+
+```
+git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true
 ```

@@ -76,7 +76,7 @@ impl TextDiff {
     }
 }
 
-fn line_ranges(text: &str) -> Vec<Range<usize>> {
+pub(crate) fn line_ranges(text: &str) -> Vec<Range<usize>> {
     let mut start = 0;
     let range = |line: &str| {
         let range = start..start + line.len();

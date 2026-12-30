@@ -1781,7 +1781,13 @@
     "Databases": "Bases de données",
     "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI, navigateur et principal de service sont des connexions avec Microsoft Entra ID.",
     "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "Nécessite une application Microsoft Entra ID avec l'URI de redirection http://localhost pour les applications de bureau.",
-    "packages": "paquets"
+    "packages": "paquets",
+    "Merge {name}": "Fusionner {name}",
+    "Take Right Lines": "Prendre les lignes de droite",
+    "Accept Left": "Accepter la gauche",
+    "Accept Right": "Accepter la droite",
+    "{count} open conflict": "{count} conflit restant | {count} conflits restants",
+    "Result": "Résultat"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

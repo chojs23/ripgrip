@@ -68,16 +68,21 @@
 <p>コンソールとファイルを、以前のバージョンに戻すことができます。バージョンは1分につき最大1つ保存され、30日間保持されます。以前のバージョンを現在のテキストと比較し、特定の行だけ、またはテキスト全体を復元できます。</p>
 <p>削除したファイルを復元するには、同じ名前の空のファイルを作成し、以前のバージョンを開きます。</p></section>
 <section id="command-line"><h2>コマンドライン</h2>
-<p>ターミナルから、ファイルを開く、比較する、SQLを整形する、データソースを管理するなどの操作ができます。</p>
+<p>ターミナルから、ファイルを開く、比較する、マージする、SQLを検査する、整形する、データソースを管理するなどの操作ができます。</p>
 <pre><code>ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources</code></pre>
 <p>すべてのコマンドとオプションを表示するには、<code>ripgrip --help</code>と入力します。</p>
 <p>macOSでは、最初にプログラムへのリンクを作成します。</p>
 <pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
 <p>ripgripをGitのエディターとして使用するには、次のコマンドを入力します。</p>
-<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre>
+<p>Gitのマージの競合をripgripで解決するには、次のコマンドを入力します。その後、<code>git mergetool -t ripgrip</code>を使用します。</p>
+<pre><code>git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true</code></pre></section>
 <footer><a href="search.html" rel="prev">検索</a><a href="settings.html" rel="next">設定</a></footer>
 </main>
 </body>

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use gpui_kit::{ClipboardItem, ExternalPaths, FileDropEvent, http_client::Url, point};
-use ripgrip_db::{Asked, Wish};
+use ripgrip_db::{Asked, Versions, Wish};
 
 use super::*;
 
@@ -368,6 +368,33 @@ fn a_terminal_opens_a_file_at_a_line_and_compares_two() {
     app.screenshot("compare files");
     app.key("escape");
     app.until_label("2:1");
+}
+
+#[test]
+fn two_versions_of_a_file_become_one() {
+    let mut app = Driver::open_files(&[("shop", SHOP)]);
+    let path = |name: &str| app.folder.path().join(name);
+    let write = |name: &str, text: &str| std::fs::write(path(name), text).unwrap();
+    write("base.sql", "SELECT id, total\nFROM orders\nWHERE id > 1\nORDER BY id\nLIMIT 5;\n");
+    write("ours.sql", "SELECT id, total\nFROM orders\nWHERE id > 10\nORDER BY id\nLIMIT 5;\n");
+    write("theirs.sql", "SELECT id, amount\nFROM orders\nWHERE id > 100\nORDER BY id\nLIMIT 5;\nSELECT 2;\n");
+    let output = path("merged.sql");
+    let versions = Versions {
+        sides: [path("ours.sql"), path("theirs.sql")],
+        base: Some(path("base.sql")),
+        output: output.clone(),
+    };
+    let main = app.main.clone();
+    app.act(|window, cx| main.update(cx, |main, cx| main.grant(Asked::new(Wish::Merge(versions)), window, cx)));
+    app.until_label("1 open conflict");
+    app.screenshot("merge conflict");
+    app.click("Accept Left");
+    app.until_label("0 open conflicts");
+    app.screenshot("merge decided");
+    app.click("Save");
+    app.until("the result is written", |_| output.exists().then_some(()));
+    let merged = "SELECT id, amount\nFROM orders\nWHERE id > 10\nORDER BY id\nLIMIT 5;\nSELECT 2;\n";
+    assert_eq!(std::fs::read_to_string(&output).unwrap(), merged);
 }
 
 #[test]

@@ -1781,7 +1781,13 @@
     "Databases": "데이터베이스",
     "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI, 브라우저, 서비스 주체는 Microsoft Entra ID로 로그인하는 방법입니다.",
     "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "데스크톱 앱용 리디렉션 URI가 http://localhost인 Microsoft Entra ID 앱이 필요합니다.",
-    "packages": "패키지"
+    "packages": "패키지",
+    "Merge {name}": "{name} 병합",
+    "Take Right Lines": "오른쪽 줄 가져오기",
+    "Accept Left": "왼쪽 적용",
+    "Accept Right": "오른쪽 적용",
+    "{count} open conflict": "남은 충돌 {count}개",
+    "Result": "결과"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

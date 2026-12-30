@@ -1781,7 +1781,13 @@
     "Databases": "数据库",
     "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI、浏览器和服务主体是使用 Microsoft Entra ID 的登录方式。",
     "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "需要一个 Microsoft Entra ID 应用，其桌面应用的重定向 URI 为 http://localhost。",
-    "packages": "包"
+    "packages": "包",
+    "Merge {name}": "合并 {name}",
+    "Take Right Lines": "采用右侧的行",
+    "Accept Left": "接受左侧",
+    "Accept Right": "接受右侧",
+    "{count} open conflict": "{count} 个未解决的冲突",
+    "Result": "结果"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

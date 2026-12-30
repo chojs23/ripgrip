@@ -1781,7 +1781,13 @@
     "Databases": "データベース",
     "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI、ブラウザー、サービスプリンシパルは、Microsoft Entra IDでのログイン方法です。",
     "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "デスクトップアプリ用のリダイレクトURIがhttp://localhostに設定された、Microsoft Entra IDのアプリが必要です。",
-    "packages": "パッケージ"
+    "packages": "パッケージ",
+    "Merge {name}": "{name}のマージ",
+    "Take Right Lines": "右側の行を取り込む",
+    "Accept Left": "左側を適用",
+    "Accept Right": "右側を適用",
+    "{count} open conflict": "未解決の競合: {count}件",
+    "Result": "結果"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

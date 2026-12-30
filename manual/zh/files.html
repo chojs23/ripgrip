@@ -68,16 +68,21 @@
 <p>可以恢复控制台和文件的历史版本。历史版本会保留 30 天，每分钟最多保存一个版本。可以将历史版本与当前文本进行对比，然后恢复其中几行或全部文本。</p>
 <p>要恢复已删除的文件，请新建一个同名的空文件，然后打开其历史版本。</p></section>
 <section id="command-line"><h2>命令行</h2>
-<p>可以在终端中打开和对比文件、格式化 SQL 以及管理数据源。</p>
+<p>可以在终端中打开、对比和合并文件，检查和格式化 SQL，以及管理数据源。</p>
 <pre><code>ripgrip report.sql --line 20
 ripgrip diff old.sql new.sql
+ripgrip merge ours.sql theirs.sql base.sql merged.sql
+ripgrip inspect queries/
 ripgrip format report.sql
 ripgrip sources</code></pre>
 <p>要查看所有命令和选项，请输入 <code>ripgrip --help</code>。</p>
 <p>在 macOS 上，请先创建指向该程序的链接：</p>
 <pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
 <p>要将 ripgrip 用作 Git 的编辑器，请输入以下命令：</p>
-<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre>
+<p>要在 ripgrip 中解决 Git 的合并冲突，请输入以下命令，然后使用 <code>git mergetool -t ripgrip</code>。</p>
+<pre><code>git config --global mergetool.ripgrip.cmd 'ripgrip merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+git config --global mergetool.ripgrip.trustExitCode true</code></pre></section>
 <footer><a href="search.html" rel="prev">查找</a><a href="settings.html" rel="next">设置</a></footer>
 </main>
 </body>
