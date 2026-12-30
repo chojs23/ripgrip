@@ -56,7 +56,8 @@
 </section>
 <section id="export"><h2>Export rows</h2><aside><p>Button with an arrow, above a table or result</p></aside>
 <p>You can save a table or a query result as a file. Select a format and a file to export all rows, including rows that have not been loaded yet.</p>
-<p>The supported formats are CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML and XML.</p></section>
+<p>The supported formats are CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML and XML. SQL UPDATE is available for rows of a single table that include the primary key.</p>
+<p>To export several tables, select them in the explorer, right-click them and select <b>Export Data</b>. Each table is saved as a separate file in the folder that you select.</p></section>
 <section id="copy"><h2>Copy rows</h2>
 <p>Select cells and press <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> to copy them in a format that you can paste into a spreadsheet. To copy them in another format, right-click and select <b>Copy Rows As</b>.</p>
 <p>If you select <b>Copy for IN</b>, the values are copied as a list that you can use in an <code>IN</code> condition.</p>
@@ -74,8 +75,8 @@
 <p>The columns, the primary key and the indexes are copied along with the data. Foreign keys, check constraints and triggers are not copied.</p>
 <p>To copy a query result to another database, select <b>Table of a Data Source…</b> from the export menu of the result.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Right-click a schema or table <i>›</i> Dump to SQL File</p></aside>
-<p>You can save the structure and data of a database as a <code>.sql</code> file. It is also possible to save only the structure or only the data. If <code>pg_dump</code> or <code>mysqldump</code> is installed, you can use it to create the dump.</p>
-<p>To restore a dump, select <b>Restore a Backup</b>. To run other SQL scripts, select <b>Run SQL File</b>.</p></section>
+<p>You can save the structure and data of a database as a <code>.sql</code> file. It is also possible to save only the structure, only the data or only the tables that you select. If <code>pg_dump</code> or <code>mysqldump</code> is installed, you can use it to create the dump.</p>
+<p>To restore a dump, select <b>Restore a Backup</b>. To run other SQL scripts, select <b>Run SQL File</b>. If you select several files, they run in the order of their names.</p></section>
 <section id="related"><h2>Export with related rows</h2><aside><p>Right-click a row <i>›</i> Export with Related Rows</p></aside>
 <p>When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="One order, with rows of three more tables" loading="lazy"></picture>

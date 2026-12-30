@@ -22,6 +22,12 @@ Variablen und Schleifen in JavaScript werden nicht unterstützt.
 
 ![Eine Aggregation und ihr Ergebnis](mongodb-console)
 
+## Replikatsätze und Anmeldung
+
+Um eine Verbindung zu einem Replikatsatz herzustellen, geben Sie seine Server durch Kommas getrennt unter **Host** ein. Die Daten werden vom primären Server gelesen. Um von einem anderen Server zu lesen, wählen Sie ihn unter **Lesen von** aus.
+
+Statt eines Passworts können Sie unter **Anmeldung** ein Clientzertifikat oder LDAP auswählen.
+
 ## Import und Export
 
 Für JSON-Dateien wird das gleiche Format wie bei `mongoexport` verwendet. Dadurch bleiben die Typen von Datumsangaben und IDs erhalten.

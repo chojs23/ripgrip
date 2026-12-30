@@ -40,7 +40,7 @@
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
 <h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html" aria-current=page>SQLエディター</a><ul><li><a href="#completion">入力候補</a></li><li><a href="#templates">テンプレート</a></li><li><a href="#checks">SQLのチェックと修正</a></li><li><a href="#look-up">情報の表示と移動</a></li><li><a href="#format">SQLの整形</a></li><li><a href="#lines">編集のショートカット</a></li><li><a href="#long-scripts">長いスクリプト</a></li></ul></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html" aria-current=page>SQLエディター</a><ul><li><a href="#completion">入力候補</a></li><li><a href="#templates">テンプレート</a></li><li><a href="#checks">SQLのチェックと修正</a></li><li><a href="#look-up">情報の表示と移動</a></li><li><a href="#format">SQLの整形</a></li><li><a href="#lines">編集のショートカット</a></li><li><a href="#vim">Vimモード</a></li><li><a href="#long-scripts">長いスクリプト</a></li></ul></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
 <h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
@@ -58,7 +58,8 @@
 <p>入力を始めると、候補が表示されます。矢印キー、または<kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd>キーと<kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd>キーで項目を選択し、<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーまたは<kbd>Tab</kbd>キーを押して挿入します。</p>
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOINの後に表示された結合の候補" loading="lazy"></picture>
 <p>テーブル名、列名、キーワードのほかに、次の項目も候補として表示されます。</p>
-<ul><li>外部キーに基づく結合句の全体</li><li>別名とドットの後: すべての列</li><li><code>INSERT INTO customers</code>の後: 1行分のすべての値</li><li><code>USE</code>の後: データベース名</li></ul></section>
+<ul><li>外部キーに基づく結合句の全体</li><li>別名とドットの後: すべての列</li><li><code>INSERT INTO customers</code>の後: 1行分のすべての値</li><li><code>USE</code>の後: データベース名</li></ul>
+<p>入力候補の設定は、<b>設定</b> &gt; <b>SQLエディター</b>で変更できます。たとえば、テーブル名にエイリアスを付けたり、現在のスキーマの名前だけを表示したりできます。</p></section>
 <section id="templates"><h2>テンプレート</h2><aside><p>コード <i>›</i> SQLテンプレート</p></aside>
 <p>テンプレートを使用すると、短い名前を入力して、よく使うSQLを挿入できます。たとえば、<code>sel</code>と入力して一覧から選択すると、<code>SELECT * FROM</code>が挿入されます。テンプレートにプレースホルダーが含まれている場合は、<kbd>Tab</kbd>キーを押すと次のプレースホルダーに移動します。</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="テンプレートの一覧" loading="lazy"></picture>
@@ -75,7 +76,7 @@
 <p>チェック項目は、<b>設定</b> &gt; <b>SQLチェック</b>で個別にオフにできます。開いているタブの問題は、<b>問題</b>パネルに一覧表示されます。</p></section>
 <section id="look-up"><h2>情報の表示と移動</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
 <p>名前にマウスポインターを合わせると、テーブルの列、列の型、関数の引数が表示されます。カーソル位置の名前には、次のショートカットを使用できます。</p>
-<ul><li><kbd>F1</kbd>: 情報を表示</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>: 定義に移動</li><li><kbd>F4</kbd>: テーブルのデータを表示</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>: 同じ名前が使用されている次の箇所に移動</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>: 名前を変更</li></ul>
+<ul><li><kbd>F1</kbd>: 情報を表示</li><li><kbd class="mac">⇧⌘ Space</kbd><kbd class="pc">Ctrl+Shift+Space</kbd>: 関数の引数の表示</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>: 定義に移動</li><li><kbd>F4</kbd>: テーブルのデータを表示</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>: 同じ名前が使用されている次の箇所に移動</li><li><kbd class="mac">⇧⌘F7</kbd><kbd class="pc">Ctrl+Shift+F7</kbd>: すべてのコンソールとファイルから名前を検索</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>: 名前を変更</li></ul>
 <p>名前を変更すると、SQL文の中で使用されている別名、列名、テーブル名がすべて変更されます。データベース内の名前は変更されません。</p></section>
 <section id="format"><h2>SQLの整形</h2><aside><p>コード <i>›</i> SQLを整形</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
 <p>SQLの改行とインデントを統一できます。SQL文を選択している場合は、選択した部分だけが整形されます。選択していない場合は、テキスト全体が整形されます。</p>
@@ -88,6 +89,10 @@
 <p>整形の方法は、<b>設定</b> &gt; <b>SQL整形</b>で変更できます。</p></section>
 <section id="lines"><h2>編集のショートカット</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>行または選択範囲を複製</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>行を削除</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>行を上または下に移動</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>行をコメント化、またはコメントを解除</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>次にある同じ単語を選択範囲に追加</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>矩形選択</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>選択範囲を拡大または縮小</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>選択範囲を<code>coalesce( )</code>や<code>CASE</code>などで囲む</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>以前にコピーしたテキストを貼り付け</td></tr></tbody></table></div></section>
+<section id="vim"><h2>Vimモード</h2>
+<p>エディターでVimのキーを使用するには、<b>設定</b> &gt; <b>SQLエディター</b>で<b>Vim モード</b>をオンにします。現在のモードは、ステータスバーに表示されます。</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>is</code> <code>as</code></td><td>カーソル位置のSQL文（例: <code>dis</code>、<code>yas</code>）</td></tr><tr><td><code>gc</code></td><td>コメント化、またはコメントを解除（1行の場合は<code>gcc</code>）</td></tr><tr><td><code>gd</code></td><td>定義に移動</td></tr><tr><td><code>/</code> <code>?</code></td><td>下方向または上方向に検索</td></tr><tr><td><code>:s</code> <code>:%s</code></td><td>現在の行またはテキスト全体で置換</td></tr><tr><td><code>:w</code> <code>:q</code> <code>:wq</code></td><td>タブの保存、閉じる、保存して閉じる</td></tr></tbody></table></div>
+<p>WindowsとLinuxのノーマルモードとビジュアルモードでは、<code>Ctrl+B</code>、<code>Ctrl+D</code>、<code>Ctrl+F</code>、<code>Ctrl+R</code>、<code>Ctrl+U</code>、<code>Ctrl+V</code>はVimのキーとして動作します。</p></section>
 <section id="long-scripts"><h2>長いスクリプト</h2>
 <p>多くのSQL文を含むスクリプトでは、<kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd>キーを押すと、SQL文の一覧が表示されます。次のSQL文に移動するには、<kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd>キーを押します。</p>
 <p>SQL文を折りたたむには、行の横にある矢印をクリックします。<code>-- region</code>と<code>-- endregion</code>で囲んだ行は、まとめて折りたたむことができます。</p></section>

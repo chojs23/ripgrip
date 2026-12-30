@@ -21,7 +21,7 @@ Los resultados de las consultas también tienen un campo de filtro. Este filtro 
 
 ## Páginas
 
-Para ir a otra página, haga clic en las flechas de la parte superior izquierda. Para averiguar el número total de filas de la tabla, haga clic en el número de filas. Puede cambiar el número de filas por página en **Configuración** > **Datos**.
+Para ir a otra página, haga clic en las flechas de la parte superior izquierda. Haga clic en el número de filas para contar todas las filas de la tabla, ir a la última página o cambiar el número de filas por página. Para cambiarlo en todas las tablas, vaya a **Configuración** > **Datos**.
 
 ## Seguir claves foráneas
 key: data.follow data.peek
@@ -36,6 +36,13 @@ Esto también funciona en sentido contrario. Por ejemplo, puede ver los pedidos 
 ![El cliente de un pedido, debajo de la celda](table-peek)
 
 Si la base de datos no tiene claves foráneas, puede agregar claves foráneas virtuales. En el explorador, haga clic con el botón derecho en la tabla y seleccione **Agregar clave foránea virtual…**. Las claves foráneas virtuales se guardan solo en ripgrip. También se usan en las sugerencias del editor y en los diagramas.
+
+## Columnas y vistas virtuales
+where: Clic derecho en una tabla > Agregar columna virtual
+
+Puede agregar una columna cuyos valores se calculan con una expresión SQL, como `price * amount`.
+
+Para guardar una consulta como vista, haga clic con el botón derecho en un esquema y seleccione **Agregar vista virtual…**. Las columnas y las vistas virtuales solo se guardan en ripgrip.
 
 ## Panel de valor y vista de registro
 

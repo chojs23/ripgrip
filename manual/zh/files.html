@@ -45,7 +45,7 @@
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html" aria-current=page>文件</a><ul><li><a href="#open">打开和保存文件</a></li><li><a href="#folders">文件夹</a></li><li><a href="#versions">历史版本</a></li></ul></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html" aria-current=page>文件</a><ul><li><a href="#open">打开和保存文件</a></li><li><a href="#folders">文件夹</a></li><li><a href="#csv">将 CSV 文件作为表格编辑</a></li><li><a href="#versions">历史版本</a></li><li><a href="#command-line">命令行</a></li></ul></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
 <h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
 <p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
@@ -60,9 +60,23 @@
 <p>文件的编码和换行符显示在状态栏中。单击即可更改。</p></section>
 <section id="folders"><h2>文件夹</h2><aside><p>文件 <i>›</i> 添加文件夹</p></aside>
 <p>添加包含 SQL 文件的文件夹后，该文件夹会显示在<b>文件列表</b>面板中。在该面板中可以新建、重命名和删除文件。</p></section>
+<section id="csv"><h2>将 CSV 文件作为表格编辑</h2>
+<p>可以将 CSV 文件作为表格编辑。打开文件，然后单击<b>作为表格编辑</b>。编辑单元格或添加、删除行之后，按 <kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd> 保存文件。</p>
+<p class="note">所有行的字段数必须相同。文件大小上限为 100 MB。</p></section>
 <section id="versions"><h2>历史版本</h2><aside><p>编辑 <i>›</i> 历史版本</p></aside>
 <p>可以恢复控制台和文件的历史版本。历史版本会保留 30 天，每分钟最多保存一个版本。可以将历史版本与当前文本进行对比，然后恢复其中几行或全部文本。</p>
 <p>要恢复已删除的文件，请新建一个同名的空文件，然后打开其历史版本。</p></section>
+<section id="command-line"><h2>命令行</h2>
+<p>可以在终端中打开和对比文件、格式化 SQL 以及管理数据源。</p>
+<pre><code>ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources</code></pre>
+<p>要查看所有命令和选项，请输入 <code>ripgrip --help</code>。</p>
+<p>在 macOS 上，请先创建指向该程序的链接：</p>
+<pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
+<p>要将 ripgrip 用作 Git 的编辑器，请输入以下命令：</p>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
 <footer><a href="search.html" rel="prev">查找</a><a href="settings.html" rel="next">设置</a></footer>
 </main>
 </body>

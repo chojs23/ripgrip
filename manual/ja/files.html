@@ -45,7 +45,7 @@
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
 <h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
 <h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html" aria-current=page>ファイル</a><ul><li><a href="#open">ファイルの読み込みと保存</a></li><li><a href="#folders">フォルダー</a></li><li><a href="#versions">以前のバージョン</a></li></ul></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、パネル</a></li><li><a href="search.html">検索</a></li><li><a href="files.html" aria-current=page>ファイル</a><ul><li><a href="#open">ファイルの読み込みと保存</a></li><li><a href="#folders">フォルダー</a></li><li><a href="#csv">CSVファイルをテーブルとして編集</a></li><li><a href="#versions">以前のバージョン</a></li><li><a href="#command-line">コマンドライン</a></li></ul></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
 <h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
 <p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
 </div>
@@ -60,9 +60,23 @@
 <p>ファイルの文字コードと改行コードは、ステータスバーに表示されます。変更するには、その表示をクリックします。</p></section>
 <section id="folders"><h2>フォルダー</h2><aside><p>ファイル <i>›</i> フォルダーを追加</p></aside>
 <p>SQLファイルのあるフォルダーを追加すると、<b>ファイル一覧</b>パネルに表示されます。このパネルでは、ファイルの作成、名前の変更、削除ができます。</p></section>
+<section id="csv"><h2>CSVファイルをテーブルとして編集</h2>
+<p>CSVファイルをテーブルとして編集できます。ファイルを開き、<b>テーブルとして編集</b>をクリックします。セルの編集や行の追加と削除を行ったら、<kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd>キーを押してファイルを保存します。</p>
+<p class="note">すべての行のフィールド数が同じである必要があります。ファイルサイズの上限は100 MBです。</p></section>
 <section id="versions"><h2>以前のバージョン</h2><aside><p>編集 <i>›</i> 以前のバージョン</p></aside>
 <p>コンソールとファイルを、以前のバージョンに戻すことができます。バージョンは1分につき最大1つ保存され、30日間保持されます。以前のバージョンを現在のテキストと比較し、特定の行だけ、またはテキスト全体を復元できます。</p>
 <p>削除したファイルを復元するには、同じ名前の空のファイルを作成し、以前のバージョンを開きます。</p></section>
+<section id="command-line"><h2>コマンドライン</h2>
+<p>ターミナルから、ファイルを開く、比較する、SQLを整形する、データソースを管理するなどの操作ができます。</p>
+<pre><code>ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources</code></pre>
+<p>すべてのコマンドとオプションを表示するには、<code>ripgrip --help</code>と入力します。</p>
+<p>macOSでは、最初にプログラムへのリンクを作成します。</p>
+<pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
+<p>ripgripをGitのエディターとして使用するには、次のコマンドを入力します。</p>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
 <footer><a href="search.html" rel="prev">検索</a><a href="settings.html" rel="next">設定</a></footer>
 </main>
 </body>

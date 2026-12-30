@@ -22,6 +22,12 @@ Les variables et les boucles JavaScript ne sont pas prises en charge.
 
 ![Une agrégation et son résultat](mongodb-console)
 
+## Jeux de réplicas et connexion
+
+Pour vous connecter à un jeu de réplicas, saisissez ses serveurs dans **Hôte**, séparés par des virgules. Les données sont lues sur le serveur primaire. Pour lire depuis un autre serveur, sélectionnez-le dans **Lire depuis**.
+
+À la place d’un mot de passe, vous pouvez sélectionner un certificat client ou LDAP dans **Connexion**.
+
 ## Import et export
 
 Les fichiers JSON utilisent le même format que `mongoexport`. Les types des dates et des identifiants sont ainsi conservés.

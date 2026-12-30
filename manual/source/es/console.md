@@ -1,6 +1,6 @@
 # Consola de consultas
 
-Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente.
+Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente. Para cambiar el nombre de una consola, haga clic en ella con el botón derecho en el explorador y seleccione **Renombrar…**.
 
 ![Una consola después de tres sentencias, una de ellas con un error](console-ran)
 
@@ -54,7 +54,9 @@ Si activa esta opción, se muestran hasta 10 filas de cada resultado justo debaj
 
 ## Transacciones
 
-De forma predeterminada está seleccionado **Tx: Auto** y se hace commit de cada sentencia después de ejecutarla. Para ejecutar varias sentencias en una misma transacción, seleccione **Tx: Manual**. En este caso, puede hacer commit con el botón de la marca de verificación y rollback con el botón de la flecha situado al lado.
+De forma predeterminada está seleccionado **Tx: Auto** y se hace commit de cada sentencia después de ejecutarla. Para ejecutar varias sentencias en una misma transacción, seleccione **Tx: Manual**. En este caso, puede hacer commit con el botón de la marca de verificación y rollback con el botón de la flecha situado al lado. El nivel de aislamiento se selecciona en la misma lista.
+
+En PostgreSQL, si una sentencia falla, solo se hace rollback de esa sentencia y puede continuar la transacción.
 
 Si una transacción permanece abierta durante mucho tiempo, se muestra una notificación. Si cierra una consola con una transacción abierta, se hace rollback de la transacción.
 
@@ -76,7 +78,7 @@ Las comillas se agregan automáticamente. Para introducir una expresión SQL com
 menu: Ejecutar > Historial de consultas
 key: history
 
-Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse {=enter} para insertarla en la consola.
+Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse {=enter} para insertarla en la consola o {=shift-delete} para eliminarla del historial.
 
 ![Consultas anteriores y una vista previa de la seleccionada](console-history)
 

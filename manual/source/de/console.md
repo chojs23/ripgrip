@@ -1,6 +1,6 @@
 # Abfragekonsole
 
-Eine Konsole ist ein Editor, in dem Sie SQL schreiben und ausführen. Jede Konsole gehört zu einer Datenquelle. Der Text wird automatisch gespeichert.
+Eine Konsole ist ein Editor, in dem Sie SQL schreiben und ausführen. Jede Konsole gehört zu einer Datenquelle. Der Text wird automatisch gespeichert. Um eine Konsole umzubenennen, klicken Sie im Explorer mit der rechten Maustaste darauf und wählen Sie **Umbenennen…** aus.
 
 ![Eine Konsole nach drei Anweisungen, eine davon mit Fehler](console-ran)
 
@@ -54,7 +54,9 @@ Wenn Sie diese Option aktivieren, werden bis zu 10 Zeilen jedes Ergebnisses dire
 
 ## Transaktionen
 
-Standardmäßig ist **Tx: Auto** ausgewählt. Dabei wird jede Anweisung nach der Ausführung committet. Wenn Sie mehrere Anweisungen in einer Transaktion ausführen möchten, wählen Sie **Tx: Manuell** aus. Anschließend können Sie die Transaktion mit dem Häkchensymbol committen oder mit dem Pfeilsymbol daneben zurückrollen.
+Standardmäßig ist **Tx: Auto** ausgewählt. Dabei wird jede Anweisung nach der Ausführung committet. Wenn Sie mehrere Anweisungen in einer Transaktion ausführen möchten, wählen Sie **Tx: Manuell** aus. Anschließend können Sie die Transaktion mit dem Häkchensymbol committen oder mit dem Pfeilsymbol daneben zurückrollen. Die Isolationsstufe wählen Sie in derselben Liste aus.
+
+Schlägt in PostgreSQL eine Anweisung fehl, wird nur diese Anweisung zurückgerollt und Sie können die Transaktion fortsetzen.
 
 Bleibt eine Transaktion längere Zeit offen, wird eine Benachrichtigung angezeigt. Wenn Sie eine Konsole mit einer offenen Transaktion schließen, wird die Transaktion zurückgerollt.
 
@@ -76,7 +78,7 @@ Anführungszeichen werden automatisch ergänzt. Wenn Sie einen SQL-Ausdruck wie 
 menu: Ausführen > Abfrageverlauf
 key: history
 
-Im Abfrageverlauf finden Sie die Abfragen, die Sie auf einer Datenquelle ausgeführt haben. Die neueste Abfrage steht an erster Stelle. Wählen Sie eine Abfrage aus und drücken Sie {=enter}, um sie in die Konsole einzufügen.
+Im Abfrageverlauf finden Sie die Abfragen, die Sie auf einer Datenquelle ausgeführt haben. Die neueste Abfrage steht an erster Stelle. Wählen Sie eine Abfrage aus und drücken Sie {=enter}, um sie in die Konsole einzufügen, oder {=shift-delete}, um sie aus dem Verlauf zu löschen.
 
 ![Frühere Abfragen und eine Vorschau der ausgewählten Abfrage](console-history)
 

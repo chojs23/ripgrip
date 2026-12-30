@@ -632,6 +632,28 @@ scenes! {
         app.picture("joined", [34, 34, 972, 480]);
     }
 
+    ddl_files {
+        // Its tables have the same names, so it stays closed.
+        let mut app = Driver::start_in(Driver::folder_with(&[("shop", DATA)]), 1040.);
+        let folder = app.folder.path().join("migrations");
+        std::fs::create_dir(&folder).unwrap();
+        for (name, sql) in [
+            ("V1__customers.sql", "CREATE TABLE customers (\n    id INTEGER PRIMARY KEY,\n    name TEXT NOT NULL\n);\n"),
+            ("V2__orders.sql", "CREATE TABLE products (\n    id INTEGER PRIMARY KEY,\n    name TEXT NOT NULL,\n    price REAL\n);\n\nCREATE TABLE orders (\n    id INTEGER PRIMARY KEY,\n    customer_id INTEGER REFERENCES customers (id),\n    created_at TEXT\n);\n"),
+            ("V3__status.sql", "ALTER TABLE orders ADD COLUMN status TEXT;\n"),
+        ] {
+            std::fs::write(folder.join(name), sql).unwrap();
+        }
+        app.click("New Data Source or Folder");
+        app.click_role(Role::MenuItem, "DDL Data Source");
+        app.until_role(Role::MultilineTextInput, "SQL files");
+        app.type_text(&folder.to_string_lossy());
+        app.click_role(Role::Button, "OK");
+        app.open_tree_item("orders");
+        app.until_role(Role::Tab, "V2__orders.sql");
+        app.picture("ddl-data-source", [34, 34, 972, 400]);
+    }
+
     versions {
         let mut app = Driver::shop();
         let path = app.folder.path().join("report.sql");

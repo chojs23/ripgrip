@@ -42,7 +42,7 @@
 <h2>Conceptos básicos</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador de bases de datos</a></li></ul>
 <h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Confirmar y deshacer cambios</a></li><li><a href="debugger.html">Depurador</a></li></ul>
 <h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
-<h2>Estructura</h2><ul><li><a href="schemas.html" aria-current=page>Tablas y esquemas</a><ul><li><a href="#modify">Modificar una tabla</a></li><li><a href="#drop">Renombrar, vaciar y eliminar</a></li><li><a href="#routines">Vistas y rutinas</a></li><li><a href="#locks">Cambios en tablas grandes</a></li></ul></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
+<h2>Estructura</h2><ul><li><a href="schemas.html" aria-current=page>Tablas y esquemas</a><ul><li><a href="#modify">Modificar una tabla</a></li><li><a href="#drop">Renombrar, vaciar y eliminar</a></li><li><a href="#routines">Vistas, rutinas y disparadores</a></li><li><a href="#locks">Cambios en tablas grandes</a></li></ul></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
 <h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
@@ -55,17 +55,17 @@
 <section><h1>Tablas y esquemas</h1>
 </section>
 <section id="modify"><h2>Modificar una tabla</h2><aside><p>Clic derecho en una tabla <i>›</i> Modificar tabla</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>Puede modificar la estructura de una tabla sin escribir SQL. Realice los cambios en las pestañas de las columnas, los índices y las claves foráneas. En la parte inferior se muestra el SQL que se va a ejecutar.</p>
-<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="Una columna nueva y la sentencia que la agrega" loading="lazy"></picture>
+<p>Puede modificar la estructura de una tabla sin escribir SQL. Realice los cambios en las pestañas de las columnas, los índices, las claves foráneas y las restricciones CHECK. En la parte inferior se muestra el SQL que se va a ejecutar, que también puede editar.</p>
+<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="648" alt="Una columna nueva y la sentencia que la agrega" loading="lazy"></picture>
 <p>Para crear una tabla, haga clic con el botón derecho en un esquema y seleccione <b>Nueva tabla</b>.</p>
 <p>SQLite no permite modificar directamente algunas partes de una tabla existente. En ese caso, ripgrip crea una tabla nueva con los cambios, copia los datos y reemplaza la tabla anterior por la nueva.</p></section>
 <section id="drop"><h2>Renombrar, vaciar y eliminar</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>Al renombrar, vaciar o eliminar un objeto, primero se muestra una ventana de confirmación con el SQL.</p>
 <p>También puede seleccionar varios objetos y eliminarlos a la vez. En este caso, se eliminan en el orden que exigen las claves foráneas.</p></section>
-<section id="routines"><h2>Vistas y rutinas</h2>
-<p>Las vistas y las rutinas se escriben como SQL en una consola. Haga clic en ellas con el botón derecho en el explorador para usar los siguientes comandos:</p>
-<ul><li><b>Nueva vista en consola</b> inserta en una consola una sentencia que crea una vista.</li><li><b>Llamar en consola</b> inserta en una consola una sentencia que llama a la rutina. Los argumentos se introducen al ejecutarla.</li></ul>
-<p>Para modificar una vista o una rutina existente, pulse <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> para abrir su DDL y seleccione <b>DDL a la consola</b>. Edite el SQL en la consola y ejecútelo.</p></section>
+<section id="routines"><h2>Vistas, rutinas y disparadores</h2>
+<p>Las vistas, las rutinas, los disparadores y otros objetos se escriben como SQL.</p>
+<ul><li>Para crear un objeto, haga clic con el botón derecho en un esquema y seleccione el tipo de objeto en <b>Nuevo en consola</b>. Para crear un disparador, haga clic con el botón derecho en la tabla y seleccione <b>Nuevo disparador en consola</b>.</li><li>Para modificar un objeto, selecciónelo y pulse <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> para abrir su DDL. Edite el SQL y haga clic en <b>Enviar</b>.</li><li>Para llamar a una rutina, haga clic en ella con el botón derecho y seleccione <b>Llamar en consola</b>. Los argumentos se introducen al ejecutarla.</li></ul>
+<p class="note">Las definiciones de los objetos de Redshift no se pueden editar.</p></section>
 <section id="locks"><h2>Cambios en tablas grandes</h2>
 <p>Al modificar la estructura de una tabla grande, es posible que otros usuarios no puedan usar la tabla hasta que finalice el cambio. Antes de ejecutar un cambio de este tipo se muestra un <a href="safe-changes.html#risky">aviso</a>.</p></section>
 <footer><a href="test-data.html" rel="prev">Datos de prueba</a><a href="compare.html" rel="next">Comparar</a></footer>

@@ -5,7 +5,9 @@ where: Bouton avec une flèche, au-dessus d’une table ou d’un résultat
 
 Vous pouvez enregistrer une table ou un résultat de requête dans un fichier. Sélectionnez un format et un fichier pour exporter toutes les lignes, y compris celles qui n’ont pas encore été chargées.
 
-Les formats pris en charge sont CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML et XML.
+Les formats pris en charge sont CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML et XML. SQL UPDATE est disponible pour les lignes d’une seule table qui contiennent la clé primaire.
+
+Pour exporter plusieurs tables, sélectionnez-les dans l’explorateur, faites un clic droit dessus et sélectionnez **Exporter les données…**. Chaque table est enregistrée dans un fichier distinct du dossier que vous sélectionnez.
 
 ## Copier des lignes
 
@@ -47,9 +49,9 @@ Pour copier un résultat de requête vers une autre base de données, sélection
 ## Dumps
 where: Clic droit sur un schéma ou une table > Dump vers un fichier SQL
 
-Vous pouvez enregistrer la structure et les données d’une base de données dans un fichier `.sql`. Il est également possible d’enregistrer uniquement la structure ou uniquement les données. Si `pg_dump` ou `mysqldump` est installé, vous pouvez l’utiliser pour créer le dump.
+Vous pouvez enregistrer la structure et les données d’une base de données dans un fichier `.sql`. Il est également possible d’enregistrer uniquement la structure, uniquement les données ou uniquement les tables que vous sélectionnez. Si `pg_dump` ou `mysqldump` est installé, vous pouvez l’utiliser pour créer le dump.
 
-Pour restaurer un dump, sélectionnez **Restaurer une sauvegarde…**. Pour exécuter d’autres scripts SQL, sélectionnez **Exécuter un fichier SQL…**.
+Pour restaurer un dump, sélectionnez **Restaurer une sauvegarde…**. Pour exécuter d’autres scripts SQL, sélectionnez **Exécuter un fichier SQL…**. Si vous sélectionnez plusieurs fichiers, ils sont exécutés dans l’ordre de leurs noms.
 
 ## Exporter avec les lignes liées
 where: Clic droit sur une ligne > Exporter avec les lignes liées

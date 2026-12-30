@@ -15,9 +15,40 @@ menu: 文件 > 添加文件夹
 
 添加包含 SQL 文件的文件夹后，该文件夹会显示在**文件列表**面板中。在该面板中可以新建、重命名和删除文件。
 
+## 将 CSV 文件作为表格编辑
+
+可以将 CSV 文件作为表格编辑。打开文件，然后单击**作为表格编辑**。编辑单元格或添加、删除行之后，按 {file.save} 保存文件。
+
+: 所有行的字段数必须相同。文件大小上限为 100 MB。
+
 ## 历史版本
 menu: 编辑 > 历史版本
 
 可以恢复控制台和文件的历史版本。历史版本会保留 30 天，每分钟最多保存一个版本。可以将历史版本与当前文本进行对比，然后恢复其中几行或全部文本。
 
 要恢复已删除的文件，请新建一个同名的空文件，然后打开其历史版本。
+
+## 命令行
+
+可以在终端中打开和对比文件、格式化 SQL 以及管理数据源。
+
+```
+ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources
+```
+
+要查看所有命令和选项，请输入 `ripgrip --help`。
+
+在 macOS 上，请先创建指向该程序的链接：
+
+```
+sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip
+```
+
+要将 ripgrip 用作 Git 的编辑器，请输入以下命令：
+
+```
+git config --global core.editor "ripgrip --wait"
+```

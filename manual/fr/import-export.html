@@ -56,7 +56,8 @@
 </section>
 <section id="export"><h2>Exporter des lignes</h2><aside><p>Bouton avec une flèche, au-dessus d’une table ou d’un résultat</p></aside>
 <p>Vous pouvez enregistrer une table ou un résultat de requête dans un fichier. Sélectionnez un format et un fichier pour exporter toutes les lignes, y compris celles qui n’ont pas encore été chargées.</p>
-<p>Les formats pris en charge sont CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML et XML.</p></section>
+<p>Les formats pris en charge sont CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML et XML. SQL UPDATE est disponible pour les lignes d’une seule table qui contiennent la clé primaire.</p>
+<p>Pour exporter plusieurs tables, sélectionnez-les dans l’explorateur, faites un clic droit dessus et sélectionnez <b>Exporter les données</b>. Chaque table est enregistrée dans un fichier distinct du dossier que vous sélectionnez.</p></section>
 <section id="copy"><h2>Copier des lignes</h2>
 <p>Sélectionnez des cellules et appuyez sur <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> pour les copier dans un format que vous pouvez coller dans un tableur. Pour les copier dans un autre format, faites un clic droit et sélectionnez <b>Copier les lignes en</b>.</p>
 <p>Si vous sélectionnez <b>Copier pour IN</b>, les valeurs sont copiées sous forme de liste que vous pouvez utiliser dans une condition <code>IN</code>.</p>
@@ -74,8 +75,8 @@
 <p>Les colonnes, la clé primaire et les index sont copiés avec les données. Les clés étrangères, les contraintes CHECK et les triggers ne sont pas copiés.</p>
 <p>Pour copier un résultat de requête vers une autre base de données, sélectionnez <b>Table d’une source de données…</b> dans le menu d’export du résultat.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Clic droit sur un schéma ou une table <i>›</i> Dump vers un fichier SQL</p></aside>
-<p>Vous pouvez enregistrer la structure et les données d’une base de données dans un fichier <code>.sql</code>. Il est également possible d’enregistrer uniquement la structure ou uniquement les données. Si <code>pg_dump</code> ou <code>mysqldump</code> est installé, vous pouvez l’utiliser pour créer le dump.</p>
-<p>Pour restaurer un dump, sélectionnez <b>Restaurer une sauvegarde</b>. Pour exécuter d’autres scripts SQL, sélectionnez <b>Exécuter un fichier SQL</b>.</p></section>
+<p>Vous pouvez enregistrer la structure et les données d’une base de données dans un fichier <code>.sql</code>. Il est également possible d’enregistrer uniquement la structure, uniquement les données ou uniquement les tables que vous sélectionnez. Si <code>pg_dump</code> ou <code>mysqldump</code> est installé, vous pouvez l’utiliser pour créer le dump.</p>
+<p>Pour restaurer un dump, sélectionnez <b>Restaurer une sauvegarde</b>. Pour exécuter d’autres scripts SQL, sélectionnez <b>Exécuter un fichier SQL</b>. Si vous sélectionnez plusieurs fichiers, ils sont exécutés dans l’ordre de leurs noms.</p></section>
 <section id="related"><h2>Exporter avec les lignes liées</h2><aside><p>Clic droit sur une ligne <i>›</i> Exporter avec les lignes liées</p></aside>
 <p>Lorsque vous exportez des lignes sélectionnées, vous pouvez inclure les lignes d’autres tables qui leur sont liées par des clés étrangères. Par exemple, si vous sélectionnez une commande, le client, les articles de la commande et les produits correspondants sont également exportés.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Une commande, avec des lignes de trois autres tables" loading="lazy"></picture>

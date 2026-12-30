@@ -42,7 +42,7 @@
 <h2>Grundlagen</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
 <h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Änderungen bestätigen und zurücknehmen</a></li><li><a href="debugger.html">Debugger</a></li></ul>
 <h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Spaltenübersicht</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
-<h2>Struktur</h2><ul><li><a href="schemas.html" aria-current=page>Tabellen und Schemas</a><ul><li><a href="#modify">Tabelle ändern</a></li><li><a href="#drop">Objekte umbenennen, leeren und löschen</a></li><li><a href="#routines">Views und Routinen</a></li><li><a href="#locks">Änderungen an großen Tabellen</a></li></ul></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
+<h2>Struktur</h2><ul><li><a href="schemas.html" aria-current=page>Tabellen und Schemas</a><ul><li><a href="#modify">Tabelle ändern</a></li><li><a href="#drop">Objekte umbenennen, leeren und löschen</a></li><li><a href="#routines">Views, Routinen und Trigger</a></li><li><a href="#locks">Änderungen an großen Tabellen</a></li></ul></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
 <h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbankprüfung</a></li></ul>
 <h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
 <h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Panels</a></li><li><a href="search.html">Suche</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
@@ -55,17 +55,17 @@
 <section><h1>Tabellen und Schemas</h1>
 </section>
 <section id="modify"><h2>Tabelle ändern</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Tabelle ändern</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>Sie können die Struktur einer Tabelle ändern, ohne SQL zu schreiben. Nehmen Sie die Änderungen auf den Tabs für Spalten, Indizes und Fremdschlüssel vor. Unten sehen Sie das SQL, das ausgeführt wird.</p>
-<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="Eine neue Spalte und die Anweisung, die sie hinzufügt" loading="lazy"></picture>
+<p>Sie können die Struktur einer Tabelle ändern, ohne SQL zu schreiben. Nehmen Sie die Änderungen auf den Tabs für Spalten, Indizes, Fremdschlüssel und Prüfregeln vor. Unten sehen Sie das SQL, das ausgeführt wird. Sie können es dort auch bearbeiten.</p>
+<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="648" alt="Eine neue Spalte und die Anweisung, die sie hinzufügt" loading="lazy"></picture>
 <p>Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie <b>Neue Tabelle…</b> aus.</p>
 <p>In SQLite lassen sich einige Teile einer vorhandenen Tabelle nicht direkt ändern. In diesem Fall erstellt ripgrip eine neue Tabelle mit den Änderungen, kopiert die Daten und ersetzt die alte Tabelle durch die neue.</p></section>
 <section id="drop"><h2>Objekte umbenennen, leeren und löschen</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>Wenn Sie ein Objekt umbenennen, leeren oder löschen, wird zuerst ein Bestätigungsfenster mit dem SQL angezeigt.</p>
 <p>Sie können auch mehrere Objekte auswählen und gemeinsam löschen. Die Objekte werden in der Reihenfolge gelöscht, die aufgrund der Fremdschlüssel erforderlich ist.</p></section>
-<section id="routines"><h2>Views und Routinen</h2>
-<p>Views und Routinen schreiben Sie als SQL in einer Konsole. Klicken Sie im Explorer mit der rechten Maustaste darauf, um die folgenden Befehle zu verwenden:</p>
-<ul><li><b>Neue View in Konsole</b> fügt eine Anweisung zum Erstellen einer View in eine Konsole ein.</li><li><b>In Konsole aufrufen</b> fügt eine Anweisung zum Aufrufen der Routine in eine Konsole ein. Die Argumente geben Sie beim Ausführen ein.</li></ul>
-<p>Um eine vorhandene View oder Routine zu ändern, öffnen Sie mit <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> die DDL und wählen Sie <b>DDL in Konsole</b> aus. Bearbeiten Sie das SQL in der Konsole und führen Sie es aus.</p></section>
+<section id="routines"><h2>Views, Routinen und Trigger</h2>
+<p>Views, Routinen, Trigger und andere Objekte werden als SQL geschrieben.</p>
+<ul><li>Um ein Objekt zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie unter <b>Neu in Konsole</b> den Objekttyp aus. Um einen Trigger zu erstellen, klicken Sie mit der rechten Maustaste auf die Tabelle und wählen Sie <b>Neuer Trigger in Konsole</b> aus.</li><li>Um ein Objekt zu ändern, wählen Sie es aus und öffnen Sie mit <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> die DDL. Bearbeiten Sie das SQL und klicken Sie auf <b>Übernehmen</b>.</li><li>Um eine Routine aufzurufen, klicken Sie mit der rechten Maustaste darauf und wählen Sie <b>In Konsole aufrufen</b> aus. Die Argumente geben Sie beim Ausführen ein.</li></ul>
+<p class="note">Die Definitionen von Redshift-Objekten können nicht bearbeitet werden.</p></section>
 <section id="locks"><h2>Änderungen an großen Tabellen</h2>
 <p>Wenn Sie die Struktur einer großen Tabelle ändern, können andere Benutzer die Tabelle möglicherweise erst wieder verwenden, wenn die Änderung abgeschlossen ist. Vor dem Ausführen einer solchen Änderung wird eine <a href="safe-changes.html#risky">Warnung</a> angezeigt.</p></section>
 <footer><a href="test-data.html" rel="prev">Testdaten</a><a href="compare.html" rel="next">Vergleichen</a></footer>

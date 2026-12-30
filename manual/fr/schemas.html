@@ -42,7 +42,7 @@
 <h2>Prise en main</h2><ul><li><a href="start.html">Premiers pas</a></li><li><a href="data-sources.html">Sources de données</a></li><li><a href="explorer.html">Explorateur de bases de données</a></li></ul>
 <h2>SQL</h2><ul><li><a href="console.html">Console de requêtes</a></li><li><a href="editor.html">Éditeur SQL</a></li><li><a href="plans.html">Plans d’exécution</a></li><li><a href="safe-changes.html">Confirmer et annuler des modifications</a></li><li><a href="debugger.html">Débogueur</a></li></ul>
 <h2>Données</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Modifier des données</a></li><li><a href="charts.html">Graphiques, cartes et résumé de colonne</a></li><li><a href="import-export.html">Import et export</a></li><li><a href="test-data.html">Données de test</a></li></ul>
-<h2>Structure</h2><ul><li><a href="schemas.html" aria-current=page>Tables et schémas</a><ul><li><a href="#modify">Modifier une table</a></li><li><a href="#drop">Renommer, vider et supprimer des objets</a></li><li><a href="#routines">Vues et routines</a></li><li><a href="#locks">Modifier de grandes tables</a></li></ul></li><li><a href="compare.html">Comparaison</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html" aria-current=page>Tables et schémas</a><ul><li><a href="#modify">Modifier une table</a></li><li><a href="#drop">Renommer, vider et supprimer des objets</a></li><li><a href="#routines">Vues, routines et déclencheurs</a></li><li><a href="#locks">Modifier de grandes tables</a></li></ul></li><li><a href="compare.html">Comparaison</a></li><li><a href="diagrams.html">Diagrammes</a></li><li><a href="permissions.html">Utilisateurs et droits</a></li></ul>
 <h2>Serveurs</h2><ul><li><a href="status.html">État du serveur</a></li><li><a href="check.html">Vérification de la base de données</a></li></ul>
 <h2>Autres bases de données</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
 <h2>L’application</h2><ul><li><a href="window.html">Fenêtres, onglets et panneaux</a></li><li><a href="search.html">Recherche</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
@@ -55,17 +55,17 @@
 <section><h1>Tables et schémas</h1>
 </section>
 <section id="modify"><h2>Modifier une table</h2><aside><p>Clic droit sur une table <i>›</i> Modifier la table</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>Vous pouvez modifier la structure d’une table sans écrire de SQL. Effectuez vos modifications dans les onglets des colonnes, des index et des clés étrangères. Le SQL qui sera exécuté s’affiche en bas.</p>
-<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="Une nouvelle colonne et l’instruction qui l’ajoute" loading="lazy"></picture>
+<p>Vous pouvez modifier la structure d’une table sans écrire de SQL. Effectuez vos modifications dans les onglets des colonnes, des index, des clés étrangères et des contraintes CHECK. Le SQL qui sera exécuté s’affiche en bas, où vous pouvez aussi le modifier.</p>
+<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="648" alt="Une nouvelle colonne et l’instruction qui l’ajoute" loading="lazy"></picture>
 <p>Pour créer une table, faites un clic droit sur un schéma et sélectionnez <b>Nouvelle table</b>.</p>
 <p>SQLite ne permet pas de modifier directement certains éléments d’une table existante. Dans ce cas, ripgrip crée une nouvelle table avec les modifications, y copie les données et remplace l’ancienne table.</p></section>
 <section id="drop"><h2>Renommer, vider et supprimer des objets</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>Lorsque vous renommez, videz ou supprimez un objet, une boîte de dialogue de confirmation affiche d’abord le SQL.</p>
 <p>Vous pouvez aussi sélectionner plusieurs objets pour les supprimer ensemble. Ils sont supprimés dans l’ordre imposé par les clés étrangères.</p></section>
-<section id="routines"><h2>Vues et routines</h2>
-<p>Les vues et les routines s’écrivent en SQL dans une console. Faites un clic droit dessus dans l’explorateur pour utiliser les commandes suivantes :</p>
-<ul><li><b>Nouvelle vue dans la console</b> insère dans une console une instruction qui crée une vue.</li><li><b>Appeler dans la console</b> insère dans une console une instruction qui appelle la routine. Vous saisissez les arguments au moment de l’exécution.</li></ul>
-<p>Pour modifier une vue ou une routine existante, appuyez sur <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> pour ouvrir son DDL, puis sélectionnez <b>DDL vers la console</b>. Modifiez le SQL dans la console et exécutez-le.</p></section>
+<section id="routines"><h2>Vues, routines et déclencheurs</h2>
+<p>Les vues, les routines, les déclencheurs et d’autres objets s’écrivent en SQL.</p>
+<ul><li>Pour créer un objet, faites un clic droit sur un schéma et sélectionnez le type d’objet dans <b>Nouveau dans la console</b>. Pour créer un déclencheur, faites un clic droit sur la table et sélectionnez <b>Nouveau déclencheur dans la console</b>.</li><li>Pour modifier un objet, sélectionnez-le et appuyez sur <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> pour ouvrir son DDL. Modifiez le SQL, puis cliquez sur <b>Envoyer</b>.</li><li>Pour appeler une routine, faites un clic droit dessus et sélectionnez <b>Appeler dans la console</b>. Vous saisissez les arguments au moment de l’exécution.</li></ul>
+<p class="note">Les définitions des objets Redshift ne peuvent pas être modifiées.</p></section>
 <section id="locks"><h2>Modifier de grandes tables</h2>
 <p>Lorsque vous modifiez la structure d’une grande table, il est possible que les autres utilisateurs ne puissent pas l’utiliser avant la fin de l’opération. Un <a href="safe-changes.html#risky">avertissement</a> s’affiche avant l’exécution d’une telle modification.</p></section>
 <footer><a href="test-data.html" rel="prev">Données de test</a><a href="compare.html" rel="next">Comparaison</a></footer>

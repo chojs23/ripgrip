@@ -56,7 +56,8 @@
 </section>
 <section id="export"><h2>Zeilen exportieren</h2><aside><p>Pfeilsymbol über einer Tabelle oder einem Ergebnis</p></aside>
 <p>Sie können eine Tabelle oder ein Abfrageergebnis als Datei speichern. Wählen Sie dazu ein Format und eine Datei aus. Es werden alle Zeilen exportiert, auch solche, die noch nicht geladen wurden.</p>
-<p>Unterstützt werden die Formate CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML und XML.</p></section>
+<p>Unterstützt werden die Formate CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML und XML. SQL UPDATE ist für Zeilen einer einzelnen Tabelle verfügbar, die den Primärschlüssel enthalten.</p>
+<p>Um mehrere Tabellen zu exportieren, wählen Sie sie im Explorer aus, klicken Sie mit der rechten Maustaste darauf und wählen Sie <b>Daten exportieren…</b> aus. Jede Tabelle wird als eigene Datei in dem Ordner gespeichert, den Sie auswählen.</p></section>
 <section id="copy"><h2>Zeilen kopieren</h2>
 <p>Wählen Sie Zellen aus und drücken Sie <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>, um sie in einem Format zu kopieren, das Sie in eine Tabellenkalkulation einfügen können. Für ein anderes Format klicken Sie mit der rechten Maustaste und wählen Sie <b>Zeilen kopieren als</b> aus.</p>
 <p>Mit <b>Für IN kopieren</b> werden die Werte als Liste kopiert, die Sie in einer <code>IN</code>-Bedingung verwenden können.</p>
@@ -74,8 +75,8 @@
 <p>Zusammen mit den Daten werden die Spalten, der Primärschlüssel und die Indizes kopiert. Fremdschlüssel, Check-Constraints und Trigger werden nicht kopiert.</p>
 <p>Um ein Abfrageergebnis in eine andere Datenbank zu kopieren, wählen Sie im Exportmenü des Ergebnisses <b>Tabelle einer Datenquelle…</b> aus.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Rechtsklick auf ein Schema oder eine Tabelle <i>›</i> Dump in SQL-Datei</p></aside>
-<p>Sie können die Struktur und die Daten einer Datenbank in einer <code>.sql</code>-Datei speichern. Es ist auch möglich, nur die Struktur oder nur die Daten zu speichern. Wenn <code>pg_dump</code> oder <code>mysqldump</code> installiert ist, können Sie den Dump damit erstellen.</p>
-<p>Um einen Dump wiederherzustellen, wählen Sie <b>Backup wiederherstellen…</b> aus. Für andere SQL-Skripte verwenden Sie <b>SQL-Datei ausführen</b>.</p></section>
+<p>Sie können die Struktur und die Daten einer Datenbank in einer <code>.sql</code>-Datei speichern. Es ist auch möglich, nur die Struktur, nur die Daten oder nur ausgewählte Tabellen zu speichern. Wenn <code>pg_dump</code> oder <code>mysqldump</code> installiert ist, können Sie den Dump damit erstellen.</p>
+<p>Um einen Dump wiederherzustellen, wählen Sie <b>Backup wiederherstellen…</b> aus. Für andere SQL-Skripte verwenden Sie <b>SQL-Datei ausführen</b>. Mehrere Dateien werden in der Reihenfolge ihrer Namen ausgeführt.</p></section>
 <section id="related"><h2>Mit verknüpften Zeilen exportieren</h2><aside><p>Rechtsklick auf eine Zeile <i>›</i> Mit verknüpften Zeilen exportieren</p></aside>
 <p>Beim Exportieren ausgewählter Zeilen können Sie auch die Zeilen anderer Tabellen einbeziehen, die über Fremdschlüssel mit ihnen verknüpft sind. Wenn Sie zum Beispiel eine Bestellung auswählen, werden auch der Kunde, die Bestellpositionen und die Produkte exportiert.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Eine Bestellung mit Zeilen aus drei weiteren Tabellen" loading="lazy"></picture>

@@ -10,6 +10,7 @@
 | [ダイアログでのテーブルの変更](schemas) | ○ | ○ | 一部 | ○ | ○ | ○ |
 | [ER図](diagrams) | ○ | ○ | ○ | ○ | ○ | ○ |
 | [構造の比較](compare#structure) | ○ | ○ | | ○ | ○ | ○ |
+| [SQLファイルのデータソース](data-sources#sql-files) | ○ | ○ | 一部 | ○ | ○ | ○ |
 | [ダンプ](import-export#dumps) | ○ | ○ | | ○ | ○ | ○ |
 | [テストデータ](test-data) | ○ | ○ | | ○ | ○ | ○ |
 | [テーブル内の値の検索](search#in-data) | ○ | ○ | ○ | ○ | ○ | ○ |
@@ -28,9 +29,12 @@ Redshiftには、Redshiftのドキュメントに基づいて対応していま�
 
 ユーザー名とパスワードでログインできます。サーバーが対応している場合は、証明書も使用できます。SSH経由の接続は、すべてのデータベースで使用できます。
 
-次の認証方式には対応していません。
+SQL Serverでは、データソースの「オプション」ページにある**ログイン方法**で、次の方式も選択できます。
 
-- Windows認証
-- Kerberos
-- Microsoft Entra
-- RDSとRedshiftのIAM認証
+- **Azure CLI**: `az`にログインしているMicrosoft Entraアカウント
+- **サービスプリンシパル**: Microsoft EntraのアプリのクライアントIDとクライアントシークレット
+- **Windowsアカウント**: 現在のユーザーのアカウント（Windowsのみ）
+
+Microsoft EntraとWindowsアカウントでのログインは、Azure SQLおよび実際のWindowsドメインではまだテストしていません。
+
+macOSとLinuxのKerberos、RDSとRedshiftのIAM認証には対応していません。

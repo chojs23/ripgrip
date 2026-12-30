@@ -14,6 +14,8 @@ SQL을 입력하면 자동 완성 목록이 표시됩니다. 화살표 키나 {=
 - `INSERT INTO customers`를 입력한 뒤: 한 행의 값 전체
 - `USE`를 입력한 뒤: 데이터베이스 이름
 
+자동 완성은 **설정** > **SQL 편집기**에서 변경할 수 있습니다. 예를 들어 테이블 이름에 별칭을 추가하거나, 현재 스키마의 이름만 표시할 수 있습니다.
+
 ## SQL 템플릿
 menu: 코드 > SQL 템플릿
 
@@ -58,9 +60,11 @@ key: editor.describe editor.definition
 이름에 마우스를 올리면 테이블의 컬럼, 컬럼의 타입, 함수의 인수가 표시됩니다. 커서가 있는 이름에는 다음 단축키를 사용할 수 있습니다.
 
 - {editor.describe}: 정보 보기
+- {editor.arguments}: 함수의 인수 보기
 - {editor.definition}: 정의로 이동
 - {editor.data}: 테이블 데이터 열기
 - {editor.next-usage}: 같은 이름이 사용된 다음 위치로 이동
+- {editor.usages}: 모든 콘솔과 파일에서 이름 찾기
 - {editor.rename}: 이름 바꾸기
 
 이름 바꾸기는 SQL 문에 있는 별칭, 컬럼, 테이블 이름을 한 번에 변경합니다. 데이터베이스의 실제 이름은 변경되지 않습니다.
@@ -100,6 +104,21 @@ WHERE status = 'paid' AND total > 100
 | {editor.extend} {editor.shrink} | 선택 범위 확장과 축소 |
 | {editor.surround} | 선택한 텍스트를 `coalesce( )`, `CASE` 등으로 감싸기 |
 | {paste-earlier} | 이전에 복사한 내용 붙여넣기 |
+
+## Vim 모드
+
+편집기에서 Vim 키를 사용하려면 **설정** > **SQL 편집기**에서 **Vim 모드**를 체크합니다. 현재 모드는 상태 표시줄에 표시됩니다.
+
+| | |
+| --- | --- |
+| `is` `as` | 커서 위치의 SQL 문. 예: `dis`, `yas` |
+| `gc` | 주석 처리 또는 해제. 한 줄은 `gcc` |
+| `gd` | 정의로 이동 |
+| `/` `?` | 아래쪽 또는 위쪽으로 검색 |
+| `:s` `:%s` | 현재 줄 또는 전체 텍스트에서 바꾸기 |
+| `:w` `:q` `:wq` | 탭 저장, 닫기, 저장 후 닫기 |
+
+Windows와 Linux의 일반 모드와 비주얼 모드에서는 `Ctrl+B`, `Ctrl+D`, `Ctrl+F`, `Ctrl+R`, `Ctrl+U`, `Ctrl+V`가 Vim 키로 동작합니다.
 
 ## 긴 스크립트
 

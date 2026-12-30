@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>クエリコンソール – ripgripマニュアル</title>
-<meta name="description" content="コンソールは、SQLを作成して実行するためのエディターです。各コンソールは1つのデータソースに属し、入力した内容は自動的に保存されます。">
+<meta name="description" content="コンソールは、SQLを作成して実行するためのエディターです。各コンソールは1つのデータソースに属し、入力した内容は自動的に保存されます。コンソールの名前を変更するには、エクスプローラーでコンソールを右クリックし、名前を変更…を選択します。">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="es" href="../es/console.html">
@@ -53,7 +53,7 @@
 </nav>
 <main id="main-text">
 <section><h1>クエリコンソール</h1>
-<p>コンソールは、SQLを作成して実行するためのエディターです。各コンソールは1つのデータソースに属し、入力した内容は自動的に保存されます。</p>
+<p>コンソールは、SQLを作成して実行するためのエディターです。各コンソールは1つのデータソースに属し、入力した内容は自動的に保存されます。コンソールの名前を変更するには、エクスプローラーでコンソールを右クリックし、<b>名前を変更…</b>を選択します。</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="3つのSQL文を実行した後のコンソール (1つはエラー)" loading="lazy"></picture></section>
 <section id="run"><h2>SQL文の実行</h2><aside><p>実行 <i>›</i> 実行または反映</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押すと、カーソル位置のSQL文が実行されます。テキストを選択している場合は、選択した部分だけが実行されます。実行されるSQL文は、緑の枠で示されます。</p>
@@ -77,7 +77,8 @@
 <p>このオプションをオンにすると、各結果が最大10行まで、SQL文のすぐ下に表示されます。結果をパネルに表示するには、結果の隅にあるボタンをクリックします。</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="2つのクエリと、それぞれの下に表示された結果" loading="lazy"></picture></section>
 <section id="transactions"><h2>トランザクション</h2>
-<p>デフォルトでは<b>コミット: 自動</b>が選択されており、SQL文を実行するたびにコミットされます。複数のSQL文を1つのトランザクションで実行するには、<b>コミット: 手動</b>を選択します。この場合は、チェックマークのボタンでコミットし、その横の矢印のボタンでロールバックします。</p>
+<p>デフォルトでは<b>コミット: 自動</b>が選択されており、SQL文を実行するたびにコミットされます。複数のSQL文を1つのトランザクションで実行するには、<b>コミット: 手動</b>を選択します。この場合は、チェックマークのボタンでコミットし、その横の矢印のボタンでロールバックします。分離レベルも同じリストで選択します。</p>
+<p>PostgreSQLでSQL文が失敗した場合は、そのSQL文だけがロールバックされ、トランザクションを続行できます。</p>
 <p>トランザクションを長時間開いたままにすると、通知が表示されます。トランザクションが開いているコンソールを閉じると、そのトランザクションはロールバックされます。</p></section>
 <section id="session-and-schema"><h2>セッションとスキーマ</h2>
 <p>デフォルトのスキーマは、右上のリストで選択します。<code>USE</code>または<code>SET search_path</code>を実行した場合も、デフォルトのスキーマが変更されます。</p>
@@ -87,7 +88,7 @@
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="2つのパラメーターと、値を入力したクエリ" loading="lazy"></picture>
 <p>引用符は自動的に追加されます。<code>now()</code>などのSQL式を入力するには、<b>SQL</b>にチェックを付けます。<code>${name}</code>など、別の形式のパラメーターを使用するには、設定でその形式の例を追加します。</p></section>
 <section id="history"><h2>クエリ履歴</h2><aside><p>実行 <i>›</i> クエリ履歴</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>データソースで実行したクエリを、新しい順に確認できます。クエリを選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押すと、コンソールに挿入されます。</p>
+<p>データソースで実行したクエリを、新しい順に確認できます。クエリを選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押すと、コンソールに挿入されます。<kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd>キーを押すと、履歴から削除されます。</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="過去のクエリと、選択したクエリのプレビュー" loading="lazy"></picture></section>
 <section id="output"><h2>出力</h2>
 <p><b>出力</b>タブには、実行したSQL文が、所要時間、行数、サーバーからのメッセージとともに表示されます。ripgripが内部で実行したクエリを確認するには、<b>実行</b>メニューの<b>SQLログ</b>を選択します。</p></section>

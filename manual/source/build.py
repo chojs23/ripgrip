@@ -34,7 +34,7 @@ APP_WORDS = {
     language: json.loads((APP / f"assets/languages/{language}.json").read_text()) for language in LANGUAGES if language != "en"
 }
 LABELS = {
-    "en": [*APP_WORDS["ko"]["texts"], *re.findall(r'=> "([A-Z][^"]+)"', (APP.parent / "ripgrip-db/src/checkup.rs").read_text())],
+    "en": [*APP_WORDS["ko"]["texts"], *APP_WORDS["ko"]["messages"], *re.findall(r'=> "([A-Z][^"]+)"', (APP.parent / "ripgrip-db/src/checkup.rs").read_text())],
     **{language: [*words["texts"].values(), *words["messages"].values()] for language, words in APP_WORDS.items()},
 }
 LABELS = {language: SAME | {text.removesuffix("…") for text in texts} for language, texts in LABELS.items()}

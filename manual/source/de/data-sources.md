@@ -12,7 +12,11 @@ key: sources
 2. Geben Sie die Verbindungsdaten ein. Wenn Sie eine Verbindungs-URL in das Feld **URL** einfügen, werden die übrigen Felder automatisch ausgefüllt. Auch JDBC-URLs und `mongodb+srv`-URLs werden unterstützt.
 3. Klicken Sie auf **Verbindung testen**, um die Verbindung zu prüfen, und anschließend auf **OK**.
 
+Um eine Verbindung über einen Unix-Socket herzustellen, geben Sie dessen Pfad unter **Host** ein, zum Beispiel `/tmp` für PostgreSQL oder `/tmp/mysql.sock` für MySQL.
+
 Passwörter werden im Passwortspeicher des Betriebssystems abgelegt: unter macOS im Schlüsselbund, unter Windows in der Anmeldeinformationsverwaltung und unter Linux in GNOME Keyring oder KWallet. Wenn Sie **Passwörter im Schlüsselbund des Systems speichern** deaktivieren, müssen Sie das Passwort nach jedem Start von ripgrip neu eingeben.
+
+Ist für eine Datenquelle mit PostgreSQL, CockroachDB oder Redshift kein Passwort gespeichert, wird das Passwort aus `~/.pgpass` verwendet.
 
 Sie können jeder Datenquelle eine Farbe zuweisen. Alle Elemente, die zu der Datenquelle gehören, werden mit dieser Farbe gekennzeichnet.
 
@@ -22,7 +26,7 @@ Wenn die Datenbank nur über einen anderen Server erreichbar ist, geben Sie dies
 
 ![Die Seite „SSH/TLS“](source-ssh)
 
-Eine Verbindung ist nur zu SSH-Servern möglich, deren Hostschlüssel bekannt ist. Ist der Hostschlüssel noch nicht bekannt, stellen Sie zuerst einmal in einem Terminal mit `ssh` eine Verbindung zu dem Server her.
+Wenn Sie zum ersten Mal eine Verbindung zu einem SSH-Server herstellen, wird der Fingerabdruck seines Schlüssels angezeigt. Prüfen Sie den Fingerabdruck und klicken Sie auf **Verbinden**. Der Schlüssel wird dann in `~/.ssh/known_hosts` gespeichert.
 
 Unter **TLS** legen Sie fest, wie die Verbindung verschlüsselt wird und ob das Zertifikat des Servers geprüft wird. Bei Bedarf können Sie ein CA-Zertifikat, ein Clientzertifikat und einen Clientschlüssel angeben. Clientschlüssel mit Passphrase werden nicht unterstützt.
 
@@ -37,6 +41,7 @@ Auf der Seite „Optionen“ können Sie für jede Datenquelle die folgenden Ein
 | **Schreibgeschützt** | Blockiert alle Anweisungen, die Daten oder die Struktur ändern |
 | **Vor Änderungen fragen** | Zeigt Anweisungen, die etwas ändern, zuerst an und führt sie erst nach Ihrer Bestätigung aus |
 | **Transaktionen** | Legt fest, ob jede Anweisung automatisch committet wird oder ob Sie selbst committen |
+| **Isolationsstufe** | Die Isolationsstufe für neue Sitzungen |
 | **Zeitlimit für Verbindung** | Wartezeit bei einem Server, der nicht antwortet |
 | **Zeitlimit** | Abfragen, die länger dauern, werden gestoppt. Das Zeitlimit gilt nicht für Exporte und Importe |
 | **Verbindung halten** | Sendet in regelmäßigen Abständen eine Abfrage, damit Firewalls die Verbindung nicht trennen |
@@ -68,6 +73,23 @@ Geben Sie vor dem Tabellennamen den Namen der Datenquelle an. Ist bei einer MySQ
 
 : Bedingungen, die sich auf eine einzelne Tabelle beziehen, werden vom Server dieser Tabelle ausgewertet. Aus jeder Tabelle werden bis zu 2.000.000 Zeilen gelesen. Dezimalzahlen werden in Gleitkommazahlen umgewandelt.
 
+## SQL-Dateien als Datenquelle
+where: + > DDL-Datenquelle
+for: SQL-Datenbanken
+
+Sie können die Tabellen, die durch SQL-Dateien erstellt werden, ohne Datenbank anzeigen, zum Beispiel die Migrationsdateien eines Projekts.
+
+1. Klicken Sie auf **+**, wählen Sie **DDL-Datenquelle** aus und wählen Sie den Datenbanktyp aus, für den die Dateien geschrieben sind.
+2. Klicken Sie auf **Ordner hinzufügen…** oder **Dateien hinzufügen…** und wählen Sie die SQL-Dateien aus.
+
+![Eine Tabelle aus Migrationsdateien und die Anweisung, mit der sie erstellt wird](ddl-data-source)
+
+Doppelklicken Sie auf eine Tabelle, um die Datei an der Anweisung zu öffnen, mit der die Tabelle erstellt wird. Wenn eine Datei geändert wird, wird auch der Explorer aktualisiert.
+
+Um ein Schema einer Datenbank in SQL-Dateien zu speichern, klicken Sie mit der rechten Maustaste auf das Schema und wählen Sie **Dump in DDL-Datenquelle…** aus. Später können Sie das Schema mit den Dateien [vergleichen](compare#structure) und die Dateien aktualisieren.
+
+: Die Dateien werden in der Reihenfolge ihrer Namen gelesen, zum Beispiel `V2` vor `V10`. Dateien über 20 MB werden übersprungen.
+
 ## Datenbanken in AWS
 where: + > In AWS-Konto suchen
 
@@ -77,6 +99,12 @@ Sie können Ihr AWS-Konto nach Datenbanken von RDS, Aurora, ElastiCache und Dyna
 2. Wählen Sie in der Liste die Datenbanken aus, die Sie hinzufügen möchten.
 
 Passwörter und SSH-Server müssen Sie selbst eingeben.
+
+## Verbindung trennen
+where: Rechtsklick auf eine Datenquelle > Trennen
+key: explorer.disconnect
+
+Verbundene Datenquellen sind im Explorer mit einem grünen Punkt gekennzeichnet. Sie können alle Verbindungen einer Datenquelle trennen. Offene Transaktionen werden zurückgerollt.
 
 ## Ordner und Reihenfolge
 

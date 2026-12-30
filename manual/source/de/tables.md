@@ -21,7 +21,7 @@ Auch Abfrageergebnisse haben ein Filterfeld. Dieser Filter wird nur auf die bere
 
 ## Seiten
 
-Mit den Pfeilen oben links wechseln Sie zu einer anderen Seite. Wenn Sie wissen möchten, wie viele Zeilen die Tabelle insgesamt enthält, klicken Sie auf die Anzahl der Zeilen. Die Anzahl der Zeilen pro Seite können Sie unter **Einstellungen** > **Daten** ändern.
+Mit den Pfeilen oben links wechseln Sie zu einer anderen Seite. Klicken Sie auf die Anzahl der Zeilen, um alle Zeilen der Tabelle zu zählen, zur letzten Seite zu wechseln oder die Anzahl der Zeilen pro Seite zu ändern. Für alle Tabellen ändern Sie die Anzahl unter **Einstellungen** > **Daten**.
 
 ## Fremdschlüsseln folgen
 key: data.follow data.peek
@@ -36,6 +36,13 @@ Das funktioniert auch in umgekehrter Richtung. So können Sie zum Beispiel von d
 ![Der Kunde einer Bestellung, unter der Zelle](table-peek)
 
 Wenn die Datenbank keine Fremdschlüssel enthält, können Sie virtuelle Fremdschlüssel hinzufügen. Klicken Sie dazu im Explorer mit der rechten Maustaste auf die Tabelle und wählen Sie **Virtueller Fremdschlüssel…** aus. Virtuelle Fremdschlüssel werden nur in ripgrip gespeichert. Sie werden auch bei der Vervollständigung und in ER-Diagrammen berücksichtigt.
+
+## Virtuelle Spalten und Views
+where: Rechtsklick auf eine Tabelle > Virtuelle Spalte
+
+Sie können eine Spalte hinzufügen, deren Werte mit einem SQL-Ausdruck berechnet werden, zum Beispiel `price * amount`.
+
+Um eine Abfrage als View zu speichern, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie **Virtuelle View…** aus. Virtuelle Spalten und Views werden nur in ripgrip gespeichert.
 
 ## Wert-Panel und Datensatz
 

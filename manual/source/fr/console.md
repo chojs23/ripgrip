@@ -1,6 +1,6 @@
 # Console de requêtes
 
-Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement.
+Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement. Pour renommer une console, faites un clic droit dessus dans l’explorateur et sélectionnez **Renommer…**.
 
 ![Une console après l’exécution de trois instructions, dont une en erreur](console-ran)
 
@@ -54,7 +54,9 @@ Si vous activez cette option, jusqu’à 10 lignes de chaque résultat s’affic
 
 ## Transactions
 
-Par défaut, l’option **Tx : auto** est sélectionnée et chaque instruction est validée après son exécution. Pour exécuter plusieurs instructions dans une même transaction, sélectionnez **Tx : manuel**. Vous pouvez alors valider la transaction avec le bouton en forme de coche et l’annuler avec le bouton en forme de flèche situé à côté.
+Par défaut, l’option **Tx : auto** est sélectionnée et chaque instruction est validée après son exécution. Pour exécuter plusieurs instructions dans une même transaction, sélectionnez **Tx : manuel**. Vous pouvez alors valider la transaction avec le bouton en forme de coche et l’annuler avec le bouton en forme de flèche situé à côté. Le niveau d’isolation se sélectionne dans la même liste.
+
+Dans PostgreSQL, si une instruction échoue, seule cette instruction est annulée et vous pouvez poursuivre la transaction.
 
 Si une transaction reste ouverte longtemps, une notification s’affiche. Si vous fermez une console alors qu’une transaction est ouverte, celle-ci est annulée.
 
@@ -76,7 +78,7 @@ Les guillemets sont ajoutés automatiquement. Pour saisir une expression SQL tel
 menu: Exécuter > Historique des requêtes
 key: history
 
-L’historique répertorie les requêtes que vous avez exécutées sur une source de données, en commençant par la plus récente. Sélectionnez une requête et appuyez sur {=enter} pour l’insérer dans la console.
+L’historique répertorie les requêtes que vous avez exécutées sur une source de données, en commençant par la plus récente. Sélectionnez une requête et appuyez sur {=enter} pour l’insérer dans la console ou sur {=shift-delete} pour la supprimer de l’historique.
 
 ![Les requêtes précédentes et un aperçu de la requête sélectionnée](console-history)
 

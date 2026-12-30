@@ -16,6 +16,12 @@ Vous pouvez modifier les champs d’un hash, les membres d’un set et les entr�
 
 : Les chaînes de plus de 1 MiB ne peuvent pas être modifiées. Les entrées d’un stream peuvent être ajoutées et supprimées, mais pas modifiées.
 
+## Redis Cluster
+
+Pour vous connecter à un Redis Cluster, saisissez l’adresse de l’un de ses serveurs. Les autres serveurs sont détectés automatiquement.
+
+: Les commandes portant sur plusieurs clés, comme `DEL` et `MSET`, sont divisées si les clés se trouvent sur des serveurs différents. Elles ne sont alors pas atomiques.
+
 ## Streams et canaux
 
 Lorsque vous ouvrez un stream, ses groupes de consommateurs s’affichent également. Vous pouvez créer des groupes de consommateurs et modifier leur position. Les entrées en attente peuvent être acquittées ou transférées à un autre consommateur.

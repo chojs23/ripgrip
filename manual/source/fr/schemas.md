@@ -4,7 +4,7 @@
 where: Clic droit sur une table > Modifier la table
 key: explorer.modify
 
-Vous pouvez modifier la structure d’une table sans écrire de SQL. Effectuez vos modifications dans les onglets des colonnes, des index et des clés étrangères. Le SQL qui sera exécuté s’affiche en bas.
+Vous pouvez modifier la structure d’une table sans écrire de SQL. Effectuez vos modifications dans les onglets des colonnes, des index, des clés étrangères et des contraintes CHECK. Le SQL qui sera exécuté s’affiche en bas, où vous pouvez aussi le modifier.
 
 ![Une nouvelle colonne et l’instruction qui l’ajoute](modify-table)
 
@@ -19,14 +19,15 @@ Lorsque vous renommez, videz ou supprimez un objet, une boîte de dialogue de co
 
 Vous pouvez aussi sélectionner plusieurs objets pour les supprimer ensemble. Ils sont supprimés dans l’ordre imposé par les clés étrangères.
 
-## Vues et routines
+## Vues, routines et déclencheurs
 
-Les vues et les routines s’écrivent en SQL dans une console. Faites un clic droit dessus dans l’explorateur pour utiliser les commandes suivantes :
+Les vues, les routines, les déclencheurs et d’autres objets s’écrivent en SQL.
 
-- **Nouvelle vue dans la console** insère dans une console une instruction qui crée une vue.
-- **Appeler dans la console** insère dans une console une instruction qui appelle la routine. Vous saisissez les arguments au moment de l’exécution.
+- Pour créer un objet, faites un clic droit sur un schéma et sélectionnez le type d’objet dans **Nouveau dans la console**. Pour créer un déclencheur, faites un clic droit sur la table et sélectionnez **Nouveau déclencheur dans la console**.
+- Pour modifier un objet, sélectionnez-le et appuyez sur {explorer.ddl} pour ouvrir son DDL. Modifiez le SQL, puis cliquez sur **Envoyer**.
+- Pour appeler une routine, faites un clic droit dessus et sélectionnez **Appeler dans la console**. Vous saisissez les arguments au moment de l’exécution.
 
-Pour modifier une vue ou une routine existante, appuyez sur {explorer.ddl} pour ouvrir son DDL, puis sélectionnez **DDL vers la console**. Modifiez le SQL dans la console et exécutez-le.
+: Les définitions des objets Redshift ne peuvent pas être modifiées.
 
 ## Modifier de grandes tables
 

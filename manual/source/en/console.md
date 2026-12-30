@@ -1,6 +1,6 @@
 # Query console
 
-A console is an editor in which you write and run SQL. Each console belongs to a data source, and its text is saved automatically.
+A console is an editor in which you write and run SQL. Each console belongs to a data source, and its text is saved automatically. To rename a console, right-click it in the explorer and select **Rename…**.
 
 ![A console after three statements, one of them with an error](console-ran)
 
@@ -54,7 +54,9 @@ If you turn on this option, up to 10 rows of each result are displayed directly 
 
 ## Transactions
 
-By default, **Tx: Auto** is selected and each statement is committed after it runs. To run several statements in one transaction, select **Tx: Manual**. You can then commit with the check mark button and roll back with the arrow button beside it.
+By default, **Tx: Auto** is selected and each statement is committed after it runs. To run several statements in one transaction, select **Tx: Manual**. You can then commit with the check mark button and roll back with the arrow button beside it. The isolation level is selected in the same list.
+
+In PostgreSQL, if a statement fails, only that statement is rolled back and you can continue the transaction.
 
 If a transaction stays open for a long time, a notification is displayed. If you close a console with an open transaction, the transaction is rolled back.
 
@@ -76,7 +78,7 @@ Quotes are added automatically. To enter an SQL expression such as `now()`, sele
 menu: Run > Query History
 key: history
 
-You can view the queries that you have run on a data source, starting with the latest. Select a query and press {=enter} to insert it into the console.
+You can view the queries that you have run on a data source, starting with the latest. Select a query and press {=enter} to insert it into the console, or {=shift-delete} to delete it from the history.
 
 ![Earlier queries, and a preview of the selected one](console-history)
 

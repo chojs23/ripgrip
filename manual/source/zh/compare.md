@@ -11,6 +11,10 @@ where: 右键单击 Schema > 对比结构
 
 ![更改 staging，使其与 shop 一致](compare-structure)
 
+要对比两个表，请在资源管理器中选择这两个表，右键单击，然后选择**对比结构…**。
+
+如果要更改的 Schema 由 [SQL 文件](data-sources#sql-files)组成，请单击**更新文件…**，将差异写入文件。
+
 : 两个 Schema 必须属于同一类型的数据库。列的顺序不参与对比。
 
 ## 对比数据

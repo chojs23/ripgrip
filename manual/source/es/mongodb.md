@@ -22,6 +22,12 @@ No se admiten variables ni bucles de JavaScript.
 
 ![Una agregación y su resultado](mongodb-console)
 
+## Conjuntos de réplicas e inicio de sesión
+
+Para conectarse a un conjunto de réplicas, introduzca sus servidores en **Host**, separados por comas. Los datos se leen del servidor primario. Para leer de otro servidor, selecciónelo en **Leer de**.
+
+En lugar de una contraseña, puede seleccionar un certificado de cliente o LDAP en **Inicio de sesión**.
+
 ## Importar y exportar
 
 Los archivos JSON usan el mismo formato que `mongoexport`, por lo que se conservan los tipos de las fechas y de los ID.

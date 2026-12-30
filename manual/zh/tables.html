@@ -41,7 +41,7 @@
 <div id="nav-pages">
 <h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
 <h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
-<h2>数据</h2><ul><li><a href="tables.html" aria-current=page>表</a><ul><li><a href="#filter">筛选和排序</a></li><li><a href="#pages">分页</a></li><li><a href="#follow">查看外键关联的行</a></li><li><a href="#panels">值面板和单行详情</a></li><li><a href="#columns">列</a></li><li><a href="#colors">行颜色</a></li><li><a href="#totals">合计</a></li><li><a href="#reload">重新加载</a></li></ul></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
+<h2>数据</h2><ul><li><a href="tables.html" aria-current=page>表</a><ul><li><a href="#filter">筛选和排序</a></li><li><a href="#pages">分页</a></li><li><a href="#follow">查看外键关联的行</a></li><li><a href="#virtual">虚拟列和虚拟视图</a></li><li><a href="#panels">值面板和单行详情</a></li><li><a href="#columns">列</a></li><li><a href="#colors">行颜色</a></li><li><a href="#totals">合计</a></li><li><a href="#reload">重新加载</a></li></ul></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
@@ -63,13 +63,16 @@
 <picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="列中的值和对应的行数" loading="lazy"></picture>
 <p>查询结果也有筛选框，但只筛选已加载的行。</p></section>
 <section id="pages"><h2>分页</h2>
-<p>要转到其他页，请单击左上角的箭头。要查看表的总行数，请单击行数。可以在<b>设置</b> &gt; <b>数据</b>中更改每页的行数。</p></section>
+<p>要转到其他页，请单击左上角的箭头。单击行数，可以统计表的总行数、转到最后一页或更改每页的行数。要更改所有表的每页行数，请转到<b>设置</b> &gt; <b>数据</b>。</p></section>
 <section id="follow"><h2>查看外键关联的行</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
 <p>可以查看外键所引用的行。</p>
 <ul><li>按 <kbd>F1</kbd> 可以在单元格下方显示被引用的行。</li><li>按 <kbd>F4</kbd> 可以在被引用的表中打开该行。</li></ul>
 <p>反方向也同样适用。例如，可以从某个客户所在的行查看该客户的订单。</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="单元格下方显示的订单客户" loading="lazy"></picture>
 <p>如果数据库中没有外键，可以添加虚拟外键。在资源管理器中右键单击表，然后选择<b>添加虚拟外键</b>。虚拟外键只保存在 ripgrip 中。代码补全和关系图也会使用虚拟外键。</p></section>
+<section id="virtual"><h2>虚拟列和虚拟视图</h2><aside><p>右键单击表 <i>›</i> 添加虚拟列</p></aside>
+<p>可以添加一个列，其值由 SQL 表达式计算得出，例如 <code>price * amount</code>。</p>
+<p>要将查询保存为视图，请右键单击 Schema，然后选择<b>添加虚拟视图…</b>。虚拟列和虚拟视图仅保存在 ripgrip 中。</p></section>
 <section id="panels"><h2>值面板和单行详情</h2>
 <p>单击右上角的按钮，可以打开以下面板：</p>
 <ul><li><b>显示值面板</b>：显示选中单元格的完整值。JSON 会格式化显示，图片会直接显示。</li><li><b>显示单行详情</b>：纵向列出选中行的各列。</li></ul>

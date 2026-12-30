@@ -1,6 +1,6 @@
 # Explorador de bases de datos
 
-El explorador muestra en forma de árbol las tablas, las columnas, las claves, los índices y las rutinas de los orígenes de datos.
+El explorador muestra en forma de árbol las tablas, las columnas, las claves, los índices, los disparadores, las rutinas y otros objetos de los orígenes de datos.
 
 ![Una tabla con sus columnas en el explorador](explorer)
 
@@ -13,7 +13,7 @@ Haga clic con el botón derecho en una tabla para ver los demás comandos dispon
 
 ![El menú contextual de una tabla](table-menu)
 
-Con **Nueva sentencia** puede crear una sentencia `SELECT`, `INSERT` o `UPDATE` que contiene todas las columnas. Si arrastra una tabla o una columna a una consola, se inserta su nombre.
+Con **Nueva sentencia** puede crear una sentencia `SELECT`, `INSERT` o `UPDATE` que contiene todas las columnas. Si arrastra una tabla o una columna a una consola, se inserta su nombre. Para copiar el nombre de una tabla junto con su esquema, pulse {explorer.copy-full-name}.
 
 ## Filtrar
 key: explorer.filter
@@ -33,7 +33,7 @@ Haga clic en el número que aparece junto al nombre de una base de datos y selec
 
 Los esquemas del sistema, como `pg_catalog`, `mysql` y `sys`, están ocultos de forma predeterminada. Si los necesita, selecciónelos en la lista.
 
-Los esquemas ocultos tampoco aparecen en los resultados de [Ir a](search#go-to). En cambio, sí se incluyen en las sugerencias del editor.
+Los esquemas ocultos no se cargan, por lo que sus tablas no aparecen en [Ir a](search#go-to). Las sugerencias del editor solo los incluyen en las consolas que usan el esquema.
 
 ## Opciones de vista
 
@@ -47,4 +47,4 @@ Haga clic en el botón del ojo para cambiar las siguientes opciones:
 ## Actualizar
 key: reload
 
-La estructura de una base de datos se carga la primera vez que se conecta a ella. Si modifica la estructura en ripgrip, el explorador también se actualiza. Si la estructura se ha modificado con otro programa, haga clic en el explorador y pulse {reload} para actualizarlo.
+La estructura de una base de datos se carga la primera vez que se conecta a ella. Si modifica la estructura en ripgrip, el explorador también se actualiza. Si la estructura se ha modificado con otro programa, haga clic en el explorador y pulse {reload} para actualizarlo. Para actualizar un solo esquema, haga clic en él con el botón derecho y seleccione **Actualizar**.

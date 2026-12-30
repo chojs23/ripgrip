@@ -15,9 +15,40 @@ menu: Archivo > Agregar carpeta
 
 Si agrega una carpeta con archivos SQL, la carpeta se muestra en el panel **Archivos**. En el panel puede crear, renombrar y eliminar archivos.
 
+## Archivos CSV como tablas
+
+Puede editar un archivo CSV como si fuera una tabla. Abra el archivo y haga clic en **Editar como tabla**. Después de editar celdas o de agregar y eliminar filas, pulse {file.save} para guardar el archivo.
+
+: Todas las líneas deben tener el mismo número de campos. El archivo puede ocupar hasta 100 MB.
+
 ## Versiones anteriores
 menu: Editar > Versiones anteriores
 
 Puede restaurar versiones anteriores de las consolas y los archivos. Las versiones se conservan durante 30 días y se guarda como máximo una por minuto. Compare una versión anterior con el texto actual y restaure líneas individuales o el texto completo.
 
 Para restaurar un archivo eliminado, cree un archivo vacío con el mismo nombre y abra sus versiones anteriores.
+
+## Línea de comandos
+
+Desde un terminal puede abrir y comparar archivos, formatear SQL y gestionar orígenes de datos.
+
+```
+ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources
+```
+
+Para ver todos los comandos y opciones, escriba `ripgrip --help`.
+
+En macOS, cree primero un enlace al programa:
+
+```
+sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip
+```
+
+Para usar ripgrip como editor de Git, escriba el siguiente comando:
+
+```
+git config --global core.editor "ripgrip --wait"
+```

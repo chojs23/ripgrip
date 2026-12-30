@@ -14,6 +14,8 @@ Neben Tabellennamen, Spaltennamen und Schlüsselwörtern werden auch folgende El
 - Nach `INSERT INTO customers`: alle Werte einer Zeile
 - Nach `USE`: Datenbanknamen
 
+Die Vervollständigung können Sie unter **Einstellungen** > **SQL-Editor** anpassen. Sie können zum Beispiel Tabellennamen einen Alias hinzufügen oder nur Namen aus dem aktuellen Schema vorschlagen lassen.
+
 ## Vorlagen
 menu: Code > SQL-Vorlagen
 
@@ -58,9 +60,11 @@ key: editor.describe editor.definition
 Bewegen Sie den Mauszeiger auf einen Namen, um die Spalten einer Tabelle, den Typ einer Spalte oder die Argumente einer Funktion anzuzeigen. Für den Namen am Cursor können Sie außerdem die folgenden Tastenkürzel verwenden:
 
 - {editor.describe}: Informationen anzeigen
+- {editor.arguments}: Argumente einer Funktion anzeigen
 - {editor.definition}: Zur Definition wechseln
 - {editor.data}: Daten der Tabelle öffnen
 - {editor.next-usage}: Zur nächsten Verwendung des Namens wechseln
+- {editor.usages}: Namen in allen Konsolen und Dateien suchen
 - {editor.rename}: Umbenennen
 
 Beim Umbenennen werden alle Vorkommen eines Alias, einer Spalte oder einer Tabelle in der Anweisung geändert. Die Namen in der Datenbank bleiben unverändert.
@@ -100,6 +104,21 @@ Das Format können Sie unter **Einstellungen** > **SQL-Format** anpassen.
 | {editor.extend} {editor.shrink} | Auswahl erweitern oder verkleinern |
 | {editor.surround} | Auswahl umschließen, zum Beispiel mit `coalesce( )` oder `CASE` |
 | {paste-earlier} | Früher kopierten Text einfügen |
+
+## Vim-Modus
+
+Um im Editor die Tasten von Vim zu verwenden, aktivieren Sie unter **Einstellungen** > **SQL-Editor** die Option **Vim-Modus**. Der aktuelle Modus wird in der Statusleiste angezeigt.
+
+| | |
+| --- | --- |
+| `is` `as` | Die SQL-Anweisung an der Cursorposition, zum Beispiel `dis` oder `yas` |
+| `gc` | Auskommentieren oder Auskommentierung aufheben, für eine Zeile `gcc` |
+| `gd` | Zur Definition wechseln |
+| `/` `?` | Vorwärts oder rückwärts suchen |
+| `:s` `:%s` | In der Zeile oder im gesamten Text ersetzen |
+| `:w` `:q` `:wq` | Tab speichern, schließen oder speichern und schließen |
+
+Unter Windows und Linux sind `Ctrl+B`, `Ctrl+D`, `Ctrl+F`, `Ctrl+R`, `Ctrl+U` und `Ctrl+V` im normalen und im visuellen Modus Tasten von Vim.
 
 ## Lange Skripte
 

@@ -45,7 +45,7 @@
 <h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
 <h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbankprüfung</a></li></ul>
 <h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Panels</a></li><li><a href="search.html">Suche</a></li><li><a href="files.html" aria-current=page>Dateien</a><ul><li><a href="#open">Dateien öffnen und speichern</a></li><li><a href="#folders">Ordner</a></li><li><a href="#versions">Frühere Versionen</a></li></ul></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Panels</a></li><li><a href="search.html">Suche</a></li><li><a href="files.html" aria-current=page>Dateien</a><ul><li><a href="#open">Dateien öffnen und speichern</a></li><li><a href="#folders">Ordner</a></li><li><a href="#csv">CSV-Dateien als Tabelle bearbeiten</a></li><li><a href="#versions">Frühere Versionen</a></li><li><a href="#command-line">Befehlszeile</a></li></ul></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
 <h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
 <p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
@@ -60,9 +60,23 @@
 <p>Die Kodierung und die Zeilenenden der Datei werden in der Statusleiste angezeigt. Klicken Sie darauf, um sie zu ändern.</p></section>
 <section id="folders"><h2>Ordner</h2><aside><p>Datei <i>›</i> Ordner hinzufügen</p></aside>
 <p>Wenn Sie einen Ordner mit SQL-Dateien hinzufügen, wird er im Panel <b>Dateien</b> angezeigt. Dort können Sie Dateien erstellen, umbenennen und löschen.</p></section>
+<section id="csv"><h2>CSV-Dateien als Tabelle bearbeiten</h2>
+<p>Sie können eine CSV-Datei als Tabelle bearbeiten. Öffnen Sie die Datei und klicken Sie auf <b>Als Tabelle bearbeiten</b>. Nachdem Sie Zellen bearbeitet oder Zeilen hinzugefügt und gelöscht haben, speichern Sie die Datei mit <kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd>.</p>
+<p class="note">Alle Zeilen müssen gleich viele Felder haben. Die Datei darf bis zu 100 MB groß sein.</p></section>
 <section id="versions"><h2>Frühere Versionen</h2><aside><p>Bearbeiten <i>›</i> Frühere Versionen</p></aside>
 <p>Sie können frühere Versionen von Konsolen und Dateien wiederherstellen. Die Versionen werden 30 Tage lang aufbewahrt, wobei höchstens eine Version pro Minute gespeichert wird. Vergleichen Sie eine frühere Version mit dem aktuellen Text und stellen Sie einzelne Zeilen oder den ganzen Text wieder her.</p>
 <p>Um eine gelöschte Datei wiederherzustellen, erstellen Sie eine leere Datei mit demselben Namen und öffnen Sie deren frühere Versionen.</p></section>
+<section id="command-line"><h2>Befehlszeile</h2>
+<p>Sie können in einem Terminal Dateien öffnen und vergleichen, SQL formatieren und Datenquellen verwalten.</p>
+<pre><code>ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources</code></pre>
+<p>Um alle Befehle und Optionen anzuzeigen, geben Sie <code>ripgrip --help</code> ein.</p>
+<p>Unter macOS erstellen Sie zuerst einen Link zum Programm:</p>
+<pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
+<p>Um ripgrip als Editor für Git zu verwenden, geben Sie den folgenden Befehl ein:</p>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
 <footer><a href="search.html" rel="prev">Suche</a><a href="settings.html" rel="next">Einstellungen</a></footer>
 </main>
 </body>

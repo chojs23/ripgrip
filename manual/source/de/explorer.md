@@ -1,6 +1,6 @@
 # Datenbank-Explorer
 
-Im Explorer werden die Tabellen, Spalten, Schlüssel, Indizes und Routinen Ihrer Datenquellen in einer Baumstruktur angezeigt.
+Im Explorer werden die Tabellen, Spalten, Schlüssel, Indizes, Trigger, Routinen und weiteren Objekte Ihrer Datenquellen in einer Baumstruktur angezeigt.
 
 ![Eine Tabelle mit ihren Spalten im Explorer](explorer)
 
@@ -13,7 +13,7 @@ Weitere Befehle für eine Tabelle finden Sie im Kontextmenü. Klicken Sie dazu m
 
 ![Das Kontextmenü einer Tabelle](table-menu)
 
-Mit **Neue Anweisung** können Sie eine `SELECT`-, `INSERT`- oder `UPDATE`-Anweisung erstellen, die alle Spalten enthält. Wenn Sie eine Tabelle oder Spalte in eine Konsole ziehen, wird ihr Name eingefügt.
+Mit **Neue Anweisung** können Sie eine `SELECT`-, `INSERT`- oder `UPDATE`-Anweisung erstellen, die alle Spalten enthält. Wenn Sie eine Tabelle oder Spalte in eine Konsole ziehen, wird ihr Name eingefügt. Um den Namen einer Tabelle mit ihrem Schema zu kopieren, drücken Sie {explorer.copy-full-name}.
 
 ## Explorer filtern
 key: explorer.filter
@@ -33,7 +33,7 @@ Klicken Sie auf die Zahl neben dem Namen einer Datenbank und wählen Sie die gew
 
 Systemschemas wie `pg_catalog`, `mysql` und `sys` sind standardmäßig ausgeblendet. Bei Bedarf können Sie sie in der Liste auswählen.
 
-Ausgeblendete Schemas werden auch bei [Gehe zu](search#go-to) nicht berücksichtigt. Bei der Vervollständigung werden sie weiterhin vorgeschlagen.
+Ausgeblendete Schemas werden nicht geladen. Ihre Tabellen erscheinen daher nicht unter [Gehe zu](search#go-to). Bei der Vervollständigung werden sie nur in einer Konsole vorgeschlagen, die das Schema verwendet.
 
 ## Ansichtsoptionen
 
@@ -47,4 +47,4 @@ Klicken Sie auf das Augensymbol, um die folgenden Optionen zu ändern:
 ## Struktur aktualisieren
 key: reload
 
-Die Struktur einer Datenbank wird geladen, wenn Sie zum ersten Mal eine Verbindung zu ihr herstellen. Ändern Sie die Struktur in ripgrip, wird auch der Explorer aktualisiert. Wurde die Struktur in einem anderen Programm geändert, klicken Sie in den Explorer und drücken Sie {reload}, um ihn zu aktualisieren.
+Die Struktur einer Datenbank wird geladen, wenn Sie zum ersten Mal eine Verbindung zu ihr herstellen. Ändern Sie die Struktur in ripgrip, wird auch der Explorer aktualisiert. Wurde die Struktur in einem anderen Programm geändert, klicken Sie in den Explorer und drücken Sie {reload}, um ihn zu aktualisieren. Um ein einzelnes Schema zu aktualisieren, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Aktualisieren** aus.

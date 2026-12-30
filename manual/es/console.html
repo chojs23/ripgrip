@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Consola de consultas – Manual de ripgrip</title>
-<meta name="description" content="Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente.">
+<meta name="description" content="Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente. Para cambiar el nombre de una consola, haga clic en ella con el botón derecho en el explorador y seleccione Renombrar.">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="fr" href="../fr/console.html">
@@ -53,7 +53,7 @@
 </nav>
 <main id="main-text">
 <section><h1>Consola de consultas</h1>
-<p>Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente.</p>
+<p>Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente. Para cambiar el nombre de una consola, haga clic en ella con el botón derecho en el explorador y seleccione <b>Renombrar</b>.</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Una consola después de tres sentencias, una de ellas con un error" loading="lazy"></picture></section>
 <section id="run"><h2>Ejecutar sentencias</h2><aside><p>Ejecutar <i>›</i> Ejecutar o enviar</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> para ejecutar la sentencia en la que se encuentra el cursor. Si ha seleccionado texto, solo se ejecuta la selección. La sentencia que se va a ejecutar aparece dentro de un marco verde.</p>
@@ -77,7 +77,8 @@
 <p>Si activa esta opción, se muestran hasta 10 filas de cada resultado justo debajo de la sentencia. Para ver el resultado en el panel, haga clic en el botón situado en la esquina del resultado.</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="Dos consultas con el resultado debajo de cada una" loading="lazy"></picture></section>
 <section id="transactions"><h2>Transacciones</h2>
-<p>De forma predeterminada está seleccionado <b>Tx: Auto</b> y se hace commit de cada sentencia después de ejecutarla. Para ejecutar varias sentencias en una misma transacción, seleccione <b>Tx: Manual</b>. En este caso, puede hacer commit con el botón de la marca de verificación y rollback con el botón de la flecha situado al lado.</p>
+<p>De forma predeterminada está seleccionado <b>Tx: Auto</b> y se hace commit de cada sentencia después de ejecutarla. Para ejecutar varias sentencias en una misma transacción, seleccione <b>Tx: Manual</b>. En este caso, puede hacer commit con el botón de la marca de verificación y rollback con el botón de la flecha situado al lado. El nivel de aislamiento se selecciona en la misma lista.</p>
+<p>En PostgreSQL, si una sentencia falla, solo se hace rollback de esa sentencia y puede continuar la transacción.</p>
 <p>Si una transacción permanece abierta durante mucho tiempo, se muestra una notificación. Si cierra una consola con una transacción abierta, se hace rollback de la transacción.</p></section>
 <section id="session-and-schema"><h2>Sesión y esquema</h2>
 <p>Seleccione el esquema predeterminado en la lista de la parte superior derecha. El esquema predeterminado también cambia al ejecutar <code>USE</code> o <code>SET search_path</code>.</p>
@@ -87,7 +88,7 @@
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Dos parámetros y la consulta con sus valores" loading="lazy"></picture>
 <p>Las comillas se agregan automáticamente. Para introducir una expresión SQL como <code>now()</code>, marque <b>SQL</b>. Si desea usar parámetros en otro formato, como <code>${name}</code>, agregue un ejemplo del formato en la configuración.</p></section>
 <section id="history"><h2>Historial</h2><aside><p>Ejecutar <i>›</i> Historial de consultas</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> para insertarla en la consola.</p>
+<p>Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> para insertarla en la consola o <kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd> para eliminarla del historial.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Consultas anteriores y una vista previa de la seleccionada" loading="lazy"></picture></section>
 <section id="output"><h2>Salida</h2>
 <p>La pestaña <b>Salida</b> muestra las sentencias ejecutadas junto con el tiempo transcurrido, el número de filas y los mensajes del servidor. Para ver las consultas que ripgrip ejecuta internamente, seleccione <b>Log de SQL</b> en el menú <b>Ejecutar</b>.</p></section>

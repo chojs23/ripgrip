@@ -22,6 +22,12 @@ JavaScript variables and loops are not supported.
 
 ![An aggregation and its result](mongodb-console)
 
+## Replica sets and logins #replica-sets
+
+To connect to a replica set, enter its servers in **Host**, separated by commas. Data is read from the primary server. To read from another server, select it in **Read from**.
+
+Instead of a password, you can select a client certificate or LDAP in **Login**.
+
 ## Import and export #files
 
 JSON files use the same format as `mongoexport`, so the types of dates and IDs are preserved.

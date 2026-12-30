@@ -14,6 +14,8 @@ Outre les noms de tables, les noms de colonnes et les mots-clés, la complétion
 - Après `INSERT INTO customers` : toutes les valeurs d’une ligne
 - Après `USE` : les noms des bases de données
 
+Vous pouvez adapter la complétion dans **Réglages** > **Éditeur SQL**, par exemple pour ajouter un alias aux noms de tables ou pour ne proposer que les noms du schéma actuel.
+
 ## Modèles
 menu: Code > Modèles d’instructions
 
@@ -58,9 +60,11 @@ key: editor.describe editor.definition
 Placez le pointeur sur un nom pour afficher les colonnes d’une table, le type d’une colonne ou les arguments d’une fonction. Vous pouvez utiliser les raccourcis suivants pour le nom sous le curseur :
 
 - {editor.describe} : afficher les informations
+- {editor.arguments} : afficher les arguments d’une fonction
 - {editor.definition} : aller à la définition
 - {editor.data} : ouvrir les données de la table
 - {editor.next-usage} : aller à l’occurrence suivante du nom
+- {editor.usages} : rechercher le nom dans toutes les consoles et tous les fichiers
 - {editor.rename} : renommer
 
 Lorsque vous renommez un alias, une colonne ou une table, toutes ses occurrences dans l’instruction sont modifiées. Les noms dans la base de données restent inchangés.
@@ -100,6 +104,21 @@ Vous pouvez modifier le format dans **Réglages** > **Format SQL**.
 | {editor.extend} {editor.shrink} | Étendre ou réduire la sélection |
 | {editor.surround} | Entourer la sélection, par exemple avec `coalesce( )` ou `CASE` |
 | {paste-earlier} | Coller un texte copié précédemment |
+
+## Mode Vim
+
+Pour utiliser les touches de Vim dans l’éditeur, cochez **Mode Vim** dans **Réglages** > **Éditeur SQL**. Le mode actuel est affiché dans la barre d’état.
+
+| | |
+| --- | --- |
+| `is` `as` | L’instruction SQL à la position du curseur, par exemple `dis` ou `yas` |
+| `gc` | Commenter ou décommenter ; `gcc` pour une ligne |
+| `gd` | Aller à la définition |
+| `/` `?` | Rechercher vers le bas ou vers le haut |
+| `:s` `:%s` | Remplacer dans la ligne ou dans tout le texte |
+| `:w` `:q` `:wq` | Enregistrer, fermer, ou enregistrer et fermer l’onglet |
+
+Sous Windows et Linux, `Ctrl+B`, `Ctrl+D`, `Ctrl+F`, `Ctrl+R`, `Ctrl+U` et `Ctrl+V` sont des touches de Vim dans les modes normal et visuel.
 
 ## Scripts longs
 

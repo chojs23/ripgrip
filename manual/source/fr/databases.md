@@ -10,6 +10,7 @@ Avec toutes les bases de données prises en charge, vous pouvez consulter et mod
 | [Modification des tables dans une boîte de dialogue](schemas) | oui | oui | partiellement | oui | oui | oui |
 | [Diagrammes](diagrams) | oui | oui | oui | oui | oui | oui |
 | [Comparaison de la structure](compare#structure) | oui | oui | | oui | oui | oui |
+| [Fichiers SQL comme source de données](data-sources#sql-files) | oui | oui | en partie | oui | oui | oui |
 | [Dumps](import-export#dumps) | oui | oui | | oui | oui | oui |
 | [Données de test](test-data) | oui | oui | | oui | oui | oui |
 | [Recherche dans les données](search#in-data) | oui | oui | oui | oui | oui | oui |
@@ -28,9 +29,12 @@ La prise en charge de Redshift s’appuie sur la documentation de Redshift. Elle
 
 Vous pouvez vous connecter avec un nom d’utilisateur et un mot de passe. Si le serveur le permet, vous pouvez aussi utiliser un certificat. Les connexions SSH sont disponibles pour toutes les bases de données.
 
-Les méthodes d’authentification suivantes ne sont pas prises en charge :
+Pour SQL Server, vous pouvez aussi sélectionner l’une des méthodes suivantes dans **Connexion**, sur la page « Options » de la source de données :
 
-- Authentification Windows
-- Kerberos
-- Microsoft Entra
-- Authentification IAM pour RDS et Redshift
+- **Azure CLI** : le compte Microsoft Entra avec lequel vous êtes connecté à `az`
+- **Principal de service** : une application Microsoft Entra, avec son ID client et son secret client
+- **Compte Windows** : le compte de l’utilisateur actuel, uniquement sous Windows
+
+Les connexions avec Microsoft Entra et avec le compte Windows n’ont pas encore été testées avec Azure SQL ni dans un véritable domaine Windows.
+
+Kerberos sous macOS et Linux ainsi que l’authentification IAM pour RDS et Redshift ne sont pas pris en charge.

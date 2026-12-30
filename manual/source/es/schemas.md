@@ -4,7 +4,7 @@
 where: Clic derecho en una tabla > Modificar tabla
 key: explorer.modify
 
-Puede modificar la estructura de una tabla sin escribir SQL. Realice los cambios en las pestañas de las columnas, los índices y las claves foráneas. En la parte inferior se muestra el SQL que se va a ejecutar.
+Puede modificar la estructura de una tabla sin escribir SQL. Realice los cambios en las pestañas de las columnas, los índices, las claves foráneas y las restricciones CHECK. En la parte inferior se muestra el SQL que se va a ejecutar, que también puede editar.
 
 ![Una columna nueva y la sentencia que la agrega](modify-table)
 
@@ -19,14 +19,15 @@ Al renombrar, vaciar o eliminar un objeto, primero se muestra una ventana de con
 
 También puede seleccionar varios objetos y eliminarlos a la vez. En este caso, se eliminan en el orden que exigen las claves foráneas.
 
-## Vistas y rutinas
+## Vistas, rutinas y disparadores
 
-Las vistas y las rutinas se escriben como SQL en una consola. Haga clic en ellas con el botón derecho en el explorador para usar los siguientes comandos:
+Las vistas, las rutinas, los disparadores y otros objetos se escriben como SQL.
 
-- **Nueva vista en consola** inserta en una consola una sentencia que crea una vista.
-- **Llamar en consola** inserta en una consola una sentencia que llama a la rutina. Los argumentos se introducen al ejecutarla.
+- Para crear un objeto, haga clic con el botón derecho en un esquema y seleccione el tipo de objeto en **Nuevo en consola**. Para crear un disparador, haga clic con el botón derecho en la tabla y seleccione **Nuevo disparador en consola**.
+- Para modificar un objeto, selecciónelo y pulse {explorer.ddl} para abrir su DDL. Edite el SQL y haga clic en **Enviar**.
+- Para llamar a una rutina, haga clic en ella con el botón derecho y seleccione **Llamar en consola**. Los argumentos se introducen al ejecutarla.
 
-Para modificar una vista o una rutina existente, pulse {explorer.ddl} para abrir su DDL y seleccione **DDL a la consola**. Edite el SQL en la consola y ejecútelo.
+: Las definiciones de los objetos de Redshift no se pueden editar.
 
 ## Cambios en tablas grandes
 

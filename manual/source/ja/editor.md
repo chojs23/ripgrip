@@ -14,6 +14,8 @@ key: editor.complete
 - `INSERT INTO customers`の後: 1行分のすべての値
 - `USE`の後: データベース名
 
+入力候補の設定は、**設定** > **SQLエディター**で変更できます。たとえば、テーブル名にエイリアスを付けたり、現在のスキーマの名前だけを表示したりできます。
+
 ## テンプレート
 menu: コード > SQLテンプレート
 
@@ -58,9 +60,11 @@ key: editor.describe editor.definition
 名前にマウスポインターを合わせると、テーブルの列、列の型、関数の引数が表示されます。カーソル位置の名前には、次のショートカットを使用できます。
 
 - {editor.describe}: 情報を表示
+- {editor.arguments}: 関数の引数の表示
 - {editor.definition}: 定義に移動
 - {editor.data}: テーブルのデータを表示
 - {editor.next-usage}: 同じ名前が使用されている次の箇所に移動
+- {editor.usages}: すべてのコンソールとファイルから名前を検索
 - {editor.rename}: 名前を変更
 
 名前を変更すると、SQL文の中で使用されている別名、列名、テーブル名がすべて変更されます。データベース内の名前は変更されません。
@@ -100,6 +104,21 @@ WHERE status = 'paid' AND total > 100
 | {editor.extend} {editor.shrink} | 選択範囲を拡大または縮小 |
 | {editor.surround} | 選択範囲を`coalesce( )`や`CASE`などで囲む |
 | {paste-earlier} | 以前にコピーしたテキストを貼り付け |
+
+## Vimモード
+
+エディターでVimのキーを使用するには、**設定** > **SQLエディター**で**Vim モード**をオンにします。現在のモードは、ステータスバーに表示されます。
+
+| | |
+| --- | --- |
+| `is` `as` | カーソル位置のSQL文（例: `dis`、`yas`） |
+| `gc` | コメント化、またはコメントを解除（1行の場合は`gcc`） |
+| `gd` | 定義に移動 |
+| `/` `?` | 下方向または上方向に検索 |
+| `:s` `:%s` | 現在の行またはテキスト全体で置換 |
+| `:w` `:q` `:wq` | タブの保存、閉じる、保存して閉じる |
+
+WindowsとLinuxのノーマルモードとビジュアルモードでは、`Ctrl+B`、`Ctrl+D`、`Ctrl+F`、`Ctrl+R`、`Ctrl+U`、`Ctrl+V`はVimのキーとして動作します。
 
 ## 長いスクリプト
 

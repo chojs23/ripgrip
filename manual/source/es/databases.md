@@ -10,6 +10,7 @@ Con todas las bases de datos compatibles puede ver y editar datos, ejecutar cons
 | [Modificar tablas en un cuadro de diálogo](schemas) | sí | sí | en parte | sí | sí | sí |
 | [Diagramas](diagrams) | sí | sí | sí | sí | sí | sí |
 | [Comparar estructuras](compare#structure) | sí | sí | | sí | sí | sí |
+| [Archivos SQL como origen de datos](data-sources#sql-files) | sí | sí | en parte | sí | sí | sí |
 | [Volcados](import-export#dumps) | sí | sí | | sí | sí | sí |
 | [Datos de prueba](test-data) | sí | sí | | sí | sí | sí |
 | [Buscar en los datos](search#in-data) | sí | sí | sí | sí | sí | sí |
@@ -28,9 +29,12 @@ La compatibilidad con Redshift se basa en la documentación de Redshift. Todaví
 
 Puede iniciar sesión con un nombre de usuario y una contraseña. Si el servidor lo admite, también puede usar un certificado. Las conexiones por SSH están disponibles para todas las bases de datos.
 
-Los siguientes métodos de autenticación no se admiten:
+Para SQL Server, también puede seleccionar uno de los siguientes métodos en **Inicio de sesión**, en la página «Opciones» del origen de datos:
 
-- Autenticación de Windows
-- Kerberos
-- Microsoft Entra
-- Autenticación de IAM para RDS y Redshift
+- **Azure CLI**: la cuenta de Microsoft Entra con la que ha iniciado sesión en `az`
+- **Entidad de servicio**: una aplicación de Microsoft Entra, con su ID de cliente y su secreto de cliente
+- **Cuenta de Windows**: la cuenta del usuario actual, solo en Windows
+
+Los inicios de sesión con Microsoft Entra y con la cuenta de Windows todavía no se han probado con Azure SQL ni en un dominio de Windows real.
+
+No se admiten Kerberos en macOS y Linux ni la autenticación de IAM para RDS y Redshift.

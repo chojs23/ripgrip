@@ -12,7 +12,11 @@ key: sources
 2. Introduzca los datos de conexión. Si pega una URL de conexión en **URL**, los demás campos se rellenan automáticamente. También se admiten las URL de JDBC y las URL `mongodb+srv`.
 3. Haga clic en **Probar conexión** para comprobar la conexión y, a continuación, en **Aceptar**.
 
+Para conectarse mediante un socket Unix, introduzca su ruta en **Host**, por ejemplo `/tmp` para PostgreSQL o `/tmp/mysql.sock` para MySQL.
+
 Las contraseñas se guardan en el llavero del sistema operativo: Acceso a Llaveros en macOS, el Administrador de credenciales en Windows, y GNOME Keyring o KWallet en Linux. Si desmarca **Guardar contraseñas en el llavero del sistema**, deberá introducir la contraseña cada vez que inicie ripgrip.
+
+Si un origen de datos de PostgreSQL, CockroachDB o Redshift no tiene ninguna contraseña guardada, se usa la de `~/.pgpass`.
 
 Puede asignar un color a cada origen de datos. El color se muestra en todos los elementos que pertenecen al origen de datos.
 
@@ -22,7 +26,7 @@ Si solo se puede acceder a la base de datos a través de otro servidor, indique 
 
 ![La página SSH/TLS](source-ssh)
 
-Solo es posible conectarse a un servidor SSH cuya clave de host sea conocida. Si todavía no lo es, conéctese una vez al servidor con `ssh` desde un terminal.
+La primera vez que se conecta a un servidor SSH, se muestra la huella de su clave. Compruebe la huella y haga clic en **Conectar**. La clave se guarda entonces en `~/.ssh/known_hosts`.
 
 En **TLS**, seleccione el modo de cifrado e indique si se debe verificar el certificado del servidor. Si es necesario, especifique un certificado de CA, un certificado de cliente y una clave de cliente. No se admiten claves de cliente protegidas con frase de contraseña.
 
@@ -37,6 +41,7 @@ En la página Opciones puede configurar los siguientes ajustes para cada origen 
 | **Solo lectura** | Bloquea todas las sentencias que modifican los datos o la estructura |
 | **Preguntar antes de cambiar** | Muestra las sentencias que modifican algo y solicita confirmación antes de ejecutarlas |
 | **Transacciones** | Determina si se hace commit de cada sentencia automáticamente o de forma manual |
+| **Nivel de aislamiento** | El nivel de aislamiento de las sesiones nuevas |
 | **Espera de conexión** | Tiempo que se espera a un servidor que no responde |
 | **Límite de tiempo** | Las consultas que tardan más se detienen. El límite no se aplica a las exportaciones ni a las importaciones |
 | **Mantener conexión** | Envía una consulta a intervalos regulares para que los firewalls no cierren la conexión |
@@ -68,6 +73,23 @@ Escriba el nombre del origen de datos delante del nombre de la tabla. Si un orig
 
 : Las condiciones que afectan a una sola tabla se procesan en el servidor de esa tabla. Se leen hasta 2 000 000 de filas de cada tabla y los números decimales se convierten en números de coma flotante.
 
+## Archivos SQL como origen de datos
+where: + > Origen de datos DDL
+for: Bases de datos SQL
+
+Puede ver las tablas que crean los archivos SQL, como los archivos de migración de un proyecto, sin necesidad de una base de datos.
+
+1. Haga clic en **+**, seleccione **Origen de datos DDL** y elija el tipo de base de datos para el que están escritos los archivos.
+2. Haga clic en **Agregar carpeta…** o **Agregar archivos…** y seleccione los archivos SQL.
+
+![Una tabla de los archivos de migración y la sentencia que la crea](ddl-data-source)
+
+Haga doble clic en una tabla para abrir el archivo en la sentencia que la crea. Cuando se modifica un archivo, el explorador también se actualiza.
+
+Para guardar un esquema de una base de datos como archivos SQL, haga clic con el botón derecho en el esquema y seleccione **Volcar a origen de datos DDL…**. Más adelante puede [comparar](compare#structure) el esquema con los archivos y actualizarlos.
+
+: Los archivos se leen por orden de nombre, por ejemplo `V2` antes que `V10`. Los archivos de más de 20 MB se omiten.
+
 ## Bases de datos en AWS
 where: + > Buscar en cuenta de AWS
 
@@ -77,6 +99,12 @@ Puede buscar bases de datos de RDS, Aurora, ElastiCache y DynamoDB en su cuenta 
 2. En la lista, seleccione las bases de datos que desea agregar.
 
 Las contraseñas y los servidores SSH se deben introducir manualmente.
+
+## Desconectar
+where: Clic derecho en un origen de datos > Desconectar
+key: explorer.disconnect
+
+Los orígenes de datos conectados se marcan con un punto verde en el explorador. Puede cerrar todas las conexiones de un origen de datos. En las transacciones abiertas se hace rollback.
 
 ## Carpetas y orden
 

@@ -16,6 +16,12 @@ Die Felder eines Hashs, die Member eines Sets und die Einträge einer Liste kön
 
 : Strings, die größer als 1 MiB sind, können nicht bearbeitet werden. Stream-Einträge können hinzugefügt und gelöscht, aber nicht geändert werden.
 
+## Redis Cluster
+
+Um eine Verbindung zu einem Redis Cluster herzustellen, geben Sie die Adresse eines seiner Server ein. Die anderen Server werden automatisch gefunden.
+
+: Befehle mit mehreren Schlüsseln wie `DEL` und `MSET` werden aufgeteilt, wenn die Schlüssel auf verschiedenen Servern liegen. Sie sind dann nicht atomar.
+
 ## Streams und Kanäle
 
 Wenn Sie einen Stream öffnen, werden auch seine Consumer-Gruppen angezeigt. Sie können Consumer-Gruppen erstellen und ihre Position ändern. Ausstehende Einträge können bestätigt oder an einen anderen Consumer übergeben werden.

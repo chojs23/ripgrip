@@ -10,6 +10,7 @@ You can view and edit data, run queries, create charts and export data with all 
 | [Modify tables in a dialog](schemas) | yes | yes | partly | yes | yes | yes |
 | [Diagrams](diagrams) | yes | yes | yes | yes | yes | yes |
 | [Compare structure](compare#structure) | yes | yes | | yes | yes | yes |
+| [SQL files as a data source](data-sources#sql-files) | yes | yes | partly | yes | yes | yes |
 | [Dumps](import-export#dumps) | yes | yes | | yes | yes | yes |
 | [Test data](test-data) | yes | yes | | yes | yes | yes |
 | [Find in Data](search#in-data) | yes | yes | yes | yes | yes | yes |
@@ -28,9 +29,12 @@ Support for Redshift is based on the Redshift documentation. It has not been tes
 
 You can sign in with a user name and password. If the server supports it, you can also use a certificate. Connections over SSH are available for all databases.
 
-The following authentication methods are not supported:
+For SQL Server, you can also select one of the following methods in **Login** on the Options page of the data source:
 
-- Windows authentication
-- Kerberos
-- Microsoft Entra
-- IAM authentication for RDS and Redshift
+- **Azure CLI**: the Microsoft Entra account with which you are logged in to `az`
+- **Service principal**: an app in Microsoft Entra, with its client ID and client secret
+- **Windows account**: the account of the current user, only on Windows
+
+The logins with Microsoft Entra and the Windows account have not been tested with Azure SQL or in a real Windows domain yet.
+
+Kerberos on macOS and Linux and IAM authentication for RDS and Redshift are not supported.

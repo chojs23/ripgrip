@@ -4,7 +4,7 @@
 where: Right-click a table > Modify Table
 key: explorer.modify
 
-You can change the structure of a table without writing SQL. Make your changes on the tabs for columns, indexes and foreign keys. The SQL that will be run is displayed at the bottom.
+You can change the structure of a table without writing SQL. Make your changes on the tabs for columns, indexes, foreign keys and checks. The SQL that will be run is displayed at the bottom, where you can also edit it.
 
 ![A new column, and the statement that adds it](modify-table)
 
@@ -19,14 +19,15 @@ When you rename, truncate or drop an object, a confirmation window with the SQL 
 
 You can also select several objects and drop them together. They are dropped in the order that the foreign keys require.
 
-## Views and routines #routines
+## Views, routines and triggers #routines
 
-Views and routines are written as SQL in a console. Right-click them in the explorer to use the following commands:
+Views, routines, triggers and other objects are written as SQL.
 
-- **New View in Console** inserts a statement that creates a view into a console.
-- **Call in Console** inserts a statement that calls the routine into a console. You enter the arguments when you run it.
+- To create an object, right-click a schema and select the type of object in **New in Console**. To create a trigger, right-click its table and select **New Trigger in Console**.
+- To change an object, select it and press {explorer.ddl} to open its DDL. Edit the SQL and click **Submit**.
+- To call a routine, right-click it and select **Call in Console**. You enter the arguments when you run it.
 
-To change an existing view or routine, press {explorer.ddl} to open its DDL and select **DDL to Console**. Edit the SQL in the console and run it.
+: The definitions of Redshift objects cannot be edited.
 
 ## Changes to large tables #locks
 

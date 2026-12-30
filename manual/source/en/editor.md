@@ -14,6 +14,8 @@ In addition to table names, column names and keywords, the following items can b
 - After `INSERT INTO customers`: all values of a row
 - After `USE`: database names
 
+You can change the completion in **Settings** > **SQL Editor**, for example to add an alias to table names or to suggest only names from the current schema.
+
 ## Templates
 menu: Code > Statement Templates
 
@@ -58,9 +60,11 @@ key: editor.describe editor.definition
 Hover over a name to see the columns of a table, the type of a column or the arguments of a function. You can use the following shortcuts for the name at the caret:
 
 - {editor.describe}: show information
+- {editor.arguments}: show the arguments of a function
 - {editor.definition}: go to the definition
 - {editor.data}: open the data of the table
 - {editor.next-usage}: go to the next place where the name is used
+- {editor.usages}: find the name in all consoles and files
 - {editor.rename}: rename
 
 Renaming changes all occurrences of an alias, column or table in the statement. The names in the database are not changed.
@@ -100,6 +104,21 @@ You can change the format in **Settings** > **SQL Format**.
 | {editor.extend} {editor.shrink} | Extend or shrink the selection |
 | {editor.surround} | Surround the selection, for example with `coalesce( )` or `CASE` |
 | {paste-earlier} | Paste text that you copied earlier |
+
+## Vim mode #vim
+
+To use the keys of Vim in the editor, select **Vim mode** in **Settings** > **SQL Editor**. The current mode is displayed in the status bar.
+
+| | |
+| --- | --- |
+| `is` `as` | The SQL statement at the caret, for example `dis` or `yas` |
+| `gc` | Comment or uncomment, for example `gcc` for a line |
+| `gd` | Go to the definition |
+| `/` `?` | Search forward or backward |
+| `:s` `:%s` | Replace in the line or in the whole text |
+| `:w` `:q` `:wq` | Save, close, or save and close the tab |
+
+On Windows and Linux, `Ctrl+B`, `Ctrl+D`, `Ctrl+F`, `Ctrl+R`, `Ctrl+U` and `Ctrl+V` are keys of Vim in the normal and visual modes.
 
 ## Long scripts
 

@@ -10,6 +10,7 @@
 | [在对话框中修改表](schemas) | 支持 | 支持 | 部分支持 | 支持 | 支持 | 支持 |
 | [关系图](diagrams) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 | [对比结构](compare#structure) | 支持 | 支持 | | 支持 | 支持 | 支持 |
+| [将 SQL 文件用作数据源](data-sources#sql-files) | 支持 | 支持 | 部分支持 | 支持 | 支持 | 支持 |
 | [转储](import-export#dumps) | 支持 | 支持 | | 支持 | 支持 | 支持 |
 | [测试数据](test-data) | 支持 | 支持 | | 支持 | 支持 | 支持 |
 | [在数据中查找](search#in-data) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
@@ -28,9 +29,12 @@ ripgrip 已在以下版本上经过测试：PostgreSQL 17、CockroachDB 25.4、M
 
 可以使用用户名和密码登录。如果服务器支持，也可以使用证书。所有数据库都可以通过 SSH 连接。
 
-不支持以下身份验证方式：
+对于 SQL Server，还可以在数据源“选项”页的**登录方式**中选择以下方式：
 
-- Windows 身份验证
-- Kerberos
-- Microsoft Entra
-- RDS 和 Redshift 的 IAM 身份验证
+- **Azure CLI**：已登录 `az` 的 Microsoft Entra 账户
+- **服务主体**：Microsoft Entra 中的应用，使用其客户端 ID 和客户端密码
+- **Windows 帐户**：当前用户的帐户，仅限 Windows
+
+使用 Microsoft Entra 和 Windows 帐户的登录尚未在 Azure SQL 和真实的 Windows 域中测试。
+
+不支持 macOS 和 Linux 上的 Kerberos，以及 RDS 和 Redshift 的 IAM 身份验证。

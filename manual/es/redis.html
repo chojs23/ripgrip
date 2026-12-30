@@ -44,7 +44,7 @@
 <h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resumen de columnas</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
-<h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html" aria-current=page>Redis</a><ul><li><a href="#browse">Explorar claves</a></li><li><a href="#edit">Editar claves</a></li><li><a href="#streams">Streams y canales</a></li><li><a href="#memory">Análisis de memoria</a></li></ul></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html" aria-current=page>Redis</a><ul><li><a href="#browse">Explorar claves</a></li><li><a href="#edit">Editar claves</a></li><li><a href="#cluster">Redis Cluster</a></li><li><a href="#streams">Streams y canales</a></li><li><a href="#memory">Análisis de memoria</a></li></ul></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
 <h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
@@ -62,6 +62,9 @@
 <p>Con los botones situados encima de la lista puede agregar y eliminar claves, y cambiar su expiración. Introduzca la expiración con el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>. Para renombrar o copiar una clave, haga clic en ella con el botón derecho.</p>
 <p>Los campos de un hash, los miembros de un set y los elementos de una lista se editan del mismo modo que las <a href="editing.html">filas de una tabla</a>.</p>
 <p class="note">Las cadenas de más de 1 MiB no se pueden editar. Las entradas de un stream se pueden agregar y eliminar, pero no modificar.</p></section>
+<section id="cluster"><h2>Redis Cluster</h2>
+<p>Para conectarse a un Redis Cluster, introduzca la dirección de uno de sus servidores. Los demás servidores se detectan automáticamente.</p>
+<p class="note">Los comandos con varias claves, como <code>DEL</code> y <code>MSET</code>, se dividen si las claves están en servidores distintos. En ese caso no son atómicos.</p></section>
 <section id="streams"><h2>Streams y canales</h2>
 <p>Al abrir un stream, también se muestran sus grupos de consumidores. Puede crear grupos de consumidores y cambiar su posición. Las entradas pendientes se pueden confirmar o asignar a otro consumidor.</p>
 <p>Para suscribirse a canales o enviar mensajes, haga clic con el botón derecho en el origen de datos y seleccione <b>Mostrar canales</b>.</p></section>

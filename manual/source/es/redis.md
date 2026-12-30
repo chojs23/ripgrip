@@ -16,6 +16,12 @@ Los campos de un hash, los miembros de un set y los elementos de una lista se ed
 
 : Las cadenas de más de 1 MiB no se pueden editar. Las entradas de un stream se pueden agregar y eliminar, pero no modificar.
 
+## Redis Cluster
+
+Para conectarse a un Redis Cluster, introduzca la dirección de uno de sus servidores. Los demás servidores se detectan automáticamente.
+
+: Los comandos con varias claves, como `DEL` y `MSET`, se dividen si las claves están en servidores distintos. En ese caso no son atómicos.
+
 ## Streams y canales
 
 Al abrir un stream, también se muestran sus grupos de consumidores. Puede crear grupos de consumidores y cambiar su posición. Las entradas pendientes se pueden confirmar o asignar a otro consumidor.

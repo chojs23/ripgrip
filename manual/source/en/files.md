@@ -15,9 +15,40 @@ menu: File > Attach Folder
 
 If you attach a folder with SQL files, it is displayed in the **Files** panel. You can create, rename and delete files in the panel.
 
+## CSV files as tables #csv
+
+You can edit a CSV file as a table. Open the file and click **Edit as Table**. After you have edited cells or added and deleted rows, press {file.save} to save the file.
+
+: All lines need to have the same number of fields. The file can be up to 100 MB in size.
+
 ## Earlier versions #versions
 menu: Edit > Earlier Versions
 
 You can restore earlier versions of consoles and files. They are kept for 30 days, and at most one version is saved per minute. Compare an earlier version with the current text and restore single lines or the whole text.
 
 To restore a deleted file, create an empty file with the same name and open its earlier versions.
+
+## Command line #command-line
+
+You can open and compare files, format SQL and manage data sources from a terminal.
+
+```
+ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources
+```
+
+To view all commands and options, enter `ripgrip --help`.
+
+On macOS, create a link to the program first:
+
+```
+sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip
+```
+
+To use ripgrip as the editor of Git, enter the following command:
+
+```
+git config --global core.editor "ripgrip --wait"
+```

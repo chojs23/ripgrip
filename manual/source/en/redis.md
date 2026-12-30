@@ -16,6 +16,12 @@ You can edit the fields of a hash, the members of a set and the entries of a lis
 
 : Strings larger than 1 MiB cannot be edited. Stream entries can be added and deleted, but not changed.
 
+## Redis Cluster #cluster
+
+To connect to a Redis Cluster, enter the address of one of its servers. The other servers are found automatically.
+
+: Commands with several keys, such as `DEL` and `MSET`, are split up if the keys are on different servers. They are then not atomic.
+
 ## Streams and channels #streams
 
 When you open a stream, its consumer groups are also displayed. You can create consumer groups and change their position. Pending entries can be acknowledged or assigned to another consumer.

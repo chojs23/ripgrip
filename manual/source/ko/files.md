@@ -15,9 +15,40 @@ menu: 파일 > 폴더 붙이기
 
 SQL 파일이 있는 폴더를 추가하면 **파일** 패널에 표시됩니다. 패널에서 파일을 만들고, 이름을 변경하고, 삭제할 수 있습니다.
 
+## CSV 파일을 표로 편집
+
+CSV 파일을 표로 편집할 수 있습니다. 파일을 열고 **표로 편집**을 클릭합니다. 셀을 수정하거나 행을 추가, 삭제한 다음 {file.save} 키를 눌러 파일을 저장합니다.
+
+: 모든 줄의 필드 수가 같아야 합니다. 파일 크기는 최대 100MB입니다.
+
 ## 이전 내용 복원
 menu: 편집 > 이전 내용
 
 콘솔과 파일을 이전 내용으로 복원할 수 있습니다. 이전 내용은 30일 동안 보관되며, 1분에 최대 하나씩 저장됩니다. 현재 내용과 비교해 일부 줄만 복원하거나 전체를 복원할 수 있습니다.
 
 삭제한 파일을 복원하려면 같은 이름으로 빈 파일을 만든 다음 이전 내용을 엽니다.
+
+## 명령줄
+
+터미널에서 파일을 열거나 비교하고, SQL 서식을 적용하고, 데이터 소스를 관리할 수 있습니다.
+
+```
+ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources
+```
+
+전체 명령과 옵션을 보려면 `ripgrip --help`를 입력합니다.
+
+macOS에서는 먼저 프로그램의 링크를 만듭니다.
+
+```
+sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip
+```
+
+ripgrip을 Git의 편집기로 사용하려면 다음 명령을 입력합니다.
+
+```
+git config --global core.editor "ripgrip --wait"
+```

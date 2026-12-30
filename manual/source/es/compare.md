@@ -11,6 +11,10 @@ Puede ver las diferencias entre dos esquemas y modificar uno de ellos para que c
 
 ![Los cambios para que staging coincida con shop](compare-structure)
 
+Para comparar dos tablas, selecciónelas en el explorador, haga clic en ellas con el botón derecho y seleccione **Comparar estructura…**.
+
+Si el esquema que se va a modificar consta de [archivos SQL](data-sources#sql-files), haga clic en **Actualizar archivos…** para escribir las diferencias en los archivos.
+
 : Los dos esquemas deben pertenecer al mismo tipo de base de datos. El orden de las columnas no se compara.
 
 ## Comparar datos

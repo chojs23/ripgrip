@@ -14,6 +14,8 @@ key: editor.complete
 - 在 `INSERT INTO customers` 之后：一行的所有值
 - 在 `USE` 之后：数据库名称
 
+可以在**设置** > **SQL 编辑器**中更改代码补全，例如为表名添加别名，或仅显示当前 Schema 中的名称。
+
 ## 模板
 menu: 代码 > 语句模板
 
@@ -58,9 +60,11 @@ key: editor.describe editor.definition
 将鼠标悬停在名称上，可以查看表的列、列的类型或函数的参数。对于光标处的名称，可以使用以下快捷键：
 
 - {editor.describe}：显示信息
+- {editor.arguments}：显示函数的参数
 - {editor.definition}：转到定义
 - {editor.data}：打开表中的数据
 - {editor.next-usage}：转到该名称的下一处引用
+- {editor.usages}：在所有控制台和文件中查找该名称
 - {editor.rename}：重命名
 
 重命名会更改语句中某个别名、列或表的所有引用，数据库中的名称不会改变。
@@ -100,6 +104,21 @@ WHERE status = 'paid' AND total > 100
 | {editor.extend} {editor.shrink} | 扩大或缩小选区 |
 | {editor.surround} | 包围选区，例如使用 `coalesce( )` 或 `CASE` |
 | {paste-earlier} | 粘贴之前复制过的文本 |
+
+## Vim 模式
+
+要在编辑器中使用 Vim 按键，请在**设置** > **SQL 编辑器**中勾选 **Vim 模式**。当前模式显示在状态栏中。
+
+| | |
+| --- | --- |
+| `is` `as` | 光标处的 SQL 语句，例如 `dis` 或 `yas` |
+| `gc` | 注释或取消注释，单行使用 `gcc` |
+| `gd` | 转到定义 |
+| `/` `?` | 向下或向上搜索 |
+| `:s` `:%s` | 在当前行或全文中替换 |
+| `:w` `:q` `:wq` | 保存、关闭、保存并关闭标签页 |
+
+在 Windows 和 Linux 的普通模式和可视模式下，`Ctrl+B`、`Ctrl+D`、`Ctrl+F`、`Ctrl+R`、`Ctrl+U` 和 `Ctrl+V` 是 Vim 按键。
 
 ## 长脚本
 

@@ -39,7 +39,7 @@
 <input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
 <div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
 <div id="nav-pages">
-<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html" aria-current=page>データソース</a><ul><li><a href="#add-a-data-source">データソースの追加</a></li><li><a href="#ssh">SSHとTLS</a></li><li><a href="#options">オプション</a></li><li><a href="#several-databases-on-one-server">1つのサーバーにある複数のデータベース</a></li><li><a href="#joined">複数のデータソースに対するクエリ</a></li><li><a href="#aws">AWSのデータベース</a></li><li><a href="#folders-and-order">フォルダーと順序</a></li></ul></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>基本</h2><ul><li><a href="start.html">クイックスタート</a></li><li><a href="data-sources.html" aria-current=page>データソース</a><ul><li><a href="#add-a-data-source">データソースの追加</a></li><li><a href="#ssh">SSHとTLS</a></li><li><a href="#options">オプション</a></li><li><a href="#several-databases-on-one-server">1つのサーバーにある複数のデータベース</a></li><li><a href="#joined">複数のデータソースに対するクエリ</a></li><li><a href="#sql-files">SQLファイルのデータソース</a></li><li><a href="#aws">AWSのデータベース</a></li><li><a href="#disconnect">切断</a></li><li><a href="#folders-and-order">フォルダーと順序</a></li></ul></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
 <h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">変更の確認と取り消し</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
 <h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、列の概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
 <h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
@@ -57,17 +57,19 @@
 <picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="データソースのウィンドウの「一般」ページ" loading="lazy"></picture></section>
 <section id="add-a-data-source"><h2>データソースの追加</h2><aside><p>ファイル <i>›</i> データソース</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
 <ol><li><b>+</b>をクリックし、データベースの種類を選択します。</li><li>接続情報を入力します。接続URLを<b>URL</b>に貼り付けると、ほかの項目が自動的に入力されます。JDBCのURLと<code>mongodb+srv</code>のURLも使用できます。</li><li><b>接続テスト</b>をクリックして接続を確認し、<b>OK</b>をクリックします。</li></ol>
+<p>Unixソケットで接続するには、<b>ホスト</b>にソケットのパスを入力します。たとえば、PostgreSQLの場合は<code>/tmp</code>、MySQLの場合は<code>/tmp/mysql.sock</code>です。</p>
 <p>パスワードは、OSのキーチェーンに保存されます。保存先は、macOSではキーチェーン、Windowsでは資格情報マネージャー、LinuxではGNOME KeyringまたはKWalletです。<b>パスワードをシステムのキーチェーンに保存</b>のチェックを外すと、ripgripを起動するたびにパスワードの入力が必要になります。</p>
+<p>PostgreSQL、CockroachDB、Redshiftのデータソースにパスワードが保存されていない場合は、<code>~/.pgpass</code>のパスワードが使用されます。</p>
 <p>データソースごとに色を設定できます。設定した色は、そのデータソースに属するすべての項目に表示されます。</p></section>
 <section id="ssh"><h2>SSHとTLS</h2>
 <p>別のサーバーを経由しないとデータベースに接続できない場合は、そのサーバーを<b>SSHサーバー</b>に入力します。接続には、<code>ssh</code>コマンドのキー、エージェント、<code>~/.ssh/config</code>ファイルが使用されます。SSHポートまたはローカルポートを空欄にすると、ポートは自動的に選択されます。</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="「SSH/TLS」ページ" loading="lazy"></picture>
-<p>接続できるのは、ホストキーが登録されているSSHサーバーだけです。ホストキーがまだ登録されていない場合は、ターミナルから<code>ssh</code>でサーバーに一度接続してください。</p>
+<p>SSHサーバーに初めて接続すると、サーバーの鍵のフィンガープリントが表示されます。フィンガープリントを確認し、<b>接続</b>をクリックします。鍵は<code>~/.ssh/known_hosts</code>に保存されます。</p>
 <p><b>TLS</b>では、暗号化モードと、サーバー証明書を検証するかどうかを選択します。必要に応じて、CA証明書、クライアント証明書、クライアントキーを指定します。パスフレーズ付きのクライアントキーには対応していません。</p></section>
 <section id="options"><h2>オプション</h2>
 <p>「オプション」ページでは、データソースごとに次の項目を設定できます。</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="「オプション」ページ" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>オプション</th><th>説明</th></tr></thead><tbody><tr><td><b>読み取り専用</b></td><td>データや構造を変更するSQL文をすべてブロックします</td></tr><tr><td><b>変更前に確認</b></td><td>変更を行うSQL文を表示し、実行する前に確認を求めます</td></tr><tr><td><b>トランザクション</b></td><td>SQL文ごとに自動でコミットするか、手動でコミットするかを指定します</td></tr><tr><td><b>接続タイムアウト</b></td><td>応答しないサーバーを待機する時間です</td></tr><tr><td><b>制限時間</b></td><td>この時間を超えたクエリは中止されます。エクスポートとインポートには適用されません</td></tr><tr><td><b>キープアライブ</b></td><td>ファイアウォールによって接続が切断されないように、一定の間隔でクエリを送信します</td></tr><tr><td><b>自動切断</b></td><td>この時間使用されなかった接続を閉じます</td></tr><tr><td><b>タイムゾーン</b></td><td>時刻の表示に使用するタイムゾーンです</td></tr><tr><td><b>開始時のSQL</b></td><td>各セッションの開始時に実行するSQLです (例: <code>SET ROLE reader</code>)</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>オプション</th><th>説明</th></tr></thead><tbody><tr><td><b>読み取り専用</b></td><td>データや構造を変更するSQL文をすべてブロックします</td></tr><tr><td><b>変更前に確認</b></td><td>変更を行うSQL文を表示し、実行する前に確認を求めます</td></tr><tr><td><b>トランザクション</b></td><td>SQL文ごとに自動でコミットするか、手動でコミットするかを指定します</td></tr><tr><td><b>分離レベル</b></td><td>新しいセッションで使用するトランザクション分離レベルを指定します</td></tr><tr><td><b>接続タイムアウト</b></td><td>応答しないサーバーを待機する時間です</td></tr><tr><td><b>制限時間</b></td><td>この時間を超えたクエリは中止されます。エクスポートとインポートには適用されません</td></tr><tr><td><b>キープアライブ</b></td><td>ファイアウォールによって接続が切断されないように、一定の間隔でクエリを送信します</td></tr><tr><td><b>自動切断</b></td><td>この時間使用されなかった接続を閉じます</td></tr><tr><td><b>タイムゾーン</b></td><td>時刻の表示に使用するタイムゾーンです</td></tr><tr><td><b>開始時のSQL</b></td><td>各セッションの開始時に実行するSQLです (例: <code>SET ROLE reader</code>)</td></tr></tbody></table></div>
 <p class="note">変更を完全に防ぐには、書き込み権限のないデータベースユーザーで接続してください。開始時のSQLは暗号化されずに保存されるため、パスワードを入力しないでください。</p></section>
 <section id="several-databases-on-one-server"><h2>1つのサーバーにある複数のデータベース</h2>
 <p>PostgreSQLまたはSQL Serverのサーバーに複数のデータベースがある場合も、追加するデータソースは1つだけです。エクスプローラーに表示する<a href="explorer.html#choose-schemas">データベースを選択</a>できます。</p></section>
@@ -80,10 +82,20 @@
 <picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="複数のデータソースをまとめた「all」と、2つのデータベースに対するクエリ" loading="lazy"></picture>
 <p>テーブル名の前には、データソース名を入力します。MySQLのデータソースでデータベースを指定していない場合は、<code>crm.db.table</code>のようにデータベース名も入力します。</p>
 <p class="note">1つのテーブルだけに関する条件は、そのテーブルのサーバーで処理されます。各テーブルから読み取られるのは最大2,000,000行で、DECIMAL型の値は浮動小数点数に変換されます。</p></section>
+<section id="sql-files"><h2>SQLファイルのデータソース</h2><aside><p>+ <i>›</i> DDLデータソース</p></aside>
+<p class="for">SQLデータベース</p>
+<p>プロジェクトのマイグレーションファイルなど、SQLファイルで作成されるテーブルを、データベースなしで表示できます。</p>
+<ol><li><b>+</b>をクリックして<b>DDLデータソース</b>を選択し、ファイルの対象となるデータベースの種類を選択します。</li><li><b>フォルダーを追加…</b>または<b>ファイルを追加…</b>をクリックし、SQLファイルを選択します。</li></ol>
+<picture><source srcset="images/ddl-data-source-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ddl-data-source.webp" width="972" height="400" alt="マイグレーションファイルのテーブルと、それを作成するSQL文" loading="lazy"></picture>
+<p>テーブルをダブルクリックすると、テーブルを作成するSQL文の位置でファイルが開きます。ファイルが変更されると、エクスプローラーの表示も更新されます。</p>
+<p>データベースのスキーマをSQLファイルとして保存するには、スキーマを右クリックし、<b>DDLデータソースにダンプ…</b>を選択します。その後、スキーマとファイルを<a href="compare.html#structure">比較</a>して、ファイルを更新できます。</p>
+<p class="note">ファイルは名前順に読み込まれます。たとえば、<code>V2</code>は<code>V10</code>より先に読み込まれます。20 MBを超えるファイルは読み込まれません。</p></section>
 <section id="aws"><h2>AWSのデータベース</h2><aside><p>+ <i>›</i> AWSアカウント内を検索</p></aside>
 <p>AWSアカウントにあるRDS、Aurora、ElastiCache、DynamoDBのデータベースを検索し、データソースとして追加できます。</p>
 <ol><li>AWSプロファイルと、検索するリージョンを選択します。</li><li>一覧で、追加するデータベースを選択します。</li></ol>
 <p>パスワードとSSHサーバーは、手動で入力する必要があります。</p></section>
+<section id="disconnect"><h2>切断</h2><aside><p>データソースを右クリック <i>›</i> 切断</p><p><kbd class="mac">⌘F2</kbd><kbd class="pc">Ctrl+F2</kbd></p></aside>
+<p>接続中のデータソースには、エクスプローラーで緑色の点が表示されます。データソースのすべての接続を切断できます。実行中のトランザクションはロールバックされます。</p></section>
 <section id="folders-and-order"><h2>フォルダーと順序</h2>
 <p>データソースは、フォルダーに分けて整理できます。エクスプローラーの<b>+</b>ボタンをクリックしてフォルダーを作成し、データソースをフォルダーにドラッグします。順序を変更するには、データソースを上または下にドラッグします。</p>
 <p>データソースの設定をほかのユーザーと共有するには、データソースを選択して<kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>キーを押します。コピーされたテキストを相手が自分のエクスプローラーに貼り付けると、同じデータソースが追加されます。パスワードはコピーされません。</p></section>

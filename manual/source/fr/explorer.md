@@ -1,6 +1,6 @@
 # Explorateur de bases de données
 
-L’explorateur affiche les tables, les colonnes, les clés, les index et les routines de vos sources de données sous forme d’arborescence.
+L’explorateur affiche les tables, les colonnes, les clés, les index, les déclencheurs, les routines et les autres objets de vos sources de données sous forme d’arborescence.
 
 ![Une table et ses colonnes dans l’explorateur](explorer)
 
@@ -13,7 +13,7 @@ Faites un clic droit sur une table pour voir les autres commandes disponibles.
 
 ![Le menu contextuel d’une table](table-menu)
 
-La commande **Nouvelle instruction** vous permet de créer une instruction `SELECT`, `INSERT` ou `UPDATE` qui contient toutes les colonnes. Si vous faites glisser une table ou une colonne dans une console, son nom y est inséré.
+La commande **Nouvelle instruction** vous permet de créer une instruction `SELECT`, `INSERT` ou `UPDATE` qui contient toutes les colonnes. Si vous faites glisser une table ou une colonne dans une console, son nom y est inséré. Pour copier le nom d’une table avec son schéma, appuyez sur {explorer.copy-full-name}.
 
 ## Filtrer l’arborescence
 key: explorer.filter
@@ -33,7 +33,7 @@ Cliquez sur le nombre situé à côté du nom d’une base de données, puis sé
 
 Les schémas système tels que `pg_catalog`, `mysql` et `sys` sont masqués par défaut. Si vous en avez besoin, sélectionnez-les dans la liste.
 
-Les schémas masqués n’apparaissent pas non plus dans les résultats de la commande [Aller à](search#go-to). La complétion continue en revanche de les proposer.
+Les schémas masqués ne sont pas chargés. Leurs tables n’apparaissent donc pas dans [Aller à](search#go-to). La complétion ne les propose que dans une console qui utilise le schéma.
 
 ## Options d’affichage
 
@@ -47,4 +47,4 @@ Cliquez sur le bouton en forme d’œil pour modifier les options suivantes :
 ## Actualiser l’explorateur
 key: reload
 
-La structure d’une base de données est chargée lors de la première connexion. Si vous la modifiez dans ripgrip, l’explorateur est mis à jour. Si elle a été modifiée dans un autre programme, cliquez dans l’explorateur et appuyez sur {reload} pour l’actualiser.
+La structure d’une base de données est chargée lors de la première connexion. Si vous la modifiez dans ripgrip, l’explorateur est mis à jour. Si elle a été modifiée dans un autre programme, cliquez dans l’explorateur et appuyez sur {reload} pour l’actualiser. Pour actualiser un seul schéma, faites un clic droit dessus et sélectionnez **Actualiser**.

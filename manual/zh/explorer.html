@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>数据库资源管理器 – ripgrip 手册</title>
-<meta name="description" content="资源管理器以树形结构显示数据源中的表、列、键、索引和例程。">
+<meta name="description" content="资源管理器以树形结构显示数据源中的表、列、键、索引、触发器、例程和其他对象。">
 <link rel="alternate" hreflang="en" href="../explorer.html">
 <link rel="alternate" hreflang="de" href="../de/explorer.html">
 <link rel="alternate" hreflang="es" href="../es/explorer.html">
@@ -53,13 +53,13 @@
 </nav>
 <main id="main-text">
 <section><h1>数据库资源管理器</h1>
-<p>资源管理器以树形结构显示数据源中的表、列、键、索引和例程。</p>
+<p>资源管理器以树形结构显示数据源中的表、列、键、索引、触发器、例程和其他对象。</p>
 <picture><source srcset="images/explorer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer.webp" width="294" height="560" alt="资源管理器中的表及其列" loading="lazy"></picture></section>
 <section id="open-objects"><h2>打开对象</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd></p></aside>
 <p>要查看表中的数据，请双击该表或按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>。要在当前标签页旁边打开表，请按 <kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd>。要查看创建该表的 SQL（DDL），请按 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>。</p>
 <p>右键单击表，可以查看适用于该表的其他命令。</p>
 <picture><source srcset="images/table-menu-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-menu.webp" width="440" height="640" alt="表的右键菜单" loading="lazy"></picture>
-<p>使用<b>生成语句</b>可以创建包含所有列的 <code>SELECT</code>、<code>INSERT</code> 或 <code>UPDATE</code> 语句。如果将表或列拖到控制台中，则会插入其名称。</p></section>
+<p>使用<b>生成语句</b>可以创建包含所有列的 <code>SELECT</code>、<code>INSERT</code> 或 <code>UPDATE</code> 语句。如果将表或列拖到控制台中，则会插入其名称。要复制包含 Schema 的表名，请按 <kbd class="mac">⌥⇧⌘C</kbd><kbd class="pc">Ctrl+Alt+Shift+C</kbd>。</p></section>
 <section id="filter"><h2>筛选</h2><aside><p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd></p></aside>
 <p>按 <kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd>，然后输入名称的一部分，或只输入其中的几个字母。例如，输入 <code>cstm</code> 可以找到 <code>customers</code>。</p>
 <picture><source srcset="images/explorer-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer-filter.webp" width="294" height="180" alt="用 cust 筛选的结果" loading="lazy"></picture>
@@ -68,12 +68,12 @@
 <p>单击数据库名称旁边的数字，然后选择要显示的 Schema。</p>
 <picture><source srcset="images/schemas-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/schemas.webp" width="440" height="344" alt="数据库的 Schema 列表" loading="lazy"></picture>
 <p><code>pg_catalog</code>、<code>mysql</code> 和 <code>sys</code> 等系统 Schema 默认隐藏。如果需要使用，请在列表中选中它们。</p>
-<p>隐藏的 Schema 也不会出现在<a href="search.html#go-to">转到</a>的结果中，但代码补全仍会包含它们。</p></section>
+<p>隐藏的 Schema 不会加载，因此其中的表不会出现在<a href="search.html#go-to">转到</a>中。只有在使用该 Schema 的控制台中，代码补全才会包含它们。</p></section>
 <section id="view-options"><h2>显示选项</h2>
 <p>单击眼睛按钮，可以更改以下选项：</p>
 <ul><li>按文件夹显示表和列</li><li>显示空文件夹</li><li>显示类型和注释</li><li>按名称排列各列</li></ul></section>
 <section id="refresh"><h2>刷新</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>首次连接数据库时会加载其结构。在 ripgrip 中更改结构后，资源管理器也会随之更新。如果结构是在其他程序中更改的，请单击资源管理器，然后按 <kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd> 刷新。</p></section>
+<p>首次连接数据库时会加载其结构。在 ripgrip 中更改结构后，资源管理器也会随之更新。如果结构是在其他程序中更改的，请单击资源管理器，然后按 <kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd> 刷新。如果只刷新一个 Schema，请右键单击该 Schema，然后选择<b>刷新</b>。</p></section>
 <footer><a href="data-sources.html" rel="prev">数据源</a><a href="console.html" rel="next">查询控制台</a></footer>
 </main>
 </body>

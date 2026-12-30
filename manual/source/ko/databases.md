@@ -10,6 +10,7 @@
 | [창에서 테이블 수정](schemas) | 지원 | 지원 | 일부 지원 | 지원 | 지원 | 지원 |
 | [다이어그램](diagrams) | 지원 | 지원 | 지원 | 지원 | 지원 | 지원 |
 | [구조 비교](compare#structure) | 지원 | 지원 | | 지원 | 지원 | 지원 |
+| [SQL 파일 데이터 소스](data-sources#sql-files) | 지원 | 지원 | 일부 지원 | 지원 | 지원 | 지원 |
 | [덤프](import-export#dumps) | 지원 | 지원 | | 지원 | 지원 | 지원 |
 | [테스트 데이터](test-data) | 지원 | 지원 | | 지원 | 지원 | 지원 |
 | [데이터에서 찾기](search#in-data) | 지원 | 지원 | 지원 | 지원 | 지원 | 지원 |
@@ -28,9 +29,12 @@ Redshift는 공식 문서를 기준으로 개발했으며, 실제 클러스터�
 
 사용자 이름과 비밀번호로 로그인합니다. 서버에서 지원하는 경우 인증서로도 로그인할 수 있습니다. SSH를 통한 연결은 모든 데이터베이스에서 사용할 수 있습니다.
 
-다음 인증 방식은 지원하지 않습니다.
+SQL Server에서는 데이터 소스 옵션 탭의 **로그인 방법**에서 다음 방식도 선택할 수 있습니다.
 
-- Windows 인증
-- Kerberos
-- Microsoft Entra
-- RDS와 Redshift의 IAM 인증
+- **Azure CLI**: `az`에 로그인한 Microsoft Entra 계정
+- **서비스 주체**: Microsoft Entra 앱의 클라이언트 ID와 클라이언트 암호
+- **Windows 계정**: 현재 사용자의 계정. Windows에서만 사용할 수 있습니다
+
+Microsoft Entra와 Windows 계정 로그인은 Azure SQL과 실제 Windows 도메인에서 아직 테스트하지 않았습니다.
+
+macOS와 Linux의 Kerberos, RDS와 Redshift의 IAM 인증은 지원하지 않습니다.

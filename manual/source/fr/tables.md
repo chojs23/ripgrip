@@ -21,7 +21,7 @@ Les résultats de requêtes disposent aussi d’un champ de filtre. Ce filtre ne
 
 ## Pages
 
-Pour changer de page, cliquez sur les flèches en haut à gauche. Pour connaître le nombre total de lignes de la table, cliquez sur le nombre de lignes. Vous pouvez modifier le nombre de lignes par page dans **Réglages** > **Données**.
+Pour changer de page, cliquez sur les flèches en haut à gauche. Cliquez sur le nombre de lignes pour compter toutes les lignes de la table, aller à la dernière page ou modifier le nombre de lignes par page. Pour le modifier dans toutes les tables, accédez à **Réglages** > **Données**.
 
 ## Suivre les clés étrangères
 key: data.follow data.peek
@@ -36,6 +36,13 @@ Cela fonctionne aussi dans l’autre sens. Par exemple, vous pouvez afficher les
 ![Le client d’une commande, affiché sous la cellule](table-peek)
 
 Si la base de données ne contient pas de clés étrangères, vous pouvez ajouter des clés étrangères virtuelles. Faites un clic droit sur la table dans l’explorateur et sélectionnez **Ajouter une clé étrangère virtuelle…**. Les clés étrangères virtuelles sont enregistrées uniquement dans ripgrip. Elles sont également utilisées par la complétion et dans les diagrammes.
+
+## Colonnes et vues virtuelles
+where: Clic droit sur une table > Ajouter une colonne virtuelle
+
+Vous pouvez ajouter une colonne dont les valeurs sont calculées par une expression SQL, comme `price * amount`.
+
+Pour enregistrer une requête en tant que vue, faites un clic droit sur un schéma et sélectionnez **Ajouter une vue virtuelle…**. Les colonnes et les vues virtuelles sont uniquement enregistrées dans ripgrip.
 
 ## Panneau de valeur et enregistrement
 

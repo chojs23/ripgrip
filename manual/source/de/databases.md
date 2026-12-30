@@ -10,6 +10,7 @@ Bei allen unterstützten Datenbanken können Sie Daten anzeigen und bearbeiten, 
 | [Tabellen im Dialog ändern](schemas) | ja | ja | teilweise | ja | ja | ja |
 | [ER-Diagramme](diagrams) | ja | ja | ja | ja | ja | ja |
 | [Struktur vergleichen](compare#structure) | ja | ja | | ja | ja | ja |
+| [SQL-Dateien als Datenquelle](data-sources#sql-files) | ja | ja | teilweise | ja | ja | ja |
 | [Dumps](import-export#dumps) | ja | ja | | ja | ja | ja |
 | [Testdaten](test-data) | ja | ja | | ja | ja | ja |
 | [In Daten suchen](search#in-data) | ja | ja | ja | ja | ja | ja |
@@ -28,9 +29,12 @@ Die Unterstützung für Redshift basiert auf der Redshift-Dokumentation. Mit ein
 
 Sie können sich mit Benutzername und Passwort anmelden. Wenn der Server es unterstützt, können Sie auch ein Zertifikat verwenden. Verbindungen über SSH sind für alle Datenbanken verfügbar.
 
-Die folgenden Authentifizierungsmethoden werden nicht unterstützt:
+Für SQL Server können Sie auf der Seite „Optionen“ der Datenquelle unter **Anmeldung** auch eine der folgenden Methoden auswählen:
 
-- Windows-Authentifizierung
-- Kerberos
-- Microsoft Entra
-- IAM-Authentifizierung für RDS und Redshift
+- **Azure CLI**: das Microsoft-Entra-Konto, mit dem Sie bei `az` angemeldet sind
+- **Dienstprinzipal**: eine App in Microsoft Entra mit ihrer Client-ID und ihrem Clientgeheimnis
+- **Windows-Konto**: das Konto des aktuellen Benutzers, nur unter Windows
+
+Die Anmeldung mit Microsoft Entra und mit dem Windows-Konto wurde noch nicht mit Azure SQL oder in einer echten Windows-Domäne getestet.
+
+Kerberos unter macOS und Linux sowie die IAM-Authentifizierung für RDS und Redshift werden nicht unterstützt.

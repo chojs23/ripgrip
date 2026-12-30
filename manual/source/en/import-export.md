@@ -5,7 +5,9 @@ where: Button with an arrow, above a table or result
 
 You can save a table or a query result as a file. Select a format and a file to export all rows, including rows that have not been loaded yet.
 
-The supported formats are CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML and XML.
+The supported formats are CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML and XML. SQL UPDATE is available for rows of a single table that include the primary key.
+
+To export several tables, select them in the explorer, right-click them and select **Export Data…**. Each table is saved as a separate file in the folder that you select.
 
 ## Copy rows #copy
 
@@ -47,9 +49,9 @@ To copy a query result to another database, select **Table of a Data Source…**
 ## Dumps
 where: Right-click a schema or table > Dump to SQL File
 
-You can save the structure and data of a database as a `.sql` file. It is also possible to save only the structure or only the data. If `pg_dump` or `mysqldump` is installed, you can use it to create the dump.
+You can save the structure and data of a database as a `.sql` file. It is also possible to save only the structure, only the data or only the tables that you select. If `pg_dump` or `mysqldump` is installed, you can use it to create the dump.
 
-To restore a dump, select **Restore a Backup…**. To run other SQL scripts, select **Run SQL File…**.
+To restore a dump, select **Restore a Backup…**. To run other SQL scripts, select **Run SQL File…**. If you select several files, they run in the order of their names.
 
 ## Export with related rows #related
 where: Right-click a row > Export with Related Rows

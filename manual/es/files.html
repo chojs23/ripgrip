@@ -45,7 +45,7 @@
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html" aria-current=page>Archivos</a><ul><li><a href="#open">Abrir y guardar</a></li><li><a href="#folders">Carpetas</a></li><li><a href="#versions">Versiones anteriores</a></li></ul></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html" aria-current=page>Archivos</a><ul><li><a href="#open">Abrir y guardar</a></li><li><a href="#folders">Carpetas</a></li><li><a href="#csv">Archivos CSV como tablas</a></li><li><a href="#versions">Versiones anteriores</a></li><li><a href="#command-line">Línea de comandos</a></li></ul></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
@@ -60,9 +60,23 @@
 <p>La codificación y los saltos de línea del archivo se muestran en la barra de estado. Haga clic en ellos para cambiarlos.</p></section>
 <section id="folders"><h2>Carpetas</h2><aside><p>Archivo <i>›</i> Agregar carpeta</p></aside>
 <p>Si agrega una carpeta con archivos SQL, la carpeta se muestra en el panel <b>Archivos</b>. En el panel puede crear, renombrar y eliminar archivos.</p></section>
+<section id="csv"><h2>Archivos CSV como tablas</h2>
+<p>Puede editar un archivo CSV como si fuera una tabla. Abra el archivo y haga clic en <b>Editar como tabla</b>. Después de editar celdas o de agregar y eliminar filas, pulse <kbd class="mac">⌘S</kbd><kbd class="pc">Ctrl+S</kbd> para guardar el archivo.</p>
+<p class="note">Todas las líneas deben tener el mismo número de campos. El archivo puede ocupar hasta 100 MB.</p></section>
 <section id="versions"><h2>Versiones anteriores</h2><aside><p>Editar <i>›</i> Versiones anteriores</p></aside>
 <p>Puede restaurar versiones anteriores de las consolas y los archivos. Las versiones se conservan durante 30 días y se guarda como máximo una por minuto. Compare una versión anterior con el texto actual y restaure líneas individuales o el texto completo.</p>
 <p>Para restaurar un archivo eliminado, cree un archivo vacío con el mismo nombre y abra sus versiones anteriores.</p></section>
+<section id="command-line"><h2>Línea de comandos</h2>
+<p>Desde un terminal puede abrir y comparar archivos, formatear SQL y gestionar orígenes de datos.</p>
+<pre><code>ripgrip report.sql --line 20
+ripgrip diff old.sql new.sql
+ripgrip format report.sql
+ripgrip sources</code></pre>
+<p>Para ver todos los comandos y opciones, escriba <code>ripgrip --help</code>.</p>
+<p>En macOS, cree primero un enlace al programa:</p>
+<pre><code>sudo ln -s /Applications/ripgrip.app/Contents/MacOS/ripgrip /usr/local/bin/ripgrip</code></pre>
+<p>Para usar ripgrip como editor de Git, escriba el siguiente comando:</p>
+<pre><code>git config --global core.editor "ripgrip --wait"</code></pre></section>
 <footer><a href="search.html" rel="prev">Buscar</a><a href="settings.html" rel="next">Configuración</a></footer>
 </main>
 </body>

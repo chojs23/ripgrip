@@ -42,7 +42,7 @@
 <h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
 <h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
-<h2>结构</h2><ul><li><a href="schemas.html" aria-current=page>表和 Schema</a><ul><li><a href="#modify">修改表</a></li><li><a href="#drop">重命名、清空和删除</a></li><li><a href="#routines">视图和例程</a></li><li><a href="#locks">更改大表</a></li></ul></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
+<h2>结构</h2><ul><li><a href="schemas.html" aria-current=page>表和 Schema</a><ul><li><a href="#modify">修改表</a></li><li><a href="#drop">重命名、清空和删除</a></li><li><a href="#routines">视图、例程和触发器</a></li><li><a href="#locks">更改大表</a></li></ul></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
 <h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
 <h2>应用</h2><ul><li><a href="window.html">窗口、标签页和面板</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
@@ -55,17 +55,17 @@
 <section><h1>表和 Schema</h1>
 </section>
 <section id="modify"><h2>修改表</h2><aside><p>右键单击表 <i>›</i> 修改表</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>无需编写 SQL 即可更改表的结构。在列、索引和外键的标签页中进行更改，底部会显示将要运行的 SQL。</p>
-<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="新列，以及添加该列的语句" loading="lazy"></picture>
+<p>无需编写 SQL 即可更改表的结构。在列、索引、外键和检查约束的标签页中进行更改，底部会显示将要运行的 SQL，也可以在那里编辑 SQL。</p>
+<picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="648" alt="新列，以及添加该列的语句" loading="lazy"></picture>
 <p>要创建表，请右键单击 Schema，然后选择<b>新建表</b>。</p>
 <p>SQLite 无法直接更改现有表的某些部分。在这种情况下，ripgrip 会按更改后的结构创建一张新表并复制数据，然后用新表替换旧表。</p></section>
 <section id="drop"><h2>重命名、清空和删除</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>重命名、清空或删除对象时，会先显示包含 SQL 的确认对话框。</p>
 <p>也可以选中多个对象一起删除。对象会按照外键要求的顺序依次删除。</p></section>
-<section id="routines"><h2>视图和例程</h2>
-<p>视图和例程在控制台中以 SQL 编写。在资源管理器中右键单击视图或例程，可以使用以下命令：</p>
-<ul><li><b>在控制台中新建视图</b>：在控制台中插入创建视图的语句。</li><li><b>在控制台中调用</b>：在控制台中插入调用例程的语句。参数在运行时输入。</li></ul>
-<p>要更改现有的视图或例程，请按 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 打开其 DDL，然后选择<b>将 DDL 发送到控制台</b>。在控制台中编辑 SQL 并运行。</p></section>
+<section id="routines"><h2>视图、例程和触发器</h2>
+<p>视图、例程、触发器和其他对象使用 SQL 编写。</p>
+<ul><li>要创建对象，请右键单击 Schema，然后在<b>在控制台中新建</b>中选择对象类型。要创建触发器，请右键单击表，然后选择<b>在控制台中新建触发器</b>。</li><li>要更改对象，请选择该对象并按 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 打开其 DDL。编辑 SQL，然后单击<b>写入</b>。</li><li>要调用例程，请右键单击该例程，然后选择<b>在控制台中调用</b>。参数在运行时输入。</li></ul>
+<p class="note">无法编辑 Redshift 对象的定义。</p></section>
 <section id="locks"><h2>更改大表</h2>
 <p>更改大表的结构时，其他用户在更改完成之前可能无法使用该表。运行此类更改之前，会显示<a href="safe-changes.html#risky">警告</a>。</p></section>
 <footer><a href="test-data.html" rel="prev">测试数据</a><a href="compare.html" rel="next">对比</a></footer>

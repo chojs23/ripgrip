@@ -21,7 +21,7 @@ Query results also have a filter field. This filter only applies to the rows tha
 
 ## Pages
 
-To go to another page, click the arrows at the top left. To find out the total number of rows in the table, click the number of rows. You can change the number of rows per page in **Settings** > **Data**.
+To go to another page, click the arrows at the top left. Click the number of rows to count all rows of the table, go to the last page or change the number of rows per page. To change the number for all tables, go to **Settings** > **Data**.
 
 ## Follow foreign keys #follow
 key: data.follow data.peek
@@ -36,6 +36,13 @@ This also works in the opposite direction. For example, you can view the orders 
 ![The customer of an order, below the cell](table-peek)
 
 If the database has no foreign keys, you can add virtual foreign keys. Right-click the table in the explorer and select **Add Virtual Foreign Key…**. Virtual foreign keys are only stored in ripgrip. They are also used in code completion and diagrams.
+
+## Virtual columns and views #virtual
+where: Right-click a table > Add Virtual Column
+
+You can add a column whose values are calculated with an SQL expression, such as `price * amount`.
+
+To save a query as a view, right-click a schema and select **Add Virtual View…**. Virtual columns and views are only stored in ripgrip.
 
 ## Value panel and record view #panels
 

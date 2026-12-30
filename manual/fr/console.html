@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Console de requêtes – Manuel de ripgrip</title>
-<meta name="description" content="Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement.">
+<meta name="description" content="Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement. Pour renommer une console, faites un clic droit dessus dans l’explorateur et sélectionnez Renommer.">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="es" href="../es/console.html">
@@ -53,7 +53,7 @@
 </nav>
 <main id="main-text">
 <section><h1>Console de requêtes</h1>
-<p>Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement.</p>
+<p>Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement. Pour renommer une console, faites un clic droit dessus dans l’explorateur et sélectionnez <b>Renommer</b>.</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Une console après l’exécution de trois instructions, dont une en erreur" loading="lazy"></picture></section>
 <section id="run"><h2>Exécuter des instructions</h2><aside><p>Exécuter <i>›</i> Exécuter ou envoyer</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Appuyez sur <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> pour exécuter l’instruction sous le curseur. Si du texte est sélectionné, seule la sélection est exécutée. Un cadre vert indique l’instruction qui sera exécutée.</p>
@@ -77,7 +77,8 @@
 <p>Si vous activez cette option, jusqu’à 10 lignes de chaque résultat s’affichent directement sous l’instruction. Pour afficher un résultat dans le panneau, cliquez sur le bouton situé dans son coin.</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="Deux requêtes, chacune avec son résultat en dessous" loading="lazy"></picture></section>
 <section id="transactions"><h2>Transactions</h2>
-<p>Par défaut, l’option <b>Tx : auto</b> est sélectionnée et chaque instruction est validée après son exécution. Pour exécuter plusieurs instructions dans une même transaction, sélectionnez <b>Tx : manuel</b>. Vous pouvez alors valider la transaction avec le bouton en forme de coche et l’annuler avec le bouton en forme de flèche situé à côté.</p>
+<p>Par défaut, l’option <b>Tx : auto</b> est sélectionnée et chaque instruction est validée après son exécution. Pour exécuter plusieurs instructions dans une même transaction, sélectionnez <b>Tx : manuel</b>. Vous pouvez alors valider la transaction avec le bouton en forme de coche et l’annuler avec le bouton en forme de flèche situé à côté. Le niveau d’isolation se sélectionne dans la même liste.</p>
+<p>Dans PostgreSQL, si une instruction échoue, seule cette instruction est annulée et vous pouvez poursuivre la transaction.</p>
 <p>Si une transaction reste ouverte longtemps, une notification s’affiche. Si vous fermez une console alors qu’une transaction est ouverte, celle-ci est annulée.</p></section>
 <section id="session-and-schema"><h2>Session et schéma</h2>
 <p>Sélectionnez le schéma par défaut dans la liste en haut à droite. Les instructions <code>USE</code> et <code>SET search_path</code> modifient aussi le schéma par défaut.</p>
@@ -87,7 +88,7 @@
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Deux paramètres et la requête avec leurs valeurs" loading="lazy"></picture>
 <p>Les guillemets sont ajoutés automatiquement. Pour saisir une expression SQL telle que <code>now()</code>, cochez <b>SQL</b>. Pour utiliser des paramètres dans un autre format, tel que <code>${name}</code>, ajoutez un exemple de ce format dans les réglages.</p></section>
 <section id="history"><h2>Historique</h2><aside><p>Exécuter <i>›</i> Historique des requêtes</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>L’historique répertorie les requêtes que vous avez exécutées sur une source de données, en commençant par la plus récente. Sélectionnez une requête et appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> pour l’insérer dans la console.</p>
+<p>L’historique répertorie les requêtes que vous avez exécutées sur une source de données, en commençant par la plus récente. Sélectionnez une requête et appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> pour l’insérer dans la console ou sur <kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd> pour la supprimer de l’historique.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Les requêtes précédentes et un aperçu de la requête sélectionnée" loading="lazy"></picture></section>
 <section id="output"><h2>Sortie</h2>
 <p>L’onglet <b>Sortie</b> affiche les instructions exécutées, avec leur durée, le nombre de lignes et les messages du serveur. Pour voir les requêtes que ripgrip exécute en interne, sélectionnez <b>Journal SQL</b> dans le menu <b>Exécuter</b>.</p></section>

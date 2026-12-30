@@ -12,7 +12,11 @@ key: sources
 2. Saisissez les informations de connexion. Si vous collez une URL de connexion dans le champ **URL**, les autres champs sont remplis automatiquement. Les URL JDBC et `mongodb+srv` sont également prises en charge.
 3. Cliquez sur **Tester la connexion** pour vérifier la connexion, puis sur **OK**.
 
+Pour vous connecter par un socket Unix, saisissez son chemin dans **Hôte**, par exemple `/tmp` pour PostgreSQL ou `/tmp/mysql.sock` pour MySQL.
+
 Les mots de passe sont enregistrés dans le trousseau du système d’exploitation : Trousseaux d’accès sous macOS, Gestionnaire d’identification sous Windows, GNOME Keyring ou KWallet sous Linux. Si vous décochez **Enregistrer les mots de passe dans le trousseau du système**, vous devez saisir le mot de passe à chaque démarrage de ripgrip.
+
+Si aucun mot de passe n’est enregistré pour une source de données PostgreSQL, CockroachDB ou Redshift, celui de `~/.pgpass` est utilisé.
 
 Vous pouvez attribuer une couleur à chaque source de données. Cette couleur apparaît sur tous les éléments qui appartiennent à la source de données.
 
@@ -22,7 +26,7 @@ Si la base de données n’est accessible que par l’intermédiaire d’un autr
 
 ![La page SSH/TLS](source-ssh)
 
-Vous ne pouvez vous connecter qu’à un serveur SSH dont la clé d’hôte est connue. Si ce n’est pas encore le cas, connectez-vous une première fois au serveur avec `ssh` dans un terminal.
+Lors de la première connexion à un serveur SSH, l’empreinte de sa clé s’affiche. Vérifiez l’empreinte, puis cliquez sur **Se connecter**. La clé est alors enregistrée dans `~/.ssh/known_hosts`.
 
 Dans la section **TLS**, sélectionnez le mode de chiffrement et indiquez si le certificat du serveur doit être vérifié. Si nécessaire, ajoutez un certificat CA, un certificat client et une clé client. Les clés client protégées par une phrase secrète ne sont pas prises en charge.
 
@@ -37,6 +41,7 @@ La page Options vous permet de configurer les réglages suivants pour chaque sou
 | **Lecture seule** | Bloque toutes les instructions qui modifient les données ou la structure |
 | **Demander avant de modifier** | Affiche les instructions qui entraînent une modification et demande une confirmation avant de les exécuter |
 | **Transactions** | Détermine si chaque instruction est validée automatiquement ou si vous validez manuellement |
+| **Niveau d’isolation** | Le niveau d’isolation des nouvelles sessions |
 | **Délai de connexion** | Durée d’attente lorsqu’un serveur ne répond pas |
 | **Limite de temps** | Les requêtes qui dépassent cette durée sont arrêtées. La limite ne s’applique ni aux exports ni aux imports |
 | **Maintenir la connexion** | Envoie une requête à intervalles réguliers pour que les pare-feu ne ferment pas la connexion |
@@ -68,6 +73,23 @@ Indiquez le nom de la source de données avant celui de la table. Si aucune base
 
 : Les conditions qui portent sur une seule table sont traitées par le serveur de cette table. Jusqu’à 2 000 000 de lignes sont lues par table, et les nombres décimaux sont convertis en nombres à virgule flottante.
 
+## Fichiers SQL comme source de données
+where: + > Source de données DDL
+for: Bases de données SQL
+
+Vous pouvez afficher sans base de données les tables créées par des fichiers SQL, comme les fichiers de migration d’un projet.
+
+1. Cliquez sur **+**, sélectionnez **Source de données DDL**, puis le type de base de données pour lequel les fichiers sont écrits.
+2. Cliquez sur **Ajouter un dossier…** ou **Ajouter des fichiers…** et sélectionnez les fichiers SQL.
+
+![Une table issue de fichiers de migration et l’instruction qui la crée](ddl-data-source)
+
+Double-cliquez sur une table pour ouvrir le fichier à l’instruction qui la crée. Lorsqu’un fichier est modifié, l’explorateur est mis à jour.
+
+Pour enregistrer un schéma d’une base de données sous forme de fichiers SQL, faites un clic droit sur le schéma et sélectionnez **Dump vers une source de données DDL…**. Vous pourrez ensuite [comparer](compare#structure) le schéma avec les fichiers et mettre les fichiers à jour.
+
+: Les fichiers sont lus dans l’ordre de leurs noms, par exemple `V2` avant `V10`. Les fichiers de plus de 20 Mo sont ignorés.
+
 ## Bases de données dans AWS
 where: + > Rechercher dans un compte AWS
 
@@ -77,6 +99,12 @@ Vous pouvez rechercher des bases de données RDS, Aurora, ElastiCache et DynamoD
 2. Dans la liste, sélectionnez les bases de données à ajouter.
 
 Vous devez saisir manuellement les mots de passe et les serveurs SSH.
+
+## Déconnecter
+where: Clic droit sur une source de données > Déconnecter
+key: explorer.disconnect
+
+Les sources de données connectées sont signalées par un point vert dans l’explorateur. Vous pouvez fermer toutes les connexions d’une source de données. Les transactions ouvertes sont annulées.
 
 ## Dossiers et ordre
 

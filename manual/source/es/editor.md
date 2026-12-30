@@ -14,6 +14,8 @@ Además de nombres de tablas, nombres de columnas y palabras clave, se sugieren 
 - Después de `INSERT INTO customers`: todos los valores de una fila
 - Después de `USE`: nombres de bases de datos
 
+Puede cambiar las sugerencias en **Configuración** > **Editor SQL**, por ejemplo para agregar un alias a los nombres de las tablas o para sugerir solo nombres del esquema actual.
+
 ## Plantillas
 menu: Código > Plantillas de sentencias
 
@@ -58,9 +60,11 @@ key: editor.describe editor.definition
 Sitúe el puntero sobre un nombre para ver las columnas de una tabla, el tipo de una columna o los argumentos de una función. Para el nombre en el que se encuentra el cursor, puede usar los siguientes atajos:
 
 - {editor.describe}: mostrar información
+- {editor.arguments}: mostrar los argumentos de una función
 - {editor.definition}: ir a la definición
 - {editor.data}: abrir los datos de la tabla
 - {editor.next-usage}: ir al siguiente lugar en el que se usa el nombre
+- {editor.usages}: buscar el nombre en todas las consolas y archivos
 - {editor.rename}: renombrar
 
 Al renombrar un alias, una columna o una tabla, se cambian todas sus apariciones en la sentencia. Los nombres de la base de datos no se modifican.
@@ -100,6 +104,21 @@ Puede cambiar el formato en **Configuración** > **Formato SQL**.
 | {editor.extend} {editor.shrink} | Ampliar o reducir la selección |
 | {editor.surround} | Rodear la selección, por ejemplo, con `coalesce( )` o `CASE` |
 | {paste-earlier} | Pegar texto copiado anteriormente |
+
+## Modo Vim
+
+Para usar las teclas de Vim en el editor, active **Modo Vim** en **Configuración** > **Editor SQL**. El modo actual se muestra en la barra de estado.
+
+| | |
+| --- | --- |
+| `is` `as` | La sentencia SQL en la posición del cursor, por ejemplo, `dis` o `yas` |
+| `gc` | Comentar o quitar el comentario; `gcc` para una línea |
+| `gd` | Ir a la definición |
+| `/` `?` | Buscar hacia delante o hacia atrás |
+| `:s` `:%s` | Reemplazar en la línea o en todo el texto |
+| `:w` `:q` `:wq` | Guardar, cerrar o guardar y cerrar la pestaña |
+
+En Windows y Linux, `Ctrl+B`, `Ctrl+D`, `Ctrl+F`, `Ctrl+R`, `Ctrl+U` y `Ctrl+V` son teclas de Vim en los modos normal y visual.
 
 ## Scripts largos
 

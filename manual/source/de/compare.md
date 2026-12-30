@@ -11,6 +11,10 @@ Sie können sich die Unterschiede zwischen zwei Schemas anzeigen lassen und eine
 
 ![Das Schema staging würde an shop angepasst](compare-structure)
 
+Um zwei Tabellen zu vergleichen, wählen Sie beide im Explorer aus, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Struktur vergleichen…** aus.
+
+Wenn das zu ändernde Schema aus [SQL-Dateien](data-sources#sql-files) besteht, klicken Sie auf **Dateien aktualisieren…**, um die Unterschiede in die Dateien zu schreiben.
+
 : Beide Schemas müssen denselben Datenbanktyp haben. Die Reihenfolge der Spalten wird nicht verglichen.
 
 ## Daten vergleichen

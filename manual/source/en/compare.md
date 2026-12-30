@@ -11,6 +11,10 @@ You can view the differences between two schemas and change one of them to match
 
 ![Staging would be changed to match shop](compare-structure)
 
+To compare two tables, select both in the explorer, right-click them and select **Compare Structure…**.
+
+If the schema to change consists of [SQL files](data-sources#sql-files), click **Update Files…** to write the differences to the files.
+
 : Both schemas must belong to the same type of database. The order of columns is not compared.
 
 ## Compare data #data

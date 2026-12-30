@@ -40,7 +40,7 @@
 <div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
 <div id="nav-pages">
 <h2>기본</h2><ul><li><a href="start.html">시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html" aria-current=page>SQL 편집기</a><ul><li><a href="#completion">자동 완성</a></li><li><a href="#templates">SQL 템플릿</a></li><li><a href="#checks">SQL 검사와 수정</a></li><li><a href="#look-up">정보 보기와 이동</a></li><li><a href="#format">SQL 서식</a></li><li><a href="#lines">편집 단축키</a></li><li><a href="#long-scripts">긴 스크립트</a></li></ul></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html" aria-current=page>SQL 편집기</a><ul><li><a href="#completion">자동 완성</a></li><li><a href="#templates">SQL 템플릿</a></li><li><a href="#checks">SQL 검사와 수정</a></li><li><a href="#look-up">정보 보기와 이동</a></li><li><a href="#format">SQL 서식</a></li><li><a href="#lines">편집 단축키</a></li><li><a href="#vim">Vim 모드</a></li><li><a href="#long-scripts">긴 스크립트</a></li></ul></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">변경 확인과 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
 <h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
 <h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
 <h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
@@ -58,7 +58,8 @@
 <p>SQL을 입력하면 자동 완성 목록이 표시됩니다. 화살표 키나 <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd> 키로 항목을 선택하고 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 또는 <kbd>Tab</kbd> 키를 누르면 입력됩니다.</p>
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOIN 뒤에 나타난 조인 목록" loading="lazy"></picture>
 <p>테이블과 컬럼 이름, 키워드 외에 다음 항목도 자동으로 완성할 수 있습니다.</p>
-<ul><li>외래 키를 기준으로 한 조인 구문 전체</li><li>별칭과 점을 입력한 뒤: 모든 컬럼</li><li><code>INSERT INTO customers</code>를 입력한 뒤: 한 행의 값 전체</li><li><code>USE</code>를 입력한 뒤: 데이터베이스 이름</li></ul></section>
+<ul><li>외래 키를 기준으로 한 조인 구문 전체</li><li>별칭과 점을 입력한 뒤: 모든 컬럼</li><li><code>INSERT INTO customers</code>를 입력한 뒤: 한 행의 값 전체</li><li><code>USE</code>를 입력한 뒤: 데이터베이스 이름</li></ul>
+<p>자동 완성은 <b>설정</b> &gt; <b>SQL 편집기</b>에서 변경할 수 있습니다. 예를 들어 테이블 이름에 별칭을 추가하거나, 현재 스키마의 이름만 표시할 수 있습니다.</p></section>
 <section id="templates"><h2>SQL 템플릿</h2><aside><p>코드 <i>›</i> SQL 템플릿</p></aside>
 <p>SQL 템플릿을 사용하면 자주 사용하는 SQL을 짧은 이름으로 입력할 수 있습니다. 예를 들어 <code>sel</code>을 입력하고 목록에서 선택하면 <code>SELECT * FROM</code>이 입력됩니다. 채워야 할 빈칸이 있으면 <kbd>Tab</kbd> 키를 눌러 다음 빈칸으로 이동합니다.</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="SQL 템플릿 목록" loading="lazy"></picture>
@@ -75,7 +76,7 @@
 <p>검사 항목은 <b>설정</b> &gt; <b>SQL 검사</b>에서 하나씩 끌 수 있습니다. 열려 있는 탭의 문제는 <b>문제</b> 패널에 목록으로 표시됩니다.</p></section>
 <section id="look-up"><h2>정보 보기와 이동</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
 <p>이름에 마우스를 올리면 테이블의 컬럼, 컬럼의 타입, 함수의 인수가 표시됩니다. 커서가 있는 이름에는 다음 단축키를 사용할 수 있습니다.</p>
-<ul><li><kbd>F1</kbd>: 정보 보기</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>: 정의로 이동</li><li><kbd>F4</kbd>: 테이블 데이터 열기</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>: 같은 이름이 사용된 다음 위치로 이동</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>: 이름 바꾸기</li></ul>
+<ul><li><kbd>F1</kbd>: 정보 보기</li><li><kbd class="mac">⇧⌘ Space</kbd><kbd class="pc">Ctrl+Shift+Space</kbd>: 함수의 인수 보기</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>: 정의로 이동</li><li><kbd>F4</kbd>: 테이블 데이터 열기</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>: 같은 이름이 사용된 다음 위치로 이동</li><li><kbd class="mac">⇧⌘F7</kbd><kbd class="pc">Ctrl+Shift+F7</kbd>: 모든 콘솔과 파일에서 이름 찾기</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>: 이름 바꾸기</li></ul>
 <p>이름 바꾸기는 SQL 문에 있는 별칭, 컬럼, 테이블 이름을 한 번에 변경합니다. 데이터베이스의 실제 이름은 변경되지 않습니다.</p></section>
 <section id="format"><h2>SQL 서식</h2><aside><p>코드 <i>›</i> SQL 서식</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
 <p>SQL의 줄바꿈과 들여쓰기를 일정한 형식으로 정리합니다. SQL 문을 선택한 경우 선택한 SQL 문만, 선택하지 않은 경우 전체 텍스트를 정리합니다.</p>
@@ -88,6 +89,10 @@
 <p>형식은 <b>설정</b> &gt; <b>SQL 서식</b>에서 변경할 수 있습니다.</p></section>
 <section id="lines"><h2>편집 단축키</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>줄 또는 선택한 텍스트 복제</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>줄 삭제</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>줄을 위나 아래로 이동</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>주석 처리 또는 해제</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>같은 단어를 다음 위치에서 추가로 선택</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>세로 블록 선택</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>선택 범위 확장과 축소</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>선택한 텍스트를 <code>coalesce( )</code>, <code>CASE</code> 등으로 감싸기</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>이전에 복사한 내용 붙여넣기</td></tr></tbody></table></div></section>
+<section id="vim"><h2>Vim 모드</h2>
+<p>편집기에서 Vim 키를 사용하려면 <b>설정</b> &gt; <b>SQL 편집기</b>에서 <b>Vim 모드</b>를 체크합니다. 현재 모드는 상태 표시줄에 표시됩니다.</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>is</code> <code>as</code></td><td>커서 위치의 SQL 문. 예: <code>dis</code>, <code>yas</code></td></tr><tr><td><code>gc</code></td><td>주석 처리 또는 해제. 한 줄은 <code>gcc</code></td></tr><tr><td><code>gd</code></td><td>정의로 이동</td></tr><tr><td><code>/</code> <code>?</code></td><td>아래쪽 또는 위쪽으로 검색</td></tr><tr><td><code>:s</code> <code>:%s</code></td><td>현재 줄 또는 전체 텍스트에서 바꾸기</td></tr><tr><td><code>:w</code> <code>:q</code> <code>:wq</code></td><td>탭 저장, 닫기, 저장 후 닫기</td></tr></tbody></table></div>
+<p>Windows와 Linux의 일반 모드와 비주얼 모드에서는 <code>Ctrl+B</code>, <code>Ctrl+D</code>, <code>Ctrl+F</code>, <code>Ctrl+R</code>, <code>Ctrl+U</code>, <code>Ctrl+V</code>가 Vim 키로 동작합니다.</p></section>
 <section id="long-scripts"><h2>긴 스크립트</h2>
 <p>SQL 문이 많은 스크립트에서는 <kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> 키를 눌러 SQL 문 목록을 열 수 있습니다. 다음 SQL 문으로 이동하려면 <kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd> 키를 누릅니다.</p>
 <p>SQL 문을 접으려면 줄 옆의 화살표를 클릭합니다. <code>-- region</code>과 <code>-- endregion</code> 사이의 줄은 하나로 묶어 접을 수 있습니다.</p></section>

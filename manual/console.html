@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Query console – ripgrip manual</title>
-<meta name="description" content="A console is an editor in which you write and run SQL. Each console belongs to a data source, and its text is saved automatically.">
+<meta name="description" content="A console is an editor in which you write and run SQL. Each console belongs to a data source, and its text is saved automatically. To rename a console, right-click it in the explorer and select Rename.">
 <link rel="alternate" hreflang="de" href="de/console.html">
 <link rel="alternate" hreflang="es" href="es/console.html">
 <link rel="alternate" hreflang="fr" href="fr/console.html">
@@ -53,7 +53,7 @@
 </nav>
 <main id="main-text">
 <section><h1>Query console</h1>
-<p>A console is an editor in which you write and run SQL. Each console belongs to a data source, and its text is saved automatically.</p>
+<p>A console is an editor in which you write and run SQL. Each console belongs to a data source, and its text is saved automatically. To rename a console, right-click it in the explorer and select <b>Rename</b>.</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="A console after three statements, one of them with an error" loading="lazy"></picture></section>
 <section id="run"><h2>Run statements</h2><aside><p>Run <i>›</i> Execute or Submit</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Press <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> to run the statement at the caret. If you have selected text, only the selection runs. The statement that will run is marked with a green frame.</p>
@@ -77,7 +77,8 @@
 <p>If you turn on this option, up to 10 rows of each result are displayed directly below the statement. To view the result in the panel, click the button in the corner of the result.</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="Two queries, each with its result below it" loading="lazy"></picture></section>
 <section id="transactions"><h2>Transactions</h2>
-<p>By default, <b>Tx: Auto</b> is selected and each statement is committed after it runs. To run several statements in one transaction, select <b>Tx: Manual</b>. You can then commit with the check mark button and roll back with the arrow button beside it.</p>
+<p>By default, <b>Tx: Auto</b> is selected and each statement is committed after it runs. To run several statements in one transaction, select <b>Tx: Manual</b>. You can then commit with the check mark button and roll back with the arrow button beside it. The isolation level is selected in the same list.</p>
+<p>In PostgreSQL, if a statement fails, only that statement is rolled back and you can continue the transaction.</p>
 <p>If a transaction stays open for a long time, a notification is displayed. If you close a console with an open transaction, the transaction is rolled back.</p></section>
 <section id="session-and-schema"><h2>Session and schema</h2>
 <p>Select the default schema from the list at the top right. Running <code>USE</code> or <code>SET search_path</code> also changes the default schema.</p>
@@ -87,7 +88,7 @@
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Two parameters, and the query with their values" loading="lazy"></picture>
 <p>Quotes are added automatically. To enter an SQL expression such as <code>now()</code>, select <b>SQL</b>. To use parameters in another format such as <code>${name}</code>, add an example of the format in the settings.</p></section>
 <section id="history"><h2>History</h2><aside><p>Run <i>›</i> Query History</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>You can view the queries that you have run on a data source, starting with the latest. Select a query and press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> to insert it into the console.</p>
+<p>You can view the queries that you have run on a data source, starting with the latest. Select a query and press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> to insert it into the console, or <kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd> to delete it from the history.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Earlier queries, and a preview of the selected one" loading="lazy"></picture></section>
 <section id="output"><h2>Output</h2>
 <p>The <b>Output</b> tab displays the statements that were run, along with the elapsed time, the number of rows and the server messages. To view the queries that ripgrip runs internally, select <b>SQL Log</b> from the <b>Run</b> menu.</p></section>

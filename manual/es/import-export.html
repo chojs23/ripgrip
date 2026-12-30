@@ -56,7 +56,8 @@
 </section>
 <section id="export"><h2>Exportar filas</h2><aside><p>Botón con una flecha, encima de una tabla o un resultado</p></aside>
 <p>Puede guardar una tabla o el resultado de una consulta en un archivo. Seleccione un formato y un archivo para exportar todas las filas, incluidas las que todavía no se han cargado.</p>
-<p>Los formatos admitidos son CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML y XML.</p></section>
+<p>Los formatos admitidos son CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML y XML. SQL UPDATE está disponible para filas de una sola tabla que incluyan la clave primaria.</p>
+<p>Para exportar varias tablas, selecciónelas en el explorador, haga clic en ellas con el botón derecho y seleccione <b>Exportar datos</b>. Cada tabla se guarda como un archivo independiente en la carpeta que elija.</p></section>
 <section id="copy"><h2>Copiar filas</h2>
 <p>Seleccione las celdas y pulse <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> para copiarlas en un formato que se puede pegar en una hoja de cálculo. Para copiarlas en otro formato, haga clic con el botón derecho y seleccione <b>Copiar filas como</b>.</p>
 <p>Si selecciona <b>Copiar para IN</b>, los valores se copian como una lista que puede usar en una condición <code>IN</code>.</p>
@@ -74,8 +75,8 @@
 <p>Junto con los datos se copian las columnas, la clave primaria y los índices. Las claves foráneas, las restricciones CHECK y los triggers no se copian.</p>
 <p>Para copiar el resultado de una consulta a otra base de datos, seleccione <b>Tabla de un origen de datos…</b> en el menú de exportación del resultado.</p></section>
 <section id="dumps"><h2>Volcados</h2><aside><p>Clic derecho en un esquema o una tabla <i>›</i> Volcar a archivo SQL</p></aside>
-<p>Puede guardar la estructura y los datos de una base de datos en un archivo <code>.sql</code>. También es posible guardar solo la estructura o solo los datos. Si <code>pg_dump</code> o <code>mysqldump</code> está instalado, puede usarlo para crear el volcado.</p>
-<p>Para restaurar un volcado, seleccione <b>Restaurar copia de seguridad</b>. Para ejecutar otros scripts SQL, seleccione <b>Ejecutar archivo SQL</b>.</p></section>
+<p>Puede guardar la estructura y los datos de una base de datos en un archivo <code>.sql</code>. También es posible guardar solo la estructura, solo los datos o solo las tablas que seleccione. Si <code>pg_dump</code> o <code>mysqldump</code> está instalado, puede usarlo para crear el volcado.</p>
+<p>Para restaurar un volcado, seleccione <b>Restaurar copia de seguridad</b>. Para ejecutar otros scripts SQL, seleccione <b>Ejecutar archivo SQL</b>. Si selecciona varios archivos, se ejecutan por orden de nombre.</p></section>
 <section id="related"><h2>Exportar con filas relacionadas</h2><aside><p>Clic derecho en una fila <i>›</i> Exportar con filas relacionadas</p></aside>
 <p>Al exportar las filas seleccionadas, puede incluir las filas de otras tablas que están vinculadas a ellas mediante claves foráneas. Por ejemplo, si selecciona un pedido, también se exportan su cliente, sus artículos y los productos.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Un pedido con filas de otras tres tablas" loading="lazy"></picture>

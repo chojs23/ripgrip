@@ -58,6 +58,8 @@
 <p>可以查看两个 Schema 之间的差异，并更改其中一个，使其与另一个一致。</p>
 <ol><li>选择要更改的 Schema。</li><li>勾选要应用的差异。会删除数据的差异默认不勾选。</li><li>检查底部的 SQL，然后单击<b>应用</b>。如果要在运行之前编辑 SQL，请单击<b>在控制台中打开</b>。</li></ol>
 <picture><source srcset="images/compare-structure-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-structure.webp" width="660" height="612" alt="更改 staging，使其与 shop 一致" loading="lazy"></picture>
+<p>要对比两个表，请在资源管理器中选择这两个表，右键单击，然后选择<b>对比结构…</b>。</p>
+<p>如果要更改的 Schema 由 <a href="data-sources.html#sql-files">SQL 文件</a>组成，请单击<b>更新文件…</b>，将差异写入文件。</p>
 <p class="note">两个 Schema 必须属于同一类型的数据库。列的顺序不参与对比。</p></section>
 <section id="data"><h2>对比数据</h2><aside><p>右键单击表 <i>›</i> 对比数据</p></aside>
 <p>此功能对比两张表中主键相同的行。新增的行显示为绿色，已删除的行显示为灰色。值不同的单元格会同时显示两个值。</p>

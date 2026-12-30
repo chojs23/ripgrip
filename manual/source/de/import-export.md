@@ -5,7 +5,9 @@ where: Pfeilsymbol über einer Tabelle oder einem Ergebnis
 
 Sie können eine Tabelle oder ein Abfrageergebnis als Datei speichern. Wählen Sie dazu ein Format und eine Datei aus. Es werden alle Zeilen exportiert, auch solche, die noch nicht geladen wurden.
 
-Unterstützt werden die Formate CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML und XML.
+Unterstützt werden die Formate CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML und XML. SQL UPDATE ist für Zeilen einer einzelnen Tabelle verfügbar, die den Primärschlüssel enthalten.
+
+Um mehrere Tabellen zu exportieren, wählen Sie sie im Explorer aus, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Daten exportieren…** aus. Jede Tabelle wird als eigene Datei in dem Ordner gespeichert, den Sie auswählen.
 
 ## Zeilen kopieren
 
@@ -47,9 +49,9 @@ Um ein Abfrageergebnis in eine andere Datenbank zu kopieren, wählen Sie im Expo
 ## Dumps
 where: Rechtsklick auf ein Schema oder eine Tabelle > Dump in SQL-Datei
 
-Sie können die Struktur und die Daten einer Datenbank in einer `.sql`-Datei speichern. Es ist auch möglich, nur die Struktur oder nur die Daten zu speichern. Wenn `pg_dump` oder `mysqldump` installiert ist, können Sie den Dump damit erstellen.
+Sie können die Struktur und die Daten einer Datenbank in einer `.sql`-Datei speichern. Es ist auch möglich, nur die Struktur, nur die Daten oder nur ausgewählte Tabellen zu speichern. Wenn `pg_dump` oder `mysqldump` installiert ist, können Sie den Dump damit erstellen.
 
-Um einen Dump wiederherzustellen, wählen Sie **Backup wiederherstellen…** aus. Für andere SQL-Skripte verwenden Sie **SQL-Datei ausführen…**.
+Um einen Dump wiederherzustellen, wählen Sie **Backup wiederherstellen…** aus. Für andere SQL-Skripte verwenden Sie **SQL-Datei ausführen…**. Mehrere Dateien werden in der Reihenfolge ihrer Namen ausgeführt.
 
 ## Mit verknüpften Zeilen exportieren
 where: Rechtsklick auf eine Zeile > Mit verknüpften Zeilen exportieren

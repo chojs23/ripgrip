@@ -56,7 +56,8 @@
 </section>
 <section id="export"><h2>导出行</h2><aside><p>表或结果上方的箭头按钮</p></aside>
 <p>表和查询结果可以保存为文件。选择格式和文件后，会导出所有行，包括尚未加载的行。</p>
-<p>支持的格式有 CSV、TSV、Excel、JSON、SQL INSERT、Markdown、HTML 和 XML。</p></section>
+<p>支持的格式有 CSV、TSV、Excel、JSON、SQL INSERT、SQL UPDATE、Markdown、HTML 和 XML。SQL UPDATE 仅适用于来自单个表且包含主键的行。</p>
+<p>要导出多个表，请在资源管理器中选择这些表，右键单击，然后选择<b>导出数据…</b>。每个表会在所选文件夹中保存为一个单独的文件。</p></section>
 <section id="copy"><h2>复制行</h2>
 <p>选中单元格并按 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 进行复制，复制的内容可以粘贴到电子表格中。要以其他格式复制，请右键单击并选择<b>将行复制为</b>。</p>
 <p>如果选择<b>复制为 IN 列表</b>，值会复制为可在 <code>IN</code> 条件中使用的列表。</p>
@@ -74,8 +75,8 @@
 <p>列、主键和索引会与数据一起复制。外键、检查约束和触发器不会复制。</p>
 <p>要将查询结果复制到另一个数据库，请在结果的导出菜单中选择<b>数据源中的表</b>。</p></section>
 <section id="dumps"><h2>转储</h2><aside><p>右键单击 Schema 或表 <i>›</i> 转储到 SQL 文件</p></aside>
-<p>可以将数据库的结构和数据保存为 <code>.sql</code> 文件，也可以只保存结构或只保存数据。如果安装了 <code>pg_dump</code> 或 <code>mysqldump</code>，可以使用它们创建转储。</p>
-<p>要恢复转储，请选择<b>恢复备份</b>。要运行其他 SQL 脚本，请选择<b>运行 SQL 文件</b>。</p></section>
+<p>可以将数据库的结构和数据保存为 <code>.sql</code> 文件，也可以只保存结构、只保存数据或只保存所选的表。如果安装了 <code>pg_dump</code> 或 <code>mysqldump</code>，可以使用它们创建转储。</p>
+<p>要恢复转储，请选择<b>恢复备份</b>。要运行其他 SQL 脚本，请选择<b>运行 SQL 文件</b>。如果选择多个文件，则按名称顺序运行。</p></section>
 <section id="related"><h2>连同关联的行导出</h2><aside><p>右键单击行 <i>›</i> 连同关联的行导出</p></aside>
 <p>导出选中的行时，可以一并导出其他表中通过外键与之关联的行。例如，如果选择一个订单，则该订单的客户、订单明细和商品也会一起导出。</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="一个订单，以及另外三张表中的行" loading="lazy"></picture>

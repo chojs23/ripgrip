@@ -40,7 +40,7 @@
 <div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
 <div id="nav-pages">
 <h2>基础</h2><ul><li><a href="start.html">快速入门</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
-<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html" aria-current=page>SQL 编辑器</a><ul><li><a href="#completion">代码补全</a></li><li><a href="#templates">模板</a></li><li><a href="#checks">检查和修复</a></li><li><a href="#look-up">查看信息和跳转</a></li><li><a href="#format">格式化 SQL</a></li><li><a href="#lines">编辑快捷键</a></li><li><a href="#long-scripts">长脚本</a></li></ul></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html" aria-current=page>SQL 编辑器</a><ul><li><a href="#completion">代码补全</a></li><li><a href="#templates">模板</a></li><li><a href="#checks">检查和修复</a></li><li><a href="#look-up">查看信息和跳转</a></li><li><a href="#format">格式化 SQL</a></li><li><a href="#lines">编辑快捷键</a></li><li><a href="#vim">Vim 模式</a></li><li><a href="#long-scripts">长脚本</a></li></ul></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">确认和撤销更改</a></li><li><a href="debugger.html">调试器</a></li></ul>
 <h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
 <h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
 <h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
@@ -58,7 +58,8 @@
 <p>输入时会显示建议。使用方向键或 <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> 和 <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd> 选择一项，然后按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 或 <kbd>Tab</kbd> 插入。</p>
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="在 JOIN 之后显示的建议" loading="lazy"></picture>
 <p>除了表名、列名和关键字，还可以补全以下内容：</p>
-<ul><li>根据外键生成的完整 JOIN 子句</li><li>在别名和点号之后：所有列</li><li>在 <code>INSERT INTO customers</code> 之后：一行的所有值</li><li>在 <code>USE</code> 之后：数据库名称</li></ul></section>
+<ul><li>根据外键生成的完整 JOIN 子句</li><li>在别名和点号之后：所有列</li><li>在 <code>INSERT INTO customers</code> 之后：一行的所有值</li><li>在 <code>USE</code> 之后：数据库名称</li></ul>
+<p>可以在<b>设置</b> &gt; <b>SQL 编辑器</b>中更改代码补全，例如为表名添加别名，或仅显示当前 Schema 中的名称。</p></section>
 <section id="templates"><h2>模板</h2><aside><p>代码 <i>›</i> 语句模板</p></aside>
 <p>使用模板时，只需输入简短的名称，即可插入常用的 SQL。例如，输入 <code>sel</code> 并从列表中选择该模板，就会插入 <code>SELECT * FROM</code>。如果模板包含占位符，按 <kbd>Tab</kbd> 可以移到下一个占位符。</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="模板列表" loading="lazy"></picture>
@@ -75,7 +76,7 @@
 <p>可以在<b>设置</b> &gt; <b>SQL 检查</b>中关闭单个检查项。当前标签页中的问题会列在<b>问题</b>面板中。</p></section>
 <section id="look-up"><h2>查看信息和跳转</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
 <p>将鼠标悬停在名称上，可以查看表的列、列的类型或函数的参数。对于光标处的名称，可以使用以下快捷键：</p>
-<ul><li><kbd>F1</kbd>：显示信息</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>：转到定义</li><li><kbd>F4</kbd>：打开表中的数据</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>：转到该名称的下一处引用</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>：重命名</li></ul>
+<ul><li><kbd>F1</kbd>：显示信息</li><li><kbd class="mac">⇧⌘ Space</kbd><kbd class="pc">Ctrl+Shift+Space</kbd>：显示函数的参数</li><li><kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>：转到定义</li><li><kbd>F4</kbd>：打开表中的数据</li><li><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd>：转到该名称的下一处引用</li><li><kbd class="mac">⇧⌘F7</kbd><kbd class="pc">Ctrl+Shift+F7</kbd>：在所有控制台和文件中查找该名称</li><li><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd>：重命名</li></ul>
 <p>重命名会更改语句中某个别名、列或表的所有引用，数据库中的名称不会改变。</p></section>
 <section id="format"><h2>格式化 SQL</h2><aside><p>代码 <i>›</i> 格式化 SQL</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
 <p>格式化可以统一 SQL 的换行和缩进。如果选中了语句，则只格式化选中的部分，否则会格式化全部文本。</p>
@@ -88,6 +89,10 @@
 <p>可以在<b>设置</b> &gt; <b>SQL 格式</b>中更改格式。</p></section>
 <section id="lines"><h2>编辑快捷键</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>向下复制当前行或选区</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>删除当前行</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>上移或下移当前行</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>注释行或取消注释</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>将该词的下一个匹配项添加到选区</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>列选择</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>扩大或缩小选区</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>包围选区，例如使用 <code>coalesce( )</code> 或 <code>CASE</code></td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>粘贴之前复制过的文本</td></tr></tbody></table></div></section>
+<section id="vim"><h2>Vim 模式</h2>
+<p>要在编辑器中使用 Vim 按键，请在<b>设置</b> &gt; <b>SQL 编辑器</b>中勾选 <b>Vim 模式</b>。当前模式显示在状态栏中。</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>is</code> <code>as</code></td><td>光标处的 SQL 语句，例如 <code>dis</code> 或 <code>yas</code></td></tr><tr><td><code>gc</code></td><td>注释或取消注释，单行使用 <code>gcc</code></td></tr><tr><td><code>gd</code></td><td>转到定义</td></tr><tr><td><code>/</code> <code>?</code></td><td>向下或向上搜索</td></tr><tr><td><code>:s</code> <code>:%s</code></td><td>在当前行或全文中替换</td></tr><tr><td><code>:w</code> <code>:q</code> <code>:wq</code></td><td>保存、关闭、保存并关闭标签页</td></tr></tbody></table></div>
+<p>在 Windows 和 Linux 的普通模式和可视模式下，<code>Ctrl+B</code>、<code>Ctrl+D</code>、<code>Ctrl+F</code>、<code>Ctrl+R</code>、<code>Ctrl+U</code> 和 <code>Ctrl+V</code> 是 Vim 按键。</p></section>
 <section id="long-scripts"><h2>长脚本</h2>
 <p>如果脚本包含很多语句，可以按 <kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> 打开语句列表。要转到下一条语句，请按 <kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd>。</p>
 <p>要折叠语句，请单击行旁边的箭头。<code>-- region</code> 与 <code>-- endregion</code> 之间的行可以一起折叠。</p></section>
