@@ -62,6 +62,7 @@ Puede cambiar la forma en que se muestran las columnas. Los cambios se guardan p
 - Para cambiar el orden, arrastre el nombre de una columna.
 - Para cambiar el ancho, arrastre el borde de la columna. Haga doble clic en el borde para ajustar el ancho al contenido.
 - Para anclar u ocultar una columna, haga clic con el botón derecho en su nombre.
+- Para buscar columnas en una tabla ancha, o para mostrar, ocultar y mover varias, pulse {data.columns}. También puede copiar los nombres y los tipos de las columnas.
 
 ## Colores de fila
 

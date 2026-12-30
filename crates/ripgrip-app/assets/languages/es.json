@@ -1736,7 +1736,12 @@
     "“{text}” was not found": "No se encontró «{text}»",
     "Unknown command: {line}": "Comando desconocido: {line}",
     "Invalid pattern: {text}": "Patrón no válido: {text}",
-    "Vim command": "Comando de Vim"
+    "Vim command": "Comando de Vim",
+    "Manage Columns": "Administrar columnas",
+    "Manage Columns…": "Administrar columnas…",
+    "All Columns": "Todas las columnas",
+    "Copy Names and Types": "Copiar nombres y tipos",
+    "To the Top": "Al principio"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

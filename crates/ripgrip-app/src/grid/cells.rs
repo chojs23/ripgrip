@@ -196,6 +196,18 @@ impl<M: GridModel> Cells<M> {
         self.shown = vec![self.shown[position]];
     }
 
+    /// As many columns as before stay pinned, and one that comes back between them is one more.
+    pub(super) fn show_in_order(&mut self, columns: Vec<usize>) {
+        let before = std::mem::replace(&mut self.shown, columns);
+        let mut left = before[..self.pinned].iter().filter(|column| self.shown.contains(column)).count();
+        let pinned = self.shown.iter().take_while(|column| {
+            let is_pinned = left > 0;
+            left -= usize::from(is_pinned && before.contains(column));
+            is_pinned
+        });
+        self.pinned = pinned.count();
+    }
+
     /// Pins the column behind the other pinned ones, or puts it back in front of the rest.
     pub(super) fn toggle_pin(&mut self, position: usize) {
         let column = self.shown.remove(position);

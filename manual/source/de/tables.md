@@ -62,6 +62,7 @@ Sie können die Anzeige der Spalten anpassen. Die Änderungen werden für jede T
 - Um die Reihenfolge zu ändern, ziehen Sie einen Spaltennamen an die gewünschte Position.
 - Um die Breite zu ändern, ziehen Sie am Rand der Spalte. Mit einem Doppelklick auf den Rand passen Sie die Breite an den Inhalt an.
 - Um eine Spalte anzuheften oder auszublenden, klicken Sie mit der rechten Maustaste auf ihren Namen.
+- Um in einer breiten Tabelle nach Spalten zu suchen oder mehrere Spalten ein- und auszublenden und zu verschieben, drücken Sie {data.columns}. Dort können Sie auch die Namen und Typen der Spalten kopieren.
 
 ## Zeilenfarben
 

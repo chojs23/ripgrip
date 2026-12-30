@@ -1736,7 +1736,12 @@
     "“{text}” was not found": "未找到“{text}”",
     "Unknown command: {line}": "未知命令：{line}",
     "Invalid pattern: {text}": "无效的模式：{text}",
-    "Vim command": "Vim 命令"
+    "Vim command": "Vim 命令",
+    "Manage Columns": "管理列",
+    "Manage Columns…": "管理列…",
+    "All Columns": "所有列",
+    "Copy Names and Types": "复制名称和类型",
+    "To the Top": "移到顶部"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

@@ -62,6 +62,7 @@ Vous pouvez modifier l’affichage des colonnes. Les changements sont enregistr�
 - Pour modifier l’ordre, faites glisser le nom d’une colonne.
 - Pour modifier la largeur, faites glisser le bord de la colonne. Double-cliquez sur le bord pour adapter la largeur au contenu.
 - Pour épingler ou masquer une colonne, faites un clic droit sur son nom.
+- Pour chercher des colonnes dans une table large, ou pour en afficher, masquer et déplacer plusieurs, appuyez sur {data.columns}. Vous pouvez aussi y copier les noms et les types des colonnes.
 
 ## Couleur des lignes
 

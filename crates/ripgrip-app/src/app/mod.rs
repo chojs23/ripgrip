@@ -94,6 +94,7 @@ use crate::{
     backend::{Backend, Work},
     choice_list, clips,
     cloud_dialog::CloudDialog,
+    columns_dialog,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::ConsoleTab,
@@ -169,6 +170,7 @@ pub fn init(cx: &mut App) {
     search_list::bind_keys(cx);
     statement_list::bind_keys(cx);
     choice_list::bind_keys(cx);
+    columns_dialog::bind_keys(cx);
     peek::bind_keys(cx);
     diff_dialog::bind_keys(cx);
     go_to::bind_keys(cx);

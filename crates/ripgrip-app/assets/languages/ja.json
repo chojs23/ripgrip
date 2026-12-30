@@ -1736,7 +1736,12 @@
     "“{text}” was not found": "「{text}」は見つかりませんでした",
     "Unknown command: {line}": "不明なコマンド: {line}",
     "Invalid pattern: {text}": "無効なパターン: {text}",
-    "Vim command": "Vim コマンド"
+    "Vim command": "Vim コマンド",
+    "Manage Columns": "列の管理",
+    "Manage Columns…": "列の管理…",
+    "All Columns": "すべての列",
+    "Copy Names and Types": "名前と型をコピー",
+    "To the Top": "一番上へ"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

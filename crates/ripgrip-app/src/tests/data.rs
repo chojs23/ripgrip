@@ -915,3 +915,32 @@ fn a_cloned_row_gets_its_own_numbers() {
     run(&[&format!("DROP TABLE {table}")]);
     assert_eq!(cells, ["1", "100", "1", "Ada", "2", "101", "2", "Ada"]);
 }
+
+#[test]
+fn columns_are_found_hidden_and_moved_in_a_list() {
+    let mut app = Driver::start(Driver::folder_with(&[(
+        "shop",
+        "CREATE TABLE people (id INTEGER, name TEXT, email TEXT, city TEXT); INSERT INTO people VALUES (1, 'Mia', 'm@x', 'Bern');",
+    )]));
+    app.open_tree_item("shop");
+    app.open_tree_item("people");
+    app.choose_in_header("id", "Manage Columns…");
+    app.until_role(Role::ListItem, "email");
+    app.screenshot("manage columns");
+    app.type_text("mail");
+    app.key("alt-up");
+    app.key("secondary-a");
+    app.type_text("city");
+    app.key("space");
+    app.key("secondary-a");
+    app.key("backspace");
+    app.click("Copy Names and Types");
+    assert_eq!(app.clipboard(), "id INTEGER,\nemail TEXT,\nname TEXT");
+    app.key("enter");
+    let headers = app.act(|window, _| {
+        let headers = window.find_all_by_role(Role::ColumnHeader);
+        headers.iter().filter_map(|header| header.label().map(str::to_owned)).collect::<Vec<_>>()
+    });
+    // The first one is above the numbers of the rows.
+    assert_eq!(headers[1..], ["id", "email", "name"]);
+}

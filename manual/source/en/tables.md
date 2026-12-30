@@ -62,6 +62,7 @@ You can change how columns are displayed. The changes are saved for each table.
 - To change the order, drag a column name.
 - To change the width, drag the edge of the column. Double-click the edge to fit the width to the content.
 - To pin or hide a column, right-click its name.
+- To search for columns in a wide table, or to show, hide and move several of them, press {data.columns}. You can also copy the names and types of the columns there.
 
 ## Row colors #colors
 

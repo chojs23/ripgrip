@@ -82,6 +82,8 @@ pub enum GridEvent {
     Summarize {
         column: usize,
     },
+    /// List all columns, with this one of the model selected.
+    ManageColumns(Option<usize>),
     /// Put text into cells of the model, the same one into all cells of a part.
     Edit(Vec<(Vec<(usize, usize)>, String)>),
     /// Put SQL into all of these cells of the model.
@@ -165,6 +167,7 @@ actions!(
         FollowLink,
         PeekLink,
         Transpose,
+        ManageColumns,
         GenerateUuid,
         LoadFile,
         SaveFile,
@@ -223,6 +226,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "data.follow", "Go to Referenced Row", "f4", FollowLink),
         Command::new(area, "data.peek", "Preview Referenced Rows", "f1", PeekLink),
         Command::new(area, "data.transpose", "Transpose", None, Transpose),
+        Command::new(area, "data.columns", "Manage Columns", "secondary-f12", ManageColumns),
         Command::new(area, "data.row", "Go to Row", go_to_row, GoToLine),
     ]
 }
@@ -492,6 +496,24 @@ impl<M: GridModel> Grid<M> {
     /// The columns of the model in the order on the screen, without the hidden ones.
     pub fn shown_columns<'a>(&self, cx: &'a App) -> &'a [usize] {
         &self.cells(cx).shown
+    }
+
+    /// The same with the hidden ones, and whether each is shown.
+    pub fn all_columns(&self, cx: &App) -> Vec<(usize, bool)> {
+        let cells = self.cells(cx);
+        let mut all: Vec<_> = cells.shown.iter().map(|column| (*column, true)).collect();
+        for column in 0..cells.model.columns().len() {
+            if !cells.shown.contains(&column) {
+                let before = all.iter().rposition(|(before, _)| *before + 1 == column);
+                all.insert(before.map_or(0, |before| before + 1), (column, false));
+            }
+        }
+        all
+    }
+
+    /// Shows only these columns of the model, in this order.
+    pub fn show_in_order(&mut self, columns: Vec<usize>, cx: &mut Context<Self>) {
+        self.arrange_columns(cx, |cells| cells.show_in_order(columns));
     }
 
     pub fn engine(&self, cx: &App) -> Engine {
@@ -813,6 +835,9 @@ impl<M: GridModel> Render for Grid<M> {
                 false => grid.emit_if_editable(GridEvent::CloneRow, cx),
             }))
             .on_action(cx.listener(|grid, _: &Transpose, _, cx| grid.set_turned(!grid.is_turned(cx), cx)))
+            .on_action(cx.listener(|grid, _: &ManageColumns, _, cx| {
+                cx.emit(GridEvent::ManageColumns(grid.current(cx).map(|(_, column)| column)));
+            }))
             .on_action(cx.listener(|_, _: &FollowLink, _, cx| cx.emit(GridEvent::Follow(0))))
             .on_action(cx.listener(|grid, _: &PeekLink, _, cx| grid.peek(cx)))
             .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| match grid.model(cx).has_keys() {

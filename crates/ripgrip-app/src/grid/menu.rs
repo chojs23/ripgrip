@@ -15,7 +15,7 @@ use ripgrip_db::{ColumnLayout, SourceColor, condition, export::Format, status::S
 
 use super::{
     ChooseValue, CloneRow, CompareCells, DeleteRows, Edit, EditSql, FollowLink, GenerateUuid, Grid, GridEvent,
-    GridModel, KeyAction, LoadFile, PeekLink, SaveFile, SetDefault, SetNull, cells::Cells,
+    GridModel, KeyAction, LoadFile, ManageColumns, PeekLink, SaveFile, SetDefault, SetNull, cells::Cells,
 };
 use crate::{
     clips,
@@ -70,6 +70,10 @@ impl<M: GridModel> Cells<M> {
                 .item(item(tr!("Hide Column"), Self::hide).disabled(!can_hide))
                 .item(item(tr!("Hide Other Columns"), Self::hide_others).disabled(!can_hide))
                 .when(has_hidden, |menu| menu.item(item(tr!("Show All Columns"), |cells, _| cells.show_all())))
+                .item(
+                    emit(tr!("Manage Columns…"), GridEvent::ManageColumns(Some(column)))
+                        .action(Box::new(ManageColumns)),
+                )
                 .separator()
                 .item(
                     item(tr!("Reset Columns"), |cells, _| cells.use_layout(&ColumnLayout::default()))

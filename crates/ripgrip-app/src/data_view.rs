@@ -45,11 +45,12 @@ use crate::{
     cell_picture::{self, Shown},
     chart::{ChartView, ShownChart},
     clips,
+    columns_dialog::manage_columns,
     diff_dialog::compare_two,
     edit_rows::Edit,
     files::{choose_file, choose_new_file, file_name},
     filter_dialog::{Choice, FilterDialog},
-    grid::{Block, Grid, GridEvent, GridModel as _, Heat, Transpose},
+    grid::{Block, Grid, GridEvent, GridModel as _, Heat, ManageColumns, Transpose},
     keys::bind,
     language::{self, counted, tr},
     map::{MapView, ShownMap},
@@ -502,6 +503,11 @@ impl DataView {
             }
             GridEvent::ColorRows(color) => self.color_rows(*color, cx),
             GridEvent::Summarize { column } => self.summarize(*column, window, cx),
+            GridEvent::ManageColumns(column) => {
+                let (grid, column) = (self.grid.clone(), *column);
+                // The dialog reads the grid, which is still busy with this event.
+                window.defer(cx, move |window, cx| manage_columns(&grid, column, window, cx));
+            }
             GridEvent::Arranged => cx.emit(DataEvent::Arranged),
             // The Redis tab and the status tab hear these by themselves. Nobody else has such rows.
             GridEvent::Keys(_) | GridEvent::Stop(_) => {}
@@ -1064,6 +1070,11 @@ pub fn view_options(view: &Entity<DataView>, cx: &App) -> impl IntoElement + use
                 })
             },
         );
+        let managed = view.clone();
+        let columns = PopupMenuItem::new(tr!("Manage Columns…"))
+            .action(Box::new(ManageColumns))
+            .on_click(move |_, window, cx| manage_columns(&managed.read(cx).grid.clone(), None, window, cx));
+        let menu = menu.item(columns);
         if !view.read(cx).can_refresh {
             return menu;
         }
