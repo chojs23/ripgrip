@@ -51,6 +51,13 @@ pub fn text_field(state: &Entity<InputState>) -> Input {
     Input::new(state).context_menu(move |menu, _, cx| text_menu(menu, field.read(cx).context_menu_capabilities()))
 }
 
+/// Filters the rows below its toolbar. It is smaller where the buttons would need a second row.
+pub fn rows_filter(state: &Entity<InputState>) -> Input {
+    let filter = text_field(state).aria_label(tr!("Filter loaded rows")).small();
+    // It takes free space before the totals beside it do.
+    filter.flex_basis(dp(110.)).flex_grow(1000.).max_w(dp(180.))
+}
+
 /// Has several lines.
 pub fn text_area(state: &Entity<TextareaState>) -> Textarea {
     let area = state.clone();

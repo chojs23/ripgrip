@@ -39,7 +39,7 @@ use crate::{
     table_data::TableData,
     theme::{dp, palette},
     widgets::{
-        Question, ask, error_bar, icon_button, opens_menu, small_text, spinner, text_field, tinted_icon_button,
+        Question, ask, error_bar, icon_button, opens_menu, rows_filter, small_text, spinner, tinted_icon_button,
         toolbar, toolbar_separator,
     },
     workspace::Workspace,
@@ -388,7 +388,7 @@ impl Render for CsvTab {
         let as_text = icon_button(IconName::FileText, tr!("Edit as Text"), self.work.is_none(), cx).on_click(
             cx.listener(|tab, _, _, cx| cx.emit(Action::EditFile { path: tab.path.clone(), as_table: false })),
         );
-        let filter = text_field(&self.filter).aria_label(tr!("Filter loaded rows")).with_size(Size::Small).w(dp(180.));
+        let filter = rows_filter(&self.filter);
         let bar = toolbar(cx)
             .child(div().px(dp(4.)).child(small_text(count, colors.text)))
             .child(toolbar_separator(cx))

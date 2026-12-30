@@ -254,7 +254,11 @@ impl ChartView {
         let can_separate = options.y.len() > 1 && options.split.is_none();
         let separate = toggle_button(IconName::Rows2, tr!("Separate Charts"), options.separate, cx)
             .on_click(cx.listener(|view, _, _, cx| view.change(cx, |options| options.separate ^= true)));
-        let label = |text: &'static str| div().flex_none().ml(dp(6.)).text_color(colors.text_muted).child(text);
+        // They stay together where the row is too narrow for all of them.
+        let named = |name: &'static str, button: AnyElement| {
+            let name = div().ml(dp(6.)).text_color(colors.text_muted).child(name);
+            h_flex().flex_none().gap(dp(4.)).child(name).child(button)
+        };
 
         h_flex()
             .w_full()
@@ -269,17 +273,20 @@ impl ChartView {
             .text_size(SMALL_TEXT)
             .children(kinds)
             .child(toolbar_separator(cx))
-            .child(label("X"))
-            .child(self.x_button(options, cx))
+            .child(named("X", self.x_button(options, cx)))
             .when(has_groups, |bar| bar.child(self.group_button(role, options, cx)))
-            .child(label("Y"))
-            .child(self.y_button(options, cx))
+            .child(named("Y", self.y_button(options, cx).into_any_element()))
             .when(has_values, |bar| bar.child(self.combine_button(options, cx)))
-            .child(label(tr!("Split by")))
-            .child(self.split_button(options, cx))
+            .child(named(tr!("Split by"), self.split_button(options, cx)))
             .when(can_separate, |bar| bar.child(separate))
-            .child(small_text(self.note.clone(), colors.text_muted).flex_none().ml_auto())
-            .child(self.picture_button(cx))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .ml_auto()
+                    .gap(dp(4.))
+                    .child(small_text(self.note.clone(), colors.text_muted))
+                    .child(self.picture_button(cx)),
+            )
     }
 
     /// The columns to choose from.

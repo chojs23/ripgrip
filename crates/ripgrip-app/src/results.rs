@@ -7,7 +7,7 @@ use gpui_kit::{
     assets::IconName,
     canvas,
     component::{
-        Sizable as _, Size, h_flex,
+        h_flex,
         input::{InputEvent, InputState},
         menu::PopupMenuItem,
         v_flex,
@@ -41,7 +41,7 @@ use crate::{
     settings,
     table_data::{Arrangement, TableData},
     theme::{dp, palette},
-    widgets::{error_bar, icon_button, opens_menu, small_text, text_field, toolbar, toolbar_separator},
+    widgets::{error_bar, icon_button, opens_menu, rows_filter, small_text, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -507,7 +507,7 @@ impl Render for ResultView {
         });
         let editable = self.data.read(cx).is_editable(cx);
         let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
-        let filter = text_field(&self.filter).aria_label(tr!("Filter loaded rows")).with_size(Size::Small).w(dp(180.));
+        let filter = rows_filter(&self.filter);
         let bar = toolbar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
