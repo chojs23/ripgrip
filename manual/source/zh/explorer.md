@@ -33,6 +33,8 @@ where: 右键单击 > 选择 Schema
 
 `pg_catalog`、`mysql` 和 `sys` 等系统 Schema 默认隐藏。如果需要使用，请在列表中选中它们。
 
+要按名称选择，请在数据源的[选项](data-sources#options)页面的 **Schema** 中输入模式，例如 `app_*, public`。
+
 隐藏的 Schema 不会加载，因此其中的表不会出现在[转到](search#go-to)中。只有在使用该 Schema 的控制台中，代码补全才会包含它们。
 
 ## 显示选项

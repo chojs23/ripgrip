@@ -19,8 +19,8 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    Credentials, DataSource, Depth, Engine, MongoLogin, MongoOptions, MssqlLogin, MssqlOptions, ReadsFrom, Result,
-    SourceColor, Ssh, Times, TlsFiles, TlsMode, UrlExtras,
+    Credentials, DataSource, Depth, Engine, MongoLogin, MongoOptions, MssqlLogin, MssqlOptions, NamePattern, ReadsFrom,
+    Result, SourceColor, Ssh, Times, TlsFiles, TlsMode, UrlExtras,
 };
 
 use super::{Confirmed, ask_about_key, color_name, row};
@@ -78,6 +78,8 @@ struct Fields {
     password: Entity<InputState>,
     aws_profile: Entity<InputState>,
     time_zone: Entity<InputState>,
+    schemas: Entity<InputState>,
+    databases: Entity<InputState>,
     /// The name of the database, or its file, number or region.
     database: Entity<InputState>,
     tenant: Entity<InputState>,
@@ -129,6 +131,8 @@ impl SourceForm {
             password: field(""),
             aws_profile: field(&source.aws_profile),
             time_zone: field(&source.time_zone),
+            schemas: field(source.schemas.text()),
+            databases: field(source.databases.text()),
             database: field(&source.database),
             tenant: field(&source.mssql.tenant),
             login_database: field(&source.mongo.login_database),
@@ -145,6 +149,8 @@ impl SourceForm {
         for (field, hint) in [
             (&fields.aws_profile, tr!("Default profile")),
             (&fields.time_zone, tr!("Time zone of the server")),
+            (&fields.schemas, tr!("All")),
+            (&fields.databases, tr!("All")),
             (&fields.tenant, tr!("Tenant of the server")),
             (&fields.login_database, tr!("Auto")),
             (&fields.replica_set, tr!("Optional")),
@@ -171,6 +177,8 @@ impl SourceForm {
             &fields.password,
             &fields.aws_profile,
             &fields.time_zone,
+            &fields.schemas,
+            &fields.databases,
             &fields.database,
             &fields.tenant,
             &fields.login_database,
@@ -299,6 +307,8 @@ impl SourceForm {
             source.user = text(&self.fields.user);
             source.aws_profile = text(&self.fields.aws_profile).trim().to_owned();
             source.time_zone = text(&self.fields.time_zone).trim().to_owned();
+            source.schemas = NamePattern::new(&text(&self.fields.schemas));
+            source.databases = NamePattern::new(&text(&self.fields.databases));
             source.tls_files = TlsFiles {
                 ca: text(&self.fields.tls_ca).trim().to_owned(),
                 certificate: text(&self.fields.tls_certificate).trim().to_owned(),
@@ -874,7 +884,14 @@ JOIN crm.customers c ON c.id = o.customer_id";
                     _ => counted(many, "table"),
                 };
                 let explained = tr!("Automatic: with more than {many}, columns are loaded when a table is used", many);
+                let pattern = |label, field| {
+                    let field = div().flex_1().child(text_field(field).aria_label(label));
+                    let explained = tr!("Such as app_*, public. With -*_old, these names are left out.");
+                    row(label, with_help(field, explained, cx))
+                };
                 rows.child(row(tr!("Structure"), with_help(depth, explained, cx)))
+                    .when(engine.has_databases(), |rows| rows.child(pattern(tr!("Databases"), &fields.databases)))
+                    .child(pattern(tr!("Schemas"), &fields.schemas))
             })
             .child(row(tr!("Time limit"), with_help(limit, tr!("Not for exports and imports"), cx)))
             .when(engine.stays_connected(), |rows| {

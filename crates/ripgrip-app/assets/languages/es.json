@@ -1776,7 +1776,10 @@
     "Saved Configurations": "Configuraciones guardadas",
     "{statements} of {file} run in {targets}": "Ejecutado de {file} en {targets}: {statements}",
     "Finished before that: {names}": "Terminado antes: {names}",
-    "{count} target": "{count} destino | {count} destinos"
+    "{count} target": "{count} destino | {count} destinos",
+    "Schemas": "Esquemas",
+    "Such as app_*, public. With -*_old, these names are left out.": "Por ejemplo, app_*, public. Con -*_old se excluyen esos nombres.",
+    "Databases": "Bases de datos"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

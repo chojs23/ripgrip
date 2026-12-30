@@ -5,7 +5,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DbError, Engine, ErrorKind, Other, Result, Value, others, redshift, table_notes::VirtualKeys};
+use crate::{
+    DbError, Engine, ErrorKind, NamePattern, Other, Result, Value, others, redshift, table_notes::VirtualKeys,
+};
 
 /// The structure of a database, loaded once per connection and on refresh.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -315,6 +317,10 @@ pub struct Wanted {
     pub more: BTreeSet<String>,
     /// Those that would be loaded otherwise.
     pub hidden: BTreeSet<String>,
+    /// Which of those that are usually loaded.
+    pub shown: NamePattern,
+    /// Those that are loaded although `shown` leaves them out, as somebody works with them.
+    pub used: BTreeSet<String>,
     /// Nothing but these.
     pub only: Option<BTreeSet<String>>,
     /// Nothing but the tables with these names, each with everything. Some drivers load the others as well.
@@ -330,6 +336,8 @@ impl Default for Wanted {
         Self {
             more: BTreeSet::new(),
             hidden: BTreeSet::new(),
+            shown: NamePattern::default(),
+            used: BTreeSet::new(),
             only: None,
             tables: None,
             depth: Depth::Everything,
@@ -369,7 +377,10 @@ impl Wanted {
     pub(crate) fn has(&self, name: &str, is_own: bool) -> bool {
         match &self.only {
             Some(only) => only.contains(name),
-            None => (is_own || self.more.contains(name)) && !self.hidden.contains(name),
+            None => {
+                let is_shown = || self.shown.matches(name) || self.used.contains(name);
+                (is_own && is_shown() || self.more.contains(name)) && !self.hidden.contains(name)
+            }
         }
     }
 }
@@ -573,13 +584,17 @@ impl Scope<'_> {
 
     /// The condition for all that are loaded, from the one for those that usually are.
     pub fn visible(&self, own: &str, name: &str) -> String {
-        let Wanted { more, hidden, only, .. } = self.wanted;
+        let Wanted { more, hidden, shown, used, only, .. } = self.wanted;
         let list =
             |names: &BTreeSet<String>| names.iter().map(|name| self.literal(name)).collect::<Vec<_>>().join(", ");
         if let Some(only) = only {
             return format!("{name} IN ({})", list(only));
         }
-        let mut visible = own.to_owned();
+        let mut visible = match shown.condition(self.engine, name) {
+            Some(shown) if used.is_empty() => format!("({own} AND {shown})"),
+            Some(shown) => format!("({own} AND ({shown} OR {name} IN ({})))", list(used)),
+            None => own.to_owned(),
+        };
         if !more.is_empty() {
             visible = format!("({visible} OR {name} IN ({}))", list(more));
         }

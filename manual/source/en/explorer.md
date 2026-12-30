@@ -33,6 +33,8 @@ Click the number beside the name of a database and select the schemas to show.
 
 System schemas such as `pg_catalog`, `mysql` and `sys` are hidden by default. If you need them, select them in the list.
 
+To select schemas by name, enter a pattern such as `app_*, public` for **Schemas** on the [Options](data-sources#options) page of the data source.
+
 Hidden schemas are not loaded, so their tables are not displayed in [Go to](search#go-to). Code completion only includes them in a console that uses the schema.
 
 ## View options

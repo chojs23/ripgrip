@@ -10,8 +10,8 @@ use std::{
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
     Affected, Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, FileSources, ForeignKey,
-    ObjectKind, Result, RowColors, SavedTab, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store,
-    TabContent, Table, TableNotes, Target, VirtualColumn, VirtualKeys, VirtualViews, Wanted,
+    NamePattern, ObjectKind, Result, RowColors, SavedTab, Schema, SchemaNames, Secret, Settings, ShownSchemas,
+    SourceColor, Store, TabContent, Table, TableNotes, Target, VirtualColumn, VirtualKeys, VirtualViews, Wanted,
     change::Item,
     complete::object_name,
     ddl_files::{Stamp, stamp},
@@ -331,7 +331,14 @@ impl Workspace {
         // The tables that are joined are shown where they are.
         let catalog = self.catalog(source).filter(|_| self.source(source).is_some_and(|source| !source.joins));
         let schemas = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
-        schemas.filter(move |schema| hidden.is_none_or(|hidden| !hidden.contains(&schema.name)))
+        let is_ticked = move |name| hidden.is_none_or(|hidden: &BTreeSet<String>| !hidden.contains(name));
+        schemas.filter(move |schema| is_ticked(&schema.name) && self.is_wanted(source, &schema.name))
+    }
+
+    /// Whether the pattern of the data source leaves a schema in, unless it is one that the user has added.
+    fn is_wanted(&self, source: Uuid, name: &str) -> bool {
+        let is_added = || self.names_in(&self.shown.added, source).is_some_and(|added| added.contains(name));
+        self.source(source).is_none_or(|source| source.schemas.matches(name)) || is_added()
     }
 
     fn names_in<'a>(&self, names: &'a SchemaNames, source: Uuid) -> Option<&'a BTreeSet<String>> {
@@ -345,7 +352,10 @@ impl Workspace {
         };
         match self.catalog(server).is_some_and(|catalog| catalog.server_databases.contains(name)) {
             true => is_in(&self.shown.added),
-            false => !is_in(&self.shown.hidden),
+            false => {
+                let is_wanted = self.source(server).is_none_or(|server| server.databases.matches(name));
+                is_wanted && !is_in(&self.shown.hidden)
+            }
         }
     }
 
@@ -369,7 +379,8 @@ impl Workspace {
                 }
                 others.extend(catalog.left_out.iter().map(String::as_str));
                 others.sort_unstable();
-                let own = own.into_iter().map(|name| (name, !is_in(&self.shown.hidden, name)));
+                let is_shown = |name| self.is_wanted(source, name) && !is_in(&self.shown.hidden, name);
+                let own = own.into_iter().map(|name| (name, is_shown(name)));
                 own.chain(others.into_iter().map(|name| (name, is_added(name)))).collect()
             }
         }
@@ -392,6 +403,23 @@ impl Workspace {
         let is_loading = state.is_loading();
         let Some(catalog) = &mut state.catalog else { return Ok(()) };
         let mut missing = BTreeSet::new();
+        let server = self.sources.iter_mut().find(|source| source.id == root);
+        let mut pattern = server.map(|server| match part {
+            Part::Databases => &mut server.databases,
+            Part::Schemas => &mut server.schemas,
+        });
+        let old_pattern = pattern.as_deref().cloned();
+        let names: Vec<String> = names.into_iter().collect();
+        if let Some(pattern) = pattern.as_mut().filter(|_| show) {
+            let all = if part == Part::Databases { catalog.databases.len() } else { catalog.schema_names().count() };
+            if names.len() == all {
+                **pattern = NamePattern::default();
+            }
+            let is_own = |name: &&String| {
+                !catalog.left_out.contains(name) && !catalog.server_databases.contains(*name) && !added.contains(*name)
+            };
+            names.iter().filter(is_own).for_each(|name| pattern.add(name));
+        }
         for name in names {
             match (part, show) {
                 (Part::Schemas, true) if catalog.left_out.contains(&name) => {
@@ -414,8 +442,12 @@ impl Workspace {
                 false => hidden.insert(name),
             };
         }
+        let has_new_pattern = pattern.map(|pattern| &*pattern) != old_pattern.as_ref();
         cx.notify();
-        let saved = self.store.save_shown_schemas(&self.shown);
+        let mut saved = self.store.save_shown_schemas(&self.shown);
+        if has_new_pattern {
+            saved = saved.and(self.looks_changed(cx));
+        }
         if part == Part::Schemas && !show && is_loading {
             // What is on its way still has it.
             self.refresh(source, cx);
@@ -543,7 +575,9 @@ impl Workspace {
     pub fn connects_anew(&self, changed: &DataSource) -> bool {
         let is_used = |state: &SourceState| state.catalog.is_some() || state.error.is_some() || state.is_loading();
         let old = self.source(changed.id).filter(|_| self.state(changed.id).is_some_and(is_used));
-        old.is_some_and(|old| !old.connects_like(changed) || old.depth != changed.depth)
+        old.is_some_and(|old| {
+            !old.connects_like(changed) || old.depth != changed.depth || old.schemas != changed.schemas
+        })
     }
 
     /// Adds the source, or replaces the one with the same id.
@@ -770,12 +804,12 @@ impl Workspace {
         }
         let names = |names| self.names_in(names, id).cloned().unwrap_or_default();
         let (more, mut hidden) = (names(&self.shown.added), names(&self.shown.hidden));
-        if let Some(state) = self.states.get(&id) {
-            hidden.retain(|name| !state.needed.contains(name));
-        }
+        let used = self.states.get(&id).map(|state| state.needed.clone()).unwrap_or_default();
+        hidden.retain(|name| !used.contains(name));
         let (backend, own) = (self.backend.clone(), source.clone());
         let full = self.states.get(&id).map(|state| state.whole.clone()).unwrap_or_default();
-        let wanted = Wanted { more, hidden, only: only.clone(), depth: source.depth, full, ..Wanted::default() };
+        let (shown, only_these, depth) = (source.schemas.clone(), only.clone(), source.depth);
+        let wanted = Wanted { more, hidden, shown, used, only: only_these, depth, full, ..Wanted::default() };
         let row_colors = self.store.notes_of(source).unwrap_or_default();
         let virtual_columns = self.store.notes_of(source).unwrap_or_default();
         let virtual_views = self.store.notes_of(source).unwrap_or_default();

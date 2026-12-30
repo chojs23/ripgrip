@@ -1776,7 +1776,10 @@
     "Saved Configurations": "保存した構成",
     "{statements} of {file} run in {targets}": "{file}の{statements}を{targets}で実行しました",
     "Finished before that: {names}": "それより前に完了した実行先: {names}",
-    "{count} target": "{count}か所"
+    "{count} target": "{count}か所",
+    "Schemas": "スキーマ",
+    "Such as app_*, public. With -*_old, these names are left out.": "例: app_*, public。-*_old のように書くと、その名前を除外します。",
+    "Databases": "データベース"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

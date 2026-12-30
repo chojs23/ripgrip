@@ -33,6 +33,8 @@ Haga clic en el número que aparece junto al nombre de una base de datos y selec
 
 Los esquemas del sistema, como `pg_catalog`, `mysql` y `sys`, están ocultos de forma predeterminada. Si los necesita, selecciónelos en la lista.
 
+Para elegir esquemas por nombre, introduzca un patrón como `app_*, public` en **Esquemas**, en la página [Opciones](data-sources#options) del origen de datos.
+
 Los esquemas ocultos no se cargan, por lo que sus tablas no aparecen en [Ir a](search#go-to). Las sugerencias del editor solo los incluyen en las consolas que usan el esquema.
 
 ## Opciones de vista

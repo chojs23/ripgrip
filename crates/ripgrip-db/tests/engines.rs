@@ -14,9 +14,9 @@ use std::{
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Completing, Console, Credentials, CsvStyle, DataSource, DbError,
     DbObject, Deferral, Depth, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak,
-    ObjectKind, OnChange, OtherKind, Outcome, Qualify, Reader, ResultSet, Routine, RoutineKind, Session, Settings,
-    ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind,
-    VirtualColumn, VirtualKeys, Wanted, Window,
+    NamePattern, ObjectKind, OnChange, OtherKind, Outcome, Qualify, Reader, ResultSet, Routine, RoutineKind, Session,
+    Settings, ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value,
+    ValueKind, VirtualColumn, VirtualKeys, Wanted, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -331,6 +331,12 @@ async fn loads_the_schemas_of_the_server_for_who_asks(server: Server) {
         assert_eq!(names(&only), [&*fixture.schema]);
         catalog.replace_schemas(&wanted.hidden, only);
         assert!(!catalog.hidden.contains(&fixture.schema) && names(&catalog).contains(&fixture.schema));
+
+        let shown = NamePattern::new(&format!("{}*", fixture.schema));
+        let wanted = Wanted { shown, more: more.clone(), ..Wanted::default() };
+        let catalog = session.introspect_with(&wanted).await.unwrap();
+        let expected: Vec<_> = std::iter::once(&fixture.schema).chain(&more).cloned().collect();
+        assert_eq!(names(&catalog), expected);
     }
     // Nobody can give the tables of the server a key.
     let checkup = session.checkup(&catalog).await.unwrap();

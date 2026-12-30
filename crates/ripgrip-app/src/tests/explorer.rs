@@ -465,6 +465,31 @@ fn a_schema_of_the_server_is_shown_once_it_is_ticked() {
 }
 
 #[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_pattern_says_which_schemas_are_shown() {
+    let mut app = Driver::open_mysql();
+    app.choose_in_menu(Role::TreeItem, "server", "Properties…");
+    app.click_role(Role::Tab, "Options");
+    app.click_field("Schemas");
+    app.type_text("shop_*, -*_old");
+    app.screenshot("pattern of schemas");
+    app.click("OK");
+    app.until("the schema to go", |window| {
+        let lines = window.find_all_by_role(Role::TreeItem);
+        lines.iter().all(|line| line.label() != Some("ripgrip")).then_some(())
+    });
+    app.choose_in_menu(Role::TreeItem, "server", "Choose Schemas…");
+    app.until_role(Role::CheckBox, "All Schemas");
+    app.type_text("ripgrip");
+    app.until_role(Role::CheckBox, "ripgrip");
+    app.key("space");
+    app.key("enter");
+    app.open_tree_item("ripgrip");
+    let saved = Store::new(app.folder.path()).load_sources().unwrap();
+    assert_eq!(saved[0].schemas.text(), "shop_*, -*_old, ripgrip");
+}
+
+#[test]
 fn data_sources_are_copied_and_pasted() {
     let mut app = Driver::open();
     app.click_role(Role::TreeItem, "shop");

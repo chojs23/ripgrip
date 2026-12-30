@@ -1776,7 +1776,10 @@
     "Saved Configurations": "저장된 구성",
     "{statements} of {file} run in {targets}": "{file}: {targets}에서 {statements}를 실행했습니다",
     "Finished before that: {names}": "그 전에 완료된 위치: {names}",
-    "{count} target": "{count}곳"
+    "{count} target": "{count}곳",
+    "Schemas": "스키마",
+    "Such as app_*, public. With -*_old, these names are left out.": "예: app_*, public. -*_old처럼 쓰면 해당 이름을 제외합니다.",
+    "Databases": "데이터베이스"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

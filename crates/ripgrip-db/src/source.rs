@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Canceller, ColumnInfo, DbError, Depth, ErrorKind, MongoLogin, MongoOptions, MssqlOptions, OnChange, Result, Ssh,
-    mongo_options::is_default, source_url::host_and_port,
+    Canceller, ColumnInfo, DbError, Depth, ErrorKind, MongoLogin, MongoOptions, MssqlOptions, NamePattern, OnChange,
+    Result, Ssh, mongo_options::is_default, source_url::host_and_port,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -414,6 +414,12 @@ pub struct DataSource {
     pub times: Times,
     #[serde(default, skip_serializing_if = "is_default")]
     pub depth: Depth,
+    /// Which schemas are loaded, without those that the user has unticked.
+    #[serde(default, skip_serializing_if = "NamePattern::is_empty")]
+    pub schemas: NamePattern,
+    /// The same for the databases on the server, if each of them needs its own connection.
+    #[serde(default, skip_serializing_if = "NamePattern::is_empty")]
+    pub databases: NamePattern,
     #[serde(default)]
     pub color: Option<SourceColor>,
     /// What the user wants to remember about it.
@@ -511,6 +517,8 @@ impl DataSource {
             isolation: None,
             times: Times::default(),
             depth: Depth::default(),
+            schemas: NamePattern::default(),
+            databases: NamePattern::default(),
             color: None,
             comment: String::new(),
             save_password: true,
@@ -605,6 +613,8 @@ impl DataSource {
             manual_commit: false,
             times: Times::default(),
             depth: Depth::default(),
+            schemas: NamePattern::default(),
+            databases: NamePattern::default(),
             save_password: false,
             ..source.clone()
         };

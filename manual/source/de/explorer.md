@@ -33,6 +33,8 @@ Klicken Sie auf die Zahl neben dem Namen einer Datenbank und wählen Sie die gew
 
 Systemschemas wie `pg_catalog`, `mysql` und `sys` sind standardmäßig ausgeblendet. Bei Bedarf können Sie sie in der Liste auswählen.
 
+Um Schemas nach Namen auszuwählen, geben Sie auf der Seite [Optionen](data-sources#options) der Datenquelle unter **Schemas** ein Muster wie `app_*, public` ein.
+
 Ausgeblendete Schemas werden nicht geladen. Ihre Tabellen erscheinen daher nicht unter [Gehe zu](search#go-to). Bei der Vervollständigung werden sie nur in einer Konsole vorgeschlagen, die das Schema verwendet.
 
 ## Ansichtsoptionen

@@ -33,6 +33,8 @@ Cliquez sur le nombre situé à côté du nom d’une base de données, puis sé
 
 Les schémas système tels que `pg_catalog`, `mysql` et `sys` sont masqués par défaut. Si vous en avez besoin, sélectionnez-les dans la liste.
 
+Pour choisir les schémas par leur nom, saisissez un modèle tel que `app_*, public` dans **Schémas**, sur la page [Options](data-sources#options) de la source de données.
+
 Les schémas masqués ne sont pas chargés. Leurs tables n’apparaissent donc pas dans [Aller à](search#go-to). La complétion ne les propose que dans une console qui utilise le schéma.
 
 ## Options d’affichage
