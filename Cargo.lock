@@ -7487,7 +7487,9 @@ dependencies = [
 name = "ripgrip-sql"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "serde",
+ "unicode-width",
 ]
 
 [[package]]

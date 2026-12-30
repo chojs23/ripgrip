@@ -32,6 +32,7 @@ pub mod routine;
 mod runnable;
 mod split;
 pub mod tsql;
+pub mod vim;
 mod words;
 
 pub use before::RowsBefore;
