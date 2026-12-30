@@ -32,6 +32,7 @@ Redshiftには、Redshiftのドキュメントに基づいて対応していま�
 SQL Serverでは、データソースの「オプション」ページにある**ログイン方法**で、次の方式も選択できます。
 
 - **Azure CLI**: `az`にログインしているMicrosoft Entraアカウント
+- **ブラウザー (Entra ID)**: ブラウザーで選択したMicrosoft Entraアカウント。リダイレクトURIが`http://localhost`のアプリのクライアントIDが必要です
 - **サービスプリンシパル**: Microsoft EntraのアプリのクライアントIDとクライアントシークレット
 - **Windowsアカウント**: 現在のユーザーのアカウント（Windows）
 - **Kerberos**: `kinit`で取得したチケット（macOS、Linux）

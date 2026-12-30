@@ -290,6 +290,7 @@ impl MssqlOptions {
             // The second one is only known to the driver for Go.
             ("authentication", "activedirectorydefault" | "activedirectoryazcli") => MssqlLogin::AzureCli,
             ("authentication", "activedirectoryserviceprincipal") => MssqlLogin::ServicePrincipal,
+            ("authentication", "activedirectoryinteractive") => MssqlLogin::Browser,
             _ => return false,
         };
         true
@@ -530,10 +531,12 @@ mod tests {
             "mongodb://neo@one:27018,[::1]:27018,two:27017/shop?authSource=people&replicaSet=rs",
             "mongodb://db:27017/?authMechanism=MONGODB-X509&authSource=%24external&readPreference=nearest",
             "mongodb://neo@db:27017/shop?authMechanism=PLAIN&authSource=%24external&directConnection=true",
+            "mongodb://db:27017/shop?authMechanism=MONGODB-OIDC&authSource=%24external",
             "sqlserver://db:1433;databaseName=shop;user=sa",
             "sqlserver://db:1433;databaseName=R&D 100%;user={a;b}}c}",
             "sqlserver://db:1433;databaseName=shop;authentication=ActiveDirectoryDefault",
             "sqlserver://db:1433;databaseName=shop;user=app;authentication=ActiveDirectoryServicePrincipal",
+            "sqlserver://db:1433;databaseName=shop;user=app;authentication=ActiveDirectoryInteractive",
             "sqlserver://db:1433;databaseName=shop;integratedSecurity=true",
             "sqlite:///data/shop.db",
         ] {

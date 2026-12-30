@@ -32,6 +32,7 @@ ripgrip 已在以下版本上经过测试：PostgreSQL 17、CockroachDB 25.4、M
 对于 SQL Server，还可以在数据源“选项”页的**登录方式**中选择以下方式：
 
 - **Azure CLI**：已登录 `az` 的 Microsoft Entra 账户
+- **浏览器 (Entra ID)**：在浏览器中选择的 Microsoft Entra 账户。需要一个重定向 URI 为 `http://localhost` 的应用的客户端 ID
 - **服务主体**：Microsoft Entra 中的应用，使用其客户端 ID 和客户端密码
 - **Windows 帐户**：当前用户的帐户（Windows）
 - **Kerberos**：通过 `kinit` 获取的票据（macOS、Linux）

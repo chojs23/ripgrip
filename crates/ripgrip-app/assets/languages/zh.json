@@ -1724,7 +1724,6 @@
     "The files stay as they are": "没有需要更改的文件",
     "Dumping {name}": "正在转储 {name}",
     "{files} updated": "已更新 {files}",
-    "Azure CLI and service principal are logins with Microsoft Entra ID.": "Azure CLI 和服务主体是使用 Microsoft Entra ID 的登录方式。",
     "Client ID": "客户端 ID",
     "Client secret": "客户端密码",
     "Tenant ID": "租户 ID",
@@ -1779,7 +1778,9 @@
     "{count} target": "{count} 个位置",
     "Schemas": "Schema",
     "Such as app_*, public. With -*_old, these names are left out.": "例如 app_*, public。写成 -*_old 则排除这些名称。",
-    "Databases": "数据库"
+    "Databases": "数据库",
+    "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI、浏览器和服务主体是使用 Microsoft Entra ID 的登录方式。",
+    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "需要一个 Microsoft Entra ID 应用，其桌面应用的重定向 URI 为 http://localhost。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2423,7 +2424,6 @@
     "The file {path} has changed meanwhile": "文件在此期间已更改:{path}",
     "Azure CLI": "Azure CLI",
     "This server does not know logins with Microsoft Entra ID": "此服务器不支持使用 Microsoft Entra ID 登录",
-    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "使用 Microsoft Entra ID 登录需要验证证书和主机的 TLS。否则，途中读到令牌的人都可以使用它。",
     "The server has no user for this account of Microsoft Entra ID, or not for this database": "服务器或此数据库中没有该 Microsoft Entra ID 帐户对应的用户",
     "The server wants a login at an address that does not belong to Microsoft: {address}": "服务器要求在不属于 Microsoft 的地址登录：{address}",
     "The Azure CLI (az) is not installed on this computer": "此计算机上未安装 Azure CLI (az)",
@@ -2450,6 +2450,19 @@
     "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "使用 Kerberos 登录需要填写票据的用户，例如 ada@EXAMPLE.COM",
     "There are no AWS credentials": "没有 AWS 凭据",
     "The server does not know the login with AWS": "此服务器不支持使用 AWS 登录",
-    "The server has no user for this AWS account": "服务器上没有与此 AWS 账户对应的用户"
+    "The server has no user for this AWS account": "服务器上没有与此 AWS 账户对应的用户",
+    "This login needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "此登录方式需要会验证证书和主机的 TLS。否则，在途中读取到令牌的人都可以使用它。",
+    "Browser (Entra ID)": "浏览器 (Entra ID)",
+    "Browser (OIDC)": "浏览器 (OIDC)",
+    "The login in the browser needs the client ID of an app in Microsoft Entra": "在浏览器中登录需要 Microsoft Entra 应用的客户端 ID",
+    "The login in the browser has failed: {reason}": "浏览器中的登录失败：{reason}",
+    "The login in the browser gives no token: {reason}": "浏览器登录没有返回令牌：{reason}",
+    "Nobody has logged in in the browser for {seconds} s": "{seconds} 秒内没有在浏览器中登录",
+    "The browser does not open: {error}": "无法打开浏览器：{error}",
+    "The port {port} for the way back from the browser: {error}": "用于从浏览器返回的端口 {port}：{error}",
+    "{address} does not know OpenID Connect": "{address} 不支持 OpenID Connect",
+    "The login is at an address that is not safe: {address}": "登录地址不安全：{address}",
+    "The server does not know a login in the browser for this user": "服务器不支持此用户在浏览器中登录",
+    "The server has no user for this account": "服务器上没有与此账户对应的用户"
   }
 }

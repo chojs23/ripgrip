@@ -25,7 +25,7 @@ use super::{
     Connection,
     wire::{Duplex, Wrapped, utf16},
 };
-use crate::{DataSource, Engine, MssqlLogin, MssqlOptions, TlsFiles, TlsMode, entra::Tokens};
+use crate::{DataSource, Engine, MssqlLogin, MssqlOptions, TlsFiles, TlsMode, entra::Tokens, oauth};
 
 /// What a client says to the server after the encryption has begun.
 struct Said {
@@ -285,4 +285,28 @@ async fn logs_in_as_a_service_principal() {
                 client_secret=s%26cret~%2B&grant_type=client_credentials";
     assert!(asked.contains("\r\ncontent-type: application/x-www-form-urlencoded\r\n"), "{asked}");
     assert!(asked.ends_with(&format!("\r\n\r\n{form}")), "{asked}");
+}
+
+#[tokio::test]
+async fn logs_in_in_the_browser() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut source, mut said) = azure(folder.path()).await;
+    source.user = "11111111-2222-3333-4444-555555555555".into();
+    source.mssql.login = MssqlLogin::Browser;
+    let (address, asked) = oauth::tests::issuer().await;
+    let mut tokens = Tokens::default();
+    tokens.login_address = Some(address);
+    tokens.browser = Some(oauth::tests::browser);
+
+    // The second session does not need the browser.
+    for _ in 0..2 {
+        Connection::open_with(&tokens, &source, None, None, None).await.unwrap();
+        let said = said.recv().await.unwrap();
+        assert_eq!(said.features(), [2, 2, 0, 0, 0, 2 << 1 | 1, 3, 0xFF]);
+        assert_eq!(said.token(), "g.h.i");
+    }
+    let (page, _) = asked.await.unwrap();
+    assert!(page.starts_with("/example.com/oauth2/v2.0/authorize?response_type=code&"), "{page}");
+    assert_eq!(oauth::tests::field(&page, "client_id"), source.user);
+    assert_eq!(oauth::tests::field(&page, "scope"), "https://database.windows.net/.default offline_access");
 }

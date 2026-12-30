@@ -1724,7 +1724,6 @@
     "The files stay as they are": "Die Dateien bleiben unverändert",
     "Dumping {name}": "Dump von {name}",
     "{files} updated": "{files} aktualisiert",
-    "Azure CLI and service principal are logins with Microsoft Entra ID.": "Azure CLI und Dienstprinzipal sind Anmeldungen mit Microsoft Entra ID.",
     "Client ID": "Client-ID",
     "Client secret": "Geheimer Clientschlüssel",
     "Tenant ID": "Mandanten-ID",
@@ -1779,7 +1778,9 @@
     "{count} target": "{count} Ziel | {count} Zielen",
     "Schemas": "Schemas",
     "Such as app_*, public. With -*_old, these names are left out.": "Zum Beispiel app_*, public. Mit -*_old werden diese Namen ausgelassen.",
-    "Databases": "Datenbanken"
+    "Databases": "Datenbanken",
+    "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI, Browser und Dienstprinzipal sind Anmeldungen mit Microsoft Entra ID.",
+    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "Benötigt eine App in Microsoft Entra ID mit dem Umleitungs-URI http://localhost für Desktop-Apps."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2423,7 +2424,6 @@
     "The file {path} has changed meanwhile": "Die Datei {path} wurde inzwischen geändert",
     "Azure CLI": "Azure CLI",
     "This server does not know logins with Microsoft Entra ID": "Dieser Server kennt keine Anmeldung mit Microsoft Entra ID",
-    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "Eine Anmeldung mit Microsoft Entra ID braucht TLS, das Zertifikat und Host prüft. Sonst könnte jeder, der das Token unterwegs liest, es benutzen.",
     "The server has no user for this account of Microsoft Entra ID, or not for this database": "Der Server hat keinen Benutzer für dieses Konto von Microsoft Entra ID, oder nicht für diese Datenbank",
     "The server wants a login at an address that does not belong to Microsoft: {address}": "Der Server verlangt eine Anmeldung bei einer Adresse, die nicht zu Microsoft gehört: {address}",
     "The Azure CLI (az) is not installed on this computer": "Die Azure CLI (az) ist auf diesem Computer nicht installiert",
@@ -2450,6 +2450,19 @@
     "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "Die Anmeldung mit Kerberos braucht den Benutzer des Tickets, zum Beispiel ada@EXAMPLE.COM",
     "There are no AWS credentials": "Es gibt keine AWS-Anmeldedaten",
     "The server does not know the login with AWS": "Der Server kennt die Anmeldung mit AWS nicht",
-    "The server has no user for this AWS account": "Der Server hat keinen Benutzer für dieses AWS-Konto"
+    "The server has no user for this AWS account": "Der Server hat keinen Benutzer für dieses AWS-Konto",
+    "This login needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "Diese Anmeldung braucht TLS, das das Zertifikat und den Host prüft. Wer das Token unterwegs liest, könnte es sonst verwenden.",
+    "Browser (Entra ID)": "Browser (Entra ID)",
+    "Browser (OIDC)": "Browser (OIDC)",
+    "The login in the browser needs the client ID of an app in Microsoft Entra": "Die Anmeldung im Browser braucht die Client-ID einer App in Microsoft Entra",
+    "The login in the browser has failed: {reason}": "Die Anmeldung im Browser ist fehlgeschlagen: {reason}",
+    "The login in the browser gives no token: {reason}": "Die Anmeldung im Browser liefert kein Token: {reason}",
+    "Nobody has logged in in the browser for {seconds} s": "Seit {seconds} s hat sich niemand im Browser angemeldet",
+    "The browser does not open: {error}": "Der Browser öffnet sich nicht: {error}",
+    "The port {port} for the way back from the browser: {error}": "Der Port {port} für den Rückweg aus dem Browser: {error}",
+    "{address} does not know OpenID Connect": "{address} kennt OpenID Connect nicht",
+    "The login is at an address that is not safe: {address}": "Die Adresse der Anmeldung ist nicht sicher: {address}",
+    "The server does not know a login in the browser for this user": "Der Server kennt für diesen Benutzer keine Anmeldung im Browser",
+    "The server has no user for this account": "Der Server hat keinen Benutzer für dieses Konto"
   }
 }

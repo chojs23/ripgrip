@@ -61,7 +61,7 @@
 <section id="sign-in"><h2>Authentication</h2>
 <p>You can sign in with a user name and password. If the server supports it, you can also use a certificate. Connections over SSH are available for all databases.</p>
 <p>For SQL Server, you can also select one of the following methods in <b>Login</b> on the Options page of the data source:</p>
-<ul><li><b>Azure CLI</b>: the Microsoft Entra account with which you are logged in to <code>az</code></li><li><b>Service principal</b>: an app in Microsoft Entra, with its client ID and client secret</li><li><b>Windows account</b>: the account of the current user, on Windows</li><li><b>Kerberos</b>: the ticket from <code>kinit</code>, on macOS and Linux</li></ul>
+<ul><li><b>Azure CLI</b>: the Microsoft Entra account with which you are logged in to <code>az</code></li><li><b>Browser (Entra ID)</b>: a Microsoft Entra account that you select in the browser. Requires the client ID of an app with the redirect URI <code>http://localhost</code></li><li><b>Service principal</b>: an app in Microsoft Entra, with its client ID and client secret</li><li><b>Windows account</b>: the account of the current user, on Windows</li><li><b>Kerberos</b>: the ticket from <code>kinit</code>, on macOS and Linux</li></ul>
 <p>The logins with Microsoft Entra and the Windows account have not been tested with Azure SQL or in a real Windows domain yet.</p>
 <p>IAM authentication for RDS and Redshift is not supported.</p></section>
 <footer><a href="shortcuts.html" rel="prev">Keyboard shortcuts</a><a href="glossary.html" rel="next">Glossary</a></footer>

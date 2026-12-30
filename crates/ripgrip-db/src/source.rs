@@ -587,7 +587,7 @@ impl DataSource {
     pub fn takes_password(&self) -> bool {
         let has_server = !self.engine.is_file() && !self.is_written();
         has_server && self.mongo.login.has_password()
-            && self.mssql.login.has_user()
+            && self.mssql.login.has_password()
             // AWS knows the owner of a profile.
             && !(self.mongo.login == MongoLogin::Aws && self.user.is_empty())
     }

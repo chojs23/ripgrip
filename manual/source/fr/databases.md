@@ -32,6 +32,7 @@ Vous pouvez vous connecter avec un nom d’utilisateur et un mot de passe. Si le
 Pour SQL Server, vous pouvez aussi sélectionner l’une des méthodes suivantes dans **Connexion**, sur la page « Options » de la source de données :
 
 - **Azure CLI** : le compte Microsoft Entra avec lequel vous êtes connecté à `az`
+- **Navigateur (Entra ID)** : un compte Microsoft Entra que vous sélectionnez dans le navigateur. Nécessite l’ID client d’une application avec l’URI de redirection `http://localhost`
 - **Principal de service** : une application Microsoft Entra, avec son ID client et son secret client
 - **Compte Windows** : le compte de l’utilisateur actuel, sous Windows
 - **Kerberos** : le ticket de `kinit`, sous macOS et Linux

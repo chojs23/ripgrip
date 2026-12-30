@@ -32,6 +32,7 @@ Puede iniciar sesión con un nombre de usuario y una contraseña. Si el servidor
 Para SQL Server, también puede seleccionar uno de los siguientes métodos en **Inicio de sesión**, en la página «Opciones» del origen de datos:
 
 - **Azure CLI**: la cuenta de Microsoft Entra con la que ha iniciado sesión en `az`
+- **Navegador (Entra ID)**: una cuenta de Microsoft Entra que selecciona en el navegador. Requiere el ID de cliente de una aplicación con el URI de redirección `http://localhost`
 - **Entidad de servicio**: una aplicación de Microsoft Entra, con su ID de cliente y su secreto de cliente
 - **Cuenta de Windows**: la cuenta del usuario actual, en Windows
 - **Kerberos**: el tique de `kinit`, en macOS y Linux

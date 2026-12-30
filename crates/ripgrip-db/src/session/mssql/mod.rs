@@ -30,6 +30,7 @@ use crate::{
     Collector, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, MssqlLogin, Origin, ProxyLogin, Result,
     Sink, TlsMode, Value, Window, edit,
     entra::{Account, Authority, TOKENS, Tokens},
+    oauth::TOKEN_NEEDS_TLS,
     tls::Tls,
 };
 
@@ -134,10 +135,7 @@ impl Connection {
         let account = Account::of(source, password)?;
         let is_windows = source.mssql.login == MssqlLogin::Windows;
         if account.is_some() && source.tls != TlsMode::VerifyFull {
-            return Err(connection_error(
-                "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who \
-                 reads the token on the way could use it.",
-            ));
+            return Err(connection_error(TOKEN_NEEDS_TLS));
         }
         let mut time = LoginTime::new(source.times.to_connect(ANSWER_TIME));
         let (host, instance) = source.server();
@@ -532,7 +530,7 @@ async fn read(
 fn way_to_token(account: &Account) -> u8 {
     match account {
         Account::ServicePrincipal { .. } => 1,
-        Account::AzureCli => 3,
+        Account::AzureCli | Account::Browser { .. } => 3,
     }
 }
 

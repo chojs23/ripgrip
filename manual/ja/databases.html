@@ -61,7 +61,7 @@
 <section id="sign-in"><h2>認証方式</h2>
 <p>ユーザー名とパスワードでログインできます。サーバーが対応している場合は、証明書も使用できます。SSH経由の接続は、すべてのデータベースで使用できます。</p>
 <p>SQL Serverでは、データソースの「オプション」ページにある<b>ログイン方法</b>で、次の方式も選択できます。</p>
-<ul><li><b>Azure CLI</b>: <code>az</code>にログインしているMicrosoft Entraアカウント</li><li><b>サービスプリンシパル</b>: Microsoft EntraのアプリのクライアントIDとクライアントシークレット</li><li><b>Windowsアカウント</b>: 現在のユーザーのアカウント（Windows）</li><li><b>Kerberos</b>: <code>kinit</code>で取得したチケット（macOS、Linux）</li></ul>
+<ul><li><b>Azure CLI</b>: <code>az</code>にログインしているMicrosoft Entraアカウント</li><li><b>ブラウザー (Entra ID)</b>: ブラウザーで選択したMicrosoft Entraアカウント。リダイレクトURIが<code>http://localhost</code>のアプリのクライアントIDが必要です</li><li><b>サービスプリンシパル</b>: Microsoft EntraのアプリのクライアントIDとクライアントシークレット</li><li><b>Windowsアカウント</b>: 現在のユーザーのアカウント（Windows）</li><li><b>Kerberos</b>: <code>kinit</code>で取得したチケット（macOS、Linux）</li></ul>
 <p>Microsoft EntraとWindowsアカウントでのログインは、Azure SQLおよび実際のWindowsドメインではまだテストしていません。</p>
 <p>RDSとRedshiftのIAM認証には対応していません。</p></section>
 <footer><a href="shortcuts.html" rel="prev">キーボードショートカット</a><a href="glossary.html" rel="next">用語集</a></footer>

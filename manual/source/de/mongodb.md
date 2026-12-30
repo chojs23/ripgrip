@@ -26,7 +26,7 @@ Variablen und Schleifen in JavaScript werden nicht unterstützt.
 
 Um eine Verbindung zu einem Replikatsatz herzustellen, geben Sie seine Server durch Kommas getrennt unter **Host** ein. Die Daten werden vom primären Server gelesen. Um von einem anderen Server zu lesen, wählen Sie ihn unter **Lesen von** aus.
 
-Statt eines Passworts können Sie unter **Anmeldung** ein Clientzertifikat, LDAP, Kerberos oder AWS IAM auswählen.
+Statt eines Passworts können Sie unter **Anmeldung** ein Clientzertifikat, LDAP, Kerberos, AWS IAM oder die Anmeldung im Browser (OIDC) auswählen.
 
 ## Import und Export
 

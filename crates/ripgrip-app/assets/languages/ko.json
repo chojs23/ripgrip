@@ -1724,7 +1724,6 @@
     "The files stay as they are": "변경할 파일이 없습니다",
     "Dumping {name}": "{name} 덤프 중",
     "{files} updated": "{files} 업데이트됨",
-    "Azure CLI and service principal are logins with Microsoft Entra ID.": "Azure CLI와 서비스 주체는 Microsoft Entra ID로 로그인하는 방법입니다.",
     "Client ID": "클라이언트 ID",
     "Client secret": "클라이언트 암호",
     "Tenant ID": "테넌트 ID",
@@ -1779,7 +1778,9 @@
     "{count} target": "{count}곳",
     "Schemas": "스키마",
     "Such as app_*, public. With -*_old, these names are left out.": "예: app_*, public. -*_old처럼 쓰면 해당 이름을 제외합니다.",
-    "Databases": "데이터베이스"
+    "Databases": "데이터베이스",
+    "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI, 브라우저, 서비스 주체는 Microsoft Entra ID로 로그인하는 방법입니다.",
+    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "데스크톱 앱용 리디렉션 URI가 http://localhost인 Microsoft Entra ID 앱이 필요합니다."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2423,7 +2424,6 @@
     "The file {path} has changed meanwhile": "그사이 파일이 변경되었습니다: {path}",
     "Azure CLI": "Azure CLI",
     "This server does not know logins with Microsoft Entra ID": "이 서버는 Microsoft Entra ID 로그인을 지원하지 않습니다",
-    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "Microsoft Entra ID 로그인에는 인증서와 호스트를 확인하는 TLS가 필요합니다. 그렇지 않으면 중간에서 토큰을 읽은 사람이 그대로 쓸 수 있습니다.",
     "The server has no user for this account of Microsoft Entra ID, or not for this database": "서버 또는 이 데이터베이스에 이 Microsoft Entra ID 계정에 해당하는 사용자가 없습니다",
     "The server wants a login at an address that does not belong to Microsoft: {address}": "서버가 Microsoft의 것이 아닌 주소에서 로그인하라고 요구합니다: {address}",
     "The Azure CLI (az) is not installed on this computer": "이 컴퓨터에 Azure CLI(az)가 설치되어 있지 않습니다",
@@ -2450,6 +2450,19 @@
     "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "Kerberos로 로그인하려면 ada@EXAMPLE.COM처럼 티켓의 사용자를 입력해야 합니다",
     "There are no AWS credentials": "AWS 인증 정보가 없습니다",
     "The server does not know the login with AWS": "이 서버는 AWS 로그인을 지원하지 않습니다",
-    "The server has no user for this AWS account": "서버에 이 AWS 계정에 해당하는 사용자가 없습니다"
+    "The server has no user for this AWS account": "서버에 이 AWS 계정에 해당하는 사용자가 없습니다",
+    "This login needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "이 로그인에는 인증서와 호스트를 확인하는 TLS가 필요합니다. 그렇지 않으면 중간에서 토큰을 읽은 사람이 그대로 쓸 수 있습니다.",
+    "Browser (Entra ID)": "브라우저 (Entra ID)",
+    "Browser (OIDC)": "브라우저 (OIDC)",
+    "The login in the browser needs the client ID of an app in Microsoft Entra": "브라우저로 로그인하려면 Microsoft Entra 앱의 클라이언트 ID가 필요합니다",
+    "The login in the browser has failed: {reason}": "브라우저 로그인에 실패했습니다: {reason}",
+    "The login in the browser gives no token: {reason}": "브라우저 로그인에서 토큰을 받지 못했습니다: {reason}",
+    "Nobody has logged in in the browser for {seconds} s": "{seconds}초 동안 브라우저에서 로그인하지 않았습니다",
+    "The browser does not open: {error}": "브라우저가 열리지 않습니다: {error}",
+    "The port {port} for the way back from the browser: {error}": "브라우저에서 돌아올 포트 {port}: {error}",
+    "{address} does not know OpenID Connect": "{address}은(는) OpenID Connect를 지원하지 않습니다",
+    "The login is at an address that is not safe: {address}": "로그인 주소가 안전하지 않습니다: {address}",
+    "The server does not know a login in the browser for this user": "서버가 이 사용자의 브라우저 로그인을 지원하지 않습니다",
+    "The server has no user for this account": "서버에 이 계정에 해당하는 사용자가 없습니다"
   }
 }

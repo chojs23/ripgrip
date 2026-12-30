@@ -37,6 +37,7 @@ use super::{
 };
 use crate::{
     DataSource, DbError, ErrorKind, MongoLogin, MongoOptions, ProxyLogin, ReadsFrom, Result, TlsMode, aws, cluster,
+    oauth::{self, Browser},
     tls::Tls,
     ways::{HEAD_START, Place, Way, Ways},
 };
@@ -55,7 +56,7 @@ const ELECTION: Duration = Duration::from_secs(15);
 pub struct Server {
     ways: Ways,
     /// Those that the user has named.
-    seeds: Vec<Place>,
+    pub(super) seeds: Vec<Place>,
     /// Those that the servers have named. The one that was good the last time is the first.
     known: Mutex<Vec<Place>>,
     tls: Option<TlsConnector>,
@@ -66,6 +67,11 @@ pub struct Server {
     /// Who the user is there, for a login that asks AWS.
     pub(super) aws: Option<SharedCredentialsProvider>,
     pub(super) aws_profile: String,
+    /// Whether this is sure to be the server that the user means.
+    pub(super) is_verified: bool,
+    pub(super) browser: Browser,
+    /// For the way to whoever knows the user.
+    pub(super) proxy: Option<ProxyLogin>,
     /// The database that can know the user as well, if `admin` does not.
     database: String,
     options: MongoOptions,
@@ -144,6 +150,9 @@ impl Server {
                 _ => None,
             },
             aws_profile: source.aws_profile.clone(),
+            is_verified: source.tls == TlsMode::VerifyFull,
+            browser: oauth::browser,
+            proxy: proxy.cloned(),
             database: source.database.clone(),
             options,
             time_to_connect: source.times.to_connect(patience::ANSWER_TIME),
@@ -361,19 +370,23 @@ impl Server {
         Ok(stream)
     }
 
-    async fn log_in(&self, stream: &mut Stream) -> Result<()> {
-        let logging_in = async {
-            match self.options.login {
-                MongoLogin::Password if self.user.is_empty() => Ok(()),
-                MongoLogin::Password => self.log_in_with_password(stream).await,
-                MongoLogin::X509 => self.show_certificate(stream).await,
-                MongoLogin::Ldap => self.send_password(stream).await,
-                MongoLogin::Kerberos => self.show_ticket(stream).await,
-                MongoLogin::Aws => self.sign_for_aws(stream).await,
-            }
-        };
+    pub async fn log_in(&self, stream: &mut Stream) -> Result<()> {
+        match self.options.login {
+            MongoLogin::Password if self.user.is_empty() => Ok(()),
+            MongoLogin::Password => self.in_time(self.log_in_with_password(stream)).await,
+            MongoLogin::X509 => self.in_time(self.show_certificate(stream)).await,
+            MongoLogin::Ldap => self.in_time(self.send_password(stream)).await,
+            MongoLogin::Kerberos => self.in_time(self.show_ticket(stream)).await,
+            MongoLogin::Aws => self.in_time(self.sign_for_aws(stream)).await,
+            // Nobody knows how long somebody needs in the browser.
+            MongoLogin::Oidc => self.show_token(stream).await,
+        }
+    }
+
+    /// Runs a step of a login for which nobody has to do anything.
+    pub(super) async fn in_time<T>(&self, step: impl Future<Output = Result<T>>) -> Result<T> {
         let silence = || Err(connection_error("The server does not answer any more"));
-        timeout(self.time_to_connect, logging_in).await.unwrap_or_else(|_| silence())
+        timeout(self.time_to_connect, step).await.unwrap_or_else(|_| silence())
     }
 
     async fn log_in_with_password(&self, stream: &mut Stream) -> Result<()> {
@@ -597,6 +610,12 @@ impl Stream {
         self.wire.read_exact(&mut body).await.map_err(connection_error)?;
         Document::from_reader(&body[5..]).map_err(connection_error)
     }
+}
+
+/// Whether the login has ended before the connection. The server has done nothing then.
+pub fn is_logged_out(reply: &Document) -> bool {
+    const REAUTHENTICATION_REQUIRED: i32 = 391;
+    reply.get_i32("code").is_ok_and(|code| code == REAUTHENTICATION_REQUIRED)
 }
 
 /// The reply, if the server did what it was told to.

@@ -26,7 +26,7 @@ No se admiten variables ni bucles de JavaScript.
 
 Para conectarse a un conjunto de réplicas, introduzca sus servidores en **Host**, separados por comas. Los datos se leen del servidor primario. Para leer de otro servidor, selecciónelo en **Leer de**.
 
-En lugar de una contraseña, puede seleccionar un certificado de cliente, LDAP, Kerberos o AWS IAM en **Inicio de sesión**.
+En lugar de una contraseña, puede seleccionar un certificado de cliente, LDAP, Kerberos, AWS IAM o el inicio de sesión en el navegador (OIDC) en **Inicio de sesión**.
 
 ## Importar y exportar
 

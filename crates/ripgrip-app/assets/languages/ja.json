@@ -1724,7 +1724,6 @@
     "The files stay as they are": "変更するファイルはありません",
     "Dumping {name}": "{name}をダンプ中",
     "{files} updated": "{files}を更新しました",
-    "Azure CLI and service principal are logins with Microsoft Entra ID.": "Azure CLIとサービスプリンシパルは、Microsoft Entra IDを使うログイン方法です。",
     "Client ID": "クライアントID",
     "Client secret": "クライアントシークレット",
     "Tenant ID": "テナントID",
@@ -1779,7 +1778,9 @@
     "{count} target": "{count}か所",
     "Schemas": "スキーマ",
     "Such as app_*, public. With -*_old, these names are left out.": "例: app_*, public。-*_old のように書くと、その名前を除外します。",
-    "Databases": "データベース"
+    "Databases": "データベース",
+    "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI、ブラウザー、サービスプリンシパルは、Microsoft Entra IDでのログイン方法です。",
+    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "デスクトップアプリ用のリダイレクトURIがhttp://localhostに設定された、Microsoft Entra IDのアプリが必要です。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2423,7 +2424,6 @@
     "The file {path} has changed meanwhile": "その間にファイルが変更されました: {path}",
     "Azure CLI": "Azure CLI",
     "This server does not know logins with Microsoft Entra ID": "このサーバーはMicrosoft Entra IDでのログインに対応していません",
-    "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "Microsoft Entra IDでのログインには、証明書とホストを検証するTLSが必要です。そうでないと、経路上でトークンを読んだ人がそれを使えてしまいます。",
     "The server has no user for this account of Microsoft Entra ID, or not for this database": "このMicrosoft Entra IDアカウントのユーザーが、サーバーまたはこのデータベースにありません",
     "The server wants a login at an address that does not belong to Microsoft: {address}": "サーバーがMicrosoftのものではないアドレスでのログインを求めています: {address}",
     "The Azure CLI (az) is not installed on this computer": "このコンピューターにAzure CLI（az）がインストールされていません",
@@ -2450,6 +2450,19 @@
     "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "Kerberosでログインするには、ada@EXAMPLE.COMのようにチケットのユーザーを入力してください",
     "There are no AWS credentials": "AWSの認証情報がありません",
     "The server does not know the login with AWS": "このサーバーはAWSでのログインに対応していません",
-    "The server has no user for this AWS account": "このAWSアカウントに対応するユーザーがサーバーに存在しません"
+    "The server has no user for this AWS account": "このAWSアカウントに対応するユーザーがサーバーに存在しません",
+    "This login needs TLS that verifies the certificate and the host. Anybody who reads the token on the way could use it.": "このログインには、証明書とホストを検証するTLSが必要です。検証しない場合、途中でトークンを読み取った人がそれを使用できます。",
+    "Browser (Entra ID)": "ブラウザー (Entra ID)",
+    "Browser (OIDC)": "ブラウザー (OIDC)",
+    "The login in the browser needs the client ID of an app in Microsoft Entra": "ブラウザーでログインするには、Microsoft EntraのアプリのクライアントIDが必要です",
+    "The login in the browser has failed: {reason}": "ブラウザーでのログインに失敗しました: {reason}",
+    "The login in the browser gives no token: {reason}": "ブラウザーでのログインでトークンを取得できませんでした: {reason}",
+    "Nobody has logged in in the browser for {seconds} s": "{seconds}秒間、ブラウザーでログインされませんでした",
+    "The browser does not open: {error}": "ブラウザーが開きません: {error}",
+    "The port {port} for the way back from the browser: {error}": "ブラウザーから戻るためのポート{port}: {error}",
+    "{address} does not know OpenID Connect": "{address}はOpenID Connectに対応していません",
+    "The login is at an address that is not safe: {address}": "ログイン先のアドレスが安全ではありません: {address}",
+    "The server does not know a login in the browser for this user": "サーバーは、このユーザーのブラウザーでのログインに対応していません",
+    "The server has no user for this account": "このアカウントに対応するユーザーがサーバーに存在しません"
   }
 }

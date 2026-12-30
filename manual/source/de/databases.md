@@ -32,6 +32,7 @@ Sie können sich mit Benutzername und Passwort anmelden. Wenn der Server es unte
 Für SQL Server können Sie auf der Seite „Optionen“ der Datenquelle unter **Anmeldung** auch eine der folgenden Methoden auswählen:
 
 - **Azure CLI**: das Microsoft-Entra-Konto, mit dem Sie bei `az` angemeldet sind
+- **Browser (Entra ID)**: ein Microsoft-Entra-Konto, das Sie im Browser auswählen. Erfordert die Client-ID einer App mit dem Umleitungs-URI `http://localhost`
 - **Dienstprinzipal**: eine App in Microsoft Entra mit ihrer Client-ID und ihrem Clientgeheimnis
 - **Windows-Konto**: das Konto des aktuellen Benutzers, unter Windows
 - **Kerberos**: das Ticket von `kinit`, unter macOS und Linux

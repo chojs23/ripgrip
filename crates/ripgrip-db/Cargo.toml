@@ -35,6 +35,7 @@ md-5.workspace = true
 mysql_async.workspace = true
 quick-xml.workspace = true
 regex.workspace = true
+open.workspace = true
 ring.workspace = true
 ripgrip-sql.workspace = true
 rusqlite.workspace = true

@@ -337,7 +337,7 @@ impl SourceForm {
                 if !login.has_user() {
                     source.user.clear();
                 }
-                let is_app = login == MssqlLogin::ServicePrincipal;
+                let is_app = login.has_app();
                 MssqlOptions {
                     login,
                     tenant: if is_app { text(&self.fields.tenant).trim().to_owned() } else { String::new() },
@@ -679,15 +679,15 @@ JOIN crm.customers c ON c.id = o.customer_id";
                 let (user, password) = match login {
                     _ if is_aws => (tr!("Access key ID"), tr!("Secret key")),
                     MssqlLogin::ServicePrincipal => (tr!("Client ID"), tr!("Client secret")),
+                    MssqlLogin::Browser => (tr!("Client ID"), tr!("Password")),
                     _ => (tr!("User"), tr!("Password")),
                 };
+                let has_password = if is_aws { has_key } else { self.source.takes_password() };
                 rows.child(row(tr!("Host"), with_port(host, port)))
                     .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
                     .when(is_aws && !has_key, |rows| rows.child(input(tr!("AWS profile"), &fields.aws_profile)))
                     .when(login.has_user(), |rows| rows.child(input(user, &fields.user)))
-                    .when(self.source.takes_password() && (has_key || !is_aws), |rows| {
-                        rows.child(input(password, &fields.password)).child(save)
-                    })
+                    .when(has_password, |rows| rows.child(input(password, &fields.password)).child(save))
                     .child(input(tr!("Database"), &fields.database))
                     .children(self.url_row(cx))
             }
@@ -964,9 +964,14 @@ JOIN crm.customers c ON c.id = o.customer_id";
         let current = self.source.mssql.login;
         let label = |login: MssqlLogin| language::message(login.label()).into_owned().into();
         let login = choice(tr!("Login"), MssqlLogin::ALL, current, label, set_login);
-        let explained = tr!("Azure CLI and service principal are logins with Microsoft Entra ID.");
+        let explained = match current {
+            MssqlLogin::Browser => {
+                tr!("Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.")
+            }
+            _ => tr!("Azure CLI, browser and service principal are logins with Microsoft Entra ID."),
+        };
         let mut rows = vec![row(tr!("Login"), with_help(login, explained, cx))];
-        if current == MssqlLogin::ServicePrincipal {
+        if current.has_app() {
             rows.push(input(tr!("Tenant ID"), &self.fields.tenant));
         }
         rows

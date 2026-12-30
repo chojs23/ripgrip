@@ -11,6 +11,8 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+# Opens the browser for a login. On Windows, no shell gets to see the address.
+open = { version = "5", features = ["shellexecute-on-windows"] }
 # Finds the credentials wherever the tools of AWS keep them, and renews those of SSO.
 aws-config = { version = "1.15", default-features = false, features = ["credentials-process", "rt-tokio", "sso"] }
 aws-credential-types = "1.2"

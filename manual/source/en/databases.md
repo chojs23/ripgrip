@@ -32,6 +32,7 @@ You can sign in with a user name and password. If the server supports it, you ca
 For SQL Server, you can also select one of the following methods in **Login** on the Options page of the data source:
 
 - **Azure CLI**: the Microsoft Entra account with which you are logged in to `az`
+- **Browser (Entra ID)**: a Microsoft Entra account that you select in the browser. Requires the client ID of an app with the redirect URI `http://localhost`
 - **Service principal**: an app in Microsoft Entra, with its client ID and client secret
 - **Windows account**: the account of the current user, on Windows
 - **Kerberos**: the ticket from `kinit`, on macOS and Linux

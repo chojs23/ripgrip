@@ -141,6 +141,50 @@ fn sql_server_is_reached_with_an_account_of_microsoft_entra_id() {
 }
 
 #[test]
+fn sql_server_is_reached_with_a_login_in_the_browser() {
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("SQL Server");
+    app.click_field("Host");
+    app.key("secondary-a");
+    app.type_text("shop.database.windows.net");
+    app.click("Options");
+    app.click("Login");
+    app.click("Browser (Entra ID)");
+    app.click_field("Tenant ID");
+    app.type_text("example.com");
+    app.screenshot("sources browser options");
+    app.click("General");
+    app.click_field("Client ID");
+    app.type_text("app");
+    app.screenshot("sources browser");
+    app.click("OK");
+    app.until_label("shop.database.windows.net");
+    let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
+    let url = "sqlserver://shop.database.windows.net:1433;user=app;authentication=ActiveDirectoryInteractive";
+    assert_eq!((source.url().as_str(), source.mssql.tenant.as_str()), (url, "example.com"));
+    assert!(!source.takes_password());
+}
+
+#[test]
+fn mongodb_is_reached_with_a_profile_of_aws() {
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("MongoDB");
+    app.click("Options");
+    app.click("Login");
+    app.click("AWS IAM");
+    app.click("General");
+    app.click_field("AWS profile");
+    app.type_text("shop");
+    app.screenshot("sources mongodb aws");
+    app.click("OK");
+    app.until_role(Role::TreeItem, "localhost");
+    let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
+    assert_eq!((source.mongo.login, source.aws_profile.as_str()), (ripgrip_db::MongoLogin::Aws, "shop"));
+}
+
+#[test]
 fn sql_server_is_reached_with_the_account_of_windows() {
     let mut app = Driver::start(tempfile::tempdir().unwrap());
     app.click("New Data Source");

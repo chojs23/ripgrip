@@ -32,6 +32,7 @@ Redshift는 공식 문서를 기준으로 개발했으며, 실제 클러스터�
 SQL Server에서는 데이터 소스 옵션 탭의 **로그인 방법**에서 다음 방식도 선택할 수 있습니다.
 
 - **Azure CLI**: `az`에 로그인한 Microsoft Entra 계정
+- **브라우저 (Entra ID)**: 브라우저에서 선택한 Microsoft Entra 계정. 리디렉션 URI가 `http://localhost`인 앱의 클라이언트 ID가 필요합니다
 - **서비스 주체**: Microsoft Entra 앱의 클라이언트 ID와 클라이언트 암호
 - **Windows 계정**: 현재 사용자의 계정(Windows)
 - **Kerberos**: `kinit`으로 받은 티켓(macOS, Linux)

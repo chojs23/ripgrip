@@ -20,13 +20,14 @@ use ripgrip_sql::{Dialect, StatementKind, statement_kind};
 use tokio::sync::Notify;
 
 pub use self::commands::after;
-use self::server::{Need, Server, Stream, accepted, is_no_primary};
+use self::server::{Need, Server, Stream, accepted, is_logged_out, is_no_primary};
 use super::{Finish, Sink};
 use crate::{
     DataSource, DbError, ErrorKind, ProxyLogin, ReadsFrom, Result, Window,
     shell::{self, Call, Statement},
     ways::{Place, Ways},
 };
+pub(crate) use logins::forget_tokens;
 
 pub struct Connection {
     server: Arc<Server>,
@@ -178,6 +179,7 @@ impl Connection {
         let is_change = !self.transaction.is_empty() || !only_reads && name != "killOp";
         let is_whole = self.transaction.is_empty() || self.transaction.contains_key("startTransaction");
         let mut can_repeat = is_whole && !self.server.is_direct();
+        let mut can_log_in = true;
         loop {
             // It stays away if this does not come to its end.
             let mut stream = self.stream_for(is_change).await?;
@@ -207,6 +209,16 @@ impl Connection {
                     .map_err(|_| cancelled())??,
             };
             drop(exchange);
+            if can_log_in && is_logged_out(&reply) {
+                can_log_in = false;
+                logins::expire_token(&self.server).await;
+                tokio::select! {
+                    done = self.server.log_in(&mut stream) => done?,
+                    () = self.cancelled.notified() => return Err(cancelled()),
+                }
+                self.keep(stream, is_change);
+                continue;
+            }
             // Another one is the primary now. This one has done nothing.
             if is_no_primary(&reply) && can_repeat {
                 can_repeat = false;
