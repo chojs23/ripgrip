@@ -224,11 +224,19 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
-    /// Asks for a new file, and writes a schema or one of its tables into it.
+    /// Asks for a new file, and writes a schema or some of its tables into it.
     Dump {
         source: Uuid,
         schema: String,
-        table: Option<String>,
+        /// None of them stands for all.
+        tables: Vec<String>,
+    },
+    /// Asks for a folder, and writes the rows of each table into a file of its own.
+    ExportTables {
+        source: Uuid,
+        schema: String,
+        /// None of them stands for all.
+        tables: Vec<String>,
     },
     /// Asks which of the rows that belong to these to write into a file with them.
     ExportRelated {

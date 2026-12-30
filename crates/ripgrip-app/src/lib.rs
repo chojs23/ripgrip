@@ -39,6 +39,7 @@ mod dump_dialog;
 mod edit_rows;
 mod editor;
 mod explorer;
+mod export_tables_dialog;
 mod files;
 mod files_panel;
 mod filter_dialog;

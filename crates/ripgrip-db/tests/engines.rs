@@ -2822,7 +2822,7 @@ async fn keys_of_cockroachdb_are_described_and_changed() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("orders.sql");
     let (schema, empty) = (newer.schema.clone(), Fixture::new(Server::Cockroach).await);
-    let dump = Dump { schema, table: None, with_structure: true, with_rows: true, path: path.clone() };
+    let dump = Dump { schema, tables: Vec::new(), with_structure: true, with_rows: true, path: path.clone() };
     model.dump(&dump, |_| true).await.unwrap();
     let mut restored = empty.session().await;
     let script = Script { path, schema: Some(empty.schema.clone()), keep_going: false };
@@ -2865,7 +2865,7 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("shop.sql");
     let schema = shop.schema.clone();
-    let dump = Dump { schema, table: None, with_structure: true, with_rows: true, path: path.clone() };
+    let dump = Dump { schema, tables: Vec::new(), with_structure: true, with_rows: true, path: path.clone() };
     let dumped = session.dump(&dump, |_| true).await.unwrap();
     assert!(dumped.count > 3, "{dumped:?}");
 

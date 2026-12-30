@@ -59,6 +59,7 @@ pub mod edit;
 mod error;
 mod excel;
 pub mod export;
+pub mod export_tables;
 pub mod find;
 mod floats;
 mod folders;

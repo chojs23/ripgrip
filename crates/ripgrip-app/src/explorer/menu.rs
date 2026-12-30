@@ -217,6 +217,32 @@ impl Arrangement {
     }
 }
 
+/// Offers to write tables of one schema into files.
+fn into_files(
+    menu: PopupMenu,
+    nodes: &[Node],
+    engine: Engine,
+    emit: &(impl Fn(Action, &mut App) + Clone + 'static),
+) -> PopupMenu {
+    let mut objects = nodes.iter().map(|node| match &node.target {
+        Target::Object(object @ DbObject { kind: ObjectKind::Table(kind), .. }) => Some((node.source, object, *kind)),
+        _ => None,
+    });
+    let Some(Some((source, first, _))) = objects.clone().next() else { return menu };
+    let is_together = |(id, object, _): &(Uuid, &DbObject, TableKind)| (*id, &object.schema) == (source, &first.schema);
+    if !objects.clone().all(|object| object.as_ref().is_some_and(is_together)) {
+        return menu;
+    }
+    let has_views = objects.clone().flatten().any(|(_, _, kind)| kind != TableKind::Table);
+    let tables: Vec<String> = objects.by_ref().flatten().map(|(_, object, _)| object.name.clone()).collect();
+    let schema = first.schema.clone();
+    let dump = Action::Dump { source, schema: schema.clone(), tables: tables.clone() };
+    menu.when(!has_views && engine.has_structure(), |menu| {
+        menu.item(entry(tr!("Dump to SQL File…"), dump, emit.clone()))
+    })
+    .item(entry(tr!("Export Data…"), Action::ExportTables { source, schema, tables }, emit.clone()))
+}
+
 /// The menu of these lines. Usually there is one.
 pub(super) fn context_menu(
     menu: PopupMenu,
@@ -405,8 +431,9 @@ fn open_menu(
             .when(engine.has_structure(), |menu| {
                 let schema = name.clone();
                 menu.item(item(tr!("Compare Structure…"), Action::CompareStructure { source, schema: schema.clone() }))
-                    .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table: None }))
+                    .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, tables: Vec::new() }))
             })
+            .item(item(tr!("Export Data…"), Action::ExportTables { source, schema: name.clone(), tables: Vec::new() }))
             .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))
             .separator()
             .item(item(tr!("Copy Name"), Action::Copy(name.clone()))),
@@ -444,13 +471,10 @@ fn open_menu(
                 })
                 .when(object.kind == ObjectKind::Table(TableKind::Table) && engine.is_relational(), |menu| {
                     let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
-                    let diagram = Action::ShowDiagram { source, schema: schema.clone(), table: table.clone() };
-                    menu.item(item(tr!("Show Diagram"), diagram))
+                    menu.item(item(tr!("Show Diagram"), Action::ShowDiagram { source, schema, table }))
                         .item(item(tr!("Compare Data…"), Action::CompareRows { source, table: object.clone() }))
-                        .when(engine.has_structure(), |menu| {
-                            menu.item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table }))
-                        })
                 })
+                .map(|menu| into_files(menu, std::slice::from_ref(node), engine, &emit))
                 .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
                 .separator()
                 .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))
@@ -522,6 +546,7 @@ fn several_menu(
         .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
             menu.item(item(tr!("Find in Data…"), vec![search]))
         })
+        .when_some(engine, |menu, engine| into_files(menu, nodes, engine, &emit))
         .when_some(engine.and_then(|engine| virtual_key(nodes, engine)), |menu, add| {
             menu.item(item(tr!("Add Virtual Foreign Key…"), vec![add]))
         })

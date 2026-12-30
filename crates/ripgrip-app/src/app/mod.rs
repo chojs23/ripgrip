@@ -43,8 +43,12 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, Look, ObjectKind, Outcome, Panel,
-    PanelLayout, RunScope, SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
-    related::ChosenRows, rename_notes, source_folders,
+    PanelLayout, RunScope, SavedTab, SecretStore, Settings, Store, TabContent, Table, TableKind, WindowState,
+    change::Item,
+    export::{FileFormat, Format},
+    export_tables::TablesExport,
+    related::ChosenRows,
+    rename_notes, source_folders,
 };
 use uuid::Uuid;
 
@@ -89,7 +93,8 @@ use crate::{
     dump_dialog::{DumpForm, ScriptForm, file_name},
     editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
-    files::{SqlFile, choose_file, choose_new_file},
+    export_tables_dialog::ExportTablesForm,
+    files::{SqlFile, choose_file, choose_folder, choose_new_file},
     files_panel::{self, FilesPanel},
     generate_dialog::GenerateForm,
     go_to::{self, Scope},
@@ -889,11 +894,17 @@ impl MainWindow {
                     });
                 }
             }
-            Action::Dump { source, schema, table } => {
-                let (source, schema, table) = (*source, schema.clone(), table.clone());
-                let name = format!("{}.sql", table.as_ref().unwrap_or(&schema));
-                choose_new_file(&name, window, cx, move |app, path, window, cx| {
-                    app.dump(path, source, (schema, table), window, cx);
+            Action::Dump { source, schema, tables } => {
+                let (source, what) = (*source, (schema.clone(), tables.clone()));
+                let name = if let [table] = tables.as_slice() { table } else { schema };
+                choose_new_file(&format!("{name}.sql"), window, cx, move |app, path, window, cx| {
+                    app.dump(path, source, what, window, cx);
+                });
+            }
+            Action::ExportTables { source, schema, tables } => {
+                let (source, what) = (*source, (schema.clone(), tables.clone()));
+                choose_folder(window, cx, move |app, path, window, cx| {
+                    app.export_tables(path, source, what, window, cx);
                 });
             }
             Action::ExportRelated { source: id, rows } => {
@@ -1144,12 +1155,40 @@ impl MainWindow {
         ImportDocumentsForm::open(path, place, source, &self.workspace, on_done, window, cx);
     }
 
-    /// Writes a schema, or only one of its tables.
+    /// Writes the rows of these tables, or of all in the schema if there are none.
+    pub fn export_tables(
+        &mut self,
+        folder: PathBuf,
+        id: Uuid,
+        (schema, names): (String, Vec<String>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let workspace = self.workspace.clone();
+        let known = workspace.read(cx);
+        let Some((source, catalog)) = known.source(id).cloned().zip(known.catalog(id)) else { return };
+        let Some(found) = catalog.schemas.iter().find(|known| known.name == schema) else { return };
+        let is_wanted = |table: &&Table| match names.is_empty() {
+            true => table.kind == TableKind::Table,
+            false => names.contains(&table.name),
+        };
+        let tables: Vec<Table> = found.tables.iter().filter(is_wanted).cloned().collect();
+        let app = cx.weak_entity();
+        let place = file_name(&folder);
+        let on_done = move |Done { outcome, .. }: Done, _: &mut Window, cx: &mut App| {
+            let text = tr!("{rows} exported to {file}", rows = counted(outcome.count, "row"), file = place);
+            let _ = app.update(cx, |app, cx| app.say_outcome(text, outcome, cx));
+        };
+        let export = TablesExport { schema, tables, format: FileFormat::Text(Format::Csv), folder };
+        ExportTablesForm::open(source, export, &workspace, on_done, window, cx);
+    }
+
+    /// Writes a schema, or only some of its tables.
     pub fn dump(
         &mut self,
         path: PathBuf,
         id: Uuid,
-        what: (String, Option<String>),
+        what: (String, Vec<String>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

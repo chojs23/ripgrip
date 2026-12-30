@@ -1660,7 +1660,11 @@
     "{name}: the new definition is not submitted.": "{name}: la nueva definición no se ha enviado.",
     "New in Console": "Nuevo en consola",
     "New Trigger in Console": "Nuevo disparador en consola",
-    "Isolation Level": "Nivel de aislamiento"
+    "Isolation Level": "Nivel de aislamiento",
+    "Export {name} to {folder}": "Exportar {name} a {folder}",
+    "{files} will be replaced": "Se reemplazará: {files}",
+    "Export Data…": "Exportar datos…",
+    "Format": "Formato"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2270,6 +2274,8 @@
     "With other parameters, this has become a second {name}": "Con otros parámetros se ha creado un segundo {name}",
     "The old {name} is gone: {problem}": "No se pudo restaurar el {name} anterior: {problem}",
     "The permissions on {name} could not be kept: {problem}": "No se pudieron conservar los permisos de {name}: {problem}",
-    "The isolation level cannot change inside a transaction": "El nivel de aislamiento no se puede cambiar dentro de una transacción"
+    "The isolation level cannot change inside a transaction": "El nivel de aislamiento no se puede cambiar dentro de una transacción",
+    "{table} was not exported: {problem}": "No se exportó {table}: {problem}",
+    "In {table}: {problem}": "En {table}: {problem}"
   }
 }

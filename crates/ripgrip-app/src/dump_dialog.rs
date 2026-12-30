@@ -13,7 +13,7 @@ use ripgrip_db::{DataSource, Result, dump::Dump, script::Script};
 use crate::{
     backend::Work,
     editor::SqlEditor,
-    language::tr,
+    language::{counted, tr},
     theme::{dp, palette},
     widgets::with_help,
     work_dialog::{Done, Words, WorkDialog, WorkForm},
@@ -28,20 +28,25 @@ pub struct DumpForm {
 impl DumpForm {
     pub fn open(
         source: DataSource,
-        (schema, table): (String, Option<String>),
+        (schema, tables): (String, Vec<String>),
         path: PathBuf,
         workspace: &Entity<Workspace>,
         on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
+        let name = match tables.as_slice() {
+            [] => schema.clone(),
+            [table] => table.clone(),
+            tables => counted(tables.len(), "table"),
+        };
         let words = Words {
-            title: tr!("Dump {name} to {file}", name = table.as_ref().unwrap_or(&schema), file = file_name(&path)),
+            title: tr!("Dump {name} to {file}", name, file = file_name(&path)),
             button: tr!("Dump"),
             noun: "row",
             undone: tr!("The file was not written."),
         };
-        let dump = Dump { schema, table, with_structure: true, with_rows: true, path };
+        let dump = Dump { schema, tables, with_structure: true, with_rows: true, path };
         let form = cx.new(|_| Self { source, dump });
         WorkDialog::open(words, dp(440.), (form, None), workspace, on_done, window, cx);
     }

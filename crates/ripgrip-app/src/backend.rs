@@ -39,6 +39,7 @@ use ripgrip_db::{
     dump::Dump,
     edit::{Edits, OutdatedCell},
     export::{FileExporter, FileFormat},
+    export_tables::TablesExport,
     generate::{Generation, Model},
     grants::{Grantee, Grants, Securable},
     guess::{self, FieldGuess},
@@ -793,6 +794,7 @@ pub enum Work {
         from: Option<Box<DataSource>>,
     },
     Dump(Dump),
+    ExportTables(Box<TablesExport>),
     Tool(Box<ToolRun>),
     Script(Script),
     ChangeRows(RowChanges),
@@ -1507,6 +1509,7 @@ impl Actor {
                 self.forget_session();
                 dumped
             }
+            Work::ExportTables(export) => self.session().await?.export_tables(export, progress).await,
             Work::Tool(run) => {
                 self.loss.take().map_or(Ok(()), Err)?;
                 let (credentials, proxy) = way_in(&self.source, Credentials::default(), &self.access).await?;

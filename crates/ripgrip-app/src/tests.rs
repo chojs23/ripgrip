@@ -1840,7 +1840,7 @@ fn a_dump_is_run_in_another_data_source() {
     app.until_role(Role::TreeItem, "orders");
     let sources = Store::new(app.folder.path()).load_sources().unwrap();
     let (path, main) = (app.folder.path().join("shop.sql"), app.main.clone());
-    let what = ("main".to_owned(), None);
+    let what = ("main".to_owned(), Vec::new());
     app.act(|window, cx| main.update(cx, |main, cx| main.dump(path.clone(), sources[1].id, what, window, cx)));
     app.until_label("Structure");
     app.screenshot("dump");

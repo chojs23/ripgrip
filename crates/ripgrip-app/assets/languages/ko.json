@@ -1660,7 +1660,11 @@
     "{name}: the new definition is not submitted.": "{name}: 수정한 정의를 아직 제출하지 않았습니다.",
     "New in Console": "콘솔에서 새로 만들기",
     "New Trigger in Console": "콘솔에서 새 트리거 만들기",
-    "Isolation Level": "격리 수준"
+    "Isolation Level": "격리 수준",
+    "Export {name} to {folder}": "{name} 내보내기: {folder}",
+    "{files} will be replaced": "{files}를 덮어씁니다",
+    "Export Data…": "데이터 내보내기…",
+    "Format": "형식"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2270,6 +2274,8 @@
     "With other parameters, this has become a second {name}": "매개변수가 달라 {name}이(가) 하나 더 생겼습니다",
     "The old {name} is gone: {problem}": "기존 {name}을(를) 복원하지 못했습니다: {problem}",
     "The permissions on {name} could not be kept: {problem}": "{name}의 권한을 유지하지 못했습니다: {problem}",
-    "The isolation level cannot change inside a transaction": "트랜잭션이 열려 있는 동안에는 격리 수준을 바꿀 수 없습니다"
+    "The isolation level cannot change inside a transaction": "트랜잭션이 열려 있는 동안에는 격리 수준을 바꿀 수 없습니다",
+    "{table} was not exported: {problem}": "{table}: 내보내지 못했습니다: {problem}",
+    "In {table}: {problem}": "{table}: {problem}"
   }
 }

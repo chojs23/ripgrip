@@ -247,6 +247,36 @@ fn a_data_source_that_the_filter_finds_can_be_opened() {
 }
 
 #[test]
+fn several_tables_are_exported_into_a_folder() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.click_role(Role::TreeItem, "customers");
+    let secondary = app.act(|_, cx| Modifiers::secondary_key(cx));
+    app.click_with("orders", secondary);
+    let at = Driver::place_of(&app.until_role(Role::TreeItem, "orders"));
+    app.act(|window, cx| press_at(window, MouseButton::Right, at, 1, cx));
+    app.until_role(Role::MenuItem, "Export Data…");
+    app.screenshot("menu of several tables");
+    app.key("escape");
+    let source = Store::new(app.folder.path()).load_sources().unwrap()[0].id;
+    let folder = app.folder.path().join("exported");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("customers.sql"), "old").unwrap();
+    let (main, place) = (app.main.clone(), folder.clone());
+    let tables = ("main".to_owned(), vec!["customers".to_owned(), "orders".to_owned()]);
+    app.act(|window, cx| main.update(cx, |main, cx| main.export_tables(place, source, tables, window, cx)));
+    app.click_role(Role::Button, "Format");
+    app.click_role(Role::MenuItem, "SQL Updates");
+    app.until_label("1 file will be replaced");
+    app.screenshot("export tables");
+    app.click("Export");
+    app.until_label("1206 rows exported to exported");
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    assert_eq!(read("customers.sql").lines().count(), 6);
+    assert!(read("orders.sql").starts_with("UPDATE orders SET "));
+}
+
+#[test]
 fn the_ddl_of_several_tables_goes_to_a_console_or_the_clipboard() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

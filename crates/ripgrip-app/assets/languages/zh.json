@@ -1660,7 +1660,11 @@
     "{name}: the new definition is not submitted.": "{name}：修改后的定义尚未提交。",
     "New in Console": "在控制台中新建",
     "New Trigger in Console": "在控制台中新建触发器",
-    "Isolation Level": "隔离级别"
+    "Isolation Level": "隔离级别",
+    "Export {name} to {folder}": "将 {name} 导出到 {folder}",
+    "{files} will be replaced": "将覆盖 {files}",
+    "Export Data…": "导出数据…",
+    "Format": "格式"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2270,6 +2274,8 @@
     "With other parameters, this has become a second {name}": "由于参数不同，另外创建了一个 {name}",
     "The old {name} is gone: {problem}": "无法恢复原来的 {name}：{problem}",
     "The permissions on {name} could not be kept: {problem}": "无法保留 {name} 的权限：{problem}",
-    "The isolation level cannot change inside a transaction": "事务进行中无法更改隔离级别"
+    "The isolation level cannot change inside a transaction": "事务进行中无法更改隔离级别",
+    "{table} was not exported: {problem}": "未能导出 {table}：{problem}",
+    "In {table}: {problem}": "{table}：{problem}"
   }
 }

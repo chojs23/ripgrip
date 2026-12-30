@@ -25,8 +25,8 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dump {
     pub schema: String,
-    /// Only this table, with the types, sequences and routines that it needs.
-    pub table: Option<String>,
+    /// Only these tables, with the types, sequences and routines that they need. All objects if there are none.
+    pub tables: Vec<String>,
     pub with_structure: bool,
     pub with_rows: bool,
     pub path: PathBuf,
@@ -76,7 +76,7 @@ impl Session {
     ) -> Result<usize> {
         let engine = self.engine();
         let structure = self.structure(&dump.schema).await?;
-        let objects = chosen(&structure, dump.table.as_deref())?;
+        let objects = chosen(&structure, &dump.tables)?;
         let mode = match engine {
             Engine::Mysql => self.rows("SELECT @@sql_mode").await?.first().map(|row| text(row, 0)).unwrap_or_default(),
             _ => String::new(),
@@ -179,18 +179,18 @@ impl Session {
 
     async fn write_head(&mut self, dump: &Dump, structure: &Structure, out: &mut impl Write) -> Result<()> {
         let engine = self.engine();
-        let what = match &dump.table {
-            Some(table) => format!("table {table}"),
-            None => format!("schema {}", dump.schema),
+        let what = match dump.tables.as_slice() {
+            [] => format!("schema {}", dump.schema),
+            [table] => format!("table {table}"),
+            tables => format!("tables {}", tables.join(", ")),
         };
         let mut notes = vec![format!("Dump of the {what} from {}", engine.label())];
         if dump.with_structure {
             notes.push("Owners, rights and storage settings are not in this file.".into());
-            let is_of_table = |left: &&String| match &dump.table {
-                Some(table) => left.ends_with(&format!(" on {table}")),
-                None => true,
+            let is_chosen = |left: &&String| {
+                dump.tables.is_empty() || dump.tables.iter().any(|table| left.ends_with(&format!(" on {table}")))
             };
-            notes.extend(structure.left_out.iter().filter(is_of_table).map(|left| format!("Left out: {left}")));
+            notes.extend(structure.left_out.iter().filter(is_chosen).map(|left| format!("Left out: {left}")));
             if engine.is_postgres_like() {
                 let extensions = "SELECT extname FROM pg_extension WHERE extname <> 'plpgsql' ORDER BY 1";
                 let extensions = self.rows(extensions).await?;
@@ -320,19 +320,23 @@ impl<W: Write> Script<W> {
 // What to write
 // ----------------------------------------------------------------------------
 
-/// All objects, or a table with its partitions and everything that these need.
-fn chosen<'a>(structure: &'a Structure, table: Option<&str>) -> Result<Vec<&'a Object>> {
+/// All objects, or tables with their partitions and everything that these need.
+fn chosen<'a>(structure: &'a Structure, tables: &[String]) -> Result<Vec<&'a Object>> {
     let objects = &structure.objects;
-    let Some(table) = table else { return Ok(objects.iter().collect()) };
-    let first = objects.iter().position(|object| object.kind == Kind::Table && object.name == table);
-    let first = first.ok_or_else(|| DbError::query(format!("The table {table} does not exist")))?;
+    if tables.is_empty() {
+        return Ok(objects.iter().collect());
+    }
+    let find = |table: &String| {
+        let found = objects.iter().position(|object| object.kind == Kind::Table && object.name == *table);
+        found.ok_or_else(|| DbError::query(format!("The table {table} does not exist")))
+    };
+    let mut open = tables.iter().map(find).collect::<Result<Vec<_>>>()?;
     let needs = needs(objects, structure.engine.dialect());
     let is_partition_of = |object: &Object, parent: &str| {
         let parent = format!(" PARTITION OF {} ", identifier(structure.engine, parent));
         object.parts(PartKind::Options).any(|part| part.sql.contains(&parent))
     };
-    let mut chosen = HashSet::from([first]);
-    let mut open = vec![first];
+    let mut chosen: HashSet<usize> = open.iter().copied().collect();
     while let Some(index) = open.pop() {
         let partitions = objects.iter().enumerate().filter(|(_, other)| is_partition_of(other, &objects[index].name));
         let partitions = partitions.map(|(index, _)| index);
