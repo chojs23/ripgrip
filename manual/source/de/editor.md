@@ -17,6 +17,8 @@ Neben Tabellennamen, Spaltennamen und Schlüsselwörtern werden auch folgende El
 
 Die Vervollständigung können Sie unter **Einstellungen** > **SQL-Editor** anpassen. Sie können zum Beispiel Tabellennamen einen Alias hinzufügen oder nur Namen aus dem aktuellen Schema vorschlagen lassen.
 
+SQL in einer Zeichenfolge wird ebenfalls farbig dargestellt und vervollständigt, zum Beispiel nach `EXECUTE` oder `PREPARE … FROM`. Bei anderen Zeichenfolgen geben Sie davor `/* language=SQL */` ein.
+
 ## Vorlagen
 menu: Code > SQL-Vorlagen
 

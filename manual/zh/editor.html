@@ -59,7 +59,8 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="在 JOIN 之后显示的建议" loading="lazy"></picture>
 <p>除了表名、列名和关键字，还可以补全以下内容：</p>
 <ul><li>根据外键生成的完整 JOIN 子句</li><li>在别名和点号之后：所有列</li><li>在 <code>INSERT INTO customers</code> 之后：一行的所有值</li><li>在 <code>SELECT</code> 或 <code>GROUP BY</code> 之后：一次插入所有列</li><li>在 <code>USE</code> 之后：数据库名称</li></ul>
-<p>可以在<b>设置</b> &gt; <b>SQL 编辑器</b>中更改代码补全，例如为表名添加别名，或仅显示当前 Schema 中的名称。</p></section>
+<p>可以在<b>设置</b> &gt; <b>SQL 编辑器</b>中更改代码补全，例如为表名添加别名，或仅显示当前 Schema 中的名称。</p>
+<p>字符串中的 SQL（例如 <code>EXECUTE</code> 或 <code>PREPARE … FROM</code> 之后的字符串）同样支持语法高亮和补全。对于其他字符串，请在其前面输入 <code>/* language=SQL */</code>。</p></section>
 <section id="templates"><h2>模板</h2><aside><p>代码 <i>›</i> 语句模板</p></aside>
 <p>使用模板时，只需输入简短的名称，即可插入常用的 SQL。例如，输入 <code>sel</code> 并从列表中选择该模板，就会插入 <code>SELECT * FROM</code>。如果模板包含占位符，按 <kbd>Tab</kbd> 可以移到下一个占位符。</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="模板列表" loading="lazy"></picture>

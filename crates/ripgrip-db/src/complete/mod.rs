@@ -11,8 +11,8 @@ mod templates;
 use std::{collections::HashSet, ops::Range};
 
 use ripgrip_sql::{
-    CompletionContext, Expected, Function, KEYWORDS, REDIS_COMMANDS, TokenKind, completion_context, functions,
-    needs_quotes, partiql, redshift, statement_at, tokenize, tsql, unquote,
+    CompletionContext, Expected, Fragment, Function, KEYWORDS, REDIS_COMMANDS, TokenKind, completion_context,
+    fragment_at, functions, needs_quotes, partiql, redshift, statement_at, tokenize, tsql, unquote,
 };
 
 pub use templates::Template;
@@ -105,10 +105,23 @@ pub fn complete(catalog: Option<&Catalog>, wishes: Wishes, engine: Engine, text:
         Engine::MongoDb => return mongo::complete(catalog, wishes, text, offset),
         _ => {}
     }
+    if let Some((fragment, at)) = fragment_at(text, offset, engine.dialect()) {
+        return complete_in_string(&fragment, complete(catalog, wishes, engine, &fragment.text, at));
+    }
     match routine::complete(catalog, wishes, engine, text, offset) {
         Some(completion) => completion,
         None => complete_with(catalog, wishes, engine, text, offset, Vec::new()),
     }
+}
+
+/// What was found for the SQL in a string goes into the text around it.
+fn complete_in_string(fragment: &Fragment, mut completion: Completion) -> Completion {
+    completion.replace = fragment.range_outside(&completion.replace);
+    for candidate in &mut completion.candidates {
+        candidate.start = candidate.start.map(|start| fragment.outside(start));
+        (candidate.insert, candidate.stops) = fragment.written(&candidate.insert, &candidate.stops);
+    }
+    completion
 }
 
 /// A part of the query of a data tab that has a field of its own.

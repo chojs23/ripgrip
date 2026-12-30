@@ -6,7 +6,7 @@
 
 use std::{borrow::Cow, ops::Range, sync::Arc};
 
-use crate::{Dialect, ParameterStyles, Splitter, Token, routine::Routine};
+use crate::{Dialect, ParameterStyles, Splitter, Token, fragment, routine::Routine};
 
 pub struct LiveScript {
     dialect: Dialect,
@@ -205,10 +205,11 @@ impl LiveScript {
             let tokens = self.tokens_of(index);
             let routine =
                 self.statement(index).and_then(|statement| Routine::new(self.text(), statement, self.dialect));
-            match routine {
+            let tokens = match routine {
                 Some(routine) => routine.opened(self.text(), tokens, self.dialect),
                 None => tokens,
-            }
+            };
+            fragment::opened(self.text(), tokens, self.dialect)
         })
     }
 

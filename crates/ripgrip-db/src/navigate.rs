@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use ripgrip_sql::{Meaning, meaning_at};
+use ripgrip_sql::{Meaning, fragment_at, meaning_at};
 
 use crate::{
     Catalog, DbObject, Engine, ObjectKind, ResultSet, Table, Value,
@@ -138,6 +138,14 @@ pub fn declaration(
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
         Some(Declaration::Object { object, column })
     };
+    if let Some((fragment, at)) = fragment_at(text, offset, engine.dialect()) {
+        let (name, declaration) = declaration(catalog, engine, &fragment.text, at)?;
+        let declaration = match declaration {
+            Declaration::Here(place) => Declaration::Here(fragment.range_outside(&place)),
+            object => object,
+        };
+        return Some((fragment.range_outside(&name), declaration));
+    }
     if let Some(routine) = routine_at(text, offset, engine)
         && let Some((variable, place)) = routine.variable_at(text, offset)
     {

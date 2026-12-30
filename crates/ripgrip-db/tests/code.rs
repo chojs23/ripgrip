@@ -1256,6 +1256,21 @@ fn offers_the_templates_of_the_user() {
 }
 
 #[test]
+fn knows_the_sql_in_a_string() {
+    let mut sql = "do $$ begin execute 'select * from customers where |'; end $$".to_owned();
+    assert_eq!(offered(&sql)[0], "id");
+    // A quote in a string is written twice.
+    let mut quoted = shop();
+    quoted.schemas[0].tables.push(table("it's", vec![column("id", "integer")], Vec::new()));
+    let names = Completing::default();
+    sql = "execute 'select * from it|'".into();
+    assert_eq!(offered_with(names, &quoted, Engine::Postgres, &sql), "\"it''s\"");
+    let (sql, offset) = at_caret("execute 'select total from ord|ers where id = ' || 5");
+    let (place, about) = describe(Some(&shop()), Engine::Postgres, &sql, offset).unwrap();
+    assert!(&sql[place] == "orders" && about.starts_with("Table **orders** in public"), "{about}");
+}
+
+#[test]
 fn finds_every_usage_of_a_variable() {
     assert_eq!(
         marked(

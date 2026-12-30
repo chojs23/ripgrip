@@ -59,7 +59,8 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="Vorgeschlagene Joins nach JOIN" loading="lazy"></picture>
 <p>Neben Tabellennamen, Spaltennamen und Schlüsselwörtern werden auch folgende Elemente vorgeschlagen:</p>
 <ul><li>Vollständige Joins auf Grundlage der Fremdschlüssel</li><li>Nach einem Alias und einem Punkt: alle Spalten</li><li>Nach <code>INSERT INTO customers</code>: alle Werte einer Zeile</li><li>Nach <code>SELECT</code> oder <code>GROUP BY</code>: alle Spalten auf einmal</li><li>Nach <code>USE</code>: Datenbanknamen</li></ul>
-<p>Die Vervollständigung können Sie unter <b>Einstellungen</b> &gt; <b>SQL-Editor</b> anpassen. Sie können zum Beispiel Tabellennamen einen Alias hinzufügen oder nur Namen aus dem aktuellen Schema vorschlagen lassen.</p></section>
+<p>Die Vervollständigung können Sie unter <b>Einstellungen</b> &gt; <b>SQL-Editor</b> anpassen. Sie können zum Beispiel Tabellennamen einen Alias hinzufügen oder nur Namen aus dem aktuellen Schema vorschlagen lassen.</p>
+<p>SQL in einer Zeichenfolge wird ebenfalls farbig dargestellt und vervollständigt, zum Beispiel nach <code>EXECUTE</code> oder <code>PREPARE … FROM</code>. Bei anderen Zeichenfolgen geben Sie davor <code>/* language=SQL */</code> ein.</p></section>
 <section id="templates"><h2>Vorlagen</h2><aside><p>Code <i>›</i> SQL-Vorlagen</p></aside>
 <p>Mit Vorlagen fügen Sie häufig verwendetes SQL über einen kurzen Namen ein. Geben Sie zum Beispiel <code>sel</code> ein und wählen Sie den Eintrag in der Liste aus, um <code>SELECT * FROM</code> einzufügen. Enthält die Vorlage Platzhalter, wechseln Sie mit <kbd>Tab</kbd> zum nächsten.</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="Die Liste der Vorlagen" loading="lazy"></picture>

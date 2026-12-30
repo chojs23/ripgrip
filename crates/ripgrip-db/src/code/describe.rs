@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use ripgrip_sql::{Token, TokenKind, functions, statement_at, tokenize, unquote};
+use ripgrip_sql::{Token, TokenKind, fragment_at, functions, statement_at, tokenize, unquote};
 
 use super::{Names, Thing, about, routine_at, unit_at};
 use crate::{
@@ -17,6 +17,10 @@ pub fn describe(
     text: &str,
     offset: usize,
 ) -> Option<(Range<usize>, String)> {
+    if let Some((fragment, at)) = fragment_at(text, offset, engine.dialect()) {
+        let (name, about) = describe(catalog, engine, &fragment.text, at)?;
+        return Some((fragment.range_outside(&name), about));
+    }
     if let Some(unit) = unit_at(text, offset, engine)
         && let Some(index) = unit.outline.token_at(offset)
         && let Some(about) = in_query(&unit.names(engine, catalog), index)

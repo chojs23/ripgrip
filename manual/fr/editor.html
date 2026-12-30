@@ -59,7 +59,8 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="Des jointures suggérées après JOIN" loading="lazy"></picture>
 <p>Outre les noms de tables, les noms de colonnes et les mots-clés, la complétion propose les éléments suivants :</p>
 <ul><li>Des jointures complètes, d’après les clés étrangères</li><li>Après un alias et un point : toutes les colonnes</li><li>Après <code>INSERT INTO customers</code> : toutes les valeurs d’une ligne</li><li>Après <code>SELECT</code> ou <code>GROUP BY</code> : toutes les colonnes à la fois</li><li>Après <code>USE</code> : les noms des bases de données</li></ul>
-<p>Vous pouvez adapter la complétion dans <b>Réglages</b> &gt; <b>Éditeur SQL</b>, par exemple pour ajouter un alias aux noms de tables ou pour ne proposer que les noms du schéma actuel.</p></section>
+<p>Vous pouvez adapter la complétion dans <b>Réglages</b> &gt; <b>Éditeur SQL</b>, par exemple pour ajouter un alias aux noms de tables ou pour ne proposer que les noms du schéma actuel.</p>
+<p>Le SQL contenu dans une chaîne est également coloré et complété, par exemple après <code>EXECUTE</code> ou <code>PREPARE … FROM</code>. Pour les autres chaînes, saisissez <code>/* language=SQL */</code> juste avant.</p></section>
 <section id="templates"><h2>Modèles</h2><aside><p>Code <i>›</i> Modèles d’instructions</p></aside>
 <p>Les modèles vous permettent d’insérer du SQL que vous utilisez souvent en saisissant un nom court. Par exemple, saisissez <code>sel</code> et sélectionnez ce modèle dans la liste pour insérer <code>SELECT * FROM</code>. Si le modèle contient des emplacements à remplir, appuyez sur <kbd>Tab</kbd> pour passer au suivant.</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="La liste des modèles" loading="lazy"></picture>

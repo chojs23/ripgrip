@@ -17,6 +17,8 @@ In addition to table names, column names and keywords, the following items can b
 
 You can change the completion in **Settings** > **SQL Editor**, for example to add an alias to table names or to suggest only names from the current schema.
 
+SQL in a string is colored and completed as well, for example after `EXECUTE` or `PREPARE … FROM`. For other strings, write `/* language=SQL */` in front of them.
+
 ## Templates
 menu: Code > Statement Templates
 

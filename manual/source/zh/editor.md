@@ -17,6 +17,8 @@ key: editor.complete
 
 可以在**设置** > **SQL 编辑器**中更改代码补全，例如为表名添加别名，或仅显示当前 Schema 中的名称。
 
+字符串中的 SQL（例如 `EXECUTE` 或 `PREPARE … FROM` 之后的字符串）同样支持语法高亮和补全。对于其他字符串，请在其前面输入 `/* language=SQL */`。
+
 ## 模板
 menu: 代码 > 语句模板
 

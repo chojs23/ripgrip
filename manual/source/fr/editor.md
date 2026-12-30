@@ -17,6 +17,8 @@ Outre les noms de tables, les noms de colonnes et les mots-clés, la complétion
 
 Vous pouvez adapter la complétion dans **Réglages** > **Éditeur SQL**, par exemple pour ajouter un alias aux noms de tables ou pour ne proposer que les noms du schéma actuel.
 
+Le SQL contenu dans une chaîne est également coloré et complété, par exemple après `EXECUTE` ou `PREPARE … FROM`. Pour les autres chaînes, saisissez `/* language=SQL */` juste avant.
+
 ## Modèles
 menu: Code > Modèles d’instructions
 

@@ -174,6 +174,17 @@ fn the_arguments_of_a_call_are_shown_while_it_is_written() {
 }
 
 #[test]
+fn sql_in_a_string_is_completed_as_well() {
+    let mut app = Driver::open_editor("SELECT /* language=SQL */ 'SELECT id, ''new'' FROM |'");
+    app.type_text("ord");
+    app.screenshot("sql in a string");
+    app.key("enter");
+    app.type_text(" WHERE stat");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT /* language=SQL */ 'SELECT id, ''new'' FROM orders WHERE status'");
+}
+
+#[test]
 fn completions_come_only_with_the_key_if_it_is_set() {
     let mut app = Driver::open_editor("SELECT * FROM |");
     app.click("Settings");

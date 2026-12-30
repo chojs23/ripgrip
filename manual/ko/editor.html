@@ -59,7 +59,8 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOIN 뒤에 나타난 조인 목록" loading="lazy"></picture>
 <p>테이블과 컬럼 이름, 키워드 외에 다음 항목도 자동으로 완성할 수 있습니다.</p>
 <ul><li>외래 키를 기준으로 한 조인 구문 전체</li><li>별칭과 점을 입력한 뒤: 모든 컬럼</li><li><code>INSERT INTO customers</code>를 입력한 뒤: 한 행의 값 전체</li><li><code>SELECT</code>나 <code>GROUP BY</code>를 입력한 뒤: 모든 컬럼을 한 번에</li><li><code>USE</code>를 입력한 뒤: 데이터베이스 이름</li></ul>
-<p>자동 완성은 <b>설정</b> &gt; <b>SQL 편집기</b>에서 변경할 수 있습니다. 예를 들어 테이블 이름에 별칭을 추가하거나, 현재 스키마의 이름만 표시할 수 있습니다.</p></section>
+<p>자동 완성은 <b>설정</b> &gt; <b>SQL 편집기</b>에서 변경할 수 있습니다. 예를 들어 테이블 이름에 별칭을 추가하거나, 현재 스키마의 이름만 표시할 수 있습니다.</p>
+<p><code>EXECUTE</code>나 <code>PREPARE … FROM</code> 뒤에 오는 문자열처럼 문자열 안에 있는 SQL에도 색상 표시와 자동 완성이 적용됩니다. 다른 문자열에 적용하려면 앞에 <code>/* language=SQL */</code>을 입력합니다.</p></section>
 <section id="templates"><h2>SQL 템플릿</h2><aside><p>코드 <i>›</i> SQL 템플릿</p></aside>
 <p>SQL 템플릿을 사용하면 자주 사용하는 SQL을 짧은 이름으로 입력할 수 있습니다. 예를 들어 <code>sel</code>을 입력하고 목록에서 선택하면 <code>SELECT * FROM</code>이 입력됩니다. 채워야 할 빈칸이 있으면 <kbd>Tab</kbd> 키를 눌러 다음 빈칸으로 이동합니다.</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="SQL 템플릿 목록" loading="lazy"></picture>

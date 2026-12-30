@@ -59,7 +59,8 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOINの後に表示された結合の候補" loading="lazy"></picture>
 <p>テーブル名、列名、キーワードのほかに、次の項目も候補として表示されます。</p>
 <ul><li>外部キーに基づく結合句の全体</li><li>別名とドットの後: すべての列</li><li><code>INSERT INTO customers</code>の後: 1行分のすべての値</li><li><code>SELECT</code>または<code>GROUP BY</code>の後: すべての列をまとめて</li><li><code>USE</code>の後: データベース名</li></ul>
-<p>入力候補の設定は、<b>設定</b> &gt; <b>SQLエディター</b>で変更できます。たとえば、テーブル名にエイリアスを付けたり、現在のスキーマの名前だけを表示したりできます。</p></section>
+<p>入力候補の設定は、<b>設定</b> &gt; <b>SQLエディター</b>で変更できます。たとえば、テーブル名にエイリアスを付けたり、現在のスキーマの名前だけを表示したりできます。</p>
+<p><code>EXECUTE</code> や <code>PREPARE … FROM</code> の後の文字列など、文字列内のSQLも色分けと補完の対象になります。その他の文字列では、前に <code>/* language=SQL */</code> と入力します。</p></section>
 <section id="templates"><h2>テンプレート</h2><aside><p>コード <i>›</i> SQLテンプレート</p></aside>
 <p>テンプレートを使用すると、短い名前を入力して、よく使うSQLを挿入できます。たとえば、<code>sel</code>と入力して一覧から選択すると、<code>SELECT * FROM</code>が挿入されます。テンプレートにプレースホルダーが含まれている場合は、<kbd>Tab</kbd>キーを押すと次のプレースホルダーに移動します。</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="テンプレートの一覧" loading="lazy"></picture>

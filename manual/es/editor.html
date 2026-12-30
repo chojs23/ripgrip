@@ -59,7 +59,8 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="Joins sugeridos después de JOIN" loading="lazy"></picture>
 <p>Además de nombres de tablas, nombres de columnas y palabras clave, se sugieren los siguientes elementos:</p>
 <ul><li>Joins completos basados en las claves foráneas</li><li>Después de un alias y un punto: todas las columnas</li><li>Después de <code>INSERT INTO customers</code>: todos los valores de una fila</li><li>Después de <code>SELECT</code> o <code>GROUP BY</code>: todas las columnas a la vez</li><li>Después de <code>USE</code>: nombres de bases de datos</li></ul>
-<p>Puede cambiar las sugerencias en <b>Configuración</b> &gt; <b>Editor SQL</b>, por ejemplo para agregar un alias a los nombres de las tablas o para sugerir solo nombres del esquema actual.</p></section>
+<p>Puede cambiar las sugerencias en <b>Configuración</b> &gt; <b>Editor SQL</b>, por ejemplo para agregar un alias a los nombres de las tablas o para sugerir solo nombres del esquema actual.</p>
+<p>El SQL dentro de una cadena también se colorea y se completa, por ejemplo después de <code>EXECUTE</code> o <code>PREPARE … FROM</code>. En otras cadenas, escriba <code>/* language=SQL */</code> delante.</p></section>
 <section id="templates"><h2>Plantillas</h2><aside><p>Código <i>›</i> Plantillas de sentencias</p></aside>
 <p>Con las plantillas puede insertar fragmentos de SQL de uso frecuente escribiendo un nombre corto. Por ejemplo, escriba <code>sel</code> y seleccione la plantilla en la lista para insertar <code>SELECT * FROM</code>. Si la plantilla contiene marcadores de posición, pulse <kbd>Tab</kbd> para pasar al siguiente.</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="La lista de plantillas" loading="lazy"></picture>

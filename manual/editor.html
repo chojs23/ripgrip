@@ -59,7 +59,8 @@
 <picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="Suggested joins after JOIN" loading="lazy"></picture>
 <p>In addition to table names, column names and keywords, the following items can be completed:</p>
 <ul><li>Complete join clauses based on foreign keys</li><li>After an alias and a dot: all columns</li><li>After <code>INSERT INTO customers</code>: all values of a row</li><li>After <code>SELECT</code> or <code>GROUP BY</code>: all columns at once</li><li>After <code>USE</code>: database names</li></ul>
-<p>You can change the completion in <b>Settings</b> &gt; <b>SQL Editor</b>, for example to add an alias to table names or to suggest only names from the current schema.</p></section>
+<p>You can change the completion in <b>Settings</b> &gt; <b>SQL Editor</b>, for example to add an alias to table names or to suggest only names from the current schema.</p>
+<p>SQL in a string is colored and completed as well, for example after <code>EXECUTE</code> or <code>PREPARE … FROM</code>. For other strings, write <code>/* language=SQL */</code> in front of them.</p></section>
 <section id="templates"><h2>Templates</h2><aside><p>Code <i>›</i> Statement Templates</p></aside>
 <p>With templates, you can insert frequently used SQL by typing a short name. For example, type <code>sel</code> and select it from the list to insert <code>SELECT * FROM</code>. If the template contains placeholders, press <kbd>Tab</kbd> to move to the next one.</p>
 <picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="The list of templates" loading="lazy"></picture>

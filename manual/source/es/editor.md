@@ -17,6 +17,8 @@ Además de nombres de tablas, nombres de columnas y palabras clave, se sugieren 
 
 Puede cambiar las sugerencias en **Configuración** > **Editor SQL**, por ejemplo para agregar un alias a los nombres de las tablas o para sugerir solo nombres del esquema actual.
 
+El SQL dentro de una cadena también se colorea y se completa, por ejemplo después de `EXECUTE` o `PREPARE … FROM`. En otras cadenas, escriba `/* language=SQL */` delante.
+
 ## Plantillas
 menu: Código > Plantillas de sentencias
 
