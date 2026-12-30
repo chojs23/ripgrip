@@ -1724,7 +1724,12 @@
     "The files stay as they are": "変更するファイルはありません",
     "Dumping {name}": "{name}をダンプ中",
     "{files} updated": "{files}を更新しました",
-    "Azure CLI is a login with Microsoft Entra ID.": "Azure CLIは、Microsoft Entra IDを使うログイン方法です。"
+    "Azure CLI and service principal are logins with Microsoft Entra ID.": "Azure CLIとサービスプリンシパルは、Microsoft Entra IDを使うログイン方法です。",
+    "Client ID": "クライアントID",
+    "Client secret": "クライアントシークレット",
+    "Tenant ID": "テナントID",
+    "Tenant of the server": "サーバーのテナント",
+    "The secret of the service principal {id}": "サービスプリンシパル「{id}」のクライアントシークレット"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2107,7 +2112,6 @@
     "The proxy cannot be used: the server refuses the connection": "プロキシを使用できません: サーバーが接続を拒否しました",
     "The proxy cannot be used: the server does not answer": "プロキシを使用できません: サーバーが応答しません",
     "The proxy cannot be used: it cannot connect to the server": "プロキシを使用できません: プロキシがサーバーに接続できません",
-    "The proxy cannot be used: AWS can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "プロキシを使用できません: AWSにはHTTPプロキシ経由でのみ接続できますが、設定されているのはSOCKSプロキシです",
     "The file is not a text in UTF-8": "UTF-8のテキストファイルではありません",
     "The server does not know the time zone {zone}. Try a difference such as +09:00": "サーバーがタイムゾーン「{zone}」を認識しません。+09:00のような時差で指定してください",
     "The servers are in different time zones. Choose the same one in the properties of both data sources": "サーバーのタイムゾーンが異なります。両方のデータソースのプロパティで同じタイムゾーンを選択してください",
@@ -2375,6 +2379,13 @@
     "The Azure CLI (az) is not installed on this computer": "このコンピューターにAzure CLI（az）がインストールされていません",
     "The Azure CLI has not answered for {seconds} s": "Azure CLIが{seconds}秒間応答しませんでした",
     "The Azure CLI gives no token: {reason}": "Azure CLIがトークンを返しません: {reason}",
-    "The answer of the Azure CLI has no token in it": "Azure CLIの応答にトークンがありません"
+    "The answer of the Azure CLI has no token in it": "Azure CLIの応答にトークンがありません",
+    "Service principal": "サービスプリンシパル",
+    "The service principal needs its client ID": "サービスプリンシパルにはクライアントIDが必要です",
+    "The service principal needs its client secret": "サービスプリンシパルにはクライアントシークレットが必要です",
+    "Microsoft Entra ID refuses the service principal: {reason}": "Microsoft Entra IDがサービスプリンシパルを拒否しました: {reason}",
+    "The proxy cannot be used: {service} can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "プロキシを使用できません: {service}にはHTTPプロキシ経由でのみ接続できますが、設定されているのはSOCKSプロキシです",
+    "no answer after {seconds} s": "{seconds}秒間応答がありません",
+    "the answer is not from there": "応答がそこからのものではありません"
   }
 }

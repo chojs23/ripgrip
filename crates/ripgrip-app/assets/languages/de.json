@@ -1724,7 +1724,12 @@
     "The files stay as they are": "Die Dateien bleiben unverändert",
     "Dumping {name}": "Dump von {name}",
     "{files} updated": "{files} aktualisiert",
-    "Azure CLI is a login with Microsoft Entra ID.": "Azure CLI ist eine Anmeldung mit Microsoft Entra ID."
+    "Azure CLI and service principal are logins with Microsoft Entra ID.": "Azure CLI und Dienstprinzipal sind Anmeldungen mit Microsoft Entra ID.",
+    "Client ID": "Client-ID",
+    "Client secret": "Geheimer Clientschlüssel",
+    "Tenant ID": "Mandanten-ID",
+    "Tenant of the server": "Mandant des Servers",
+    "The secret of the service principal {id}": "Geheimer Clientschlüssel des Dienstprinzipals {id}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2107,7 +2112,6 @@
     "The proxy cannot be used: the server refuses the connection": "Der Proxy kann nicht verwendet werden: der Server lehnt die Verbindung ab",
     "The proxy cannot be used: the server does not answer": "Der Proxy kann nicht verwendet werden: der Server antwortet nicht",
     "The proxy cannot be used: it cannot connect to the server": "Der Proxy kann nicht verwendet werden: er kann keine Verbindung zum Server herstellen",
-    "The proxy cannot be used: AWS can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "Der Proxy kann nicht verwendet werden: AWS ist nur über einen HTTP-Proxy erreichbar, und dieser ist ein SOCKS-Proxy",
     "The file is not a text in UTF-8": "Die Datei ist kein Text in UTF-8",
     "The server does not know the time zone {zone}. Try a difference such as +09:00": "Der Server kennt die Zeitzone {zone} nicht. Eine Differenz wie +09:00 versuchen",
     "The servers are in different time zones. Choose the same one in the properties of both data sources": "Die Server sind in verschiedenen Zeitzonen. In den Eigenschaften beider Datenquellen dieselbe auswählen",
@@ -2375,6 +2379,13 @@
     "The Azure CLI (az) is not installed on this computer": "Die Azure CLI (az) ist auf diesem Computer nicht installiert",
     "The Azure CLI has not answered for {seconds} s": "Die Azure CLI hat {seconds} s lang nicht geantwortet",
     "The Azure CLI gives no token: {reason}": "Die Azure CLI gibt kein Token heraus: {reason}",
-    "The answer of the Azure CLI has no token in it": "Die Antwort der Azure CLI enthält kein Token"
+    "The answer of the Azure CLI has no token in it": "Die Antwort der Azure CLI enthält kein Token",
+    "Service principal": "Dienstprinzipal",
+    "The service principal needs its client ID": "Zum Dienstprinzipal fehlt die Client-ID",
+    "The service principal needs its client secret": "Zum Dienstprinzipal fehlt der geheime Clientschlüssel",
+    "Microsoft Entra ID refuses the service principal: {reason}": "Microsoft Entra ID lehnt den Dienstprinzipal ab: {reason}",
+    "The proxy cannot be used: {service} can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "Der Proxy kann nicht verwendet werden: {service} ist nur über einen HTTP-Proxy erreichbar, und dieser ist ein SOCKS-Proxy",
+    "no answer after {seconds} s": "keine Antwort nach {seconds} s",
+    "the answer is not from there": "die Antwort kommt nicht von dort"
   }
 }

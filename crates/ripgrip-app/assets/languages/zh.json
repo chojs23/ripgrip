@@ -1724,7 +1724,12 @@
     "The files stay as they are": "没有需要更改的文件",
     "Dumping {name}": "正在转储 {name}",
     "{files} updated": "已更新 {files}",
-    "Azure CLI is a login with Microsoft Entra ID.": "Azure CLI 是使用 Microsoft Entra ID 的登录方式。"
+    "Azure CLI and service principal are logins with Microsoft Entra ID.": "Azure CLI 和服务主体是使用 Microsoft Entra ID 的登录方式。",
+    "Client ID": "客户端 ID",
+    "Client secret": "客户端密码",
+    "Tenant ID": "租户 ID",
+    "Tenant of the server": "服务器的租户",
+    "The secret of the service principal {id}": "服务主体 {id} 的客户端密码"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2107,7 +2112,6 @@
     "The proxy cannot be used: the server refuses the connection": "无法使用代理：服务器拒绝了连接",
     "The proxy cannot be used: the server does not answer": "无法使用代理：服务器没有响应",
     "The proxy cannot be used: it cannot connect to the server": "无法使用代理：代理无法连接到服务器",
-    "The proxy cannot be used: AWS can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "无法使用代理：AWS 只能通过 HTTP 代理访问，而当前是 SOCKS 代理",
     "The file is not a text in UTF-8": "该文件不是 UTF-8 文本",
     "The server does not know the time zone {zone}. Try a difference such as +09:00": "服务器不认识时区 {zone}。可以试试 +09:00 这样的时差",
     "The servers are in different time zones. Choose the same one in the properties of both data sources": "两台服务器的时区不同。在两个数据源的属性中选择相同的时区",
@@ -2375,6 +2379,13 @@
     "The Azure CLI (az) is not installed on this computer": "此计算机上未安装 Azure CLI (az)",
     "The Azure CLI has not answered for {seconds} s": "Azure CLI 已有 {seconds} 秒没有响应",
     "The Azure CLI gives no token: {reason}": "Azure CLI 没有给出令牌：{reason}",
-    "The answer of the Azure CLI has no token in it": "Azure CLI 的响应中没有令牌"
+    "The answer of the Azure CLI has no token in it": "Azure CLI 的响应中没有令牌",
+    "Service principal": "服务主体",
+    "The service principal needs its client ID": "服务主体需要客户端 ID",
+    "The service principal needs its client secret": "服务主体需要客户端密码",
+    "Microsoft Entra ID refuses the service principal: {reason}": "Microsoft Entra ID 拒绝了服务主体：{reason}",
+    "The proxy cannot be used: {service} can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "无法使用代理：{service} 只能通过 HTTP 代理访问，而当前是 SOCKS 代理",
+    "no answer after {seconds} s": "{seconds} 秒没有响应",
+    "the answer is not from there": "响应并非来自那里"
   }
 }

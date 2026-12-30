@@ -1,4 +1,4 @@
-//! Logins with Microsoft Entra ID, against stand-ins for Azure and for `az`. What the server
+//! Logins with Microsoft Entra ID, against stand-ins for Azure, for its login address and for `az`. What the server
 //! gets is compared with the documentation of the protocol (MS-TDS), as nothing here can say whether it is right.
 
 use std::{
@@ -25,7 +25,7 @@ use super::{
     Connection,
     wire::{Duplex, Wrapped, utf16},
 };
-use crate::{DataSource, Engine, MssqlLogin, TlsFiles, TlsMode, entra::Tokens};
+use crate::{DataSource, Engine, MssqlLogin, MssqlOptions, TlsFiles, TlsMode, entra::Tokens};
 
 /// What a client says to the server after the encryption has begun.
 struct Said {
@@ -211,7 +211,7 @@ async fn logs_in_with_the_token_of_the_azure_cli() {
 
     // The second session has the same token.
     for _ in 0..2 {
-        let mut connection = Connection::open_with(&tokens, &source, None, None).await.unwrap();
+        let mut connection = Connection::open_with(&tokens, &source, None, None, None).await.unwrap();
         assert_eq!(connection.make_home(), "shop");
         let said = said.recv().await.unwrap();
         // The feature, its length, the library with the answer to FEDAUTHREQUIRED, the workflow, and the end.
@@ -235,10 +235,54 @@ async fn says_how_to_log_in_to_the_azure_cli() {
     let problem = "ERROR: Please run 'az login' to setup account.\n";
     tokens.az = Some(azure_cli(folder.path(), "", problem, 1));
 
-    let error = Connection::open_with(&tokens, &source, None, None).await.err().unwrap();
+    let error = Connection::open_with(&tokens, &source, None, None, None).await.err().unwrap();
     assert_eq!(
         error.message,
         "The Azure CLI gives no token: Please run 'az login' to setup account.\n\
          Log in with: az login --tenant example.com"
     );
+}
+
+/// Gives out one token, and returns what it was asked.
+async fn login_address(answer: &'static str) -> (String, tokio::task::JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let asked = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = String::new();
+        while !request.contains("grant_type=client_credentials") {
+            let mut part = [0; 4096];
+            let count = stream.read(&mut part).await.unwrap();
+            request.push_str(std::str::from_utf8(&part[..count]).unwrap());
+        }
+        let length = answer.len();
+        let head = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {length}\r\n\r\n");
+        stream.write_all(format!("{head}{answer}").as_bytes()).await.unwrap();
+        request
+    });
+    (address, asked)
+}
+
+#[tokio::test]
+async fn logs_in_as_a_service_principal() {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut source, mut said) = azure(folder.path()).await;
+    source.user = "11111111-2222-3333-4444-555555555555".into();
+    source.mssql = MssqlOptions { login: MssqlLogin::ServicePrincipal, tenant: "other.example.com".into() };
+    let answer = r#"{"token_type": "Bearer", "expires_in": 3599, "ext_expires_in": 3599, "access_token": "d.e.f"}"#;
+    let (address, asked) = login_address(answer).await;
+    let mut tokens = Tokens::default();
+    tokens.login_address = Some(address);
+
+    Connection::open_with(&tokens, &source, Some("s&cret~+"), None, None).await.unwrap();
+    let said = said.recv().await.unwrap();
+    assert_eq!(said.features(), [2, 2, 0, 0, 0, 2 << 1 | 1, 1, 0xFF]);
+    assert_eq!(said.token(), "d.e.f");
+    let asked = asked.await.unwrap();
+    assert!(asked.starts_with("POST /other.example.com/oauth2/v2.0/token HTTP/1.1\r\n"), "{asked}");
+    let form = "client_id=11111111-2222-3333-4444-555555555555&\
+                scope=https%3A%2F%2Fdatabase.windows.net%2F.default&\
+                client_secret=s%26cret~%2B&grant_type=client_credentials";
+    assert!(asked.contains("\r\ncontent-type: application/x-www-form-urlencoded\r\n"), "{asked}");
+    assert!(asked.ends_with(&format!("\r\n\r\n{form}")), "{asked}");
 }

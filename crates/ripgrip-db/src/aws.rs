@@ -26,7 +26,7 @@ use crate::{DataSource, DbError, ErrorKind, ProxyLogin, Result, session::connect
 /// The data source is one for DynamoDB. `secret` is the secret access key, if it has the id of
 /// one.
 pub(crate) async fn log_in(source: &DataSource, secret: Option<&str>, proxy: Option<&ProxyLogin>) -> Result<SdkConfig> {
-    let proxy = proxy.map(ProxyLogin::for_aws).transpose()?;
+    let proxy = proxy.map(|proxy| proxy.for_http("AWS")).transpose()?;
     let http = aws_smithy_http_client::Builder::new().build_with_connector_fn(move |settings, components| {
         let mut connector = Connector::builder().tls_provider(Provider::Rustls(CryptoMode::Ring));
         connector.set_connector_settings(settings.cloned());
@@ -125,7 +125,7 @@ fn no_credentials(error: &CredentialsError, source: &DataSource) -> DbError {
 }
 
 /// What everything else follows from. The outer errors only say that something failed.
-fn reason(mut error: &dyn Error) -> String {
+pub(crate) fn reason(mut error: &dyn Error) -> String {
     while let Some(source) = error.source() {
         error = source;
     }

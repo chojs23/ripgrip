@@ -85,7 +85,7 @@ impl Proxy {
         !host.starts_with('/') && !is_this_computer(host) && !self.excepts(host)
     }
 
-    fn excepts(&self, host: &str) -> bool {
+    pub(crate) fn excepts(&self, host: &str) -> bool {
         let host = host.to_lowercase();
         self.exceptions().any(|name| match name.strip_suffix('*') {
             Some(start) => host.starts_with(start),
@@ -114,11 +114,13 @@ impl ProxyLogin {
         (!user.is_empty()).then(|| (user.as_str(), self.password.as_deref().unwrap_or_default()))
     }
 
-    /// For the library that talks to AWS.
-    pub(crate) fn for_aws(&self) -> Result<aws_smithy_http_client::proxy::ProxyConfig> {
+    /// For the library that talks to AWS. Others who are only asked over HTTP go the same way.
+    pub(crate) fn for_http(&self, whom: &str) -> Result<aws_smithy_http_client::proxy::ProxyConfig> {
         let Proxy { kind, host, port, .. } = &self.proxy;
         if *kind == ProxyKind::Socks5 {
-            return Err(problem("AWS can only be reached through an HTTP proxy, and yours is a SOCKS proxy"));
+            return Err(problem(&format!(
+                "{whom} can only be reached through an HTTP proxy, and yours is a SOCKS proxy"
+            )));
         }
         let config = aws_smithy_http_client::proxy::ProxyConfig::all(format!("http://{}:{port}", bracketed(host)));
         let config = config.map_err(|error| problem(&error.to_string()))?;

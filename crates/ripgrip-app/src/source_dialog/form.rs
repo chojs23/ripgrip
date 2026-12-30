@@ -79,6 +79,7 @@ struct Fields {
     time_zone: Entity<InputState>,
     /// The name of the database, or its file, number or region.
     database: Entity<InputState>,
+    tenant: Entity<InputState>,
     login_database: Entity<InputState>,
     replica_set: Entity<InputState>,
     tls_ca: Entity<InputState>,
@@ -128,6 +129,7 @@ impl SourceForm {
             aws_profile: field(&source.aws_profile),
             time_zone: field(&source.time_zone),
             database: field(&source.database),
+            tenant: field(&source.mssql.tenant),
             login_database: field(&source.mongo.login_database),
             replica_set: field(&source.mongo.replica_set),
             tls_ca: field(&source.tls_files.ca),
@@ -142,6 +144,7 @@ impl SourceForm {
         for (field, hint) in [
             (&fields.aws_profile, tr!("Default profile")),
             (&fields.time_zone, tr!("Time zone of the server")),
+            (&fields.tenant, tr!("Tenant of the server")),
             (&fields.login_database, tr!("Auto")),
             (&fields.replica_set, tr!("Optional")),
             (&fields.tls_ca, tr!("Certificates of the system")),
@@ -168,6 +171,7 @@ impl SourceForm {
             &fields.aws_profile,
             &fields.time_zone,
             &fields.database,
+            &fields.tenant,
             &fields.login_database,
             &fields.replica_set,
             &fields.tls_ca,
@@ -316,12 +320,20 @@ impl SourceForm {
             },
             _ => MongoOptions::default(),
         };
-        if source.engine != Engine::SqlServer {
-            source.mssql = MssqlOptions::default();
-        }
-        if !source.mssql.login.has_user() {
-            source.user.clear();
-        }
+        source.mssql = match source.engine {
+            Engine::SqlServer => {
+                let login = source.mssql.login;
+                if !login.has_user() {
+                    source.user.clear();
+                }
+                let is_app = login == MssqlLogin::ServicePrincipal;
+                MssqlOptions {
+                    login,
+                    tenant: if is_app { text(&self.fields.tenant).trim().to_owned() } else { String::new() },
+                }
+            }
+            _ => MssqlOptions::default(),
+        };
         if source.name.trim().is_empty() || !self.named {
             source.name = source.suggested_name();
         }
@@ -460,6 +472,7 @@ impl SourceForm {
             (&fields.port, source.port.to_string()),
             (&fields.user, source.user.clone()),
             (&fields.database, source.database.clone()),
+            (&fields.tenant, source.mssql.tenant.clone()),
             (&fields.login_database, source.mongo.login_database.clone()),
             (&fields.replica_set, source.mongo.replica_set.clone()),
             (&fields.tls_ca, source.tls_files.ca.clone()),
@@ -649,12 +662,16 @@ JOIN crm.customers c ON c.id = o.customer_id";
                     .label(tr!("The name of a cluster (mongodb+srv)"))
                     .checked(is_cluster)
                     .on_change(cx.listener(|form, on: &bool, window, cx| form.set_cluster(*on, window, cx)));
-                let has_user = self.source.mssql.login.has_user();
+                let login = self.source.mssql.login;
+                let (user, password) = match login {
+                    MssqlLogin::ServicePrincipal => (tr!("Client ID"), tr!("Client secret")),
+                    _ => (tr!("User"), tr!("Password")),
+                };
                 rows.child(row(tr!("Host"), with_port(host, port)))
                     .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
-                    .when(has_user, |rows| rows.child(input(tr!("User"), &fields.user)))
+                    .when(login.has_user(), |rows| rows.child(input(user, &fields.user)))
                     .when(self.source.takes_password(), |rows| {
-                        rows.child(input(tr!("Password"), &fields.password)).child(save)
+                        rows.child(input(password, &fields.password)).child(save)
                     })
                     .child(input(tr!("Database"), &fields.database))
                     .children(self.url_row(cx))
@@ -898,8 +915,12 @@ JOIN crm.customers c ON c.id = o.customer_id";
         let current = self.source.mssql.login;
         let label = |login: MssqlLogin| language::message(login.label()).into_owned().into();
         let login = choice(tr!("Login"), MssqlLogin::ALL, current, label, set_login);
-        let explained = tr!("Azure CLI is a login with Microsoft Entra ID.");
-        vec![row(tr!("Login"), with_help(login, explained, cx))]
+        let explained = tr!("Azure CLI and service principal are logins with Microsoft Entra ID.");
+        let mut rows = vec![row(tr!("Login"), with_help(login, explained, cx))];
+        if current == MssqlLogin::ServicePrincipal {
+            rows.push(input(tr!("Tenant ID"), &self.fields.tenant));
+        }
+        rows
     }
 
     /// One of the [`Times`]. `None` is always there.

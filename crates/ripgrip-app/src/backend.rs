@@ -24,8 +24,8 @@ use futures_util::FutureExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, Isolation, LogEntry,
-    LogStep, MemorySecrets, Outcome, PasswordFile, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore,
-    Session, SqlLog, Store, Submitted, Table, Times, Tunnels, VirtualKeys, Wanted, Window,
+    LogStep, MemorySecrets, MssqlLogin, Outcome, PasswordFile, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret,
+    SecretStore, Session, SqlLog, Store, Submitted, Table, Times, Tunnels, VirtualKeys, Wanted, Window,
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
@@ -594,7 +594,10 @@ async fn way_in(
     {
         credentials.password = file.password(source).or(credentials.password);
     }
-    let proxy = access.proxy.lock().unwrap().clone().filter(|proxy| proxy.is_for(source));
+    // The login address of Microsoft can be behind it, also if the server is not.
+    let asks_microsoft = source.mssql.login == MssqlLogin::ServicePrincipal;
+    let is_wanted = |proxy: &Proxy| asks_microsoft || proxy.is_for(source);
+    let proxy = access.proxy.lock().unwrap().clone().filter(is_wanted);
     let proxy = match proxy {
         Some(proxy) if proxy.user.is_empty() => Some(ProxyLogin { proxy, password: None }),
         Some(proxy) => {

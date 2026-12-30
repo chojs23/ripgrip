@@ -10,6 +10,10 @@ use crate::mongo_options::is_default;
 pub struct MssqlOptions {
     #[serde(skip_serializing_if = "is_default")]
     pub login: MssqlLogin,
+    /// The directory of Microsoft Entra ID that a service principal belongs to. Empty for the one that the server
+    /// names.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tenant: String,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,26 +23,29 @@ pub enum MssqlLogin {
     Password,
     /// Whoever is logged in to `az` on this computer, with Microsoft Entra ID.
     AzureCli,
+    /// An app of Microsoft Entra ID. Its ID is the user, and its secret the password.
+    ServicePrincipal,
 }
 
 impl MssqlLogin {
-    pub const ALL: [MssqlLogin; 2] = [MssqlLogin::Password, MssqlLogin::AzureCli];
+    pub const ALL: [MssqlLogin; 3] = [MssqlLogin::Password, MssqlLogin::AzureCli, MssqlLogin::ServicePrincipal];
 
     pub fn label(self) -> &'static str {
         match self {
             MssqlLogin::Password => "Password",
             MssqlLogin::AzureCli => "Azure CLI",
+            MssqlLogin::ServicePrincipal => "Service principal",
         }
     }
 
     /// Whether the data source says who logs in. Otherwise this computer knows it.
     pub fn has_user(self) -> bool {
-        self == MssqlLogin::Password
+        matches!(self, MssqlLogin::Password | MssqlLogin::ServicePrincipal)
     }
 
     /// Whether the server gets a token of Microsoft Entra ID. Whoever reads one on the way can use it.
     pub fn has_token(self) -> bool {
-        self == MssqlLogin::AzureCli
+        matches!(self, MssqlLogin::AzureCli | MssqlLogin::ServicePrincipal)
     }
 
     /// The option for it in a URL of JDBC.
@@ -47,6 +54,7 @@ impl MssqlLogin {
             MssqlLogin::Password => None,
             // There, this is the first login of several places, and `az` is one of them.
             MssqlLogin::AzureCli => Some(("authentication", "ActiveDirectoryDefault")),
+            MssqlLogin::ServicePrincipal => Some(("authentication", "ActiveDirectoryServicePrincipal")),
         }
     }
 }

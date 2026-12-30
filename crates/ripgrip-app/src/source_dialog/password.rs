@@ -6,7 +6,7 @@ use gpui_kit::{
     component::{WindowExt as _, input::InputState, v_flex},
     prelude::*,
 };
-use ripgrip_db::{Credentials, DataSource, Engine, Secret};
+use ripgrip_db::{Credentials, DataSource, Engine, MssqlLogin, Secret};
 
 use super::{Confirmed, OnConfirm, form::keychain_checkbox};
 use crate::{
@@ -84,11 +84,14 @@ impl PasswordPrompt {
 
 impl Render for PasswordPrompt {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let DataSource { engine, user, save_password, ssh, .. } = &self.source;
+        let DataSource { engine, user, save_password, ssh, mssql, .. } = &self.source;
         let place = match (self.secret, ssh) {
             (Secret::Ssh, Some(ssh)) if ssh.key_file.is_empty() => ssh.server.clone(),
             (Secret::Ssh, Some(ssh)) => tr!("Passphrase of the key {file}", file = ssh.key_file),
             _ if *engine == Engine::DynamoDb => tr!("The secret of the access key {key}", key = user),
+            _ if mssql.login == MssqlLogin::ServicePrincipal => {
+                tr!("The secret of the service principal {id}", id = user)
+            }
             _ if user.is_empty() => self.source.address(),
             _ => tr!("{user} on {address}", user, address = self.source.address()),
         };

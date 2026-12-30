@@ -111,7 +111,8 @@ impl DataSource {
         read.is_cluster = scheme == "mongodb+srv";
         // Its options are all in the URL, so one that is not there has its default.
         read.mongo = MongoOptions::default();
-        read.mssql = MssqlOptions::default();
+        // The tenant has no place there, so it stays.
+        read.mssql.login = MssqlLogin::default();
         // This also stands for encryption, if no option says something else.
         if read.is_cluster && !self.is_cluster && !read.tls.insists() {
             read.tls = TlsMode::VerifyFull;
@@ -285,6 +286,7 @@ impl MssqlOptions {
             ("authentication", "sqlpassword" | "notspecified") => MssqlLogin::Password,
             // The second one is only known to the driver for Go.
             ("authentication", "activedirectorydefault" | "activedirectoryazcli") => MssqlLogin::AzureCli,
+            ("authentication", "activedirectoryserviceprincipal") => MssqlLogin::ServicePrincipal,
             _ => return false,
         };
         true
@@ -470,8 +472,8 @@ mod tests {
             "",
         );
         same(
-            "jdbc:sqlserver://db;databaseName=shop;authentication=ActiveDirectoryDefault",
-            "SqlServer   db:1433 shop",
+            "jdbc:sqlserver://db;user=app;password=x;authentication=ActiveDirectoryServicePrincipal",
+            "SqlServer app x db:1433 ",
             TlsMode::VerifyFull,
             "",
         );
@@ -528,6 +530,7 @@ mod tests {
             "sqlserver://db:1433;databaseName=shop;user=sa",
             "sqlserver://db:1433;databaseName=R&D 100%;user={a;b}}c}",
             "sqlserver://db:1433;databaseName=shop;authentication=ActiveDirectoryDefault",
+            "sqlserver://db:1433;databaseName=shop;user=app;authentication=ActiveDirectoryServicePrincipal",
             "sqlite:///data/shop.db",
         ] {
             let mut source = DataSource::new(Engine::Postgres);

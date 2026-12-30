@@ -266,6 +266,8 @@ impl Session {
         let source = source.to_connect()?;
         let source = &*source;
         let ways = Ways::new(source, credentials, proxy, tunnels);
+        // Microsoft can be behind it, also if the server is not.
+        let any_proxy = proxy;
         let proxy = proxy.filter(|login| login.proxy.is_for(source));
         let tunnel = match source.engine.has_several_hosts() {
             // Each server gets its own once it is known.
@@ -285,7 +287,7 @@ impl Session {
                 dynamodb::Connection::open(source, password, proxy).await.map(Box::new).map(Driver::DynamoDb)
             }
             Engine::SqlServer => {
-                mssql::Connection::open(source, password, port).await.map(Box::new).map(Driver::SqlServer)
+                mssql::Connection::open(source, password, port, any_proxy).await.map(Box::new).map(Driver::SqlServer)
             }
             Engine::MongoDb => {
                 mongodb::Connection::open(source, password, ways).await.map(Box::new).map(Driver::MongoDb)

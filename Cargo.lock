@@ -7253,6 +7253,8 @@ dependencies = [
  "aws-sdk-elasticache",
  "aws-sdk-rds",
  "aws-smithy-http-client",
+ "aws-smithy-runtime-api",
+ "aws-smithy-types",
  "aws-types",
  "base64 0.22.1",
  "bson",

@@ -11,10 +11,19 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use aws_smithy_http_client::{
+    Connector,
+    tls::{Provider, rustls_provider::CryptoMode},
+};
+use aws_smithy_runtime_api::client::{http::HttpConnector as _, orchestrator::HttpRequest};
+use aws_smithy_types::{body::SdkBody, byte_stream::ByteStream};
 use serde::Deserialize;
 use tokio::time::timeout;
 
-use crate::{DataSource, MssqlLogin, Result, client_tools, session::connection_error};
+use crate::{
+    DataSource, DbError, ErrorKind, MssqlLogin, ProxyLogin, Result, aws::reason, client_tools,
+    session::connection_error,
+};
 
 /// What only lasts this long is not used any more, as the clock of the server can be ahead.
 const MARGIN: Duration = Duration::from_secs(120);
@@ -22,6 +31,7 @@ const MARGIN: Duration = Duration::from_secs(120);
 const SHORTEST: Duration = Duration::from_secs(300);
 /// `az` is slow, above all when it runs for the first time.
 const TIME_FOR_AZ: Duration = Duration::from_secs(60);
+const TIME_FOR_ANSWER: Duration = Duration::from_secs(20);
 
 /// Those of all data sources, as each session has to show one.
 pub(crate) static TOKENS: LazyLock<Tokens> = LazyLock::new(Tokens::default);
@@ -35,14 +45,27 @@ pub fn forget_tokens() {
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Account {
     AzureCli,
+    ServicePrincipal { tenant: String, id: String, secret: String },
 }
 
 impl Account {
     /// `None` if the data source has another kind of login.
-    pub fn of(source: &DataSource) -> Option<Self> {
-        match source.mssql.login {
-            MssqlLogin::Password => None,
-            MssqlLogin::AzureCli => Some(Self::AzureCli),
+    pub fn of(source: &DataSource, password: Option<&str>) -> Result<Option<Self>> {
+        let options = &source.mssql;
+        match options.login {
+            MssqlLogin::Password => Ok(None),
+            MssqlLogin::AzureCli => Ok(Some(Self::AzureCli)),
+            MssqlLogin::ServicePrincipal if source.user.is_empty() => {
+                Err(connection_error("The service principal needs its client ID"))
+            }
+            MssqlLogin::ServicePrincipal => match password.filter(|secret| !secret.is_empty()) {
+                Some(secret) => Ok(Some(Self::ServicePrincipal {
+                    tenant: options.tenant.clone(),
+                    id: source.user.clone(),
+                    secret: secret.to_owned(),
+                })),
+                None => Err(DbError::new(ErrorKind::Auth, "The service principal needs its client secret")),
+            },
         }
     }
 }
@@ -56,7 +79,8 @@ struct Cloud {
     resource: &'static str,
 }
 
-/// A server can name any address. It must not get a token for something else than a database.
+/// A server can name any address. The secret of a service principal must not go to one that is not on this list, and a
+/// token for something else than a database not to the server.
 static CLOUDS: [Cloud; 3] = [
     Cloud {
         hosts: &["login.microsoftonline.com", "login.windows.net", "login.microsoft.com", "sts.windows.net"],
@@ -119,12 +143,14 @@ type Slot = tokio::sync::Mutex<Option<Token>>;
 #[derive(Default)]
 pub(crate) struct Tokens {
     slots: Mutex<HashMap<(Account, Authority), Arc<Slot>>>,
-    /// Stands in for the Azure CLI in tests.
+    /// Stands in for the address of Microsoft in tests.
+    pub login_address: Option<String>,
+    /// The same for the Azure CLI.
     pub az: Option<PathBuf>,
 }
 
 impl Tokens {
-    pub async fn get(&self, account: &Account, authority: &Authority) -> Result<String> {
+    pub async fn get(&self, account: &Account, authority: &Authority, proxy: Option<&ProxyLogin>) -> Result<String> {
         let slot = self.slots.lock().unwrap().entry((account.clone(), authority.clone())).or_default().clone();
         let mut known = slot.lock().await;
         if let Some(token) = known.as_ref()
@@ -134,6 +160,10 @@ impl Tokens {
         }
         let token = match account {
             Account::AzureCli => self.ask_azure_cli(authority).await?,
+            Account::ServicePrincipal { tenant, id, secret } => {
+                let tenant = if tenant.is_empty() { &authority.tenant } else { tenant };
+                self.ask_microsoft(authority.cloud, tenant, id, secret, proxy).await?
+            }
         };
         Ok(known.insert(token).text.clone())
     }
@@ -186,4 +216,73 @@ impl Tokens {
         };
         Ok(Token { text: answer.token, ends })
     }
+
+    /// The flow of OAuth for programs without a user, "client credentials".
+    async fn ask_microsoft(
+        &self,
+        cloud: &Cloud,
+        tenant: &str,
+        id: &str,
+        secret: &str,
+        proxy: Option<&ProxyLogin>,
+    ) -> Result<Token> {
+        #[derive(Deserialize)]
+        struct Answer {
+            #[serde(rename = "access_token")]
+            token: String,
+            #[serde(rename = "expires_in")]
+            seconds: u64,
+        }
+        #[derive(Deserialize)]
+        struct Refusal {
+            error: String,
+            #[serde(rename = "error_description", default)]
+            reason: String,
+        }
+
+        let proxy = proxy.filter(|login| !login.proxy.excepts(cloud.hosts[0]));
+        let proxy = proxy.map(|proxy| proxy.for_http("Microsoft Entra ID")).transpose()?;
+        let mut connector = Connector::builder().tls_provider(Provider::Rustls(CryptoMode::Ring));
+        connector.set_proxy_config(proxy);
+        let connector = connector.build();
+
+        let address = self.login_address.clone().unwrap_or_else(|| format!("https://{}", cloud.hosts[0]));
+        let scope = format!("{}/.default", cloud.resource);
+        let fields =
+            [("client_id", id), ("scope", &scope), ("client_secret", secret), ("grant_type", "client_credentials")];
+        let form = fields.map(|(name, value)| format!("{name}={}", encode(value))).join("&");
+        let mut request = HttpRequest::new(SdkBody::from(form));
+        request.set_method("POST").map_err(connection_error)?;
+        request.set_uri(format!("{address}/{}/oauth2/v2.0/token", encode(tenant))).map_err(connection_error)?;
+        request.headers_mut().insert("content-type", "application/x-www-form-urlencoded");
+
+        let cannot = |reason: String| connection_error(format!("Cannot reach Microsoft Entra ID: {reason}"));
+        let ask = async {
+            let response = connector.call(request).await.map_err(|error| cannot(reason(&error)))?;
+            let is_success = response.status().is_success();
+            let body = ByteStream::new(response.into_body()).collect().await;
+            Ok::<_, DbError>((is_success, body.map_err(|error| cannot(reason(&error)))?.into_bytes()))
+        };
+        let late = |_| cannot(format!("no answer after {} s", TIME_FOR_ANSWER.as_secs()));
+        let (is_success, body) = timeout(TIME_FOR_ANSWER, ask).await.map_err(late)??;
+        if is_success && let Ok(Answer { token, seconds }) = serde_json::from_slice(&body) {
+            return Ok(Token { text: token, ends: SystemTime::now() + Duration::from_secs(seconds) });
+        }
+        let Ok(Refusal { error, reason: why }) = serde_json::from_slice(&body) else {
+            return Err(cannot("the answer is not from there".into()));
+        };
+        // What follows are numbers for the support.
+        let reason = why.split("Trace ID:").next().map(str::trim).filter(|text| !text.is_empty()).unwrap_or(&error);
+        // Another secret does not help against anything else.
+        let kind = if error == "invalid_client" { ErrorKind::Auth } else { ErrorKind::Connection };
+        Err(DbError::new(kind, format!("Microsoft Entra ID refuses the service principal: {reason}")))
+    }
+}
+
+/// For a form and a URL. The one for the URLs of data sources leaves letters such as `é` as they are.
+fn encode(text: &str) -> String {
+    text.bytes().fold(String::new(), |encoded, byte| match byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+        true => encoded + &char::from(byte).to_string(),
+        false => encoded + &format!("%{byte:02X}"),
+    })
 }

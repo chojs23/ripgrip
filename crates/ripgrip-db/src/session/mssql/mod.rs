@@ -25,8 +25,8 @@ use super::{
     patience::{ANSWER_TIME, LoginTime},
 };
 use crate::{
-    Collector, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value,
-    Window, edit,
+    Collector, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, ProxyLogin, Result, Sink, TlsMode,
+    Value, Window, edit,
     entra::{Account, Authority, TOKENS, Tokens},
     tls::Tls,
 };
@@ -109,9 +109,14 @@ struct ServerError {
 }
 
 impl Connection {
-    /// `tunnel` is the local port that leads to the server, if there is one.
-    pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
-        Self::open_with(&TOKENS, source, password, tunnel).await
+    /// `tunnel` is the local port that leads to the server, if there is one. The proxy is for the way to Microsoft.
+    pub async fn open(
+        source: &DataSource,
+        password: Option<&str>,
+        tunnel: Option<u16>,
+        proxy: Option<&ProxyLogin>,
+    ) -> Result<Self> {
+        Self::open_with(&TOKENS, source, password, tunnel, proxy).await
     }
 
     async fn open_with(
@@ -119,8 +124,9 @@ impl Connection {
         source: &DataSource,
         password: Option<&str>,
         tunnel: Option<u16>,
+        proxy: Option<&ProxyLogin>,
     ) -> Result<Self> {
-        let account = Account::of(source);
+        let account = Account::of(source, password)?;
         if account.is_some() && source.tls != TlsMode::VerifyFull {
             return Err(connection_error(
                 "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who \
@@ -166,7 +172,7 @@ impl Connection {
                 && let Some(from) = state.wants_token_from.take()
             {
                 let from = Authority::at(&from)?;
-                let token = tokens.get(account, &from).await?;
+                let token = tokens.get(account, &from, proxy).await?;
                 let showing = async {
                     wire.send(Message::Token, &wire::token(&token)).await?;
                     read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await
@@ -483,6 +489,7 @@ async fn read(
 /// How the account gets its token, in the numbers of the protocol. The drivers of Microsoft have the same.
 fn way_to_token(account: &Account) -> u8 {
     match account {
+        Account::ServicePrincipal { .. } => 1,
         Account::AzureCli => 3,
     }
 }

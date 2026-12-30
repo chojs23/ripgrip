@@ -120,10 +120,23 @@ fn sql_server_is_reached_with_an_account_of_microsoft_entra_id() {
     assert_eq!(app.act(|window, _| ["User", "Password"].map(|label| is_visible(window, label))), [false, false]);
     app.screenshot("sources azure cli");
 
+    app.click("Options");
+    app.click("Login");
+    app.click("Service principal");
+    app.click_field("Tenant ID");
+    app.type_text("example.com");
+    app.screenshot("sources service principal options");
+    app.click("General");
+    app.click_field("Client ID");
+    app.type_text("app");
+    app.click_role(Role::PasswordInput, "Client secret");
+    app.type_text("secret");
+    app.screenshot("sources service principal");
     app.click("OK");
     app.until_label("shop.database.windows.net");
     let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
-    assert_eq!(source.url(), "sqlserver://shop.database.windows.net:1433;authentication=ActiveDirectoryDefault");
+    let url = "sqlserver://shop.database.windows.net:1433;user=app;authentication=ActiveDirectoryServicePrincipal";
+    assert_eq!((source.url().as_str(), source.mssql.tenant.as_str()), (url, "example.com"));
     assert_eq!(source.tls, ripgrip_db::TlsMode::VerifyFull);
 }
 
