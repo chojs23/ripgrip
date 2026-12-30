@@ -298,12 +298,15 @@ fn several_tables_are_exported_into_a_folder() {
     app.click_role(Role::Button, "Format");
     app.click_role(Role::MenuItem, "SQL Updates");
     app.until_label("1 file will be replaced");
+    app.click_role(Role::Button, "Format");
+    app.click_role(Role::MenuItem, "SQL Inserts");
+    app.click("Table Definition");
     app.screenshot("export tables");
     app.click("Export");
     app.until_label("1206 rows exported to exported");
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
-    assert_eq!(read("customers.sql").lines().count(), 6);
-    assert!(read("orders.sql").starts_with("UPDATE orders SET "));
+    assert!(read("customers.sql").starts_with("CREATE TABLE customers ("));
+    assert_eq!(read("orders.sql").matches("INSERT INTO orders (").count(), 1200);
 }
 
 #[test]

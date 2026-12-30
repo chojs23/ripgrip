@@ -8,7 +8,7 @@ use std::{collections::HashMap, io::Write};
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, XlsxError, utility::check_sheet_name};
 use unicode_width::UnicodeWidthStr;
 
-use crate::{Column, DbError, ErrorKind, Flow, Outcome, Result, Sink, Value, ValueKind};
+use crate::{Column, DbError, ErrorKind, Flow, Result, Sink, Value, ValueKind};
 
 /// The largest number of rows in a sheet, with the names of the columns.
 const SHEET_ROWS: u32 = 1_048_576;
@@ -27,6 +27,8 @@ impl From<XlsxError> for DbError {
 pub struct ExcelWriter {
     book: Workbook,
     title: String,
+    /// Whether the names of the columns are in the first row.
+    has_header: bool,
     sheets: usize,
     columns: Vec<Column>,
     /// The first rows, until the widths are known.
@@ -36,37 +38,36 @@ pub struct ExcelWriter {
     next: u32,
     /// By their code, as in `yyyy-mm-dd`.
     formats: HashMap<String, Format>,
-    rows: usize,
     /// The number of texts that were too long.
     cut: usize,
 }
 
 impl ExcelWriter {
-    pub fn new(out: impl Write + Send + 'static, title: &str) -> Result<Self> {
+    pub fn new(out: impl Write + Send + 'static, title: &str, has_header: bool) -> Result<Self> {
         let mut book = Workbook::new();
         book.save_to_writer_start(out)?;
         Ok(Self {
             book,
             title: title.to_owned(),
+            has_header,
             sheets: 0,
             columns: Vec::new(),
             sample: Some(Vec::new()),
             widths: Vec::new(),
             next: 0,
             formats: HashMap::new(),
-            rows: 0,
             cut: 0,
         })
     }
 
-    pub fn finish(mut self) -> Result<Outcome> {
+    /// What the user should know, if there is something.
+    pub fn finish(mut self) -> Result<Option<String>> {
         self.write_sample()?;
         self.book.save_to_writer_finish()?;
-        let warning = (self.cut > 0).then(|| {
+        Ok((self.cut > 0).then(|| {
             let cells = if self.cut == 1 { "1 cell was".to_owned() } else { format!("{} cells were", self.cut) };
             format!("{cells} cut, as Excel only allows 32,767 characters")
-        });
-        Ok(Outcome { count: self.rows, warning })
+        }))
     }
 
     fn write_sample(&mut self) -> Result<()> {
@@ -93,12 +94,15 @@ impl ExcelWriter {
         for (index, width) in self.widths.iter().enumerate() {
             sheet.set_column_width(position(index), (width + 2).clamp(9, 60) as f64)?;
         }
-        sheet.set_freeze_panes(1, 0)?;
-        let bold = Format::new().set_bold();
-        for (index, column) in self.columns.iter().enumerate() {
-            sheet.write_string_with_format(0, position(index), &column.name, &bold)?;
+        self.next = 0;
+        if self.has_header {
+            sheet.set_freeze_panes(1, 0)?;
+            let bold = Format::new().set_bold();
+            for (index, column) in self.columns.iter().enumerate() {
+                sheet.write_string_with_format(0, position(index), &column.name, &bold)?;
+            }
+            self.next = 1;
         }
-        self.next = 1;
         Ok(())
     }
 
@@ -144,7 +148,6 @@ impl Sink for ExcelWriter {
     }
 
     fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
-        self.rows += 1;
         match &mut self.sample {
             Some(sample) => {
                 sample.push(row);

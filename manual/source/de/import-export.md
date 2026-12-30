@@ -9,6 +9,8 @@ Unterstützt werden die Formate CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, M
 
 Um mehrere Tabellen zu exportieren, wählen Sie sie im Explorer aus, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Daten exportieren…** aus. Jede Tabelle wird als eigene Datei in dem Ordner gespeichert, den Sie auswählen.
 
+Unter **Optionen** am Ende des Exportmenüs können Sie Spaltennamen, Zeilennummern oder eine `CREATE TABLE`-Anweisung (**Tabellendefinition**) hinzufügen, Zeilen und Spalten vertauschen oder berechnete Spalten auslassen. Für kopierte Zeilen gelten dieselben Optionen.
+
 ## Zeilen kopieren
 
 Wählen Sie Zellen aus und drücken Sie {=secondary-c}, um sie in einem Format zu kopieren, das Sie in eine Tabellenkalkulation einfügen können. Für ein anderes Format klicken Sie mit der rechten Maustaste und wählen Sie **Zeilen kopieren als** aus.

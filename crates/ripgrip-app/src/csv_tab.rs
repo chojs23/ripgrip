@@ -306,21 +306,25 @@ impl CsvTab {
 
     fn export(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         let (engine, name) = (self.source.engine, self.data.read(cx).table.clone());
-        let result = &self.data.read(cx).data(cx).result;
+        let data = self.data.read(cx).data(cx);
+        let result = &data.result;
         match target {
             Target::Clipboard(format) => {
-                for action in copy_as(result, format, engine, &name) {
+                let table = data.exported(&name, &data.columns_for(false), settings(cx).export);
+                for action in copy_as(result, format, engine, table) {
                     cx.emit(action);
                 }
             }
+            Target::Options(options) => cx.emit(Action::ChangeExport(options)),
             Target::Table => {
                 let result = CopiedResult::new(name, result, None, engine);
                 cx.emit(Action::CopyResult { source: self.source.id, result });
             }
             Target::File(format) => {
                 choose_new_file(&format.file_name(&name), window, cx, move |tab, path, _, cx| {
-                    let result = &tab.data.read(cx).data(cx).result;
-                    let saved = export::save(result, &path, format, engine, &name);
+                    let data = tab.data.read(cx).data(cx);
+                    let table = data.exported(&name, &data.columns_for(false), settings(cx).export);
+                    let saved = export::save(&data.result, &path, format, engine, table);
                     cx.emit(exported(saved.map(|outcome| (path, outcome))));
                 });
             }

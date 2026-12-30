@@ -9,6 +9,8 @@ Les formats pris en charge sont CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, M
 
 Pour exporter plusieurs tables, sélectionnez-les dans l’explorateur, faites un clic droit dessus et sélectionnez **Exporter les données…**. Chaque table est enregistrée dans un fichier distinct du dossier que vous sélectionnez.
 
+Dans **Options**, en bas du menu d’exportation, vous pouvez ajouter les noms des colonnes, les numéros de ligne ou une instruction `CREATE TABLE` (**Définition de la table**), intervertir les lignes et les colonnes, ou ignorer les colonnes calculées. Les mêmes options s’appliquent aux lignes copiées.
+
 ## Copier des lignes
 
 Sélectionnez des cellules et appuyez sur {=secondary-c} pour les copier dans un format que vous pouvez coller dans un tableur. Pour les copier dans un autre format, faites un clic droit et sélectionnez **Copier les lignes en**.

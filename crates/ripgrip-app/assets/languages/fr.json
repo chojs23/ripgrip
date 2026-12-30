@@ -1794,7 +1794,11 @@
     "Sort suggestions by name": "Trier les suggestions par nom",
     "Add parentheses to functions": "Ajouter des parenthèses aux fonctions",
     "autocomplete suggest alphabetically order": "autocomplétion suggestions ordre alphabétique",
-    "autocomplete suggest brackets call": "autocomplétion suggestions parenthèses appel"
+    "autocomplete suggest brackets call": "autocomplétion suggestions parenthèses appel",
+    "Column Names": "Noms des colonnes",
+    "Row Numbers": "Numéros de ligne",
+    "Table Definition": "Définition de la table",
+    "Skip Computed Columns": "Ignorer les colonnes calculées"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2479,6 +2483,7 @@
     "The server does not know a login in the browser for this user": "Le serveur ne connaît pas de connexion dans le navigateur pour cet utilisateur",
     "The server has no user for this account": "Le serveur n'a pas d'utilisateur pour ce compte",
     "Package": "Paquet",
-    "MySQL cannot remove the comment of a routine": "MySQL ne peut pas supprimer le commentaire d'une routine"
+    "MySQL cannot remove the comment of a routine": "MySQL ne peut pas supprimer le commentaire d'une routine",
+    "Only up to 10,000 rows can be transposed": "Seules 10 000 lignes au plus peuvent être transposées"
   }
 }

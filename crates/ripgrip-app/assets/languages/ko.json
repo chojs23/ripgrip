@@ -1794,7 +1794,11 @@
     "Sort suggestions by name": "제안을 이름순으로 정렬",
     "Add parentheses to functions": "함수에 괄호 추가",
     "autocomplete suggest alphabetically order": "자동완성 제안 가나다순 이름순 정렬 순서",
-    "autocomplete suggest brackets call": "자동완성 제안 괄호 호출"
+    "autocomplete suggest brackets call": "자동완성 제안 괄호 호출",
+    "Column Names": "컬럼명",
+    "Row Numbers": "행 번호",
+    "Table Definition": "테이블 정의",
+    "Skip Computed Columns": "계산되는 컬럼 제외"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2479,6 +2483,7 @@
     "The server does not know a login in the browser for this user": "서버가 이 사용자의 브라우저 로그인을 지원하지 않습니다",
     "The server has no user for this account": "서버에 이 계정에 해당하는 사용자가 없습니다",
     "Package": "패키지",
-    "MySQL cannot remove the comment of a routine": "MySQL에서는 루틴의 설명을 삭제할 수 없습니다"
+    "MySQL cannot remove the comment of a routine": "MySQL에서는 루틴의 설명을 삭제할 수 없습니다",
+    "Only up to 10,000 rows can be transposed": "10,000행까지만 행과 열을 바꿀 수 있습니다"
   }
 }

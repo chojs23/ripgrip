@@ -9,6 +9,8 @@ Los formatos admitidos son CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdo
 
 Para exportar varias tablas, selecciónelas en el explorador, haga clic en ellas con el botón derecho y seleccione **Exportar datos…**. Cada tabla se guarda como un archivo independiente en la carpeta que elija.
 
+En **Opciones**, al final del menú de exportación, puede añadir los nombres de las columnas, los números de fila o una instrucción `CREATE TABLE` (**Definición de la tabla**), intercambiar filas y columnas u omitir las columnas calculadas. Las mismas opciones se aplican a las filas copiadas.
+
 ## Copiar filas
 
 Seleccione las celdas y pulse {=secondary-c} para copiarlas en un formato que se puede pegar en una hoja de cálculo. Para copiarlas en otro formato, haga clic con el botón derecho y seleccione **Copiar filas como**.

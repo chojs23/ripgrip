@@ -713,6 +713,25 @@ fn rows_are_copied_in_a_format_of_the_user() {
 }
 
 #[test]
+fn copied_rows_get_their_numbers() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "email");
+    app.click_role(Role::Button, "Copy Page As");
+    app.click_role(Role::MenuItem, "Options");
+    app.until_role(Role::MenuItem, "Table Definition");
+    app.screenshot("export options");
+    app.click_role(Role::MenuItem, "Row Numbers");
+    app.click_role(Role::Button, "Copy Page As");
+    app.click_role(Role::MenuItem, "CSV");
+    app.until_label("6 rows copied as CSV");
+    let text = app.clipboard();
+    assert!(text.starts_with("#,id,name,"), "{text}");
+    assert!(text.contains("\n6,6,"), "{text}");
+}
+
+#[test]
 fn a_text_is_found_in_every_table() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

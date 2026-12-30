@@ -1794,7 +1794,11 @@
     "Sort suggestions by name": "候補を名前順に並べ替える",
     "Add parentheses to functions": "関数に括弧を追加",
     "autocomplete suggest alphabetically order": "補完 候補 名前順 アルファベット順 並べ替え",
-    "autocomplete suggest brackets call": "補完 候補 括弧 呼び出し"
+    "autocomplete suggest brackets call": "補完 候補 括弧 呼び出し",
+    "Column Names": "列名",
+    "Row Numbers": "行番号",
+    "Table Definition": "テーブル定義",
+    "Skip Computed Columns": "計算列を除く"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2479,6 +2483,7 @@
     "The server does not know a login in the browser for this user": "サーバーは、このユーザーのブラウザーでのログインに対応していません",
     "The server has no user for this account": "このアカウントに対応するユーザーがサーバーに存在しません",
     "Package": "パッケージ",
-    "MySQL cannot remove the comment of a routine": "MySQLではルーチンのコメントを削除できません"
+    "MySQL cannot remove the comment of a routine": "MySQLではルーチンのコメントを削除できません",
+    "Only up to 10,000 rows can be transposed": "行と列を入れ替えられるのは 10,000 行までです"
   }
 }

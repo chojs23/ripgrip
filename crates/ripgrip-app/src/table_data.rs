@@ -16,6 +16,7 @@ use ripgrip_db::{
     csv_table::{self, CsvRow},
     document::attribute,
     edit::{self, EditTarget, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey},
+    export_options::{ExportOptions, Exported},
     key_edit::{KeyChange, KeyEdit},
     key_memory::SIZE_TYPE,
     keys::KeyKind,
@@ -308,6 +309,21 @@ impl TableData {
         let start = self.info.len().saturating_sub(count);
         self.info[start..].iter_mut().flatten().for_each(|info| info.generated = true);
         self
+    }
+
+    /// These columns for an export under this name.
+    pub fn exported(&self, name: &str, columns: &[usize], options: ExportOptions) -> Exported {
+        let has_key = !self.table_columns(columns).is_empty();
+        let info = |&column: &usize| {
+            let info = self.info[column].clone()?;
+            Some(ColumnInfo { primary_key: info.primary_key && has_key, ..info })
+        };
+        Exported { name: name.to_owned(), columns: columns.iter().map(info).collect(), options }
+    }
+
+    /// The columns that go into this format. No statement can write a virtual one.
+    pub fn columns_for(&self, is_insert: bool) -> Vec<usize> {
+        (0..self.columns().len()).filter(|&column| !(is_insert && self.is_virtual(column))).collect()
     }
 
     pub fn is_virtual(&self, column: usize) -> bool {

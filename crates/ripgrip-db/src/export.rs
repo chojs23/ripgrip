@@ -14,6 +14,7 @@ use crate::{
     document::Node,
     edit,
     excel::ExcelWriter,
+    export_options::{Exported, Shape},
     import::{BATCH_BYTES, BATCH_ROWS},
     markup,
     session::mongodb::types::to_json,
@@ -72,6 +73,17 @@ impl Format {
         matches!(self, Format::SqlInserts | Format::SqlLongInserts)
     }
 
+    /// An `UPDATE` never has computed columns, and knows the others by their places.
+    fn fit(&self, mut table: Exported) -> Exported {
+        table.options.skips_computed &= !matches!(self, Format::SqlUpdates(_));
+        table
+    }
+
+    /// Whether the rows are a grid of cells, and not values with a name each.
+    pub fn is_grid(&self) -> bool {
+        matches!(self, Format::Csv | Format::Tsv | Format::Own(_) | Format::Markdown | Format::Html)
+    }
+
     fn extension(&self) -> &'static str {
         match self {
             Format::Own(style) if style.delimiter == '\t' => "tsv",
@@ -126,6 +138,13 @@ impl FileFormat {
         matches!(self, FileFormat::Text(format) if format.is_insert())
     }
 
+    pub fn is_grid(&self) -> bool {
+        match self {
+            FileFormat::Text(format) => format.is_grid(),
+            FileFormat::Excel => true,
+        }
+    }
+
     pub fn file_name(&self, title: &str) -> String {
         let extension = match self {
             FileFormat::Text(format) => format.extension(),
@@ -139,81 +158,125 @@ impl FileFormat {
 pub struct FileExporter {
     // This has to end first, as it closes the file.
     out: Out,
+    shape: Shape,
     file: Unfinished,
 }
 
 enum Out {
-    Text(Exporter<BufWriter<File>>),
+    Text(Box<Text<BufWriter<File>>>),
     Excel(Box<ExcelWriter>),
 }
 
 impl FileExporter {
-    /// The name of the table is for `INSERT` statements and for the sheet.
-    pub fn create(path: &Path, format: FileFormat, engine: Engine, table: &str) -> Result<Self> {
+    pub fn create(path: &Path, format: FileFormat, engine: Engine, table: impl Into<Exported>) -> Result<Self> {
+        let table = match &format {
+            FileFormat::Text(format) => format.fit(table.into()),
+            FileFormat::Excel => table.into(),
+        };
+        let shape = Shape::new(table.clone(), format.is_grid());
         let file = Unfinished::new(path)?;
         let out = BufWriter::new(File::create(file.part())?);
         let out = match format {
-            FileFormat::Text(format) => Out::Text(Exporter::new(out, format, engine, table).whole_file()),
-            FileFormat::Excel => Out::Excel(Box::new(ExcelWriter::new(out, table)?)),
+            FileFormat::Text(format) => {
+                Out::Text(Box::new(Text { is_file: true, ..Text::new(out, format, engine, table) }))
+            }
+            FileFormat::Excel => Out::Excel(Box::new(ExcelWriter::new(out, &table.name, table.has_header())?)),
         };
-        Ok(Self { out, file })
+        Ok(Self { out, shape, file })
     }
 
-    pub fn finish(self) -> Result<Outcome> {
-        let outcome = match self.out {
-            Out::Text(exporter) => Outcome { count: exporter.finish()?.1, warning: None },
+    pub fn finish(mut self) -> Result<Outcome> {
+        self.shape.finish(&mut self.out)?;
+        let warning = match self.out {
+            Out::Text(text) => {
+                text.finish()?;
+                None
+            }
             Out::Excel(writer) => writer.finish()?,
         };
         self.file.keep()?;
-        Ok(outcome)
+        Ok(Outcome { count: self.shape.rows, warning })
     }
 }
 
-impl Sink for FileExporter {
+impl Sink for Out {
     fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
-        match &mut self.out {
-            Out::Text(exporter) => exporter.begin(columns),
+        match self {
+            Out::Text(text) => text.begin(columns),
             Out::Excel(writer) => writer.begin(columns),
         }
     }
 
     fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
-        match &mut self.out {
-            Out::Text(exporter) => exporter.row(row),
+        match self {
+            Out::Text(text) => text.row(row),
             Out::Excel(writer) => writer.row(row),
         }
     }
 }
 
+impl Sink for FileExporter {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.shape.begin(columns, &mut self.out)
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        self.shape.row(row, &mut self.out)
+    }
+}
+
 /// Writes rows as they arrive, so exporting a large table needs little memory.
 pub struct Exporter<W> {
+    text: Text<W>,
+    shape: Shape,
+}
+
+impl<W: Write + Send> Exporter<W> {
+    pub fn new(out: W, format: Format, engine: Engine, table: impl Into<Exported>) -> Self {
+        let table = format.fit(table.into());
+        Self { shape: Shape::new(table.clone(), format.is_grid()), text: Text::new(out, format, engine, table) }
+    }
+
+    pub fn finish(mut self) -> Result<(W, usize)> {
+        self.shape.finish(&mut self.text)?;
+        Ok((self.text.finish()?, self.shape.rows))
+    }
+}
+
+impl<W: Write + Send> Sink for Exporter<W> {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.shape.begin(columns, &mut self.text)
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        self.shape.row(row, &mut self.text)
+    }
+}
+
+/// Writes rows that have their shape already.
+struct Text<W> {
     out: W,
     format: Format,
     style: Option<Arc<CsvStyle>>,
     engine: Engine,
-    table: String,
+    table: Exported,
     /// Whether this has all that a file needs, and not only the rows.
     is_file: bool,
     /// The cells whose text is SQL and no value, as row and column.
     sql: HashSet<(usize, usize)>,
     columns: Vec<Column>,
-    pub rows: usize,
+    rows: usize,
     /// The rows and bytes in a statement that has not ended yet.
     batch: (usize, usize),
 }
 
-impl<W: Write> Exporter<W> {
-    pub fn new(out: W, format: Format, engine: Engine, table: impl Into<String>) -> Self {
-        let style = format.style();
-        let (table, sql) = (table.into(), HashSet::new());
+impl<W: Write> Text<W> {
+    fn new(out: W, format: Format, engine: Engine, table: Exported) -> Self {
+        let (style, sql) = (format.style(), HashSet::new());
         Self { out, format, style, engine, table, is_file: false, sql, columns: Vec::new(), rows: 0, batch: (0, 0) }
     }
 
-    fn whole_file(self) -> Self {
-        Self { is_file: true, ..self }
-    }
-
-    pub fn finish(mut self) -> Result<(W, usize)> {
+    fn finish(mut self) -> Result<W> {
         match self.format {
             Format::Json => self.out.write_all(if self.rows == 0 { b"[]\n" } else { b"\n]\n" })?,
             Format::Html => {
@@ -227,7 +290,7 @@ impl<W: Write> Exporter<W> {
             _ => {}
         }
         self.out.flush()?;
-        Ok((self.out, self.rows))
+        Ok(self.out)
     }
 
     fn write_row(&mut self, row: &[Value]) -> Result<()> {
@@ -256,14 +319,15 @@ impl<W: Write> Exporter<W> {
             }
             Format::SqlInserts => {
                 let values = self.columns.iter().map(|column| column.name.as_str()).zip(self.literals(row));
-                let table = identifier(self.engine, &self.table);
+                let table = identifier(self.engine, &self.table.name);
                 writeln!(self.out, "{};", edit::insert(self.engine, &table, values, false))?;
             }
             Format::SqlLongInserts => {
                 let values = self.literals(row).join(", ");
                 if self.batch.0 == 0 {
                     let names = self.columns.iter().map(|column| edit::quote(self.engine, &column.name));
-                    let (table, names) = (identifier(self.engine, &self.table), names.collect::<Vec<_>>().join(", "));
+                    let (table, names) =
+                        (identifier(self.engine, &self.table.name), names.collect::<Vec<_>>().join(", "));
                     write!(self.out, "INSERT INTO {table} ({names}) VALUES\n({values})")?;
                 } else {
                     write!(self.out, ",\n({values})")?;
@@ -288,7 +352,7 @@ impl<W: Write> Exporter<W> {
                         _ => {}
                     }
                 }
-                let table = identifier(self.engine, &self.table);
+                let table = identifier(self.engine, &self.table.name);
                 writeln!(self.out, "UPDATE {table} SET {} WHERE {};", set.join(", "), key.join(" AND "))?;
             }
             Format::Markdown => {
@@ -335,15 +399,16 @@ impl<W: Write> Exporter<W> {
     }
 }
 
-impl<W: Write + Send> Sink for Exporter<W> {
+impl<W: Write + Send> Sink for Text<W> {
     fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
         self.columns = columns;
+        let has_header = self.table.has_header();
         let names: Vec<String> = self.columns.iter().map(|c| c.name.clone()).collect();
         if let Some(style) = self.style.clone() {
             if self.is_file && style.charset.has_bom {
                 self.out.write_all(&TextFormat { charset: style.charset, line_break: LineBreak::Lf }.encode("")?)?;
             }
-            if style.has_header {
+            if style.has_header && has_header {
                 self.delimited(&style, names.into_iter().map(Some))?;
             }
             return Ok(());
@@ -351,16 +416,20 @@ impl<W: Write + Send> Sink for Exporter<W> {
         match self.format {
             Format::Html => {
                 if self.is_file {
-                    markup::page_start(&mut self.out, &self.table)?;
+                    markup::page_start(&mut self.out, &self.table.name)?;
                 }
-                markup::html_head(&mut self.out, &self.columns)?;
+                markup::html_head(&mut self.out, has_header.then_some(&self.columns))?;
             }
             Format::Xml => markup::xml_start(&mut self.out)?,
+            // It always has a line for the names.
             Format::Markdown => {
-                self.markdown(&names)?;
+                self.markdown(&if has_header { names.clone() } else { vec![String::new(); names.len()] })?;
                 writeln!(self.out, "|{}", " --- |".repeat(names.len()))?;
             }
             Format::Csv | Format::Tsv | Format::Own(_) | Format::Json => {}
+            Format::SqlInserts | Format::SqlLongInserts if self.table.options.definition => {
+                self.out.write_all(self.table.create(self.engine, &self.columns).as_bytes())?;
+            }
             Format::SqlInserts | Format::SqlLongInserts | Format::SqlUpdates(_) => {}
         }
         Ok(())
@@ -379,14 +448,21 @@ fn write_loaded(result: &ResultSet, out: &mut impl Sink) -> Result<()> {
 }
 
 /// Exports rows that are already loaded into a file.
-pub fn save(result: &ResultSet, path: &Path, format: FileFormat, engine: Engine, table: &str) -> Result<Outcome> {
+pub fn save(
+    result: &ResultSet,
+    path: &Path,
+    format: FileFormat,
+    engine: Engine,
+    table: impl Into<Exported>,
+) -> Result<Outcome> {
     let mut exporter = FileExporter::create(path, format, engine, table)?;
+    exporter.shape.offset = result.offset;
     write_loaded(result, &mut exporter)?;
     exporter.finish()
 }
 
 /// Exports rows that are already loaded, for the clipboard.
-pub fn to_string(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Result<String> {
+pub fn to_string(result: &ResultSet, format: Format, engine: Engine, table: impl Into<Exported>) -> Result<String> {
     to_string_with_sql(result, HashSet::new(), format, engine, table)
 }
 
@@ -396,9 +472,13 @@ pub fn to_string_with_sql(
     sql: HashSet<(usize, usize)>,
     format: Format,
     engine: Engine,
-    table: &str,
+    table: impl Into<Exported>,
 ) -> Result<String> {
-    let mut exporter = Exporter { sql, ..Exporter::new(Vec::new(), format, engine, table) };
+    let mut exporter = Exporter::new(Vec::new(), format, engine, table);
+    exporter.shape.offset = result.offset;
+    let kept = exporter.text.table.kept(result.columns.len());
+    let place = |column| kept.iter().position(|kept| *kept == column);
+    exporter.text.sql = sql.into_iter().filter_map(|(row, column)| Some((row, place(column)?))).collect();
     write_loaded(result, &mut exporter)?;
     let (bytes, _) = exporter.finish()?;
     Ok(String::from_utf8(bytes).expect("every format writes UTF-8"))

@@ -669,6 +669,7 @@ impl DataView {
         let is_left_out = |column: &usize| format.is_insert() && data.is_virtual(*column);
         let shown: Vec<_> = shown.iter().copied().filter(|column| !is_left_out(column)).collect();
         let columns = shown.iter().map(|&column| data.columns()[column].clone()).collect();
+        let table = data.exported(&self.table, &shown, settings(cx).export);
         let mut sql = HashSet::new();
         let rows = rows.enumerate().map(|(line, row)| {
             let cells = shown.iter().enumerate().map(|(place, &column)| {
@@ -680,7 +681,7 @@ impl DataView {
             cells.collect()
         });
         let chosen = ResultSet { columns, rows: rows.collect(), ..ResultSet::default() };
-        let status = match copied_as(&chosen, sql, format, self.engine, &self.table) {
+        let status = match copied_as(&chosen, sql, format, self.engine, table) {
             Ok((text, status)) => {
                 clips::copy(text, cx);
                 status

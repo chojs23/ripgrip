@@ -3,8 +3,8 @@ use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 use gpui_kit::EntityId;
 use ripgrip_db::{
     Bookmark, Console, DbError, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor, Target,
-    VirtualColumn, change::Item, ddl_files::FileChange, grants::Securable, key_commands::span_text, keys::KeyKind,
-    related::ChosenRows, source_folders::Moved, undo::Change,
+    VirtualColumn, change::Item, ddl_files::FileChange, export_options::ExportOptions, grants::Securable,
+    key_commands::span_text, keys::KeyKind, related::ChosenRows, source_folders::Moved, undo::Change,
 };
 use uuid::Uuid;
 
@@ -331,6 +331,8 @@ pub enum Action {
         /// Chosen already, though it can still be changed.
         to: Option<Place>,
     },
+    /// Sets what exports and copies of rows contain from now on.
+    ChangeExport(ExportOptions),
     /// Asks for a table, which can be a new one in another data source.
     CopyResult {
         source: Uuid,

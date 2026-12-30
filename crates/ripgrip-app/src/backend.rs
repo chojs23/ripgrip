@@ -42,6 +42,7 @@ use ripgrip_db::{
     dump::Dump,
     edit::{Edits, OutdatedCell},
     export::{FileExporter, FileFormat},
+    export_options::Exported,
     export_tables::TablesExport,
     generate::{Generation, Model},
     grants::{Grantee, Grants, Securable},
@@ -801,7 +802,7 @@ pub enum Command {
     },
     Export {
         rows: Rows,
-        table: String,
+        table: Exported,
         format: FileFormat,
         path: PathBuf,
     },
@@ -1334,7 +1335,7 @@ impl Actor {
                 self.emit(Event::Browsed { result, notices });
             }
             Command::Export { rows, table, format, path } => {
-                let result = self.export(&rows, &table, format, &path).await.map(|outcome| (path, outcome));
+                let result = self.export(&rows, table, format, &path).await.map(|outcome| (path, outcome));
                 self.drop_broken(&result);
                 self.emit(Event::Exported(result));
             }
@@ -1763,7 +1764,7 @@ impl Actor {
         times.limit(session.canceller(), session.count_rows(sql)).await.map(|count| count.to_string())
     }
 
-    async fn export(&mut self, rows: &Rows, table: &str, format: FileFormat, path: &Path) -> Result<Outcome> {
+    async fn export(&mut self, rows: &Rows, table: Exported, format: FileFormat, path: &Path) -> Result<Outcome> {
         let engine = self.source.engine;
         let session = self.session().await?;
         let mut exporter = FileExporter::create(path, format, engine, table)?;

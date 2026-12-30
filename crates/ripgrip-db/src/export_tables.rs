@@ -6,6 +6,7 @@ use crate::{
     Column, ColumnInfo, CsvStyle, DbError, Engine, ErrorKind, Flow, Outcome, Result, Session, Sink, Table, Value,
     Window, edit,
     export::{FileExporter, FileFormat, Format},
+    export_options::{ExportOptions, Exported},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,6 +14,7 @@ pub struct TablesExport {
     pub schema: String,
     pub tables: Vec<Table>,
     pub format: FileFormat,
+    pub options: ExportOptions,
     pub folder: PathBuf,
 }
 
@@ -85,9 +87,10 @@ impl Session {
                 FileFormat::Text(Format::SqlUpdates(_)) => FileFormat::Text(Format::SqlUpdates(columns(table).into())),
                 format => format.clone(),
             };
+            let exported = Exported { name: table.name.clone(), columns: columns(table), options: export.options };
             let query = edit::table_query(engine, &export.schema, &table.name, "", "");
             let written = async {
-                let file = FileExporter::create(&path, format, engine, &table.name)?;
+                let file = FileExporter::create(&path, format, engine, exported)?;
                 let mut counted = Counted { file, count: &mut count, progress: &mut progress };
                 self.run(&query, Window::ALL, &mut counted).await?;
                 counted.file.finish()

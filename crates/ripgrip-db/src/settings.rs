@@ -10,7 +10,10 @@ use ripgrip_sql::{ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{CsvStyle, Display, McpAccess, Proxy, Result, Store, complete::Template, store::write_atomic};
+use crate::{
+    CsvStyle, Display, McpAccess, Proxy, Result, Store, complete::Template, export_options::ExportOptions,
+    store::write_atomic,
+};
 
 /// The text sizes of SQL and data, in pixels.
 pub const CODE_SIZES: RangeInclusive<u32> = 8..=40;
@@ -55,6 +58,7 @@ pub struct Settings {
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
     pub csv_styles: Vec<CsvStyle>,
+    pub export: ExportOptions,
     pub scripts: Vec<SavedScript>,
     /// Where the user has found programs such as `pg_dump`, by their names.
     pub programs: BTreeMap<String, PathBuf>,
@@ -326,6 +330,7 @@ impl Default for Settings {
             ignored_checks: BTreeSet::new(),
             templates: Vec::new(),
             csv_styles: Vec::new(),
+            export: ExportOptions::default(),
             scripts: Vec::new(),
             programs: BTreeMap::new(),
             mcp: McpAccess::default(),

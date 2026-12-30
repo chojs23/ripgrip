@@ -115,6 +115,16 @@ fn names(columns: &[Column], engine: Engine) -> Vec<String> {
     names
 }
 
+/// The type of a table column that takes the values of this one, in the same database.
+pub(crate) fn type_of(engine: Engine, column: &Column) -> String {
+    // SQLite takes any value without a type, and does not tell that of a calculated one.
+    if engine == Engine::Sqlite {
+        return column.type_name.clone();
+    }
+    let result = ResultSet { columns: vec![column.clone()], ..ResultSet::default() };
+    type_name(engine, engine, &result, 0, None)
+}
+
 fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog: Option<&Catalog>) -> String {
     let column = &result.columns[index];
     let known = column.origin.as_ref().and_then(|origin| {

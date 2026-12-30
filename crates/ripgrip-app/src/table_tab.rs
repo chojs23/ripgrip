@@ -31,6 +31,7 @@ use crate::{
     language::{self, counted, tr},
     pages::{Pages, pager},
     results::{Target, copy_as, export_menus, exported, not_refreshed},
+    settings::settings,
     summary_dialog::{Summarized, SummaryDialog},
     table_data::{Destination, TableData, next_sort},
     tasks::{LongTask, Origin},
@@ -670,13 +671,14 @@ impl TableTab {
         match target {
             Target::Clipboard(format) => {
                 let data = self.data(cx);
-                let columns =
-                    (0..data.columns().len()).filter(|&column| !(format.is_insert() && data.is_virtual(column)));
-                let result = data.result.with_columns(&columns.collect::<Vec<_>>());
-                for action in copy_as(&result, format, self.engine(), &self.table) {
+                let columns = data.columns_for(format.is_insert());
+                let result = data.result.with_columns(&columns);
+                let table = data.exported(&self.table, &columns, settings(cx).export);
+                for action in copy_as(&result, format, self.engine(), table) {
                     cx.emit(action);
                 }
             }
+            Target::Options(options) => cx.emit(Action::ChangeExport(options)),
             Target::Table => {
                 let sql = self.query(&self.requested);
                 self.agree(sql.clone(), window, cx, move |tab, _, cx| {
@@ -691,7 +693,9 @@ impl TableTab {
                     let virtual_columns = if format.is_insert() { &[][..] } else { &tab.virtual_columns };
                     let (sql, format) = (tab.query_with(virtual_columns, &tab.requested), format.clone());
                     tab.agree(sql.clone(), window, cx, move |tab, _, cx| {
-                        let (rows, table) = (Rows::OfQuery(sql.clone()), tab.table.clone());
+                        let columns = tab.data(cx).columns_for(format.is_insert());
+                        let table = tab.data(cx).exported(&tab.table, &columns, settings(cx).export);
+                        let rows = Rows::OfQuery(sql.clone());
                         let (format, path) = (format.clone(), path.clone());
                         tab.send(Command::Export { rows, table, format, path }, cx);
                     });

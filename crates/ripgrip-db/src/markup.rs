@@ -25,9 +25,14 @@ pub fn page_end(out: &mut impl io::Write) -> io::Result<()> {
     writeln!(out, "</body>\n</html>")
 }
 
-pub fn html_head(out: &mut impl io::Write, columns: &[Column]) -> io::Result<()> {
-    let names: String = columns.iter().map(|column| format!("<th>{}</th>", escaped(&column.name))).collect();
-    writeln!(out, "<table>\n<thead>\n<tr>{names}</tr>\n</thead>\n<tbody>")
+/// Without columns, the rows have no names above them.
+pub fn html_head(out: &mut impl io::Write, columns: Option<&Vec<Column>>) -> io::Result<()> {
+    writeln!(out, "<table>")?;
+    if let Some(columns) = columns {
+        let names: String = columns.iter().map(|column| format!("<th>{}</th>", escaped(&column.name))).collect();
+        writeln!(out, "<thead>\n<tr>{names}</tr>\n</thead>")?;
+    }
+    writeln!(out, "<tbody>")
 }
 
 pub fn html_row(out: &mut impl io::Write, columns: &[Column], row: &[Value]) -> io::Result<()> {
@@ -35,7 +40,7 @@ pub fn html_row(out: &mut impl io::Write, columns: &[Column], row: &[Value]) -> 
     for (column, value) in columns.iter().zip(row) {
         let class = match (value, column.kind) {
             (Value::Null, _) => " class=\"null\"",
-            (_, ValueKind::Number) => " class=\"number\"",
+            (Value::Number(_), _) | (_, ValueKind::Number) => " class=\"number\"",
             _ => "",
         };
         let text = escaped(&value.display().unwrap_or_default()).replace("&#10;", "<br>");

@@ -1794,7 +1794,11 @@
     "Sort suggestions by name": "按名称对建议排序",
     "Add parentheses to functions": "为函数添加括号",
     "autocomplete suggest alphabetically order": "自动补全 建议 字母顺序 排序",
-    "autocomplete suggest brackets call": "自动补全 建议 括号 调用"
+    "autocomplete suggest brackets call": "自动补全 建议 括号 调用",
+    "Column Names": "列名",
+    "Row Numbers": "行号",
+    "Table Definition": "表定义",
+    "Skip Computed Columns": "跳过计算列"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2479,6 +2483,7 @@
     "The server does not know a login in the browser for this user": "服务器不支持此用户在浏览器中登录",
     "The server has no user for this account": "服务器上没有与此账户对应的用户",
     "Package": "包",
-    "MySQL cannot remove the comment of a routine": "MySQL 无法删除例程的注释"
+    "MySQL cannot remove the comment of a routine": "MySQL 无法删除例程的注释",
+    "Only up to 10,000 rows can be transposed": "最多只能转置 10,000 行"
   }
 }

@@ -45,7 +45,7 @@ pub fn key_type(engine: Engine) -> &'static str {
     }
 }
 
-fn primary_key(columns: &[ColumnInfo]) -> Vec<&str> {
+pub(crate) fn primary_key(columns: &[ColumnInfo]) -> Vec<&str> {
     columns.iter().filter(|column| column.primary_key).map(|column| column.name.as_str()).collect()
 }
 

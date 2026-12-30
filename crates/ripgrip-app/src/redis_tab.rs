@@ -738,10 +738,13 @@ impl Pane {
         let name = self.name.replace([':', '/', '\\', '*', '?', '"', '<', '>', '|'], "_");
         match target {
             Target::Clipboard(format) => {
-                for action in copy_as(&self.data.read(cx).data(cx).result, format, self.source.engine, &name) {
+                let data = self.data.read(cx).data(cx);
+                let table = data.exported(&name, &data.columns_for(false), settings(cx).export);
+                for action in copy_as(&data.result, format, self.source.engine, table) {
                     cx.emit(action);
                 }
             }
+            Target::Options(options) => cx.emit(Action::ChangeExport(options)),
             Target::Table => {
                 let loaded = &self.data.read(cx).data(cx).result;
                 let result = CopiedResult::new(name, loaded, None, self.source.engine);
@@ -749,7 +752,9 @@ impl Pane {
             }
             Target::File(format) => choose_new_file(&format.file_name(&name), window, cx, move |pane, path, _, cx| {
                 if !pane.busy {
-                    let (rows, table) = (Rows::OfRedis(browse.clone()), name.clone());
+                    let data = pane.data.read(cx).data(cx);
+                    let table = data.exported(&name, &data.columns_for(false), settings(cx).export);
+                    let rows = Rows::OfRedis(browse.clone());
                     pane.send(Command::Export { rows, table, format, path }, cx);
                 }
             }),

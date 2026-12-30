@@ -25,6 +25,7 @@ use ripgrip_db::{
     compare_results::LoadedRows,
     edit::{self, Edits, OutdatedCell},
     export::{self, FileFormat, Format},
+    export_options::{ExportOptions, Exported},
     navigate,
     related::ChosenRows,
     status::Stop,
@@ -477,13 +478,19 @@ impl ResultView {
         cx.emit(ResultRequest::Copy(self.left, result));
     }
 
+    fn exported(&self, cx: &App) -> Exported {
+        let data = self.data.read(cx).data(cx);
+        data.exported(&self.title, &data.columns_for(false), settings::settings(cx).export)
+    }
+
     fn export(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Clipboard(format) => {
-                for action in copy_as(self.result(cx), format, self.engine, &self.title) {
+                for action in copy_as(self.result(cx), format, self.engine, self.exported(cx)) {
                     cx.emit(action);
                 }
             }
+            Target::Options(options) => cx.emit(Action::ChangeExport(options)),
             Target::Table if self.repeatable => self.run_again(window, cx, |view, cx| view.copy(cx)),
             Target::Table => self.copy(cx),
             Target::File(format) => {
@@ -494,7 +501,7 @@ impl ResultView {
                             cx.emit(ResultRequest::ExportAll { format: format.clone(), path: path.clone() });
                         });
                     } else {
-                        let saved = export::save(view.result(cx), &path, format, view.engine, &view.title);
+                        let saved = export::save(view.result(cx), &path, format, view.engine, view.exported(cx));
                         cx.emit(exported(saved.map(|outcome| (path, outcome))));
                     }
                 })
@@ -518,7 +525,7 @@ pub fn answer<T: EventEmitter<Action>>(
         ResultRequest::Count => return Some(Command::CountRows(result.sql.clone())),
         ResultRequest::Refresh => return Some(result.page(result.offset(cx), true, cx)),
         ResultRequest::ExportAll { format, path } => {
-            let (rows, table) = (Rows::OfQuery(result.sql.clone()), result.title.clone());
+            let (rows, table) = (Rows::OfQuery(result.sql.clone()), result.exported(cx));
             return Some(Command::Export { rows, table, format, path });
         }
         ResultRequest::Submit(edits) => {
@@ -622,6 +629,49 @@ pub enum Target {
     File(FileFormat),
     /// Of any data source.
     Table,
+    /// Only changes what the next export contains.
+    Options(ExportOptions),
+}
+
+/// Something that an export can contain or not.
+pub struct ExportOption {
+    pub label: &'static str,
+    place: fn(&mut ExportOptions) -> &mut bool,
+    fits: fn(&FileFormat) -> bool,
+}
+
+pub fn export_options() -> [ExportOption; 5] {
+    let option = |label, place, fits| ExportOption { label, place, fits };
+    // An `UPDATE` never has them.
+    let can_skip = |format: &FileFormat| !matches!(format, FileFormat::Text(Format::SqlUpdates(_)));
+    [
+        option(tr!("Column Names"), |options| &mut options.column_names, FileFormat::is_grid),
+        option(tr!("Row Numbers"), |options| &mut options.row_numbers, FileFormat::is_grid),
+        option(tr!("Transpose"), |options| &mut options.transposed, FileFormat::is_grid),
+        option(tr!("Table Definition"), |options| &mut options.definition, FileFormat::is_insert),
+        option(tr!("Skip Computed Columns"), |options| &mut options.skips_computed, can_skip),
+    ]
+}
+
+impl ExportOption {
+    pub fn is_on(&self, mut options: ExportOptions) -> bool {
+        *(self.place)(&mut options)
+    }
+
+    #[must_use]
+    pub fn set(&self, mut options: ExportOptions, on: bool) -> ExportOptions {
+        *(self.place)(&mut options) = on;
+        options
+    }
+
+    pub fn fits(&self, format: &FileFormat) -> bool {
+        (self.fits)(format)
+    }
+
+    /// Whether one of the formats of this engine takes it.
+    fn fits_engine(&self, engine: Engine) -> bool {
+        FileFormat::all_for(engine, &[], &[]).iter().any(|format| self.fits(format))
+    }
 }
 
 /// The "Copy as" and "Export" menus.
@@ -634,13 +684,23 @@ pub fn export_menus(
 ) -> Div {
     let menu = |icon, title: &'static str, items: Vec<(SharedString, Target)>| {
         let on_choose = on_choose.clone();
-        opens_menu(icon_button(icon, title, true, cx), move |menu, _, _| {
+        opens_menu(icon_button(icon, title, true, cx), move |menu, window, cx| {
             let menu = items.iter().fold(menu.min_w(px(160.)).label(title), |menu, (label, target)| {
                 let (on_choose, target) = (on_choose.clone(), target.clone());
                 let item = PopupMenuItem::new(label.clone());
                 menu.item(item.on_click(move |_, window, cx| on_choose(target.clone(), window, cx)))
             });
-            menu.separator().menu(tr!("CSV Formats…"), Box::new(OpenCsvFormats))
+            let on_choose = on_choose.clone();
+            let menu = menu.separator().submenu(tr!("Options"), window, cx, move |menu, _, cx| {
+                let now = settings::settings(cx).export;
+                export_options().into_iter().filter(|option| option.fits_engine(engine)).fold(menu, |menu, option| {
+                    let (on_choose, is_on) = (on_choose.clone(), option.is_on(now));
+                    let target = Target::Options(option.set(now, !is_on));
+                    let item = PopupMenuItem::new(option.label).checked(is_on);
+                    menu.item(item.on_click(move |_, window, cx| on_choose(target.clone(), window, cx)))
+                })
+            });
+            menu.menu(tr!("CSV Formats…"), Box::new(OpenCsvFormats))
         })
     };
     let own = &settings::settings(cx).csv_styles;
@@ -671,7 +731,7 @@ pub fn exported(result: ripgrip_db::Result<(PathBuf, Outcome)>) -> Action {
     }
 }
 
-pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Vec<Action> {
+pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: Exported) -> Vec<Action> {
     match copied_as(result, HashSet::new(), format, engine, table) {
         Ok((text, status)) => vec![Action::Copy(text), Action::Status(status)],
         Err(status) => vec![Action::Status(status)],
@@ -685,7 +745,7 @@ pub fn copied_as(
     sql: HashSet<(usize, usize)>,
     format: Format,
     engine: Engine,
-    table: &str,
+    table: Exported,
 ) -> Result<(String, Status), Status> {
     let name = format.label().to_owned();
     match export::to_string_with_sql(result, sql, format, engine, table) {

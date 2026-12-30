@@ -9,6 +9,8 @@ The supported formats are CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdow
 
 To export several tables, select them in the explorer, right-click them and select **Export Data…**. Each table is saved as a separate file in the folder that you select.
 
+In **Options** at the bottom of the export menu, you can add column names, row numbers or a `CREATE TABLE` statement (**Table Definition**), swap rows and columns, or leave out computed columns. Copied rows use the same options.
+
 ## Copy rows #copy
 
 Select cells and press {=secondary-c} to copy them in a format that you can paste into a spreadsheet. To copy them in another format, right-click and select **Copy Rows As**.

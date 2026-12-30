@@ -58,6 +58,7 @@ use ripgrip_db::{
     csv_table::is_csv,
     edit::EditTarget,
     export::{FileFormat, Format},
+    export_options::ExportOptions,
     export_tables::TablesExport,
     related::ChosenRows,
     source_folders,
@@ -1042,6 +1043,7 @@ impl MainWindow {
                 }
             }
             Action::CopyTables { source, tables, to } => self.copy_tables(*source, tables, to.clone(), window, cx),
+            Action::ChangeExport(options) => self.change_export(*options, cx),
             Action::CopyResult { source, result } => self.copy_result(*source, result, window, cx),
             Action::ChooseShown(id, part) => {
                 self.explorer.update(cx, |explorer, cx| explorer.choose_shown(*id, *part, window, cx));
@@ -1296,7 +1298,13 @@ impl MainWindow {
             let text = tr!("{rows} exported to {file}", rows = counted(outcome.count, "row"), file = place);
             let _ = app.update(cx, |app, cx| app.say_outcome(text, outcome, cx));
         };
-        let export = TablesExport { schema, tables, format: FileFormat::Text(Format::Csv), folder };
+        let export = TablesExport {
+            schema,
+            tables,
+            format: FileFormat::Text(Format::Csv),
+            options: settings::settings(cx).export,
+            folder,
+        };
         ExportTablesForm::open(source, export, &workspace, on_done, window, cx);
     }
 
@@ -2031,6 +2039,12 @@ impl MainWindow {
     fn on_csv_formats(&mut self, _: &OpenCsvFormats, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
             CsvStylesDialog::open(&self.workspace, window, cx);
+        }
+    }
+
+    fn change_export(&mut self, options: ExportOptions, cx: &mut Context<Self>) {
+        if let Err(error) = settings::change(&self.workspace.clone(), cx, |settings| settings.export = options) {
+            self.say(Status { text: error.message, is_error: true }, cx);
         }
     }
 

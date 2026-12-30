@@ -65,6 +65,7 @@ mod entra;
 mod error;
 mod excel;
 pub mod export;
+pub mod export_options;
 pub mod export_tables;
 mod file_sources;
 pub mod find;
