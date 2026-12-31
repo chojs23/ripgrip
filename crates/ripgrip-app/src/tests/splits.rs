@@ -151,9 +151,9 @@ fn a_console_is_open_on_both_sides_of_a_split() {
     app.choose_in_menu(Role::Tab, "console", "Split Right");
     app.key("enter");
     app.type_text("SELECT 40 + 2 AS answer");
-    let [left, _] = app.until_both("SELECT 1 AS one;\nSELECT 40 + 2 AS answer");
     app.key("secondary-enter");
     app.until_role(Role::ColumnHeader, "answer");
+    let [left, _] = app.until_both("SELECT 1 AS one;\nSELECT 40 + 2 AS answer");
 
     // Each side has a caret of its own, and Undo is about the edits of both.
     app.click_element(&left, 1);

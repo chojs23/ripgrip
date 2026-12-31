@@ -54,7 +54,7 @@ use crate::{
     tasks::{LongTask, Origin},
     theme::{SMALL_TEXT, TEXT, dp, palette},
     widgets::{
-        Question, ask, ask_showing, bottom_bar, icon_button, long_menu, opens_menu, small_text, speaks, spinner,
+        Question, ask, ask_showing, bottom_bar, icon_button, long_menu, opens_menu, speaks, spinner,
         tinted_icon_button, toggle_button, toolbar_separator,
     },
     workspace::{self, Workspace},
@@ -1520,6 +1520,8 @@ impl ConsoleTab {
                 .child(time)
         });
         let elapsed = self.run.as_ref().map(|run| format!("{} s", tenths(run.started.elapsed().as_secs_f64())));
+        let source_menu = self.source_menu(cx);
+        let name = source_menu.is_none().then(|| self.source.title());
         bottom_bar(cx)
             .min_h(dp(42.))
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
@@ -1545,11 +1547,21 @@ impl ConsoleTab {
             .when_some(elapsed, |bar, elapsed| {
                 bar.child(spinner(cx)).child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
             })
-            .child(div().flex_1())
+            // The name gives way first, so that the buttons of a narrow split stay in one row.
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_right()
+                    .text_size(SMALL_TEXT)
+                    .text_color(colors.text_muted)
+                    .children(name),
+            )
             .children(self.as_table_button(cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .children(self.session_menu(cx))
-            .child(self.source_name(cx))
+            .children(source_menu)
             .children(self.schema_menu(cx))
     }
 
@@ -1593,9 +1605,9 @@ impl ConsoleTab {
         Some(menu.into_any_element())
     }
 
-    /// Where the SQL runs. A console always belongs to the same data source, but a file
+    /// Chooses where the SQL runs. A console always belongs to the same data source, but a file
     /// does not.
-    fn source_name(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn source_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let workspace = self.workspace.read(cx);
         let roots = match self.path() {
             Some(_) => workspace.sources().iter().map(|source| source.id).collect(),
@@ -1604,7 +1616,7 @@ impl ConsoleTab {
         let sources = roots.into_iter().flat_map(|id| workspace.with_databases(id));
         let sources: Vec<_> = sources.map(|source| (source.id, source.title())).collect();
         if sources.len() < 2 {
-            return small_text(self.source.title(), palette(cx).text_muted).into_any_element();
+            return None;
         }
         let (tab, current) = (cx.weak_entity(), self.source.id);
         let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.title());
@@ -1617,7 +1629,7 @@ impl ConsoleTab {
                 }))
             })
         });
-        menu.into_any_element()
+        Some(menu.into_any_element())
     }
 
     fn explain_button(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
