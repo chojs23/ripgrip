@@ -23,7 +23,7 @@ use crate::{DbError, ErrorKind, ProxyLogin, Result, web};
 
 const RELEASES: &str = "https://github.com/chojs23/ripgrip/releases";
 const FEED: &str = "update.json";
-/// Empty until there is one. The app then only shows where a newer version is.
+/// Its private half signs the releases. Without a key here, the app only shows where a newer version is.
 const KEY: &str = include_str!("../../../../packaging/update-key.pub");
 const LONGEST_FEED: usize = 64 << 10;
 /// GitHub needs two: from the newest release to the one with its number, and to the server with the files.
