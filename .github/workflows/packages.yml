@@ -1,4 +1,5 @@
-# Makes the packages for Linux and Windows, and checks the page with the licences in them.
+# Makes the packages, and checks the page with the licences in them. Only a release also gets those
+# for macOS, see release.yml: they are made by hand all the time.
 #
 # Release builds take long, and what only they can break is in the libraries or in the scripts:
 # the shaders that are compiled for Windows, and what the packages contain. So main only makes
@@ -16,6 +17,7 @@ on:
       - "crates/ripgrip-app/assets/**/*LICENSE.txt"
       - "packaging/**"
       - .github/workflows/packages.yml
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -84,6 +86,28 @@ jobs:
           path: |
             target/packages/*.deb
             target/packages/*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS (${{ matrix.processor }})
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        processor: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install
+      - run: packaging/macos/package.sh ${{ matrix.processor }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ripgrip-macos-${{ matrix.processor }}
+          path: target/packages/*.dmg
           if-no-files-found: error
           retention-days: 7
 
