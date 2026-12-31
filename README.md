@@ -1,6 +1,6 @@
 # ripgrip
 
-A fast, native database tool in the style of DataGrip, written in Rust with
+A fast, native database client, written in Rust with
 [GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
 
 ![A query console with its result](.github/images/console.webp)
@@ -28,12 +28,12 @@ The same table opened in DataGrip and in ripgrip, on the same Mac:
 
 |                                                      | DataGrip 2026.3.2 | ripgrip 0.1.0 |
 | ---------------------------------------------------- | ----------------: | ------------: |
-| Download                                             |          1,283 MB |         29 MB |
-| Installed size                                       |            3.3 GB |         64 MB |
-| Initialize                                           |             2.0 s |        0.13 s |
-| Memory after the start                               |          1,169 MB |         77 MB |
-| Memory with a table open, 500 rows                   |          1,556 MB |         90 MB |
-| Memory with a table open, 100,000 rows               |          1,776 MB |        166 MB |
+| Download                                             |          1,283 MB |         41 MB |
+| Installed size                                       |            3.3 GB |         86 MB |
+| Initialize                                           |             2.0 s |        0.16 s |
+| Memory after the start                               |          1,169 MB |         79 MB |
+| Memory with a table open, 500 rows                   |          1,556 MB |         93 MB |
+| Memory with a table open, 100,000 rows               |          1,776 MB |        170 MB |
 | CPU idle                                             |         about 2 % |   below 0.1 % |
 | Read 500 rows                                        |              1 ms |          1 ms |
 | Read 100,000 rows (8 MB), first time after the start |             1.1 s |        0.03 s |
