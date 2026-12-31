@@ -114,7 +114,7 @@ impl Palette {
 
     /// Behind a text that the user has looked for.
     pub fn found(&self) -> Hsla {
-        self.warning.opacity(0.35)
+        self.found_letters.opacity(0.45)
     }
 }
 
