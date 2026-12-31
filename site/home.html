@@ -1,68 +1,100 @@
 <!doctype html>
-<html lang="{{lang}}">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ripgrip – {{tagline}}</title>
-<meta name="description" content="{{tagline}}. {{systems}}.">
-<link rel="canonical" href="{{address}}">
-{{alternates}}
+<title>ripgrip – Fast, lightweight, feature-rich client for SQL and NoSQL databases</title>
+<meta name="description" content="Fast, lightweight, feature-rich client for SQL and NoSQL databases. macOS, Windows and Linux.">
+<link rel="canonical" href="https://ripgrip.dev/">
 <meta property="og:title" content="ripgrip">
-<meta property="og:description" content="{{tagline}}">
-<meta property="og:url" content="{{address}}">
+<meta property="og:description" content="Fast, lightweight, feature-rich client for SQL and NoSQL databases">
+<meta property="og:url" content="https://ripgrip.dev/">
 <meta property="og:image" content="https://ripgrip.dev/manual/images/overview.webp">
-<link rel="icon" href="{{up}}manual/icon.svg">
-<link rel="stylesheet" href="{{up}}home.css">
-<script src="{{up}}home.js" defer></script>
+<link rel="icon" href="manual/icon.svg">
+<link rel="stylesheet" href="home.css">
+<script src="home.js" defer></script>
 </head>
 <body>
 <header>
 <nav>
-<a href="{{manual-folder}}index.html">{{manual}}</a>
-<a href="#download">{{download}}</a>
+<a href="manual/index.html">Manual</a>
+<a href="#download">Download</a>
 <a href="https://github.com/chojs23/ripgrip">GitHub</a>
-<details class="languages">
-<summary aria-label="{{language}}">{{name}}</summary>
-<ul>
-{{languages}}
-</ul>
-</details>
 </nav>
-<img src="{{up}}manual/icon.svg" width="104" height="104" alt="">
+<img src="manual/icon.svg" width="104" height="104" alt="">
 <h1>ripgrip</h1>
-<p class="tagline">{{tagline}}</p>
-<p><a class="button" href="#download">{{download}}</a></p>
-<p class="others"><span class="file"></span><a href="#download">{{others}}</a></p>
-<p class="systems">{{systems}}</p>
+<p class="tagline">Fast, lightweight, feature-rich client for SQL and NoSQL databases</p>
+<p><a class="button" href="#download">Download</a></p>
+<p class="others"><span class="file"></span><a href="#download">All downloads</a></p>
+<p class="systems">macOS, Windows and Linux</p>
 <div class="overview">{{overview}}</div>
 </header>
 <main>
 <section>
-<h2>{{databases}}</h2>
+<h2>Databases</h2>
 <ul class="logos">
 {{logos}}
 </ul>
 </section>
 <section>
-<h2>{{features}}</h2>
+<h2>Features</h2>
 <div class="columns features">
-{{features-list}}
+<div>
+<h3>SQL</h3>
+<ul>
+<li><a href="manual/editor.html#completion">Autocomplete, including joins</a></li>
+<li><a href="manual/editor.html#checks">Error checks as you type</a></li>
+<li><a href="manual/plans.html">Query plans</a></li>
+<li><a href="manual/console.html#history">Query history</a></li>
+<li><a href="manual/editor.html#vim">Vim mode</a></li>
+</ul>
+</div>
+<div>
+<h3>Data</h3>
+<ul>
+<li><a href="manual/editing.html">Edit tables and query results</a></li>
+<li><a href="manual/import-export.html">Import and export CSV and Excel</a></li>
+<li><a href="manual/charts.html">Charts and maps</a></li>
+<li><a href="manual/test-data.html">Test data generator</a></li>
+<li><a href="manual/import-export.html#copy-table">Copy tables between databases</a></li>
+</ul>
+</div>
+<div>
+<h3>Schema</h3>
+<ul>
+<li><a href="manual/schemas.html">Create and modify tables</a></li>
+<li><a href="manual/compare.html">Compare schemas and data</a></li>
+<li><a href="manual/diagrams.html">ER diagrams</a></li>
+<li><a href="manual/permissions.html">Users and permissions</a></li>
+<li><a href="manual/check.html">Missing and duplicate indexes</a></li>
+</ul>
+</div>
+<div>
+<h3>Server</h3>
+<ul>
+<li><a href="manual/data-sources.html#ssh">SSH tunnels and TLS</a></li>
+<li><a href="manual/safe-changes.html#ask">Read-only connections</a></li>
+<li><a href="manual/safe-changes.html#undo">Undo for UPDATE and DELETE</a></li>
+<li><a href="manual/status.html">Sessions, locks and slow queries</a></li>
+<li><a href="manual/mcp.html">MCP server</a></li>
+</ul>
+</div>
 </div>
 <ul class="pictures">
 {{pictures}}
 </ul>
 </section>
 <section id="download">
-<h2>{{download}}</h2>
+<h2>Download</h2>
 <div class="columns downloads">
 {{downloads}}
 </div>
-<p><a href="{{manual-folder}}start.html#install">{{install}}</a></p>
+<p><a href="manual/start.html#install">Installation</a></p>
 </section>
 </main>
 <footer>
-<a href="{{manual-folder}}index.html">{{manual}}</a>
-<a href="https://github.com/chojs23/ripgrip">{{source}}</a>
+<a href="manual/index.html">Manual</a>
+<a href="https://github.com/chojs23/ripgrip">Source code</a>
 <a href="https://github.com/chojs23/ripgrip/blob/main/LICENSE">Apache License 2.0</a>
 </footer>
 </body>

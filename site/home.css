@@ -17,9 +17,6 @@
 html { scroll-behavior: smooth }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
 body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 Next, system-ui, sans-serif }
-:lang(ko) body { font-family: Next, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", sans-serif; word-break: keep-all }
-:lang(ja) body { font-family: Next, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; word-break: auto-phrase }
-:lang(zh) body { font-family: Next, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", sans-serif }
 a { color: var(--link); text-underline-offset: .2em; text-decoration-thickness: 1px }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px }
 h1, h2, h3, p, ul { margin: 0 }
@@ -29,16 +26,8 @@ header, main > section, footer { padding-inline: max(24px, 50% - 540px) }
 header { background: var(--back); text-align: center; padding-bottom: 72px }
 header > img { display: block; margin: 40px auto 14px }
 nav { display: flex; justify-content: flex-end; align-items: center; gap: 26px; height: 64px; font-size: 16px }
-nav a, summary { color: inherit; text-decoration: none }
-nav > a:hover, summary:hover { color: var(--link) }
-.languages { position: relative }
-.languages summary { cursor: pointer; list-style: none; white-space: nowrap }
-.languages summary::-webkit-details-marker { display: none }
-.languages summary::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
-.languages ul { position: absolute; right: 0; top: 100%; z-index: 1; margin-top: 8px; padding: 6px 0; min-width: 140px; text-align: left; background: var(--page); border: 1px solid var(--line); border-radius: 6px }
-.languages li a { display: block; padding: 6px 16px }
-.languages li a:hover { background: var(--back) }
-.languages [aria-current] { font-weight: 650 }
+nav a { color: inherit; text-decoration: none }
+nav a:hover { color: var(--link) }
 
 h1 { font-size: 52px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em }
 .tagline { margin: 10px 0 28px; font-size: 23px; line-height: 1.4; text-wrap: balance }

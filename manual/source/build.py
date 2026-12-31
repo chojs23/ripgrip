@@ -435,7 +435,6 @@ class Manual:
                 "alternates": "\n".join(
                     f'<link rel="alternate" hreflang="{other}" href="{address}{"" if page is self.home else page.name + ".html"}">'
                     for other, address in addresses.items()),
-                "home": "https://ripgrip.dev/" + ("" if self.language == "en" else f"{self.language}/"),
                 "languages": "\n".join(
                     f'<li><a href="{folder}{page.name}.html" lang="{other}" hreflang="{other}"'
                     f'{" aria-current=true" if other == self.language else ""}>{WORDS[other]["name"]}</a></li>'
