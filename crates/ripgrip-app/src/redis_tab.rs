@@ -403,7 +403,7 @@ impl Render for RedisTab {
                 let folders = div().size_full().border_r_1().border_color(colors.border).child(self.folders.clone());
                 split.child(resizable_panel().size(px(200.)).size_range(px(130.)..px(1000.)).child(folders))
             })
-            .child(resizable_panel().size(px(460.)).size_range(px(220.)..px(2000.)).child(keys))
+            .child(resizable_panel().size(px(360.)).size_range(px(220.)..px(2000.)).child(keys))
             .child(resizable_panel().size_range(px(220.)..px(4000.)).child(value))
     }
 }
