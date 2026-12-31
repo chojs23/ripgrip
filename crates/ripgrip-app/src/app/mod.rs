@@ -9,6 +9,7 @@ mod ddl_files;
 mod find_in_files;
 mod groups;
 mod help;
+pub mod macros;
 mod marks;
 mod modes;
 mod navigate;
@@ -181,6 +182,7 @@ pub fn init(cx: &mut App) {
     bookmarks::bind_keys(cx);
     files_panel::bind_keys(cx);
     panels::bind_keys(cx);
+    macros::init(cx);
     bind("secondary-q", Quit, None, cx);
     // The library only has Ctrl+Y for this outside of macOS, and that deletes a line in the keymap
     // of DataGrip.
@@ -2332,6 +2334,10 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_zoom))
             .on_action(cx.listener(Self::on_text_size))
             .on_action(cx.listener(Self::on_paste_earlier))
+            .on_action(cx.listener(Self::on_record_macro))
+            .on_action(cx.listener(Self::on_play_last_macro))
+            .on_action(cx.listener(Self::on_play_macro))
+            .on_action(cx.listener(Self::on_delete_macro))
             .on_action(cx.listener(Self::on_wrap_lines))
             .on_action(cx.listener(Self::on_show_spaces))
             .on_action(cx.listener(Self::on_select_in_explorer))

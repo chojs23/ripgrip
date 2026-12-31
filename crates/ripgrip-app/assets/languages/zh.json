@@ -1799,7 +1799,16 @@
     "Row Numbers": "行号",
     "Table Definition": "表定义",
     "Skip Computed Columns": "跳过计算列",
-    "SQL Pattern": "SQL 模式匹配"
+    "SQL Pattern": "SQL 模式匹配",
+    "Start or Stop Recording a Macro": "开始或停止录制宏",
+    "Play Last Macro": "播放上一个宏",
+    "Play Macro": "播放宏",
+    "Play Macro…": "播放宏…",
+    "Delete Macro": "删除宏",
+    "Delete Macro…": "删除宏…",
+    "Save Macro": "保存宏",
+    "Macros": "宏",
+    "Recording Macro": "正在录制宏"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

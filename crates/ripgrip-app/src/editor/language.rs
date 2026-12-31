@@ -30,6 +30,7 @@ use super::{
     undone::Steps,
 };
 use crate::{
+    app::macros,
     language::{self, tr},
     settings::settings,
     workspace::Workspace,
@@ -240,6 +241,7 @@ impl CompletionProvider for SqlLanguage {
         let opens = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '`' | ' ');
         // A new name for several places is up to the user.
         !self.has_carets.get()
+            && !macros::is_at_work(cx)
             && (self.popup_open.get() || settings(cx).completing.while_typing && typed.ends_with(opens))
     }
 }

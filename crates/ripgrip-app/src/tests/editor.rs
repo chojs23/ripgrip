@@ -185,6 +185,27 @@ fn sql_in_a_string_is_completed_as_well() {
 }
 
 #[test]
+fn a_macro_is_recorded_and_played() {
+    let mut app = Driver::open_editor("|id\nname\ncity\ntotal");
+    app.run_command("Start or Stop Recording a Macro");
+    app.type_text("'");
+    app.key("end");
+    app.type_text(",");
+    app.key("down");
+    app.key("home");
+    app.screenshot("macro recording");
+    app.click("Recording Macro");
+    app.type_text("quote");
+    app.key("enter");
+    app.run_command("Play Last Macro");
+    app.run_command("Play Macro");
+    app.until_label("quote");
+    app.screenshot("macro list");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "'id,\n'name,\n'city,\ntotal");
+}
+
+#[test]
 fn completions_come_only_with_the_key_if_it_is_set() {
     let mut app = Driver::open_editor("SELECT * FROM |");
     app.click("Settings");

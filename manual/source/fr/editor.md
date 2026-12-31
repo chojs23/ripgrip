@@ -108,6 +108,17 @@ Vous pouvez modifier le format dans **Réglages** > **Format SQL**.
 | {editor.surround} | Entourer la sélection, par exemple avec `coalesce( )` ou `CASE` |
 | {paste-earlier} | Coller un texte copié précédemment |
 
+## Macros
+menu: Modifier > Macros
+
+Vous pouvez enregistrer les touches saisies dans l’éditeur et les rejouer.
+
+1. Sélectionnez **Macros** > **Démarrer ou arrêter l'enregistrement d'une macro**.
+2. Modifiez le texte au clavier.
+3. Cliquez sur **Enregistrement d'une macro** dans la barre d’état et saisissez un nom pour enregistrer la macro.
+
+Pour répéter le dernier enregistrement, sélectionnez **Exécuter la dernière macro**. Pour exécuter une macro enregistrée, sélectionnez **Exécuter une macro…**.
+
 ## Mode Vim
 
 Pour utiliser les touches de Vim dans l’éditeur, cochez **Mode Vim** dans **Réglages** > **Éditeur SQL**. Le mode actuel est affiché dans la barre d’état.

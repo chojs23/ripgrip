@@ -1799,7 +1799,16 @@
     "Row Numbers": "Números de fila",
     "Table Definition": "Definición de la tabla",
     "Skip Computed Columns": "Omitir columnas calculadas",
-    "SQL Pattern": "Patrón SQL"
+    "SQL Pattern": "Patrón SQL",
+    "Start or Stop Recording a Macro": "Iniciar o detener la grabación de una macro",
+    "Play Last Macro": "Ejecutar la última macro",
+    "Play Macro": "Ejecutar macro",
+    "Play Macro…": "Ejecutar macro…",
+    "Delete Macro": "Eliminar macro",
+    "Delete Macro…": "Eliminar macro…",
+    "Save Macro": "Guardar macro",
+    "Macros": "Macros",
+    "Recording Macro": "Grabando macro"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

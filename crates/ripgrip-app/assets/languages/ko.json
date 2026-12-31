@@ -1799,7 +1799,16 @@
     "Row Numbers": "행 번호",
     "Table Definition": "테이블 정의",
     "Skip Computed Columns": "계산되는 컬럼 제외",
-    "SQL Pattern": "SQL 패턴"
+    "SQL Pattern": "SQL 패턴",
+    "Start or Stop Recording a Macro": "매크로 기록 시작 또는 중지",
+    "Play Last Macro": "마지막 매크로 실행",
+    "Play Macro": "매크로 실행",
+    "Play Macro…": "매크로 실행…",
+    "Delete Macro": "매크로 삭제",
+    "Delete Macro…": "매크로 삭제…",
+    "Save Macro": "매크로 저장",
+    "Macros": "매크로",
+    "Recording Macro": "매크로 기록 중"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

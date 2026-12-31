@@ -19,7 +19,7 @@ use gpui_kit::{
 use ripgrip_db::{Charset, Engine, LineBreak, Panel, SavedTab, TabContent, TextFormat, diagram::Scope};
 
 use crate::{
-    app::{MainWindow, OpenMcpServer, STATUS_BAR_HEIGHT},
+    app::{MainWindow, OpenMcpServer, STATUS_BAR_HEIGHT, commands::RecordMacro, macros},
     console_session::ConsoleSession,
     editor::ToggleColumns,
     explorer::Spot,
@@ -65,6 +65,7 @@ impl MainWindow {
             .children(tasks(cx))
             .children(open_transactions(cx))
             .children(mcp_server(cx))
+            .children(macro_recording(cx))
             .children(self.vim_mode(cx))
             .children(self.column_mode(cx))
             .children(self.caret_place(cx))
@@ -191,6 +192,16 @@ fn mcp_server(cx: &mut Context<MainWindow>) -> Option<impl IntoElement + use<>> 
     };
     let label = text_button("mcp-server", text, color).text_size(SMALL_TEXT).flex_none();
     Some(label.on_click(|_, window, cx: &mut App| window.dispatch_action(Box::new(OpenMcpServer), cx)))
+}
+
+/// Tells that the keys are recorded, and ends that.
+fn macro_recording(cx: &App) -> Option<impl IntoElement + use<>> {
+    macros::is_recording(cx).then(|| {
+        let label = text_button("macro", tr!("Recording Macro"), palette(cx).danger);
+        label.text_size(SMALL_TEXT).flex_none().on_click(|_, window, cx: &mut App| {
+            window.dispatch_action(Box::new(RecordMacro), cx);
+        })
+    })
 }
 
 /// They keep their locks, wherever the user is now.

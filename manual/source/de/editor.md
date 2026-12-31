@@ -108,6 +108,17 @@ Das Format können Sie unter **Einstellungen** > **SQL-Format** anpassen.
 | {editor.surround} | Auswahl umschließen, zum Beispiel mit `coalesce( )` oder `CASE` |
 | {paste-earlier} | Früher kopierten Text einfügen |
 
+## Makros
+menu: Bearbeiten > Makros
+
+Sie können Tastatureingaben im Editor aufzeichnen und wiederholen.
+
+1. Wählen Sie **Makros** > **Makroaufzeichnung starten oder beenden** aus.
+2. Bearbeiten Sie den Text mit der Tastatur.
+3. Klicken Sie in der Statusleiste auf **Makro wird aufgezeichnet** und geben Sie einen Namen ein, um das Makro zu speichern.
+
+Um die letzte Aufzeichnung zu wiederholen, wählen Sie **Letztes Makro ausführen** aus. Gespeicherte Makros finden Sie unter **Makro ausführen…**.
+
 ## Vim-Modus
 
 Um im Editor die Tasten von Vim zu verwenden, aktivieren Sie unter **Einstellungen** > **SQL-Editor** die Option **Vim-Modus**. Der aktuelle Modus wird in der Statusleiste angezeigt.

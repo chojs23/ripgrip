@@ -108,6 +108,17 @@ You can change the format in **Settings** > **SQL Format**.
 | {editor.surround} | Surround the selection, for example with `coalesce( )` or `CASE` |
 | {paste-earlier} | Paste text that you copied earlier |
 
+## Macros #macros
+menu: Edit > Macros
+
+You can record keystrokes in the editor and play them again.
+
+1. Select **Macros** > **Start or Stop Recording a Macro**.
+2. Edit the text with the keyboard.
+3. Click **Recording Macro** in the status bar, and enter a name to save the macro.
+
+To repeat the recording, select **Play Last Macro**. To run a saved macro, select **Play Macro…**.
+
 ## Vim mode #vim
 
 To use the keys of Vim in the editor, select **Vim mode** in **Settings** > **SQL Editor**. The current mode is displayed in the status bar.

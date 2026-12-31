@@ -1799,7 +1799,16 @@
     "Row Numbers": "行番号",
     "Table Definition": "テーブル定義",
     "Skip Computed Columns": "計算列を除く",
-    "SQL Pattern": "SQLパターン"
+    "SQL Pattern": "SQLパターン",
+    "Start or Stop Recording a Macro": "マクロの記録を開始または停止",
+    "Play Last Macro": "最後のマクロを実行",
+    "Play Macro": "マクロを実行",
+    "Play Macro…": "マクロを実行…",
+    "Delete Macro": "マクロを削除",
+    "Delete Macro…": "マクロを削除…",
+    "Save Macro": "マクロを保存",
+    "Macros": "マクロ",
+    "Recording Macro": "マクロを記録中"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

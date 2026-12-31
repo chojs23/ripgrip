@@ -57,6 +57,7 @@ pub struct Settings {
     pub ignored_checks: BTreeSet<String>,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
+    pub macros: Vec<Macro>,
     pub csv_styles: Vec<CsvStyle>,
     pub export: ExportOptions,
     pub scripts: Vec<SavedScript>,
@@ -236,6 +237,21 @@ impl Default for ExplorerLook {
     }
 }
 
+/// Keys that the user has recorded in an editor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Macro {
+    pub name: String,
+    pub keys: Vec<KeyPress>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyPress {
+    /// With its modifiers, such as `cmd-shift-left`.
+    pub key: String,
+    /// The text that it types. That depends on the keyboard.
+    pub typed: Option<String>,
+}
+
 /// What the editor shows next to the text itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -329,6 +345,7 @@ impl Default for Settings {
             format: Style::default(),
             ignored_checks: BTreeSet::new(),
             templates: Vec::new(),
+            macros: Vec::new(),
             csv_styles: Vec::new(),
             export: ExportOptions::default(),
             scripts: Vec::new(),

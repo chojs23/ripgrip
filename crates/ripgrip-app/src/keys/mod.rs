@@ -188,7 +188,7 @@ pub fn keys_of(command: &Command, settings: &Settings, cx: &App) -> Vec<String> 
     command.default.filter(is_free).map(str::to_owned).into_iter().collect()
 }
 
-fn parse(key: &str, cx: &App) -> Option<Keystroke> {
+pub fn parse(key: &str, cx: &App) -> Option<Keystroke> {
     Keystroke::parse_with_os(key, cx.platform_info().os).ok()
 }
 
