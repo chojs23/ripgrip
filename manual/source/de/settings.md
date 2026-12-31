@@ -37,7 +37,7 @@ Auf der Seite **Version und Updates** sehen Sie die Version von ripgrip und kön
 
 Um neue Versionen automatisch zu installieren, wählen Sie unter **Neue Versionen** die Option **Automatisch installieren**. Das Update wird beim Beenden von ripgrip installiert.
 
-Wenn Sie ripgrip mit einem `.deb`-Paket installiert haben, laden Sie die neue Version von der Download-Seite herunter.
+Wenn Sie ripgrip mit einem `.deb`-Paket installiert haben, laden Sie die neue Version von der [Download-Seite](start#install) herunter.
 
 ## Einstellungen exportieren
 menu: Datei > Einstellungen exportieren

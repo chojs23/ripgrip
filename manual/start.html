@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Getting started – ripgrip manual</title>
-<meta name="description" content="To build ripgrip from source, install rustup and run the following command in the source folder:">
-<link rel="alternate" hreflang="de" href="de/start.html">
-<link rel="alternate" hreflang="es" href="es/start.html">
-<link rel="alternate" hreflang="fr" href="fr/start.html">
-<link rel="alternate" hreflang="ko" href="ko/start.html">
-<link rel="alternate" hreflang="ja" href="ja/start.html">
-<link rel="alternate" hreflang="zh" href="zh/start.html">
+<meta name="description" content="The first time you open ripgrip, macOS and Windows display a security warning. To open it:">
+<link rel="alternate" hreflang="en" href="https://ripgrip.dev/manual/start.html">
+<link rel="alternate" hreflang="de" href="https://ripgrip.dev/manual/de/start.html">
+<link rel="alternate" hreflang="es" href="https://ripgrip.dev/manual/es/start.html">
+<link rel="alternate" hreflang="fr" href="https://ripgrip.dev/manual/fr/start.html">
+<link rel="alternate" hreflang="ko" href="https://ripgrip.dev/manual/ko/start.html">
+<link rel="alternate" hreflang="ja" href="https://ripgrip.dev/manual/ja/start.html">
+<link rel="alternate" hreflang="zh" href="https://ripgrip.dev/manual/zh/start.html">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script src="manual.js"></script>
@@ -48,6 +49,7 @@
 <h2>The app</h2><ul><li><a href="window.html">Windows, tabs and panels</a></li><li><a href="search.html">Search</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
 <h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
 <p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+<p class="switch"><a href="https://ripgrip.dev/">ripgrip.dev</a></p>
 </div>
 </div>
 </nav>
@@ -55,7 +57,9 @@
 <section><h1>Getting started</h1>
 </section>
 <section id="install"><h2>Install</h2>
-<div class="table"><table><thead><tr><th>System</th><th>File</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><code>.dmg</code></td><td>Open the file and drag ripgrip to the Applications folder</td></tr><tr><td>Windows</td><td><code>setup.exe</code></td><td>Run the installer</td></tr><tr><td>Linux</td><td><code>.deb</code> or <code>.AppImage</code></td><td>Install the package, or make the AppImage executable and run it</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>System</th><th>Download</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg">Apple silicon</a>, <a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg">Intel</a></td><td>Open the file and drag ripgrip to the Applications folder</td></tr><tr><td>Windows</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe">x64</a></td><td>Run the installer</td></tr><tr><td>Linux</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb">.deb</a>, <a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage">.AppImage</a></td><td>Install the package, or make the AppImage executable and run it</td></tr></tbody></table></div>
+<p>The first time you open ripgrip, macOS and Windows display a security warning. To open it:</p>
+<ul><li>macOS: Go to System Settings &gt; Privacy &amp; Security and click “Open Anyway”.</li><li>Windows: Click “More info”, and then click “Run anyway”.</li></ul>
 <p>To build ripgrip from source, install <a href="https://rustup.rs">rustup</a> and run the following command in the source folder:</p>
 <pre><code>cargo run --release</code></pre></section>
 <section id="connect-to-a-database"><h2>Connect to a database</h2><aside><p>File <i>›</i> Data Sources</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>

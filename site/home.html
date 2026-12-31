@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ripgrip – {{title}}</title>
+<meta name="description" content="{{title}}: {{databases}}">
+<link rel="canonical" href="{{address}}">
+{{alternates}}
+<meta property="og:title" content="ripgrip">
+<meta property="og:description" content="{{title}}">
+<meta property="og:url" content="{{address}}">
+<meta property="og:image" content="https://ripgrip.dev/manual/images/overview.webp">
+<link rel="icon" href="{{up}}manual/icon.svg">
+<link rel="stylesheet" href="{{up}}home.css">
+<script src="{{up}}home.js" defer></script>
+</head>
+<body>
+<header>
+<a class="home" href="index.html"><img src="{{up}}manual/icon.svg" width="30" height="30" alt="">ripgrip</a>
+<nav>
+<a href="{{manual-folder}}index.html">{{manual}}</a>
+<a href="https://github.com/chojs23/ripgrip">GitHub</a>
+<details class="languages">
+<summary aria-label="{{language}}">{{name}}</summary>
+<ul>
+{{languages}}
+</ul>
+</details>
+</nav>
+</header>
+<main>
+<h1>{{title}}</h1>
+<p class="databases"><a href="{{manual-folder}}databases.html">{{databases}}</a></p>
+<section>
+<h2>{{download}}</h2>
+<div class="downloads">
+{{downloads}}
+</div>
+<p class="below"><a href="{{manual-folder}}start.html#install">{{first-start}}</a></p>
+</section>
+<div class="overview">{{overview}}</div>
+<div class="features">
+{{features}}
+<section class="more"><h2>{{more}}</h2>
+<ul>
+{{others}}
+</ul>
+</section>
+</div>
+</main>
+<footer>
+<span>{{licence}}</span>
+<a href="https://github.com/chojs23/ripgrip/blob/main/LICENSE">Apache License 2.0</a>
+</footer>
+</body>
+</html>

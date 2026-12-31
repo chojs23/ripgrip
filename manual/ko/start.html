@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>시작하기 – ripgrip 설명서</title>
-<meta name="description" content="소스에서 직접 빌드하려면 rustup을 설치한 다음, 소스 폴더에서 다음 명령을 실행합니다.">
-<link rel="alternate" hreflang="en" href="../start.html">
-<link rel="alternate" hreflang="de" href="../de/start.html">
-<link rel="alternate" hreflang="es" href="../es/start.html">
-<link rel="alternate" hreflang="fr" href="../fr/start.html">
-<link rel="alternate" hreflang="ja" href="../ja/start.html">
-<link rel="alternate" hreflang="zh" href="../zh/start.html">
+<meta name="description" content="ripgrip을 처음 열면 macOS와 Windows에서 보안 경고가 표시됩니다. 다음과 같이 엽니다.">
+<link rel="alternate" hreflang="en" href="https://ripgrip.dev/manual/start.html">
+<link rel="alternate" hreflang="de" href="https://ripgrip.dev/manual/de/start.html">
+<link rel="alternate" hreflang="es" href="https://ripgrip.dev/manual/es/start.html">
+<link rel="alternate" hreflang="fr" href="https://ripgrip.dev/manual/fr/start.html">
+<link rel="alternate" hreflang="ko" href="https://ripgrip.dev/manual/ko/start.html">
+<link rel="alternate" hreflang="ja" href="https://ripgrip.dev/manual/ja/start.html">
+<link rel="alternate" hreflang="zh" href="https://ripgrip.dev/manual/zh/start.html">
 <link rel="icon" href="../icon.svg">
 <link rel="stylesheet" href="../style.css">
 <script src="../manual.js"></script>
@@ -48,6 +49,7 @@
 <h2>앱</h2><ul><li><a href="window.html">창, 탭, 패널</a></li><li><a href="search.html">검색</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
 <h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
 <p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+<p class="switch"><a href="https://ripgrip.dev/ko/">ripgrip.dev</a></p>
 </div>
 </div>
 </nav>
@@ -55,7 +57,9 @@
 <section><h1>시작하기</h1>
 </section>
 <section id="install"><h2>설치</h2>
-<div class="table"><table><thead><tr><th>운영체제</th><th>파일</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><code>.dmg</code></td><td>파일을 열고 ripgrip을 응용 프로그램 폴더로 드래그합니다</td></tr><tr><td>Windows</td><td><code>setup.exe</code></td><td>설치 프로그램을 실행합니다</td></tr><tr><td>Linux</td><td><code>.deb</code> 또는 <code>.AppImage</code></td><td>패키지를 설치하거나, AppImage 파일에 실행 권한을 준 다음 실행합니다</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>운영체제</th><th>다운로드</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg">Apple Silicon</a>, <a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg">Intel</a></td><td>파일을 열고 ripgrip을 응용 프로그램 폴더로 드래그합니다</td></tr><tr><td>Windows</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe">x64</a></td><td>설치 프로그램을 실행합니다</td></tr><tr><td>Linux</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb">.deb</a>, <a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage">.AppImage</a></td><td>패키지를 설치하거나, AppImage 파일에 실행 권한을 준 다음 실행합니다</td></tr></tbody></table></div>
+<p>ripgrip을 처음 열면 macOS와 Windows에서 보안 경고가 표시됩니다. 다음과 같이 엽니다.</p>
+<ul><li>macOS: 시스템 설정 &gt; 개인정보 보호 및 보안에서 “그래도 열기”를 클릭합니다.</li><li>Windows: “추가 정보”를 클릭한 다음 “실행”을 클릭합니다.</li></ul>
 <p>소스에서 직접 빌드하려면 <a href="https://rustup.rs">rustup</a>을 설치한 다음, 소스 폴더에서 다음 명령을 실행합니다.</p>
 <pre><code>cargo run --release</code></pre></section>
 <section id="connect-to-a-database"><h2>데이터베이스 연결</h2><aside><p>파일 <i>›</i> 데이터 소스</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>

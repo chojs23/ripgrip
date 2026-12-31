@@ -37,7 +37,7 @@ La page **Version et mises à jour** affiche la version de ripgrip et permet d�
 
 Pour installer automatiquement les nouvelles versions, sélectionnez **Installer automatiquement** sous **Nouvelles versions**. La mise à jour est installée quand vous quittez ripgrip.
 
-Si vous avez installé ripgrip avec un paquet `.deb`, téléchargez la nouvelle version depuis la page de téléchargement.
+Si vous avez installé ripgrip avec un paquet `.deb`, téléchargez la nouvelle version depuis la [page de téléchargement](start#install).
 
 ## Exporter les réglages
 menu: Fichier > Exporter les réglages

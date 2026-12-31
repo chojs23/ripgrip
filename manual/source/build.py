@@ -421,6 +421,8 @@ class Manual:
         words = WORDS[self.language]
         up = "" if self.language == "en" else "../"
         folders = {language: up if language == "en" else f"{up}{language}/" for language in LANGUAGES}
+        # Search engines want whole addresses, and all languages of a page in each of them.
+        addresses = {language: "https://ripgrip.dev/manual/" + ("" if language == "en" else f"{language}/") for language in LANGUAGES}
         for before, page, after in zip([None, *self.pages], self.pages, [*self.pages[1:], None]):
             near = (f'<a href="{before.name}.html" rel="prev">{before.title}</a>' if before else "<span></span>") + (
                 f'<a href="{after.name}.html" rel="next">{after.title}</a>' if after else "")
@@ -431,8 +433,9 @@ class Manual:
                 "description": html.escape(plain(first[1]) if (first := re.search(r"<p>(.+?)</p>", body, re.DOTALL)) else page.title),
                 "navigation": self.navigation(page),
                 "alternates": "\n".join(
-                    f'<link rel="alternate" hreflang="{other}" href="{folder}{page.name}.html">'
-                    for other, folder in folders.items() if other != self.language),
+                    f'<link rel="alternate" hreflang="{other}" href="{address}{"" if page is self.home else page.name + ".html"}">'
+                    for other, address in addresses.items()),
+                "home": "https://ripgrip.dev/" + ("" if self.language == "en" else f"{self.language}/"),
                 "languages": "\n".join(
                     f'<li><a href="{folder}{page.name}.html" lang="{other}" hreflang="{other}"'
                     f'{" aria-current=true" if other == self.language else ""}>{WORDS[other]["name"]}</a></li>'

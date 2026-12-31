@@ -64,6 +64,7 @@ nav li ul { margin: 2px 0 8px }
 #nav-found span { color: var(--quiet); font-size: 14px }
 #nav-found mark { background: var(--mark); color: inherit }
 .switch { margin: 28px 0 0; font-size: 14px; color: var(--quiet) }
+.switch + .switch { margin-top: 8px }
 .switch button { font: inherit; padding: 0; margin-left: 6px; border: 0; background: none; color: var(--link); cursor: pointer; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; text-decoration-color: var(--link-line) }
 [data-keys=mac] button[value=mac], [data-keys=pc] button[value=pc] { color: var(--text); text-decoration: none }
 [data-keys=mac] .pc, [data-keys=pc] .mac { display: none }

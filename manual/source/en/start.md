@@ -2,11 +2,16 @@
 
 ## Install
 
-| System | File | |
+| System | Download | |
 | --- | --- | --- |
-| macOS | `.dmg` | Open the file and drag ripgrip to the Applications folder |
-| Windows | `setup.exe` | Run the installer |
-| Linux | `.deb` or `.AppImage` | Install the package, or make the AppImage executable and run it |
+| macOS | [Apple silicon](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg), [Intel](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg) | Open the file and drag ripgrip to the Applications folder |
+| Windows | [x64](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe) | Run the installer |
+| Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb), [.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | Install the package, or make the AppImage executable and run it |
+
+The first time you open ripgrip, macOS and Windows display a security warning. To open it:
+
+- macOS: Go to System Settings > Privacy & Security and click “Open Anyway”.
+- Windows: Click “More info”, and then click “Run anyway”.
 
 To build ripgrip from source, install [rustup](https://rustup.rs) and run the following command in the source folder:
 

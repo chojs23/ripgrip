@@ -2,11 +2,16 @@
 
 ## インストール
 
-| OS | ファイル | |
+| OS | ダウンロード | |
 | --- | --- | --- |
-| macOS | `.dmg` | ファイルを開き、ripgripを「アプリケーション」フォルダーにドラッグします |
-| Windows | `setup.exe` | インストーラーを実行します |
-| Linux | `.deb`または`.AppImage` | パッケージをインストールします。AppImageの場合は、実行権限を付けて起動します |
+| macOS | [Appleシリコン](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg)、[Intel](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg) | ファイルを開き、ripgripを「アプリケーション」フォルダーにドラッグします |
+| Windows | [x64](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe) | インストーラーを実行します |
+| Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb)、[.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | パッケージをインストールします。AppImageの場合は、実行権限を付けて起動します |
+
+ripgripを初めて開くと、macOSとWindowsではセキュリティの警告が表示されます。次の手順で開きます。
+
+- macOS：「システム設定」>「プライバシーとセキュリティ」で「このまま開く」をクリックします。
+- Windows：「詳細情報」をクリックし、「実行」をクリックします。
 
 ソースコードからビルドする場合は、[rustup](https://rustup.rs)をインストールし、ソースコードのフォルダーで次のコマンドを実行します。
 

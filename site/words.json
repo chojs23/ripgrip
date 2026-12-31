@@ -1,0 +1,9 @@
+{
+  "en": {"name": "English", "language": "Language", "title": "Database client for macOS, Windows and Linux", "manual": "Manual", "licence": "Free and open source", "first-start": "Opening ripgrip for the first time", "more": "More in the manual"},
+  "de": {"name": "Deutsch", "language": "Sprache", "title": "Datenbank-Client für macOS, Windows und Linux", "manual": "Handbuch", "licence": "Kostenlos und quelloffen", "first-start": "ripgrip zum ersten Mal öffnen", "more": "Mehr im Handbuch"},
+  "es": {"name": "Español", "language": "Idioma", "title": "Cliente de bases de datos para macOS, Windows y Linux", "manual": "Manual", "licence": "Gratuito y de código abierto", "first-start": "Abrir ripgrip por primera vez", "more": "Más en el manual"},
+  "fr": {"name": "Français", "language": "Langue", "title": "Client de base de données pour macOS, Windows et Linux", "manual": "Manuel", "licence": "Gratuit et open source", "first-start": "Ouvrir ripgrip pour la première fois", "more": "Autres pages du manuel"},
+  "ko": {"name": "한국어", "language": "언어", "title": "macOS, Windows, Linux용 데이터베이스 클라이언트", "manual": "설명서", "licence": "무료 오픈 소스", "first-start": "ripgrip을 처음 여는 방법", "more": "설명서의 다른 기능"},
+  "ja": {"name": "日本語", "language": "言語", "title": "macOS、Windows、Linux用のデータベースクライアント", "manual": "マニュアル", "licence": "無料のオープンソースソフトウェア", "first-start": "ripgripを初めて開く方法", "more": "マニュアルのその他の機能"},
+  "zh": {"name": "简体中文", "language": "语言", "title": "适用于 macOS、Windows 和 Linux 的数据库客户端", "manual": "手册", "licence": "免费开源", "first-start": "首次打开 ripgrip 的方法", "more": "手册中的其他功能"}
+}

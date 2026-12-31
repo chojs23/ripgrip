@@ -2,11 +2,16 @@
 
 ## Installation
 
-| System | Datei | |
+| System | Download | |
 | --- | --- | --- |
-| macOS | `.dmg` | Öffnen Sie die Datei und ziehen Sie ripgrip in den Ordner „Programme“ |
-| Windows | `setup.exe` | Führen Sie das Installationsprogramm aus |
-| Linux | `.deb` oder `.AppImage` | Installieren Sie das Paket oder machen Sie das AppImage ausführbar und starten Sie es |
+| macOS | [Apple-Chip](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg), [Intel](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg) | Öffnen Sie die Datei und ziehen Sie ripgrip in den Ordner „Programme“ |
+| Windows | [x64](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe) | Führen Sie das Installationsprogramm aus |
+| Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb), [.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | Installieren Sie das Paket oder machen Sie das AppImage ausführbar und starten Sie es |
+
+Beim ersten Start zeigen macOS und Windows eine Sicherheitswarnung an. So öffnen Sie ripgrip:
+
+- macOS: Klicken Sie unter Systemeinstellungen > Datenschutz & Sicherheit auf „Dennoch öffnen“.
+- Windows: Klicken Sie auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.
 
 Wenn Sie ripgrip aus dem Quellcode erstellen möchten, installieren Sie [rustup](https://rustup.rs) und führen Sie im Quellcodeordner den folgenden Befehl aus:
 

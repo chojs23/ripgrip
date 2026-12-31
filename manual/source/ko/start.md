@@ -2,11 +2,16 @@
 
 ## 설치
 
-| 운영체제 | 파일 | |
+| 운영체제 | 다운로드 | |
 | --- | --- | --- |
-| macOS | `.dmg` | 파일을 열고 ripgrip을 응용 프로그램 폴더로 드래그합니다 |
-| Windows | `setup.exe` | 설치 프로그램을 실행합니다 |
-| Linux | `.deb` 또는 `.AppImage` | 패키지를 설치하거나, AppImage 파일에 실행 권한을 준 다음 실행합니다 |
+| macOS | [Apple Silicon](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg), [Intel](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg) | 파일을 열고 ripgrip을 응용 프로그램 폴더로 드래그합니다 |
+| Windows | [x64](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe) | 설치 프로그램을 실행합니다 |
+| Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb), [.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | 패키지를 설치하거나, AppImage 파일에 실행 권한을 준 다음 실행합니다 |
+
+ripgrip을 처음 열면 macOS와 Windows에서 보안 경고가 표시됩니다. 다음과 같이 엽니다.
+
+- macOS: 시스템 설정 > 개인정보 보호 및 보안에서 “그래도 열기”를 클릭합니다.
+- Windows: “추가 정보”를 클릭한 다음 “실행”을 클릭합니다.
 
 소스에서 직접 빌드하려면 [rustup](https://rustup.rs)을 설치한 다음, 소스 폴더에서 다음 명령을 실행합니다.
 

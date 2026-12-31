@@ -11,10 +11,26 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", LICENSE, ".github/images/**", ".github/workflows/packages.yml"]
+    paths-ignore:
+      - "**/*.md"
+      - LICENSE
+      - .github/images/**
+      - .github/workflows/packages.yml
+      - .github/workflows/release.yml
+      - .github/workflows/site.yml
+      - manual/**
+      - site/**
   pull_request:
     branches: [main]
-    paths-ignore: ["**/*.md", LICENSE, ".github/images/**", ".github/workflows/packages.yml"]
+    paths-ignore:
+      - "**/*.md"
+      - LICENSE
+      - .github/images/**
+      - .github/workflows/packages.yml
+      - .github/workflows/release.yml
+      - .github/workflows/site.yml
+      - manual/**
+      - site/**
   workflow_dispatch:
 
 permissions:

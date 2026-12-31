@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Premiers pas – Manuel de ripgrip</title>
-<meta name="description" content="Pour compiler ripgrip à partir du code source, installez rustup, puis exécutez la commande suivante dans le dossier du code source :">
-<link rel="alternate" hreflang="en" href="../start.html">
-<link rel="alternate" hreflang="de" href="../de/start.html">
-<link rel="alternate" hreflang="es" href="../es/start.html">
-<link rel="alternate" hreflang="ko" href="../ko/start.html">
-<link rel="alternate" hreflang="ja" href="../ja/start.html">
-<link rel="alternate" hreflang="zh" href="../zh/start.html">
+<meta name="description" content="À la première ouverture, macOS et Windows affichent un avertissement de sécurité. Pour ouvrir ripgrip :">
+<link rel="alternate" hreflang="en" href="https://ripgrip.dev/manual/start.html">
+<link rel="alternate" hreflang="de" href="https://ripgrip.dev/manual/de/start.html">
+<link rel="alternate" hreflang="es" href="https://ripgrip.dev/manual/es/start.html">
+<link rel="alternate" hreflang="fr" href="https://ripgrip.dev/manual/fr/start.html">
+<link rel="alternate" hreflang="ko" href="https://ripgrip.dev/manual/ko/start.html">
+<link rel="alternate" hreflang="ja" href="https://ripgrip.dev/manual/ja/start.html">
+<link rel="alternate" hreflang="zh" href="https://ripgrip.dev/manual/zh/start.html">
 <link rel="icon" href="../icon.svg">
 <link rel="stylesheet" href="../style.css">
 <script src="../manual.js"></script>
@@ -48,6 +49,7 @@
 <h2>L’application</h2><ul><li><a href="window.html">Fenêtres, onglets et panneaux</a></li><li><a href="search.html">Recherche</a></li><li><a href="files.html">Fichiers</a></li><li><a href="settings.html">Réglages</a></li><li><a href="mcp.html">Serveur MCP</a></li></ul>
 <h2>Référence</h2><ul><li><a href="shortcuts.html">Raccourcis clavier</a></li><li><a href="databases.html">Bases de données prises en charge</a></li><li><a href="glossary.html">Glossaire</a></li></ul>
 <p class="switch">Raccourcis pour <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+<p class="switch"><a href="https://ripgrip.dev/fr/">ripgrip.dev</a></p>
 </div>
 </div>
 </nav>
@@ -55,7 +57,9 @@
 <section><h1>Premiers pas</h1>
 </section>
 <section id="install"><h2>Installer ripgrip</h2>
-<div class="table"><table><thead><tr><th>Système</th><th>Fichier</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><code>.dmg</code></td><td>Ouvrez le fichier et faites glisser ripgrip dans le dossier Applications</td></tr><tr><td>Windows</td><td><code>setup.exe</code></td><td>Exécutez le programme d’installation</td></tr><tr><td>Linux</td><td><code>.deb</code> ou <code>.AppImage</code></td><td>Installez le paquet, ou rendez le fichier AppImage exécutable et lancez-le</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Système</th><th>Téléchargement</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg">Puce Apple</a>, <a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg">Intel</a></td><td>Ouvrez le fichier et faites glisser ripgrip dans le dossier Applications</td></tr><tr><td>Windows</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe">x64</a></td><td>Exécutez le programme d’installation</td></tr><tr><td>Linux</td><td><a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb">.deb</a>, <a href="https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage">.AppImage</a></td><td>Installez le paquet, ou rendez le fichier AppImage exécutable et lancez-le</td></tr></tbody></table></div>
+<p>À la première ouverture, macOS et Windows affichent un avertissement de sécurité. Pour ouvrir ripgrip :</p>
+<ul><li>macOS : dans Réglages Système &gt; Confidentialité et sécurité, cliquez sur « Ouvrir quand même ».</li><li>Windows : cliquez sur « Informations complémentaires », puis sur « Exécuter quand même ».</li></ul>
 <p>Pour compiler ripgrip à partir du code source, installez <a href="https://rustup.rs">rustup</a>, puis exécutez la commande suivante dans le dossier du code source :</p>
 <pre><code>cargo run --release</code></pre></section>
 <section id="connect-to-a-database"><h2>Se connecter à une base de données</h2><aside><p>Fichier <i>›</i> Sources de données</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>

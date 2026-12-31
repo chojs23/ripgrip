@@ -37,7 +37,7 @@ On the **Version and Updates** page, you can see the version of ripgrip and inst
 
 To install new versions automatically, select **Install automatically** under **New versions**. The update is installed when you quit ripgrip.
 
-If you installed ripgrip from a `.deb` package, download the new version from the download page.
+If you installed ripgrip from a `.deb` package, download the new version from the [download page](start#install).
 
 ## Export settings #move
 menu: File > Export Settings

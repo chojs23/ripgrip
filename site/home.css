@@ -1,0 +1,88 @@
+/* The fonts and colours of the manual. */
+@font-face { font-family: Next; src: url(manual/fonts/next-normal.woff2); font-weight: 200 800; font-display: swap }
+@font-face { font-family: Mono; src: url(manual/fonts/mono-normal.woff2); font-weight: 200 800; font-display: swap }
+
+:root {
+  color-scheme: light dark;
+  --page: #fff; --text: #141d1e; --quiet: #566567; --line: #dce3e3; --back: #f1f5f5;
+  --link: #0b6a86; --button: #0f6f7e; --on-button: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #161f22; --text: #dbe4e4; --quiet: #a0b1b3; --line: #324046; --back: #1e292d;
+    --link: #62cfe0; --button: #62cfe0; --on-button: #10191b;
+  }
+}
+
+* { box-sizing: border-box }
+body {
+  margin: 0 auto; max-width: 1214px; padding: 0 32px;
+  background: var(--page); color: var(--text); font: 17px/1.55 Next, system-ui, sans-serif;
+}
+:lang(ko) body { font-family: Next, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", sans-serif; word-break: keep-all }
+:lang(ja) body { font-family: Next, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; word-break: auto-phrase }
+:lang(zh) body { font-family: Next, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", sans-serif }
+a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .2em; text-decoration-thickness: 1px }
+a:hover { text-decoration-color: currentColor }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px }
+h1, h2, p, ul { margin: 0 }
+ul { list-style: none; padding: 0 }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 0 }
+header a { text-decoration: none }
+.home { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 19px }
+nav { display: flex; align-items: center; gap: 26px; font-size: 16px }
+nav > a:hover, summary:hover { color: var(--link) }
+.languages { position: relative }
+.languages summary { cursor: pointer; list-style: none; white-space: nowrap }
+.languages summary::-webkit-details-marker { display: none }
+.languages summary::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+.languages ul { position: absolute; right: 0; top: 100%; z-index: 1; margin-top: 8px; padding: 6px 0; min-width: 140px; background: var(--page); border: 1px solid var(--line); border-radius: 6px }
+.languages li a { display: block; padding: 6px 16px }
+.languages li a:hover { background: var(--back) }
+.languages [aria-current] { font-weight: 650 }
+
+h1 { max-width: 17em; margin-top: 64px; font-size: 48px; line-height: 1.12; font-weight: 650; letter-spacing: -.02em; text-wrap: balance }
+:lang(ko) h1, :lang(ja) h1, :lang(zh) h1 { max-width: none; font-size: 42px; line-height: 1.25 }
+.databases { max-width: 46em; text-wrap: balance; margin-top: 18px; font-size: 19px; line-height: 1.5; color: var(--quiet) }
+.databases a { text-decoration: none }
+.databases a:hover { text-decoration: underline; text-decoration-thickness: 1px }
+
+main > section { margin-top: 40px }
+.downloads { display: flex; flex-wrap: wrap; gap: 20px 52px; margin-top: 10px }
+.downloads h3 { margin: 0 0 7px; font-size: 16px; font-weight: 400; color: var(--quiet) }
+.downloads p { display: flex; gap: 8px }
+.downloads a { padding: 8px 17px; border: 1px solid var(--quiet); border-radius: 7px; font-weight: 550; text-decoration: none; white-space: nowrap }
+.downloads a:hover { background: var(--back) }
+[data-system=macos] [data-system=macos] a:first-child, [data-system=windows] [data-system=windows] a:first-child, [data-system=linux] [data-system=linux] a:first-child { background: var(--button); border-color: var(--button); color: var(--on-button) }
+.downloads a:active { transform: translateY(1px) }
+.below { margin-top: 18px; font-size: 15.5px; color: var(--quiet) }
+
+picture { display: block }
+picture img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 11px }
+.overview { margin-top: 54px }
+.features { display: grid; grid-template-columns: 1fr 1fr; gap: 76px 52px; margin-top: 88px }
+h2 { font-size: 24px; line-height: 1.3; font-weight: 650; letter-spacing: -.01em }
+.features h2 a { text-decoration: none }
+.features h2 a:hover { text-decoration: underline; text-decoration-thickness: 1.5px }
+.features p { margin: 6px 0 20px; max-width: 34em; color: var(--quiet) }
+.redis { grid-column: 1 / -1 }
+.more ul { margin-top: 10px }
+.more li { padding: 5px 0 }
+
+footer { display: flex; gap: 8px 22px; flex-wrap: wrap; margin-top: 72px; padding: 22px 0 40px; border-top: 1px solid var(--line); font-size: 15px; color: var(--quiet) }
+
+@media (max-width: 860px) {
+  body { padding: 0 20px }
+  nav { gap: 18px }
+  h1 { margin-top: 36px; font-size: 36px }
+  :lang(ko) h1, :lang(ja) h1, :lang(zh) h1 { font-size: 31px }
+  .databases { font-size: 17px }
+  .downloads { gap: 20px 40px }
+  .downloads a { padding: 10px 17px }
+  .overview { margin-top: 40px }
+  .features { grid-template-columns: minmax(0, 1fr); gap: 52px; margin-top: 60px }
+}
+@media (max-width: 460px) {
+  .home { font-size: 0; gap: 0 }
+}
