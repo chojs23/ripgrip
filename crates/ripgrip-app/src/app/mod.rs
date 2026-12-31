@@ -2363,6 +2363,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_report))
             .on_action(cx.listener(Self::on_about))
             .on_action(cx.listener(Self::on_updates))
+            .on_action(cx.listener(Self::on_manual))
             .on_action(cx.listener(Self::on_shortcuts))
             .on_action(cx.listener(Self::on_compare_clipboard))
             .on_action(cx.listener(Self::on_compare_with))

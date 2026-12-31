@@ -86,6 +86,7 @@ actions!(
         ShowAbout,
         CheckForUpdates,
         RestartToUpdate,
+        OpenManual,
         ShowLog,
         SaveReport,
         ShowShortcuts,
@@ -237,6 +238,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "show-spaces", "Show Spaces", None, ShowSpaces),
         Command::new(area, "settings.export", "Export Settings", None, ExportSettings),
         Command::new(area, "settings.import", "Import Settings", None, ImportSettings),
+        Command::new(area, "manual", "ripgrip Manual", None, OpenManual),
         Command::new(area, "shortcuts", "Keyboard Shortcuts", None, ShowShortcuts),
         Command::new(area, "log", "Show Log File", None, ShowLog),
         Command::new(area, "report", "Save Diagnostic Report", None, SaveReport),
@@ -448,6 +450,7 @@ pub fn menus() -> Vec<Menu> {
     ]);
     let mut help = vec![
         MenuItem::action(tr!("Find Command…"), FindCommand),
+        MenuItem::action(tr!("ripgrip Manual"), OpenManual),
         MenuItem::action(tr!("Keyboard Shortcuts"), ShowShortcuts),
         MenuItem::separator(),
         MenuItem::action(tr!("Show Log File"), ShowLog),

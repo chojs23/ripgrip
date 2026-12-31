@@ -58,6 +58,19 @@ pub fn words(language: Language) -> Option<&'static Words> {
     }
 }
 
+/// What the files and the manual of a language are called. None for English, as with [`words`].
+pub fn code(language: Language) -> Option<&'static str> {
+    Some(match language {
+        Language::System | Language::English => return None,
+        Language::Korean => "ko",
+        Language::Japanese => "ja",
+        Language::SimplifiedChinese => "zh",
+        Language::Spanish => "es",
+        Language::German => "de",
+        Language::French => "fr",
+    })
+}
+
 thread_local! {
     // Only the UI thread makes texts. This way, tests can use several languages at once.
     static CURRENT: Cell<Language> = const { Cell::new(Language::English) };

@@ -7,6 +7,7 @@ use ripgrip_db::Language;
 
 use super::*;
 use crate::{
+    about,
     action::{grouped, size_text},
     keys,
     language::{self, PLURAL, Words, counted, fill, of_locale, values, words},
@@ -183,6 +184,17 @@ fn numbers_have_the_signs_of_the_language() {
     assert_eq!(numbers(Language::English), ["3,401", "1.8 MB"]);
     assert_eq!(numbers(Language::German), ["3.401", "1,8 MB"]);
     assert_eq!(numbers(Language::French), ["3\u{a0}401", "1,8 MB"]);
+}
+
+#[test]
+fn the_manual_opens_in_the_language_of_the_app() {
+    for (language, name) in language::ALL {
+        language::apply(language);
+        let address = about::manual();
+        let folder = address.strip_prefix("https://ripgrip.dev/manual/").unwrap();
+        assert_eq!(folder.is_empty(), language == Language::English, "{name}");
+        assert!(Path::new("../../manual").join(folder).join("index.html").exists(), "{address}");
+    }
 }
 
 #[test]

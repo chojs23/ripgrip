@@ -19,7 +19,7 @@ use gpui_kit::{
 use crate::{
     app::NAME,
     clips,
-    language::tr,
+    language::{self, tr},
     theme::{SMALL_TEXT, dp, palette},
     widgets::{dialog_button, plain, small_text, spoken},
 };
@@ -43,6 +43,12 @@ pub fn version() -> String {
         Some(commit) => format!("{version} ({})", commit.get(..10).unwrap_or(commit)),
         None => version.to_owned(),
     }
+}
+
+/// Where the manual is in the language of the app. The English one is at the top.
+pub fn manual() -> String {
+    let folder = language::code(language::current()).map(|code| format!("{code}/")).unwrap_or_default();
+    format!("https://ripgrip.dev/manual/{folder}")
 }
 
 /// Such as `macOS 26.1, aarch64`.

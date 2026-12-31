@@ -9,7 +9,7 @@ use crate::{
     action::{Action, Status},
     app::{
         MainWindow,
-        commands::{CheckForUpdates, SaveReport, ShowAbout, ShowLog, ShowShortcuts, ShowSqlLog},
+        commands::{CheckForUpdates, OpenManual, SaveReport, ShowAbout, ShowLog, ShowShortcuts, ShowSqlLog},
     },
     diagnostics,
     files::choose_new_file,
@@ -22,6 +22,10 @@ use crate::{
 };
 
 impl MainWindow {
+    pub(super) fn on_manual(&mut self, _: &OpenManual, _: &mut Window, cx: &mut Context<Self>) {
+        cx.open_url(&about::manual());
+    }
+
     pub(super) fn on_about(&mut self, _: &ShowAbout, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
             let folder = self.workspace.read(cx).store.root().to_owned();
