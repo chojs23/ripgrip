@@ -401,10 +401,10 @@ impl Render for RedisTab {
         h_resizable(if has_folders { "redis-split-folders" } else { "redis-split" })
             .when(has_folders, |split| {
                 let folders = div().size_full().border_r_1().border_color(colors.border).child(self.folders.clone());
-                split.child(resizable_panel().size(px(200.)).size_range(px(140.)..px(1000.)).child(folders))
+                split.child(resizable_panel().size(px(200.)).size_range(px(130.)..px(1000.)).child(folders))
             })
-            .child(resizable_panel().size(px(460.)).size_range(px(300.)..px(2000.)).child(keys))
-            .child(resizable_panel().size_range(px(260.)..px(4000.)).child(value))
+            .child(resizable_panel().size(px(460.)).size_range(px(220.)..px(2000.)).child(keys))
+            .child(resizable_panel().size_range(px(220.)..px(4000.)).child(value))
     }
 }
 
