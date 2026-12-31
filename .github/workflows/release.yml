@@ -15,8 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  # The packages have the version of Cargo.toml in their names, and the app looks for them below
-  # the tag.
+  # The app shows the version of Cargo.toml, and looks for the packages of a new one below its tag.
   version:
     name: Version
     runs-on: ubuntu-24.04

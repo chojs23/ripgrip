@@ -12,7 +12,7 @@ key=$2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 gh release download "$tag" --dir "$work/packages"
-packaging/update-feed.py "$work/packages" "$key"
+packaging/update-feed.py "${tag#v}" "$work/packages" "$key"
 
 # With another key than the one in the app, nobody could install the update.
 python3 - "$work" <<'PYTHON'

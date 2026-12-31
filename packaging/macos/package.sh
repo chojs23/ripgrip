@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes target/packages/ripgrip-<version>-macos-<processor>.dmg, for this kind of Mac or for the
+# Makes target/packages/ripgrip-macos-<processor>.dmg, for this kind of Mac or for the
 # one that is named: packaging/macos/package.sh [arm64|x86_64]
 #
 # Without SIGN_IDENTITY the app is only signed for this computer. Others can open it, but
@@ -35,6 +35,6 @@ codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$work/ripgrip.a
 
 # Shows the app next to the folder that it is dragged into.
 ln -s /Applications "$work/Applications"
-image=target/packages/ripgrip-$version-macos-$processor.dmg
+image=target/packages/ripgrip-macos-$processor.dmg
 hdiutil create -quiet -ov -volname ripgrip -srcfolder "$work" -format UDZO "$image"
 echo "$image"

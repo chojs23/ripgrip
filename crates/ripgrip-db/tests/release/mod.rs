@@ -17,11 +17,11 @@ fn run(program: &str, args: &[&str]) {
 }
 
 /// Serves the files of `release` as GitHub does. Returns the address and the public key.
-pub fn publish(release: &Path) -> (String, String) {
+pub fn publish(version: &str, release: &Path) -> (String, String) {
     let key = release.with_file_name("key");
     let [folder, key_path] = [release, &key].map(|path| path.to_str().unwrap());
     run("ssh-keygen", &["-q", "-t", "ed25519", "-N", "", "-f", key_path]);
-    run(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/update-feed.py"), &[folder, key_path]);
+    run(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/update-feed.py"), &[version, folder, key_path]);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let release = release.to_owned();
@@ -57,13 +57,13 @@ pub fn package(version: &str, release: &Path, installed: &Path) -> (PathBuf, Pla
             fs::create_dir_all(&programs).unwrap();
             fs::write(programs.join("ripgrip"), version).unwrap();
         }
-        let image = release.join(format!("ripgrip-{version}-macos-{arch}.dmg"));
+        let image = release.join(format!("ripgrip-macos-{arch}.dmg"));
         let paths = [new.to_str().unwrap(), image.to_str().unwrap()];
         run("/usr/bin/hdiutil", &["create", "-quiet", "-volname", "ripgrip", "-srcfolder", paths[0], paths[1]]);
         let app = installed.join("ripgrip.app");
         (app.join("Contents/MacOS/ripgrip"), Place::Bundle(app))
     } else {
-        fs::write(release.join(format!("ripgrip-{version}-linux-{arch}.AppImage")), version).unwrap();
+        fs::write(release.join(format!("ripgrip-linux-{arch}.AppImage")), version).unwrap();
         let app = installed.join("ripgrip.AppImage");
         fs::write(&app, "0.1.0").unwrap();
         (app.clone(), Place::AppImage(app))

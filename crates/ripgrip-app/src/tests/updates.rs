@@ -14,7 +14,7 @@ fn a_newer_version_is_downloaded_and_installed_from_the_settings() {
     let [files, installed] = ["release", "installed"].map(|name| folder.path().join(name));
     fs::create_dir(&files).unwrap();
     let (program, place) = release::package("9.8.7", &files, &installed);
-    let (address, key) = release::publish(&files);
+    let (address, key) = release::publish("9.8.7", &files);
 
     let mut app = Driver::open();
     app.act(|_, cx| Updates::use_releases(Channel::new(address, &key), place, cx));

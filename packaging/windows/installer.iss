@@ -1,4 +1,4 @@
-; Makes target\packages\ripgrip-<version>-windows-x64-setup.exe with Inno Setup:
+; Makes target\packages\ripgrip-windows-x64-setup.exe with Inno Setup:
 ;
 ;   cargo build --locked --release
 ;   iscc packaging\windows\installer.iss
@@ -35,7 +35,7 @@ SolidCompression=yes
 ; Tells the Explorer about the files in [Registry].
 ChangesAssociations=yes
 OutputDir=..\..\target\packages
-OutputBaseFilename={#App}-{#Version}-windows-x64-setup
+OutputBaseFilename={#App}-windows-x64-setup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

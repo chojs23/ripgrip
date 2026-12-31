@@ -49,12 +49,12 @@ Installed-Size: $(du -sk "$app" | cut -f1)
 Depends: $libraries, libvulkan1
 Recommends: mesa-vulkan-drivers, openssh-client, xdg-desktop-portal
 Suggests: gnome-keyring
-Homepage: https://github.com/chojs23/ripgrip
+Homepage: https://ripgrip.dev
 Description: Database tool for PostgreSQL, MySQL, MariaDB and SQLite
  Shows the structure of databases, runs queries, and edits, compares, copies
  and exports data.
 CONTROL
-deb=$packages/ripgrip-$version-linux-$machine.deb
+deb=$packages/ripgrip-linux-$machine.deb
 dpkg-deb --root-owner-group --build "$work/deb" "$deb"
 
 # ------------------------------------------------------------------------------
@@ -94,7 +94,7 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 # Copies the libraries that a system may lack. Those that belong to the system, such as the
 # graphics drivers, stay out.
 "$work/linuxdeploy" --appdir "$app"
-image=$packages/ripgrip-$version-linux-$machine.AppImage
+image=$packages/ripgrip-linux-$machine.AppImage
 ARCH=$machine "$work/appimagetool" --runtime-file "$work/runtime" "$app" "$image"
 echo "$deb"
 echo "$image"
