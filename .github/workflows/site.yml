@@ -5,11 +5,18 @@ on:
   push:
     branches: [main]
     paths:
-      - manual/**
+      - docs/**
       - site/**
       - .github/workflows/site.yml
       - crates/ripgrip-app/assets/logos/**
       - crates/ripgrip-app/src/logos.rs
+      # The manual takes the names of buttons and menus and the shortcuts from these.
+      - crates/ripgrip-app/assets/languages/**
+      - crates/ripgrip-app/src/app/commands.rs
+      - crates/ripgrip-app/src/editor/mod.rs
+      - crates/ripgrip-app/src/explorer/mod.rs
+      - crates/ripgrip-app/src/grid/mod.rs
+      - crates/ripgrip-db/src/checkup.rs
   workflow_dispatch:
 
 permissions:

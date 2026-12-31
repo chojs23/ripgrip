@@ -9,11 +9,12 @@ the titles of the pictures come from the manual, so both always agree.
 """
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent
-MANUAL = SITE.parent / "manual"
+MANUAL = SITE.parent / "target/manual"
 APP = SITE.parent / "crates/ripgrip-app"
 ADDRESS = "https://ripgrip.dev/"
 DATABASES = {
@@ -61,11 +62,12 @@ def home():
 
 
 def main(target):
+    # Stops here if a page of the manual does not fit the app.
+    subprocess.run([sys.executable, SITE.parent / "docs/build.py"], check=True)
     # Only an earlier website gives way, and no other folder that is named by mistake.
     if (target / "sitemap.xml").exists():
         shutil.rmtree(target)
-    # What the pages of the manual are made of is not a part of the website.
-    shutil.copytree(MANUAL, target / "manual", ignore=lambda folder, names: [name for name in names if name == "source" or name[0] == "."])
+    shutil.copytree(MANUAL, target / "manual")
     for name in ("home.css", "home.js"):
         shutil.copy(SITE / name, target)
     # The app paints each logo in one colour, and in another one on a dark window. These are the same.

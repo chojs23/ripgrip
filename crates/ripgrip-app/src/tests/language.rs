@@ -193,7 +193,8 @@ fn the_manual_opens_in_the_language_of_the_app() {
         let address = about::manual();
         let folder = address.strip_prefix("https://ripgrip.dev/manual/").unwrap();
         assert_eq!(folder.is_empty(), language == Language::English, "{name}");
-        assert!(Path::new("../../manual").join(folder).join("index.html").exists(), "{address}");
+        let pages = if folder.is_empty() { "en" } else { folder };
+        assert!(Path::new("../../docs").join(pages).join("index.md").exists(), "{address}");
     }
 }
 
