@@ -1,9 +1,79 @@
 {
-  "en": {"name": "English", "language": "Language", "title": "Database client for macOS, Windows and Linux", "manual": "Manual", "licence": "Free and open source", "first-start": "Opening ripgrip for the first time", "more": "More in the manual"},
-  "de": {"name": "Deutsch", "language": "Sprache", "title": "Datenbank-Client für macOS, Windows und Linux", "manual": "Handbuch", "licence": "Kostenlos und quelloffen", "first-start": "ripgrip zum ersten Mal öffnen", "more": "Mehr im Handbuch"},
-  "es": {"name": "Español", "language": "Idioma", "title": "Cliente de bases de datos para macOS, Windows y Linux", "manual": "Manual", "licence": "Gratuito y de código abierto", "first-start": "Abrir ripgrip por primera vez", "more": "Más en el manual"},
-  "fr": {"name": "Français", "language": "Langue", "title": "Client de base de données pour macOS, Windows et Linux", "manual": "Manuel", "licence": "Gratuit et open source", "first-start": "Ouvrir ripgrip pour la première fois", "more": "Autres pages du manuel"},
-  "ko": {"name": "한국어", "language": "언어", "title": "macOS, Windows, Linux용 데이터베이스 클라이언트", "manual": "설명서", "licence": "무료 오픈 소스", "first-start": "ripgrip을 처음 여는 방법", "more": "설명서의 다른 기능"},
-  "ja": {"name": "日本語", "language": "言語", "title": "macOS、Windows、Linux用のデータベースクライアント", "manual": "マニュアル", "licence": "無料のオープンソースソフトウェア", "first-start": "ripgripを初めて開く方法", "more": "マニュアルのその他の機能"},
-  "zh": {"name": "简体中文", "language": "语言", "title": "适用于 macOS、Windows 和 Linux 的数据库客户端", "manual": "手册", "licence": "免费开源", "first-start": "首次打开 ripgrip 的方法", "more": "手册中的其他功能"}
+  "en": {
+    "name": "English", "language": "Language", "tagline": "Open source database client", "systems": "macOS, Windows and Linux",
+    "manual": "Manual", "download": "Download", "download-for": "Download for {}", "others": "All downloads",
+    "databases": "Databases", "features": "Features", "install": "Installation", "source": "Source code",
+    "groups": [
+      ["SQL", {"editor#completion": "Autocomplete, including joins", "editor#checks": "Error checks as you type", "plans": "Query plans", "console#history": "Query history", "editor#vim": "Vim mode"}],
+      ["Data", {"editing": "Edit tables and query results", "import-export": "Import and export CSV and Excel", "charts": "Charts and maps", "test-data": "Test data generator", "import-export#copy-table": "Copy tables between databases"}],
+      ["Schema", {"schemas": "Create and modify tables", "compare": "Compare schemas and data", "diagrams": "ER diagrams", "permissions": "Users and permissions", "check": "Missing and duplicate indexes"}],
+      ["Server", {"data-sources#ssh": "SSH tunnels and TLS", "safe-changes#ask": "Read-only connections", "safe-changes#undo": "Undo for UPDATE and DELETE", "status": "Sessions, locks and slow queries", "mcp": "MCP server"}]
+    ]
+  },
+  "de": {
+    "name": "Deutsch", "language": "Sprache", "tagline": "Open-Source-Datenbank-Client", "systems": "macOS, Windows und Linux",
+    "manual": "Handbuch", "download": "Download", "download-for": "Download für {}", "others": "Alle Downloads",
+    "databases": "Datenbanken", "features": "Funktionen", "install": "Installation", "source": "Quellcode",
+    "groups": [
+      ["SQL", {"editor#completion": "Vervollständigung von Tabellen, Spalten und Joins", "editor#checks": "Fehlerprüfung bei der Eingabe", "plans": "Ausführungspläne", "console#history": "Abfrageverlauf", "editor#vim": "Vim-Modus"}],
+      ["Daten", {"editing": "Tabellen und Abfrageergebnisse bearbeiten", "import-export": "Import und Export von CSV und Excel", "charts": "Diagramme und Karten", "test-data": "Testdaten erzeugen", "import-export#copy-table": "Tabellen zwischen Datenbanken kopieren"}],
+      ["Schema", {"schemas": "Tabellen erstellen und ändern", "compare": "Schemas und Daten vergleichen", "diagrams": "ER-Diagramme", "permissions": "Benutzer und Berechtigungen", "check": "Fehlende und doppelte Indizes"}],
+      ["Server", {"data-sources#ssh": "SSH-Tunnel und TLS", "safe-changes#ask": "Schreibgeschützte Verbindungen", "safe-changes#undo": "UPDATE und DELETE rückgängig machen", "status": "Sitzungen, Sperren und langsame Abfragen", "mcp": "MCP-Server"}]
+    ]
+  },
+  "es": {
+    "name": "Español", "language": "Idioma", "tagline": "Cliente de bases de datos de código abierto", "systems": "macOS, Windows y Linux",
+    "manual": "Manual", "download": "Descargar", "download-for": "Descargar para {}", "others": "Todas las descargas",
+    "databases": "Bases de datos", "features": "Funciones", "install": "Instalación", "source": "Código fuente",
+    "groups": [
+      ["SQL", {"editor#completion": "Autocompletado de tablas, columnas y joins", "editor#checks": "Detección de errores al escribir", "plans": "Planes de ejecución", "console#history": "Historial de consultas", "editor#vim": "Modo Vim"}],
+      ["Datos", {"editing": "Edición de tablas y resultados", "import-export": "Importación y exportación de CSV y Excel", "charts": "Gráficos y mapas", "test-data": "Generador de datos de prueba", "import-export#copy-table": "Copia de tablas entre bases de datos"}],
+      ["Esquema", {"schemas": "Creación y modificación de tablas", "compare": "Comparación de esquemas y datos", "diagrams": "Diagramas ER", "permissions": "Usuarios y permisos", "check": "Índices que faltan o están duplicados"}],
+      ["Servidor", {"data-sources#ssh": "Túneles SSH y TLS", "safe-changes#ask": "Conexiones de solo lectura", "safe-changes#undo": "Deshacer UPDATE y DELETE", "status": "Sesiones, bloqueos y consultas lentas", "mcp": "Servidor MCP"}]
+    ]
+  },
+  "fr": {
+    "name": "Français", "language": "Langue", "tagline": "Client de base de données open source", "systems": "macOS, Windows et Linux",
+    "manual": "Manuel", "download": "Télécharger", "download-for": "Télécharger pour {}", "others": "Tous les téléchargements",
+    "databases": "Bases de données", "features": "Fonctionnalités", "install": "Installation", "source": "Code source",
+    "groups": [
+      ["SQL", {"editor#completion": "Complétion des tables, colonnes et jointures", "editor#checks": "Détection des erreurs pendant la saisie", "plans": "Plans d’exécution", "console#history": "Historique des requêtes", "editor#vim": "Mode Vim"}],
+      ["Données", {"editing": "Modification des tables et des résultats", "import-export": "Import et export CSV et Excel", "charts": "Graphiques et cartes", "test-data": "Génération de données de test", "import-export#copy-table": "Copie de tables entre bases de données"}],
+      ["Schéma", {"schemas": "Création et modification de tables", "compare": "Comparaison de schémas et de données", "diagrams": "Diagrammes ER", "permissions": "Utilisateurs et droits", "check": "Index manquants ou en double"}],
+      ["Serveur", {"data-sources#ssh": "Tunnels SSH et TLS", "safe-changes#ask": "Connexions en lecture seule", "safe-changes#undo": "Annulation des UPDATE et DELETE", "status": "Sessions, verrous et requêtes lentes", "mcp": "Serveur MCP"}]
+    ]
+  },
+  "ko": {
+    "name": "한국어", "language": "언어", "tagline": "오픈소스 데이터베이스 클라이언트", "systems": "macOS, Windows, Linux",
+    "manual": "설명서", "download": "다운로드", "download-for": "{}용 다운로드", "others": "모든 다운로드",
+    "databases": "데이터베이스", "features": "기능", "install": "설치 방법", "source": "소스 코드",
+    "groups": [
+      ["SQL", {"editor#completion": "테이블, 컬럼, JOIN 자동 완성", "editor#checks": "오류 검사", "plans": "실행 계획", "console#history": "쿼리 기록", "editor#vim": "Vim 모드"}],
+      ["데이터", {"editing": "테이블과 쿼리 결과 수정", "import-export": "CSV, Excel 가져오기와 내보내기", "charts": "차트와 지도", "test-data": "테스트 데이터 생성", "import-export#copy-table": "데이터베이스 간 테이블 복사"}],
+      ["스키마", {"schemas": "테이블 생성과 수정", "compare": "스키마와 데이터 비교", "diagrams": "ER 다이어그램", "permissions": "사용자와 권한 관리", "check": "누락 및 중복 인덱스 검사"}],
+      ["서버", {"data-sources#ssh": "SSH 터널, TLS", "safe-changes#ask": "읽기 전용 연결", "safe-changes#undo": "UPDATE, DELETE 되돌리기", "status": "세션, 잠금, 느린 쿼리", "mcp": "MCP 서버"}]
+    ]
+  },
+  "ja": {
+    "name": "日本語", "language": "言語", "tagline": "オープンソースのデータベースクライアント", "systems": "macOS、Windows、Linux",
+    "manual": "マニュアル", "download": "ダウンロード", "download-for": "{}版をダウンロード", "others": "すべてのダウンロード",
+    "databases": "データベース", "features": "機能", "install": "インストール方法", "source": "ソースコード",
+    "groups": [
+      ["SQL", {"editor#completion": "テーブル、列、JOINの補完", "editor#checks": "エラーチェック", "plans": "実行計画", "console#history": "クエリの履歴", "editor#vim": "Vimモード"}],
+      ["データ", {"editing": "テーブルとクエリ結果の編集", "import-export": "CSV、Excelのインポートとエクスポート", "charts": "グラフと地図", "test-data": "テストデータの生成", "import-export#copy-table": "データベース間のテーブルコピー"}],
+      ["スキーマ", {"schemas": "テーブルの作成と変更", "compare": "スキーマとデータの比較", "diagrams": "ER図", "permissions": "ユーザーと権限の管理", "check": "不足、重複インデックスの検出"}],
+      ["サーバー", {"data-sources#ssh": "SSHトンネル、TLS", "safe-changes#ask": "読み取り専用接続", "safe-changes#undo": "UPDATE、DELETEの取り消し", "status": "セッション、ロック、遅いクエリ", "mcp": "MCPサーバー"}]
+    ]
+  },
+  "zh": {
+    "name": "简体中文", "language": "语言", "tagline": "开源数据库客户端", "systems": "macOS、Windows、Linux",
+    "manual": "手册", "download": "下载", "download-for": "下载 {} 版", "others": "全部下载",
+    "databases": "数据库", "features": "功能", "install": "安装方法", "source": "源代码",
+    "groups": [
+      ["SQL", {"editor#completion": "表、列和 JOIN 自动补全", "editor#checks": "错误检查", "plans": "执行计划", "console#history": "查询历史", "editor#vim": "Vim 模式"}],
+      ["数据", {"editing": "编辑表和查询结果", "import-export": "导入和导出 CSV、Excel", "charts": "图表和地图", "test-data": "生成测试数据", "import-export#copy-table": "跨数据库复制表"}],
+      ["Schema", {"schemas": "创建和修改表", "compare": "对比 Schema 和数据", "diagrams": "ER 图", "permissions": "用户和权限管理", "check": "检查缺失和重复的索引"}],
+      ["服务器", {"data-sources#ssh": "SSH 隧道、TLS", "safe-changes#ask": "只读连接", "safe-changes#undo": "撤销 UPDATE 和 DELETE", "status": "会话、锁和慢查询", "mcp": "MCP 服务器"}]
+    ]
+  }
 }

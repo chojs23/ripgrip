@@ -4,7 +4,12 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["manual/**", "site/**", .github/workflows/site.yml]
+    paths:
+      - manual/**
+      - site/**
+      - .github/workflows/site.yml
+      - crates/ripgrip-app/assets/logos/**
+      - crates/ripgrip-app/src/logos.rs
   workflow_dispatch:
 
 permissions:

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ripgrip – {{title}}</title>
-<meta name="description" content="{{title}}: {{databases}}">
+<title>ripgrip – {{tagline}}</title>
+<meta name="description" content="{{tagline}}. {{systems}}.">
 <link rel="canonical" href="{{address}}">
 {{alternates}}
 <meta property="og:title" content="ripgrip">
-<meta property="og:description" content="{{title}}">
+<meta property="og:description" content="{{tagline}}">
 <meta property="og:url" content="{{address}}">
 <meta property="og:image" content="https://ripgrip.dev/manual/images/overview.webp">
 <link rel="icon" href="{{up}}manual/icon.svg">
@@ -17,9 +17,9 @@
 </head>
 <body>
 <header>
-<a class="home" href="index.html"><img src="{{up}}manual/icon.svg" width="30" height="30" alt="">ripgrip</a>
 <nav>
 <a href="{{manual-folder}}index.html">{{manual}}</a>
+<a href="#download">{{download}}</a>
 <a href="https://github.com/chojs23/ripgrip">GitHub</a>
 <details class="languages">
 <summary aria-label="{{language}}">{{name}}</summary>
@@ -28,29 +28,41 @@
 </ul>
 </details>
 </nav>
+<img src="{{up}}manual/icon.svg" width="104" height="104" alt="">
+<h1>ripgrip</h1>
+<p class="tagline">{{tagline}}</p>
+<p><a class="button" href="#download">{{download}}</a></p>
+<p class="others"><span class="file"></span><a href="#download">{{others}}</a></p>
+<p class="systems">{{systems}}</p>
+<div class="overview">{{overview}}</div>
 </header>
 <main>
-<h1>{{title}}</h1>
-<p class="databases"><a href="{{manual-folder}}databases.html">{{databases}}</a></p>
 <section>
-<h2>{{download}}</h2>
-<div class="downloads">
-{{downloads}}
-</div>
-<p class="below"><a href="{{manual-folder}}start.html#install">{{first-start}}</a></p>
-</section>
-<div class="overview">{{overview}}</div>
-<div class="features">
-{{features}}
-<section class="more"><h2>{{more}}</h2>
-<ul>
-{{others}}
+<h2>{{databases}}</h2>
+<ul class="logos">
+{{logos}}
 </ul>
 </section>
+<section>
+<h2>{{features}}</h2>
+<div class="columns features">
+{{features-list}}
 </div>
+<ul class="pictures">
+{{pictures}}
+</ul>
+</section>
+<section id="download">
+<h2>{{download}}</h2>
+<div class="columns downloads">
+{{downloads}}
+</div>
+<p><a href="{{manual-folder}}start.html#install">{{install}}</a></p>
+</section>
 </main>
 <footer>
-<span>{{licence}}</span>
+<a href="{{manual-folder}}index.html">{{manual}}</a>
+<a href="https://github.com/chojs23/ripgrip">{{source}}</a>
 <a href="https://github.com/chojs23/ripgrip/blob/main/LICENSE">Apache License 2.0</a>
 </footer>
 </body>

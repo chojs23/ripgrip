@@ -4,8 +4,8 @@
 The home page is at the top, and the manual below /manual/. To look at it, open index.html in the
 folder, which is target/site unless another one is named.
 
-The home page takes its downloads and what it says about a feature from the pages of the manual, so
-both always agree, in every language.
+The addresses of the downloads and the titles of the pictures come from the pages of the manual, so
+both always agree. The other texts are in words.json.
 """
 import html
 import json
@@ -17,20 +17,13 @@ from pathlib import Path
 SITE = Path(__file__).resolve().parent
 MANUAL = SITE.parent / "manual"
 ADDRESS = "https://ripgrip.dev/"
-DATABASES = ["PostgreSQL", "MySQL", "MariaDB", "SQLite", "SQL Server", "MongoDB", "Redis", "DynamoDB", "CockroachDB", "Amazon Redshift"]
-# A picture, the part of the manual about it, and the sentence there that says what it is for.
-FEATURES = [
-    ("completion", "editor", ("editor#completion", 0)),
-    ("edit-pending", "editing", ("editing", 0)),
-    ("modify-table", "schemas#modify", ("schemas#modify", 0)),
-    ("status", "status", ("status#overview", 0)),
-    ("diagram", "diagrams", ("diagrams", 0)),
-    ("compare-structure", "compare", ("compare#structure", 0)),
-    ("redis", "redis", ("redis#browse", 1)),
-    ("chart", "charts#chart", ("charts#chart", 0)),
-]
-# What has no picture here.
-MORE = ["plans", "safe-changes", "import-export", "test-data", "permissions", "check", "mongodb", "dynamodb", "mcp"]
+APP = SITE.parent / "crates/ripgrip-app"
+DATABASES = {
+    "postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB", "sqlite": "SQLite", "sqlserver": "SQL Server",
+    "mongodb": "MongoDB", "redis": "Redis", "dynamodb": "DynamoDB", "cockroachdb": "CockroachDB", "redshift": "Redshift",
+}
+# A picture, and the part of the manual about it, which gives it its title.
+PICTURES = {"edit-pending": "editing", "diagram": "diagrams", "compare-structure": "compare#structure", "status": "status"}
 
 WORDS = json.loads((SITE / "words.json").read_text())
 FRAME = (SITE / "home.html").read_text()
@@ -47,10 +40,9 @@ def title(folder, target):
     return re.search(r"<h[12]>(.+?)</h[12]>", section(folder, target))[1]
 
 
-def sentence(folder, target, number):
-    text = " ".join(re.findall(r"<p>(.+?)</p>", section(folder, target).split("</aside>")[-1], re.DOTALL))
-    # The links in it would lead to the wrong folder from here.
-    return re.split(r"(?<=\.)\s+|(?<=。)", re.sub(r"</?a\b[^>]*>", "", text))[number]
+def link(target):
+    page, _, id = target.partition("#")
+    return f"{page}.html" + (f"#{id}" if id else "")
 
 
 def picture(folder, up, name, alt="", first=False):
@@ -68,27 +60,29 @@ def home(language):
     folder = MANUAL if is_english else MANUAL / language
     up = "" if is_english else "../"
     manual = f"{up}manual/" if is_english else f"{up}manual/{language}/"
-    comma = "、" if language in ("ja", "zh") else ", "
 
-    install, downloads = section(folder, "start#install"), []
-    for system, links in re.findall(r"<tr><td>(\w+)</td><td>(<a .+?)</td>", install):
-        links = re.findall(r'<a href="([^"]+)">(.+?)</a>', links)
-        buttons = " ".join(f'<a href="{address}">{name}</a>' for address, name in links)
-        downloads.append(f'<div data-system="{system.lower()}"><h3>{system}</h3><p>{buttons}</p></div>')
+    downloads = []
+    for system, files in re.findall(r"<tr><td>(\w+)</td><td>(<a .+?)</td>", section(folder, "start#install")):
+        files = "".join(f"<li>{file}</li>" for file in re.findall(r"<a .+?</a>", files))
+        downloads.append(f'<div data-system="{system.lower()}" data-label="{words["download-for"].format(system)}"><h3>{system}</h3><ul>{files}</ul></div>')
     features = [
-        f'<section class="{name}"><h2><a href="{manual}{target.replace("#", ".html#") if "#" in target else target + ".html"}">'
-        f"{title(folder, target)}</a></h2><p>{sentence(folder, *text)}</p>{picture(folder, manual, name)}</section>"
-        for name, target, text in FEATURES
+        f"<div><h3>{title}</h3><ul>" + "".join(f'<li><a href="{manual}{link(target)}">{text}</a></li>' for target, text in items.items()) + "</ul></div>"
+        for title, items in words["groups"]
     ]
+    # An address with a name that no section has would lead to the top of the page without a word.
+    for target in [*PICTURES.values(), *(target for _, items in words["groups"] for target in items)]:
+        section(folder, target)
     values = {
         **words, "lang": language, "up": up, "manual-folder": manual,
         "address": ADDRESS if is_english else f"{ADDRESS}{language}/",
-        "databases": comma.join(DATABASES),
-        "download": re.findall(r"<th>(.*?)</th>", install)[1],
         "downloads": "\n".join(downloads),
         "overview": picture(folder, manual, "overview", first=True),
-        "features": "\n".join(features),
-        "others": "\n".join(f'<li><a href="{manual}{page}.html">{title(folder, page)}</a></li>' for page in MORE),
+        "logos": "\n".join(
+            f'<li><picture><source srcset="{up}logos/{file}-dark.svg" media="(prefers-color-scheme: dark)">'
+            f'<img src="{up}logos/{file}.svg" width="36" height="36" alt=""></picture>{name}</li>' for file, name in DATABASES.items()),
+        "features-list": "\n".join(features),
+        "pictures": "\n".join(
+            f'<li><a href="{manual}{link(target)}">{picture(folder, manual, name)}{title(folder, target)}</a></li>' for name, target in PICTURES.items()),
         "alternates": "\n".join(
             f'<link rel="alternate" hreflang="{other}" href="{ADDRESS}{"" if other == "en" else other + "/"}">' for other in WORDS),
         "languages": "\n".join(
@@ -107,6 +101,14 @@ def main(target):
     shutil.copytree(MANUAL, target / "manual", ignore=lambda folder, names: [name for name in names if name == "source" or name[0] == "."])
     for name in ("home.css", "home.js"):
         shutil.copy(SITE / name, target)
+    # The app paints each logo in one colour, and in another one on a dark window. These are the same.
+    (target / "logos").mkdir()
+    shutil.copy(APP / "assets/logos/Devicon-LICENSE.txt", target / "logos")
+    colours = re.findall(r'logos/(\w+)\.svg"\), 0x(\w{6}), 0x(\w{6})', (APP / "src/logos.rs").read_text())
+    for name, light, dark in colours:
+        shape = re.sub(r' fill="#?\w+"', "", (APP / f"assets/logos/{name}.svg").read_text())
+        for ending, colour in (("", light), ("-dark", dark)):
+            (target / f"logos/{name}{ending}.svg").write_text(shape.replace("<svg ", f'<svg fill="#{colour}" ', 1))
     for language in WORDS:
         folder = target if language == "en" else target / language
         folder.mkdir(exist_ok=True)

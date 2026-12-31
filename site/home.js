@@ -1,6 +1,15 @@
-// The download for the system of the visitor stands out. Without this, all look the same.
+// The big button gets the file for the system of the visitor. Without this, it leads to the list of all files.
 const system = [["windows", /Win/], ["macos", /Mac/], ["linux", /Linux/]].find(([, name]) => name.test(navigator.platform));
-if (system && !/Android|iPhone|iPad/.test(navigator.userAgent)) document.body.dataset.system = system[0];
+// An iPad says that it is a Mac, but no Mac has a touch screen.
+const isPhone = /Android|iPhone|iPad/.test(navigator.userAgent) || (system?.[0] === "macos" && navigator.maxTouchPoints > 1);
+if (system && !isPhone) {
+  const files = document.querySelector(`[data-system=${system[0]}]`), file = files.querySelector("a");
+  const button = document.querySelector(".button");
+  button.href = file.href;
+  button.textContent = files.dataset.label;
+  document.querySelector(".file").textContent = file.textContent;
+  document.body.className = "known";
+}
 
 const languages = document.querySelector(".languages");
 document.addEventListener("click", (event) => { if (!languages.contains(event.target)) languages.open = false });
