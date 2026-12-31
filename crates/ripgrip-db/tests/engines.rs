@@ -2060,37 +2060,37 @@ async fn changes_objects_by_their_definition(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let (function, trigger): (&[&str], &[&str]) = match server {
-        Server::Sqlite => (&[], &["CREATE TRIGGER first AFTER INSERT ON orders BEGIN SELECT 111; END"]),
+        Server::Sqlite => (&[], &["CREATE TRIGGER first AFTER INSERT ON orders BEGIN SELECT 1020304; END"]),
         Server::Postgres | Server::Cockroach => (
-            &["CREATE FUNCTION answer(a INT) RETURNS INT LANGUAGE SQL AS $$SELECT 111$$"],
+            &["CREATE FUNCTION answer(a INT) RETURNS INT LANGUAGE SQL AS $$SELECT 1020304$$"],
             &[
                 "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$",
-                "CREATE TRIGGER first BEFORE INSERT ON orders FOR EACH ROW WHEN ((NEW).id > 111) EXECUTE FUNCTION stamp()",
+                "CREATE TRIGGER first BEFORE INSERT ON orders FOR EACH ROW WHEN ((NEW).id > 1020304) EXECUTE FUNCTION stamp()",
             ],
         ),
         Server::Mysql | Server::Mariadb => (
             &[
                 "SET SESSION sql_mode = 'PIPES_AS_CONCAT'",
-                "CREATE FUNCTION answer(a INT) RETURNS INT DETERMINISTIC RETURN 111",
+                "CREATE FUNCTION answer(a INT) RETURNS INT DETERMINISTIC RETURN 1020304",
                 "SET SESSION sql_mode = DEFAULT",
             ],
             &[
-                "CREATE TRIGGER first BEFORE INSERT ON orders FOR EACH ROW SET NEW.id = NEW.id + 111",
+                "CREATE TRIGGER first BEFORE INSERT ON orders FOR EACH ROW SET NEW.id = NEW.id + 1020304",
                 "CREATE TRIGGER second BEFORE INSERT ON orders FOR EACH ROW SET NEW.id = NEW.id",
             ],
         ),
         Server::Mssql => (
             &[
                 "SET QUOTED_IDENTIFIER OFF",
-                "CREATE FUNCTION answer(@a INT) RETURNS INT AS BEGIN RETURN \"111\" END",
+                "CREATE FUNCTION answer(@a INT) RETURNS INT AS BEGIN RETURN \"1020304\" END",
                 "SET QUOTED_IDENTIFIER ON",
             ],
-            &["CREATE TRIGGER first ON orders AFTER INSERT AS SELECT 111 AS a", "DISABLE TRIGGER first ON orders"],
+            &["CREATE TRIGGER first ON orders AFTER INSERT AS SELECT 1020304 AS a", "DISABLE TRIGGER first ON orders"],
         ),
     };
     let view = match server {
-        Server::Mssql => "CREATE VIEW big WITH SCHEMABINDING AS SELECT id, id + 111 AS more FROM {}.orders",
-        _ => "CREATE VIEW big AS SELECT id, id + 111 AS more FROM orders",
+        Server::Mssql => "CREATE VIEW big WITH SCHEMABINDING AS SELECT id, id + 1020304 AS more FROM {}.orders",
+        _ => "CREATE VIEW big AS SELECT id, id + 1020304 AS more FROM orders",
     };
     let view = view.replace("{}", &fixture.schema);
     for sql in std::iter::once(&*view).chain(function.iter().chain(trigger).copied()) {
@@ -2134,8 +2134,8 @@ async fn changes_objects_by_their_definition(server: Server) {
     for object in &objects {
         assert!(can_redefine(engine, &object.kind));
         let old = session.ddl(object).await.unwrap();
-        assert!(old.contains("111"), "{old}");
-        let new = old.replacen("111", "222", 1);
+        assert!(old.contains("1020304"), "{old}");
+        let new = old.replacen("1020304", "5060708", 1);
         let done = fixture.session().await.redefine(object, &old, &new, false).await;
         assert_eq!(done.unwrap_or_else(|error| panic!("{new}: {}", error.message)), Redefined::Done(None));
         assert_eq!(session.ddl(object).await.unwrap(), new);
@@ -2148,7 +2148,7 @@ async fn changes_objects_by_their_definition(server: Server) {
             // It takes any names, and only looks at them when the view is used.
             Engine::Sqlite => new.replacen("SELECT", "SELECT FROM", 1),
             Engine::SqlServer => new.replacen(" AS ", " AS AS ", 1),
-            _ => new.replacen("222", "222 +* 1", 1),
+            _ => new.replacen("5060708", "5060708 +* 1", 1),
         };
         let error = fixture.session().await.redefine(object, &new, &wrong, false).await.unwrap_err();
         assert!(error.position.is_none_or(|place| place > wrong.find(['2', 'S']).unwrap()), "{error:?}");
