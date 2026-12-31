@@ -67,7 +67,8 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 pub use commands::{
-    Back, CloseTab, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload, Save, ShowProblems,
+    Back, CheckForUpdates, CloseTab, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload,
+    RestartToUpdate, Save, ShowProblems,
 };
 pub use find_in_files::Subject;
 pub use paths::{files_in_urls, grant_wishes};
@@ -146,6 +147,7 @@ use crate::{
     theme::{self, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
     tool_dialog::ToolForm,
     undo_tab::UndoTab,
+    updates::Updates,
     virtual_key_dialog::KeyForm,
     widgets::{Question, ask, icon_button, opens_menu, small_text, tell, text_button, toolbar_separator},
     work_dialog::Done,
@@ -302,6 +304,8 @@ pub struct MainWindow {
     quit_question: Option<DialogId>,
     /// The user agreed to lose what is not saved.
     quitting: bool,
+    /// Whether the new version starts when the user has agreed to quit.
+    updates_at_end: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -320,6 +324,7 @@ impl MainWindow {
             workspace
         });
         McpServer::follow(&workspace, cx);
+        Updates::follow(&workspace, cx);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
         let files = cx.new(|cx| FilesPanel::new(&workspace, cx));
         let shared = Shared { workspace, explorer, files, notifications: cx.new(Notifications::new) };
@@ -365,16 +370,26 @@ impl MainWindow {
         ]);
 
         let (entity, handle) = (cx.weak_entity(), app.handle);
-        App::on_action(cx, move |_: &Quit, cx| {
+        let end = move |updates: bool, cx: &mut App| {
             let app = entity.clone();
             // While an action is handled, its window cannot be updated.
             cx.defer(move |cx| {
-                let quit = handle.update(cx, |_, window, cx| app.update(cx, |app, cx| app.may_close(window, cx)));
+                let quit = handle.update(cx, |_, window, cx| {
+                    app.update(cx, |app, cx| {
+                        let may_close = app.may_close(window, cx);
+                        // The question can still be open. This is what happens after a yes.
+                        app.updates_at_end = updates;
+                        may_close
+                    })
+                });
                 if let Ok(Ok(true)) = quit {
-                    cx.quit();
+                    Self::end(updates, cx);
                 }
             });
-        });
+        };
+        let update = end.clone();
+        App::on_action(cx, move |_: &Quit, cx| end(false, cx));
+        App::on_action(cx, move |_: &RestartToUpdate, cx| update(true, cx));
         app.restore_tabs(window, cx);
         app
     }
@@ -418,6 +433,7 @@ impl MainWindow {
             cx.observe_global::<Tasks>(|_, cx| cx.notify()),
             cx.observe_global::<Sessions>(|_, cx| cx.notify()),
             cx.observe_global::<McpServer>(|_, cx| cx.notify()),
+            cx.observe_global::<Updates>(|_, cx| cx.notify()),
             cx.observe_global::<Bookmarks>(|app, cx| app.mark_lines(cx)),
             cx.on_app_quit(|app, cx| {
                 let _ = app.save_consoles(cx);
@@ -464,6 +480,7 @@ impl MainWindow {
             sources_dialog: WeakEntity::new_invalid(),
             quit_question: None,
             quitting: false,
+            updates_at_end: false,
             _subscriptions: subscriptions,
         };
         Windows::add(&app, cx.weak_entity(), window.window_bounds().get_bounds(), cx);
@@ -1778,8 +1795,18 @@ impl MainWindow {
         }
     }
 
+    /// Returns whether the app ends. It does not if the new version cannot take its place.
+    fn end(updates: bool, cx: &mut App) -> bool {
+        if updates {
+            return Updates::restart(cx);
+        }
+        cx.quit();
+        true
+    }
+
     /// Saves what can be saved, and asks about the rest.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.updates_at_end = false;
         let bounds = window.window_bounds().get_bounds();
         self.save_bounds(bounds, cx);
         if self.is_main {
@@ -1804,7 +1831,7 @@ impl MainWindow {
         self.quit_question = Some(self.confirm(question, window, cx, |app, window, cx| {
             app.quitting = true;
             if app.is_main {
-                cx.quit();
+                app.quitting = Self::end(app.updates_at_end, cx);
             } else if app.may_close(window, cx) {
                 window.remove_window();
             }
@@ -2001,7 +2028,7 @@ impl MainWindow {
         self.show_settings(None, window, cx);
     }
 
-    fn show_settings(&mut self, at: Option<&'static str>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_settings(&mut self, at: Option<&'static str>, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
             SettingsDialog::open(&self.workspace, self.current_source(cx), at, window, cx);
         }
@@ -2335,6 +2362,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_log))
             .on_action(cx.listener(Self::on_report))
             .on_action(cx.listener(Self::on_about))
+            .on_action(cx.listener(Self::on_updates))
             .on_action(cx.listener(Self::on_shortcuts))
             .on_action(cx.listener(Self::on_compare_clipboard))
             .on_action(cx.listener(Self::on_compare_with))

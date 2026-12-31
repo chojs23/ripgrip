@@ -1813,7 +1813,24 @@
     "Delete Macro…": "Supprimer une macro…",
     "Save Macro": "Enregistrer la macro",
     "Macros": "Macros",
-    "Recording Macro": "Enregistrement d'une macro"
+    "Recording Macro": "Enregistrement d'une macro",
+    "Version and Updates": "Version et mises à jour",
+    "New versions": "Nouvelles versions",
+    "Notify me": "M’avertir",
+    "Install automatically": "Installer automatiquement",
+    "Do not check": "Ne pas vérifier",
+    "Updates are installed when you quit ripgrip": "Les mises à jour sont installées quand vous quittez ripgrip",
+    "Check for Updates": "Rechercher des mises à jour",
+    "Check for Updates…": "Rechercher des mises à jour…",
+    "Check Now": "Vérifier maintenant",
+    "ripgrip is up to date": "ripgrip est à jour",
+    "Version {version} is available": "La version {version} est disponible",
+    "Release Notes": "Notes de version",
+    "Download Page": "Page de téléchargement",
+    "Restart to Update": "Redémarrer pour mettre à jour",
+    "about release number build": "à propos numéro build",
+    "upgrade newer latest release check": "mise à jour nouvelle dernière vérifier",
+    "automatic update upgrade check": "automatique mise à jour vérifier"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2499,6 +2516,15 @@
     "The server has no user for this account": "Le serveur n'a pas d'utilisateur pour ce compte",
     "Package": "Paquet",
     "MySQL cannot remove the comment of a routine": "MySQL ne peut pas supprimer le commentaire d'une routine",
-    "Only up to 10,000 rows can be transposed": "Seules 10 000 lignes au plus peuvent être transposées"
+    "Only up to 10,000 rows can be transposed": "Seules 10 000 lignes au plus peuvent être transposées",
+    "There is no release of ripgrip yet": "Aucune version de ripgrip n’est encore publiée",
+    "The update is not signed by the makers of ripgrip": "La mise à jour n’a pas de signature valide de ripgrip",
+    "There is no package for this system": "Il n’y a pas de paquet pour ce système",
+    "The update is at an address that is not safe": "La mise à jour se trouve à une adresse non sécurisée",
+    "The server of the update leads nowhere": "Le serveur de la mise à jour redirige trop de fois",
+    "The update could not be downloaded: HTTP {status}": "La mise à jour n’a pas pu être téléchargée : HTTP {status}",
+    "The downloaded update is damaged": "La mise à jour téléchargée est endommagée",
+    "The update could not be unpacked: {error}": "La mise à jour n’a pas pu être décompressée : {error}",
+    "ripgrip could not be replaced: {error}": "ripgrip n’a pas pu être remplacé : {error}"
   }
 }

@@ -72,6 +72,7 @@ pub struct Settings {
     pub tab_limit: Option<usize>,
     pub after_closing: AfterClosing,
     pub tabs_place: TabsPlace,
+    pub new_versions: NewVersions,
     /// The way to servers that cannot be reached directly.
     pub proxy: Option<Proxy>,
     /// The system tells about the end of work that took this many seconds, while the user is in
@@ -175,6 +176,19 @@ pub enum TabsPlace {
     Top,
     /// One below the other, above the panel on the left.
     Left,
+}
+
+/// What the app does about newer versions of itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NewVersions {
+    /// Tells the user, who decides when it is a good time.
+    #[default]
+    Tell,
+    /// Downloads them, and installs them when the user quits.
+    Install,
+    /// Never asks whether there are any.
+    Ignore,
 }
 
 /// Whose keys the commands have, as far as the user has not changed them.
@@ -354,6 +368,7 @@ impl Default for Settings {
             tab_limit: None,
             after_closing: AfterClosing::default(),
             tabs_place: TabsPlace::default(),
+            new_versions: NewVersions::default(),
             format: Style::default(),
             ignored_checks: BTreeSet::new(),
             templates: Vec::new(),

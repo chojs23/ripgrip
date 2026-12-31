@@ -1813,7 +1813,24 @@
     "Delete Macro…": "매크로 삭제…",
     "Save Macro": "매크로 저장",
     "Macros": "매크로",
-    "Recording Macro": "매크로 기록 중"
+    "Recording Macro": "매크로 기록 중",
+    "Version and Updates": "버전 및 업데이트",
+    "New versions": "새 버전",
+    "Notify me": "알림만 표시",
+    "Install automatically": "자동 설치",
+    "Do not check": "확인 안 함",
+    "Updates are installed when you quit ripgrip": "업데이트는 ripgrip을 종료할 때 설치됩니다",
+    "Check for Updates": "업데이트 확인",
+    "Check for Updates…": "업데이트 확인…",
+    "Check Now": "지금 확인",
+    "ripgrip is up to date": "최신 버전입니다",
+    "Version {version} is available": "{version} 버전이 있습니다",
+    "Release Notes": "릴리스 노트",
+    "Download Page": "다운로드 페이지",
+    "Restart to Update": "다시 시작하여 업데이트",
+    "about release number build": "정보 릴리스 번호 빌드",
+    "upgrade newer latest release check": "업그레이드 최신 새 버전 확인",
+    "automatic update upgrade check": "자동 업데이트 업그레이드 확인"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2499,6 +2516,15 @@
     "The server has no user for this account": "서버에 이 계정에 해당하는 사용자가 없습니다",
     "Package": "패키지",
     "MySQL cannot remove the comment of a routine": "MySQL에서는 루틴의 설명을 삭제할 수 없습니다",
-    "Only up to 10,000 rows can be transposed": "10,000행까지만 행과 열을 바꿀 수 있습니다"
+    "Only up to 10,000 rows can be transposed": "10,000행까지만 행과 열을 바꿀 수 있습니다",
+    "There is no release of ripgrip yet": "아직 공개된 ripgrip 버전이 없습니다",
+    "The update is not signed by the makers of ripgrip": "업데이트의 ripgrip 서명이 올바르지 않습니다",
+    "There is no package for this system": "이 시스템용 패키지가 없습니다",
+    "The update is at an address that is not safe": "업데이트 주소가 안전하지 않습니다",
+    "The server of the update leads nowhere": "업데이트 서버의 리디렉션이 너무 많습니다",
+    "The update could not be downloaded: HTTP {status}": "업데이트를 다운로드할 수 없습니다: HTTP {status}",
+    "The downloaded update is damaged": "다운로드한 업데이트가 손상되었습니다",
+    "The update could not be unpacked: {error}": "업데이트의 압축을 풀 수 없습니다: {error}",
+    "ripgrip could not be replaced: {error}": "ripgrip을 새 버전으로 바꿀 수 없습니다: {error}"
   }
 }

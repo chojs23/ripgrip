@@ -9,7 +9,7 @@ use crate::{
     action::{Action, Status},
     app::{
         MainWindow,
-        commands::{SaveReport, ShowAbout, ShowLog, ShowShortcuts, ShowSqlLog},
+        commands::{CheckForUpdates, SaveReport, ShowAbout, ShowLog, ShowShortcuts, ShowSqlLog},
     },
     diagnostics,
     files::choose_new_file,
@@ -18,6 +18,7 @@ use crate::{
     settings_dialog::SettingsDialog,
     shortcuts_dialog::ShortcutsDialog,
     statement_list::{OnChoose, StatementList},
+    updates::Updates,
 };
 
 impl MainWindow {
@@ -26,6 +27,11 @@ impl MainWindow {
             let folder = self.workspace.read(cx).store.root().to_owned();
             about::open(&folder, window, cx);
         }
+    }
+
+    pub(super) fn on_updates(&mut self, _: &CheckForUpdates, window: &mut Window, cx: &mut Context<Self>) {
+        Updates::check(true, cx);
+        self.show_settings(Some("update"), window, cx);
     }
 
     pub(super) fn on_log(&mut self, _: &ShowLog, _: &mut Window, cx: &mut Context<Self>) {

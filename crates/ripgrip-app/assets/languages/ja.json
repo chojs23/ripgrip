@@ -1813,7 +1813,24 @@
     "Delete Macro…": "マクロを削除…",
     "Save Macro": "マクロを保存",
     "Macros": "マクロ",
-    "Recording Macro": "マクロを記録中"
+    "Recording Macro": "マクロを記録中",
+    "Version and Updates": "バージョンとアップデート",
+    "New versions": "新しいバージョン",
+    "Notify me": "通知する",
+    "Install automatically": "自動でインストール",
+    "Do not check": "確認しない",
+    "Updates are installed when you quit ripgrip": "アップデートは ripgrip の終了時にインストールされます",
+    "Check for Updates": "アップデートを確認",
+    "Check for Updates…": "アップデートを確認…",
+    "Check Now": "今すぐ確認",
+    "ripgrip is up to date": "ripgrip は最新です",
+    "Version {version} is available": "バージョン {version} があります",
+    "Release Notes": "リリースノート",
+    "Download Page": "ダウンロードページ",
+    "Restart to Update": "再起動してアップデート",
+    "about release number build": "情報 リリース 番号 ビルド",
+    "upgrade newer latest release check": "アップグレード 新しい 最新 確認",
+    "automatic update upgrade check": "自動 アップデート 更新 確認"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2499,6 +2516,15 @@
     "The server has no user for this account": "このアカウントに対応するユーザーがサーバーに存在しません",
     "Package": "パッケージ",
     "MySQL cannot remove the comment of a routine": "MySQLではルーチンのコメントを削除できません",
-    "Only up to 10,000 rows can be transposed": "行と列を入れ替えられるのは 10,000 行までです"
+    "Only up to 10,000 rows can be transposed": "行と列を入れ替えられるのは 10,000 行までです",
+    "There is no release of ripgrip yet": "公開された ripgrip のバージョンはまだありません",
+    "The update is not signed by the makers of ripgrip": "アップデートに ripgrip の有効な署名がありません",
+    "There is no package for this system": "このシステム用のパッケージがありません",
+    "The update is at an address that is not safe": "アップデートのアドレスが安全ではありません",
+    "The server of the update leads nowhere": "アップデートサーバーのリダイレクトが多すぎます",
+    "The update could not be downloaded: HTTP {status}": "アップデートをダウンロードできませんでした: HTTP {status}",
+    "The downloaded update is damaged": "ダウンロードしたアップデートが破損しています",
+    "The update could not be unpacked: {error}": "アップデートを展開できませんでした: {error}",
+    "ripgrip could not be replaced: {error}": "ripgrip を置き換えられませんでした: {error}"
   }
 }

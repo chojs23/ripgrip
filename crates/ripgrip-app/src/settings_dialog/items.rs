@@ -17,10 +17,12 @@ use gpui_kit::{
     prelude::*,
 };
 use ripgrip_db::{
-    AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, Qualify, RunScope, Settings, TabsPlace, code::Check,
+    AfterClosing, Dates, Digits, Keymap, Language, Look, NewVersions, Nulls, Qualify, RunScope, Settings, TabsPlace,
+    code::Check,
 };
 
 use crate::{
+    about,
     app::ZOOMS,
     csv_styles_dialog::CsvStylesDialog,
     language::{self, time_span, tr},
@@ -29,8 +31,9 @@ use crate::{
     settings::settings,
     settings_dialog::{Page, SettingsDialog, format, proxy::ProxyDialog},
     templates_dialog::TemplatesDialog,
-    theme::{self, PAINTS, Paint, dp},
-    widgets::{choice_from, icon_button, switch},
+    theme::{self, PAINTS, Paint, dp, palette},
+    updates::Updates,
+    widgets::{choice_from, icon_button, small_text, switch},
 };
 
 pub struct Item {
@@ -64,6 +67,7 @@ impl Item {
             "asks-before-risks" => tr!("Changes that lose data, or keep others waiting on a large table"),
             "digits" | "dates" => tr!("For display only. Editing and copying use the original value."),
             "tell-after" => tr!("Shown while you are in another app"),
+            "new-versions" => tr!("Updates are installed when you quit ripgrip"),
             "match-case" => tr!("Keywords and functions are found in any case"),
             _ => return None,
         })
@@ -108,7 +112,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 42] = [
+const OTHERS: [Item; 45] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -632,6 +636,39 @@ const OTHERS: [Item; 42] = [
             };
             let set = |settings: &mut Settings, limit| settings.tell_transaction_after = limit;
             pick(label, limits, settings(cx).tell_transaction_after, name, set, cx)
+        },
+    },
+    Item {
+        id: "version",
+        page: Page::Updates,
+        group: "",
+        label: "Version",
+        words: "about release number build",
+        control: |_, _, cx| small_text(about::version(), palette(cx).text_muted).into_any_element(),
+    },
+    Item {
+        id: "update",
+        page: Page::Updates,
+        group: "",
+        label: "Update",
+        words: "upgrade newer latest release check",
+        control: |_, _, cx| Updates::control(cx),
+    },
+    Item {
+        id: "new-versions",
+        page: Page::Updates,
+        group: "",
+        label: "New versions",
+        words: "automatic update upgrade check",
+        control: |_, label, cx| {
+            let options = [NewVersions::Tell, NewVersions::Install, NewVersions::Ignore];
+            let name = |choice| match choice {
+                NewVersions::Tell => tr!("Notify me").into(),
+                NewVersions::Install => tr!("Install automatically").into(),
+                NewVersions::Ignore => tr!("Do not check").into(),
+            };
+            let set = |settings: &mut Settings, choice| settings.new_versions = choice;
+            pick(label, options, settings(cx).new_versions, name, set, cx)
         },
     },
 ];

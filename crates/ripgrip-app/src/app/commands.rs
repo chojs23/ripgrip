@@ -84,6 +84,8 @@ actions!(
         ExportSettings,
         ImportSettings,
         ShowAbout,
+        CheckForUpdates,
+        RestartToUpdate,
         ShowLog,
         SaveReport,
         ShowShortcuts,
@@ -239,6 +241,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "log", "Show Log File", None, ShowLog),
         Command::new(area, "report", "Save Diagnostic Report", None, SaveReport),
         Command::new(area, "about", "About ripgrip", None, ShowAbout),
+        Command::new(area, "updates", "Check for Updates", None, CheckForUpdates),
         Command::new(area, "sources", "Data Sources", "secondary-;", ShowSources),
         Command::new(area, "mcp-server", "MCP Server", None, OpenMcpServer),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
@@ -282,6 +285,7 @@ pub fn menus() -> Vec<Menu> {
     } else {
         menus.push(Menu::new(NAME).items([
             MenuItem::action(tr!("About ripgrip"), ShowAbout),
+            MenuItem::action(tr!("Check for Updates…"), CheckForUpdates),
             MenuItem::separator(),
             MenuItem::action(tr!("Settings…"), OpenSettings),
             MenuItem::separator(),
@@ -450,7 +454,11 @@ pub fn menus() -> Vec<Menu> {
         MenuItem::action(tr!("Save Diagnostic Report…"), SaveReport),
     ];
     if MENUS_IN_WINDOW {
-        help.extend([MenuItem::separator(), MenuItem::action(tr!("About ripgrip"), ShowAbout)]);
+        help.extend([
+            MenuItem::separator(),
+            MenuItem::action(tr!("Check for Updates…"), CheckForUpdates),
+            MenuItem::action(tr!("About ripgrip"), ShowAbout),
+        ]);
     }
     menus.push(Menu::new(tr!("Help")).items(help));
     menus

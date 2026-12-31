@@ -1813,7 +1813,24 @@
     "Delete Macro…": "Eliminar macro…",
     "Save Macro": "Guardar macro",
     "Macros": "Macros",
-    "Recording Macro": "Grabando macro"
+    "Recording Macro": "Grabando macro",
+    "Version and Updates": "Versión y actualizaciones",
+    "New versions": "Versiones nuevas",
+    "Notify me": "Avisarme",
+    "Install automatically": "Instalar automáticamente",
+    "Do not check": "No comprobar",
+    "Updates are installed when you quit ripgrip": "Las actualizaciones se instalan al salir de ripgrip",
+    "Check for Updates": "Buscar actualizaciones",
+    "Check for Updates…": "Buscar actualizaciones…",
+    "Check Now": "Comprobar ahora",
+    "ripgrip is up to date": "ripgrip está actualizado",
+    "Version {version} is available": "La versión {version} está disponible",
+    "Release Notes": "Notas de la versión",
+    "Download Page": "Página de descarga",
+    "Restart to Update": "Reiniciar para actualizar",
+    "about release number build": "acerca de número compilación",
+    "upgrade newer latest release check": "actualización nueva última comprobar",
+    "automatic update upgrade check": "automático actualización comprobar"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2499,6 +2516,15 @@
     "The server has no user for this account": "El servidor no tiene ningún usuario para esta cuenta",
     "Package": "Paquete",
     "MySQL cannot remove the comment of a routine": "MySQL no puede eliminar el comentario de una rutina",
-    "Only up to 10,000 rows can be transposed": "Solo se pueden transponer hasta 10.000 filas"
+    "Only up to 10,000 rows can be transposed": "Solo se pueden transponer hasta 10.000 filas",
+    "There is no release of ripgrip yet": "Todavía no hay ninguna versión publicada de ripgrip",
+    "The update is not signed by the makers of ripgrip": "La actualización no tiene una firma válida de ripgrip",
+    "There is no package for this system": "No hay ningún paquete para este sistema",
+    "The update is at an address that is not safe": "La actualización está en una dirección no segura",
+    "The server of the update leads nowhere": "El servidor de la actualización redirige demasiadas veces",
+    "The update could not be downloaded: HTTP {status}": "No se pudo descargar la actualización: HTTP {status}",
+    "The downloaded update is damaged": "La actualización descargada está dañada",
+    "The update could not be unpacked: {error}": "No se pudo descomprimir la actualización: {error}",
+    "ripgrip could not be replaced: {error}": "No se pudo reemplazar ripgrip: {error}"
   }
 }

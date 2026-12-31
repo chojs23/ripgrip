@@ -36,6 +36,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings,
     theme::{TEXT, dp, palette, pixels},
+    updates::Updates,
     widgets::{help, icon_label, plain, small_text, spoken, text_field},
     workspace::Workspace,
 };
@@ -52,10 +53,11 @@ pub enum Page {
     Network,
     Notifications,
     Shortcuts,
+    Updates,
 }
 
 impl Page {
-    const ALL: [Page; 10] = [
+    const ALL: [Page; 11] = [
         Page::Appearance,
         Page::Colors,
         Page::Tabs,
@@ -66,6 +68,7 @@ impl Page {
         Page::Network,
         Page::Notifications,
         Page::Shortcuts,
+        Page::Updates,
     ];
 
     pub fn title(self) -> &'static str {
@@ -80,6 +83,7 @@ impl Page {
             Page::Network => tr!("Network"),
             Page::Notifications => tr!("Notifications"),
             Page::Shortcuts => tr!("Shortcuts"),
+            Page::Updates => tr!("Version and Updates"),
         }
     }
 
@@ -95,6 +99,7 @@ impl Page {
             Page::Network => IconName::Globe,
             Page::Notifications => IconName::Bell,
             Page::Shortcuts => IconName::Keyboard,
+            Page::Updates => IconName::Info,
         }
     }
 }
@@ -120,7 +125,7 @@ pub struct SettingsDialog {
     colors: Vec<ColorChoice>,
     example: Example,
     error: Option<String>,
-    _typed: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl SettingsDialog {
@@ -159,7 +164,7 @@ impl SettingsDialog {
                 colors: ColorChoice::all(window, cx),
                 example: Example::new(workspace, window, cx),
                 error: None,
-                _typed: typed,
+                _subscriptions: [typed, cx.observe_global::<Updates>(|_, cx| cx.notify())],
             }
         });
         let focus = form.read(cx).search.focus_handle(cx);

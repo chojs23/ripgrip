@@ -64,6 +64,7 @@ use ripgrip_db::{
     structure::{Details, Structure},
     summary::{Subject, Summary},
     undo::{Change, Keeper, Kept, Undo},
+    update::{Channel, Place, Ready, Update},
 };
 use ripgrip_sql::{StatementKind, statement_kind};
 use tokio::{
@@ -370,6 +371,21 @@ impl Backend {
         self.spawn(cloud::profiles())
     }
 
+    /// Asks whether there is a newer version of the app than `current`.
+    pub fn look_for_update(&self, channel: Channel, current: &'static str) -> Job<Result<Option<Update>>> {
+        let access = self.access.clone();
+        self.ask(async move { channel.check(current, proxy_login(&access, |_| true).await?.as_ref()).await })
+    }
+
+    /// `loaded` counts the bytes. The download ends when nobody listens there any more.
+    pub fn download_update(&self, update: Update, place: Place, loaded: watch::Sender<u64>) -> Job<Result<Ready>> {
+        let access = self.access.clone();
+        self.ask(async move {
+            let proxy = proxy_login(&access, |_| true).await?;
+            update.download(place, proxy.as_ref(), loaded).await
+        })
+    }
+
     /// Looks for the programs that can do this.
     pub fn installed(&self, tool: Tool, chosen: Option<PathBuf>) -> Job<Vec<Installed>> {
         self.spawn(client_tools::find(tool, chosen))
@@ -603,17 +619,21 @@ async fn way_in(
     }
     // The login address of Microsoft can be behind it, also if the server is not.
     let asks_microsoft = source.mssql.login == MssqlLogin::ServicePrincipal;
-    let is_wanted = |proxy: &Proxy| asks_microsoft || proxy.is_for(source);
+    let proxy = proxy_login(access, |proxy| asks_microsoft || proxy.is_for(source)).await?;
+    Ok((credentials, proxy))
+}
+
+/// The proxy of the user, if it is wanted for this.
+async fn proxy_login(access: &Arc<Access>, is_wanted: impl Fn(&Proxy) -> bool) -> Result<Option<ProxyLogin>> {
     let proxy = access.proxy.lock().unwrap().clone().filter(is_wanted);
-    let proxy = match proxy {
+    Ok(match proxy {
         Some(proxy) if proxy.user.is_empty() => Some(ProxyLogin { proxy, password: None }),
         Some(proxy) => {
             let password = saved_password(ProxyLogin::ID, Secret::Password, access).await?;
             Some(ProxyLogin { proxy, password })
         }
         None => None,
-    };
-    Ok((credentials, proxy))
+    })
 }
 
 async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Access>) -> Result<Session> {

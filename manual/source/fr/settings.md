@@ -30,6 +30,15 @@ Sur la page **Données**, vous pouvez choisir le format d’affichage des dates,
 
 Sur la page **Réseau**, vous pouvez configurer un proxy SOCKS5 ou HTTP. Il est utilisé pour toutes les connexions, sauf pour `localhost`. Les connexions SSH utilisent les réglages du fichier `~/.ssh/config`.
 
+## Mises à jour #updates
+menu: ripgrip > Rechercher des mises à jour
+
+La page **Version et mises à jour** affiche la version de ripgrip et permet d’en installer une nouvelle. ripgrip recherche les nouvelles versions une fois par jour.
+
+Pour installer automatiquement les nouvelles versions, sélectionnez **Installer automatiquement** sous **Nouvelles versions**. La mise à jour est installée quand vous quittez ripgrip.
+
+Si vous avez installé ripgrip avec un paquet `.deb`, téléchargez la nouvelle version depuis la page de téléchargement.
+
 ## Exporter les réglages
 menu: Fichier > Exporter les réglages
 

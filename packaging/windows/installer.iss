@@ -81,5 +81,13 @@ Root: HKA; Subkey: "Software\Classes\.s3db\OpenWithProgids"; ValueType: string; 
 
 [Run]
 Filename: "{app}\ripgrip.exe"; Description: "{cm:LaunchProgram,{#App}}"; Flags: nowait postinstall skipifsilent
+; The app updates itself with this installer, and is started again if the user has asked for that.
+Filename: "{app}\ripgrip.exe"; Flags: nowait runasoriginaluser skipifnotsilent; Check: StartsAgain
 
 ; Removing the app keeps the data sources and consoles in %APPDATA%\ripgrip on purpose.
+
+[Code]
+function StartsAgain: Boolean;
+begin
+  Result := ExpandConstant('{param:START|0}') = '1';
+end;

@@ -26,10 +26,20 @@ use crate::{
 
 const ICON: &[u8] = include_bytes!("../../../packaging/icon.svg");
 
-/// Such as `0.1.0 (a3202c2f10)`. Only the packages know the commit they are made of.
+/// Only the packages know the commit they are made of.
+const COMMIT: Option<&str> = match option_env!("RIPGRIP_BUILD") {
+    None => option_env!("GITHUB_SHA"),
+    commit => commit,
+};
+
+pub fn is_package() -> bool {
+    COMMIT.is_some()
+}
+
+/// Such as `0.1.0 (a3202c2f10)`.
 pub fn version() -> String {
     let version = env!("CARGO_PKG_VERSION");
-    match option_env!("RIPGRIP_BUILD").or(option_env!("GITHUB_SHA")) {
+    match COMMIT {
         Some(commit) => format!("{version} ({})", commit.get(..10).unwrap_or(commit)),
         None => version.to_owned(),
     }

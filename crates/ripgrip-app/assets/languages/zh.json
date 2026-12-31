@@ -1813,7 +1813,24 @@
     "Delete Macro…": "删除宏…",
     "Save Macro": "保存宏",
     "Macros": "宏",
-    "Recording Macro": "正在录制宏"
+    "Recording Macro": "正在录制宏",
+    "Version and Updates": "版本与更新",
+    "New versions": "新版本",
+    "Notify me": "通知我",
+    "Install automatically": "自动安装",
+    "Do not check": "不检查",
+    "Updates are installed when you quit ripgrip": "更新会在退出 ripgrip 时安装",
+    "Check for Updates": "检查更新",
+    "Check for Updates…": "检查更新…",
+    "Check Now": "立即检查",
+    "ripgrip is up to date": "ripgrip 已是最新版本",
+    "Version {version} is available": "有新版本 {version}",
+    "Release Notes": "发行说明",
+    "Download Page": "下载页面",
+    "Restart to Update": "重启以更新",
+    "about release number build": "关于 发行 编号 构建",
+    "upgrade newer latest release check": "升级 更新 最新 检查",
+    "automatic update upgrade check": "自动 更新 升级 检查"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2499,6 +2516,15 @@
     "The server has no user for this account": "服务器上没有与此账户对应的用户",
     "Package": "包",
     "MySQL cannot remove the comment of a routine": "MySQL 无法删除例程的注释",
-    "Only up to 10,000 rows can be transposed": "最多只能转置 10,000 行"
+    "Only up to 10,000 rows can be transposed": "最多只能转置 10,000 行",
+    "There is no release of ripgrip yet": "ripgrip 尚未发布任何版本",
+    "The update is not signed by the makers of ripgrip": "更新没有有效的 ripgrip 签名",
+    "There is no package for this system": "没有适用于此系统的安装包",
+    "The update is at an address that is not safe": "更新的地址不安全",
+    "The server of the update leads nowhere": "更新服务器的重定向次数过多",
+    "The update could not be downloaded: HTTP {status}": "无法下载更新：HTTP {status}",
+    "The downloaded update is damaged": "下载的更新已损坏",
+    "The update could not be unpacked: {error}": "无法解压更新：{error}",
+    "ripgrip could not be replaced: {error}": "无法替换 ripgrip：{error}"
   }
 }

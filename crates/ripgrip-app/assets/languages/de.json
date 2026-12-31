@@ -1813,7 +1813,24 @@
     "Delete Macro…": "Makro löschen…",
     "Save Macro": "Makro speichern",
     "Macros": "Makros",
-    "Recording Macro": "Makro wird aufgezeichnet"
+    "Recording Macro": "Makro wird aufgezeichnet",
+    "Version and Updates": "Version und Updates",
+    "New versions": "Neue Versionen",
+    "Notify me": "Benachrichtigen",
+    "Install automatically": "Automatisch installieren",
+    "Do not check": "Nicht prüfen",
+    "Updates are installed when you quit ripgrip": "Updates werden beim Beenden von ripgrip installiert",
+    "Check for Updates": "Nach Updates suchen",
+    "Check for Updates…": "Nach Updates suchen…",
+    "Check Now": "Jetzt prüfen",
+    "ripgrip is up to date": "ripgrip ist aktuell",
+    "Version {version} is available": "Version {version} ist verfügbar",
+    "Release Notes": "Versionshinweise",
+    "Download Page": "Download-Seite",
+    "Restart to Update": "Zum Aktualisieren neu starten",
+    "about release number build": "über info nummer build",
+    "upgrade newer latest release check": "aktualisierung neuere neueste prüfen",
+    "automatic update upgrade check": "automatisch update aktualisierung prüfen"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2499,6 +2516,15 @@
     "The server has no user for this account": "Der Server hat keinen Benutzer für dieses Konto",
     "Package": "Paket",
     "MySQL cannot remove the comment of a routine": "MySQL kann den Kommentar einer Routine nicht entfernen",
-    "Only up to 10,000 rows can be transposed": "Es können nur bis zu 10.000 Zeilen transponiert werden"
+    "Only up to 10,000 rows can be transposed": "Es können nur bis zu 10.000 Zeilen transponiert werden",
+    "There is no release of ripgrip yet": "Es gibt noch keine Version von ripgrip",
+    "The update is not signed by the makers of ripgrip": "Das Update hat keine gültige Signatur von ripgrip",
+    "There is no package for this system": "Für dieses System gibt es kein Paket",
+    "The update is at an address that is not safe": "Das Update liegt an einer unsicheren Adresse",
+    "The server of the update leads nowhere": "Der Server des Updates leitet zu oft weiter",
+    "The update could not be downloaded: HTTP {status}": "Das Update konnte nicht heruntergeladen werden: HTTP {status}",
+    "The downloaded update is damaged": "Das heruntergeladene Update ist beschädigt",
+    "The update could not be unpacked: {error}": "Das Update konnte nicht entpackt werden: {error}",
+    "ripgrip could not be replaced: {error}": "ripgrip konnte nicht ersetzt werden: {error}"
   }
 }

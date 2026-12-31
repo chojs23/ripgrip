@@ -249,9 +249,11 @@ class Page:
         if kind == "key":
             return f"<p>{' '.join(self.command(id) for id in text.split())}</p>"
         if text.startswith("ripgrip > "):
-            # Only macOS has a menu with the name of the app.
-            file = translated("File", self.manual.language)
-            other = self.side("menu", text.replace("ripgrip", file, 1)).replace("<p>", '<p class="pc">')
+            # Only macOS has a menu with the name of the app. The other systems have its entries in these two.
+            file, help = (translated(menu, self.manual.language) for menu in ("File", "Help"))
+            entry = text.split(" > ")[1].replace("’", "'")
+            menu = help if entry in MENUS[self.manual.language].get(help, ()) else file
+            other = self.side("menu", text.replace("ripgrip", menu, 1)).replace("<p>", '<p class="pc">')
             return self.path(kind, text).replace("<p>", '<p class="mac">') + other
         return self.path(kind, text)
 

@@ -10,12 +10,8 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use aws_smithy_http_client::{
-    Connector,
-    tls::{Provider, rustls_provider::CryptoMode},
-};
-use aws_smithy_runtime_api::client::{http::HttpConnector as _, orchestrator::HttpRequest};
-use aws_smithy_types::{body::SdkBody, byte_stream::ByteStream};
+use aws_smithy_runtime_api::client::orchestrator::HttpRequest;
+use aws_smithy_types::body::SdkBody;
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine as _};
 use ring::{
     digest,
@@ -29,10 +25,9 @@ use tokio::{
 };
 
 use crate::{
-    DbError, ProxyLogin, Result,
-    aws::reason,
-    entra,
+    DbError, ProxyLogin, Result, entra,
     session::{connection_error, mongodb},
+    web,
 };
 
 const TIME_FOR_ANSWER: Duration = Duration::from_secs(20);
@@ -43,6 +38,7 @@ const MARGIN: Duration = Duration::from_secs(120);
 /// If nobody says when a token ends.
 const SHORTEST: Duration = Duration::from_secs(300);
 const LONGEST_REQUEST: usize = 64 << 10;
+const LONGEST_ANSWER: usize = 4 << 20;
 
 /// Asks for new tokens from now on. Somebody else can be logged in meanwhile.
 pub fn forget_tokens() {
@@ -152,9 +148,7 @@ impl Issuer {
 /// The codes and tokens on the way are as good as a password. A server names the address, and it goes to the system to
 /// open it, so it must not be anything else than that.
 fn check(address: &str) -> Result<()> {
-    let is_url = address.chars().all(|c| c.is_ascii_graphic() && !"\"'<>\\^`{|}".contains(c));
-    let is_safe = address.starts_with("https://") || cfg!(test) && address.starts_with("http://127.0.0.1:");
-    match is_url && is_safe {
+    match web::is_safe(address) {
         true => Ok(()),
         false => Err(connection_error(format!("The login is at an address that is not safe: {address}"))),
     }
@@ -340,9 +334,7 @@ pub(crate) async fn send_form(
     fields: &[(&str, &str)],
     proxy: Option<&ProxyLogin>,
 ) -> Result<(bool, Vec<u8>)> {
-    let mut request = HttpRequest::new(SdkBody::from(form(fields)));
-    request.set_method("POST").map_err(connection_error)?;
-    request.set_uri(address.to_owned()).map_err(connection_error)?;
+    let mut request = web::request("POST", address, SdkBody::from(form(fields)))?;
     request.headers_mut().insert("content-type", "application/x-www-form-urlencoded");
     ask(address, request, proxy).await
 }
@@ -350,21 +342,8 @@ pub(crate) async fn send_form(
 /// Returns whether it was a success, and the answer.
 async fn ask(address: &str, request: HttpRequest, proxy: Option<&ProxyLogin>) -> Result<(bool, Vec<u8>)> {
     check(address)?;
-    let host = address.split("://").last().and_then(|rest| rest.split(['/', ':']).next()).unwrap_or_default();
-    let proxy = proxy.filter(|login| !login.proxy.excepts(host));
-    let proxy = proxy.map(|proxy| proxy.for_http(host)).transpose()?;
-    let mut connector = Connector::builder().tls_provider(Provider::Rustls(CryptoMode::Ring));
-    connector.set_proxy_config(proxy);
-    let connector = connector.build();
-    let cannot = |reason: String| connection_error(format!("Cannot reach {host}: {reason}"));
-    let asking = async {
-        let response = connector.call(request).await.map_err(|error| cannot(reason(&error)))?;
-        let is_success = response.status().is_success();
-        let body = ByteStream::new(response.into_body()).collect().await;
-        Ok::<_, DbError>((is_success, body.map_err(|error| cannot(reason(&error)))?.to_vec()))
-    };
-    let late = |_| cannot(format!("no answer after {} s", TIME_FOR_ANSWER.as_secs()));
-    timeout(TIME_FOR_ANSWER, asking).await.map_err(late)?
+    let response = web::send(address, request, proxy).await?;
+    Ok((response.is_success(), response.whole(LONGEST_ANSWER).await?))
 }
 
 fn random() -> Result<String> {

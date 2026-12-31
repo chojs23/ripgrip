@@ -30,6 +30,15 @@ On the **Data** page, you can choose how dates, numbers and NULL are displayed. 
 
 On the **Network** page, you can set up a SOCKS5 or HTTP proxy. The proxy is used for all connections except `localhost`. Connections over SSH use the settings in `~/.ssh/config`.
 
+## Updates
+menu: ripgrip > Check for Updates
+
+On the **Version and Updates** page, you can see the version of ripgrip and install a new one. ripgrip checks for new versions once a day.
+
+To install new versions automatically, select **Install automatically** under **New versions**. The update is installed when you quit ripgrip.
+
+If you installed ripgrip from a `.deb` package, download the new version from the download page.
+
 ## Export settings #move
 menu: File > Export Settings
 

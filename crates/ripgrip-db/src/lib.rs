@@ -135,10 +135,12 @@ pub mod totals;
 mod tunnel;
 pub mod undo;
 mod unfinished;
+pub mod update;
 mod value;
 mod versions;
 mod virtual_objects;
 mod ways;
+mod web;
 mod words;
 
 pub use affected::Affected;
@@ -172,7 +174,7 @@ pub use session::{
 };
 pub use settings::{
     AfterClosing, CODE_SIZES, Colors, Completing, EditorLook, ExplorerLook, KeyPress, Keymap, Keys, Language, Look,
-    Macro, Parameters, Qualify, RunScope, SavedScript, ScriptTarget, Settings, TabsPlace,
+    Macro, NewVersions, Parameters, Qualify, RunScope, SavedScript, ScriptTarget, Settings, TabsPlace,
 };
 pub use source::{DataSource, Engine, Isolation, SourceColor, Times, TlsFiles, TlsMode};
 pub use source_changes::{ListedSource, SourceChange, SourceStep};

@@ -45,7 +45,7 @@
 <h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
 <h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
 <h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
-<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html" aria-current=page>Configuración</a><ul><li><a href="#find">Buscar un ajuste</a></li><li><a href="#look">Apariencia</a></li><li><a href="#shortcuts">Atajos</a></li><li><a href="#formats">Fechas y números</a></li><li><a href="#proxy">Proxy</a></li><li><a href="#move">Exportar la configuración</a></li><li><a href="#help">Informe de diagnóstico</a></li></ul></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventanas, pestañas y paneles</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html" aria-current=page>Configuración</a><ul><li><a href="#find">Buscar un ajuste</a></li><li><a href="#look">Apariencia</a></li><li><a href="#shortcuts">Atajos</a></li><li><a href="#formats">Fechas y números</a></li><li><a href="#proxy">Proxy</a></li><li><a href="#updates">Actualizaciones</a></li><li><a href="#move">Exportar la configuración</a></li><li><a href="#help">Informe de diagnóstico</a></li></ul></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
 <h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
 <p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
 </div>
@@ -67,6 +67,10 @@
 <p>En la página <b>Datos</b> puede elegir cómo se muestran las fechas, los números y NULL. Al editar o copiar datos se usan los valores originales.</p></section>
 <section id="proxy"><h2>Proxy</h2>
 <p>En la página <b>Red</b> puede configurar un proxy SOCKS5 o HTTP. El proxy se usa para todas las conexiones, excepto las conexiones a <code>localhost</code>. Las conexiones por SSH usan la configuración de <code>~/.ssh/config</code>.</p></section>
+<section id="updates"><h2>Actualizaciones</h2><aside><p class="mac">ripgrip <i>›</i> Buscar actualizaciones</p><p class="pc">Ayuda <i>›</i> Buscar actualizaciones</p></aside>
+<p>En la página <b>Versión y actualizaciones</b> puede ver la versión de ripgrip e instalar una nueva. ripgrip busca versiones nuevas una vez al día.</p>
+<p>Para instalar las versiones nuevas automáticamente, seleccione <b>Instalar automáticamente</b> en <b>Versiones nuevas</b>. La actualización se instala al salir de ripgrip.</p>
+<p>Si instaló ripgrip con un paquete <code>.deb</code>, descargue la versión nueva desde la página de descarga.</p></section>
 <section id="move"><h2>Exportar la configuración</h2><aside><p>Archivo <i>›</i> Exportar configuración</p></aside>
 <p>Puede guardar la configuración en un archivo e importarla en otro equipo. El archivo contiene la configuración, las plantillas, los orígenes de datos y las consolas. Las contraseñas no se incluyen.</p></section>
 <section id="help"><h2>Informe de diagnóstico</h2><aside><p>Ayuda <i>›</i> Guardar informe de diagnóstico</p></aside>

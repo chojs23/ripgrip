@@ -28,6 +28,7 @@ use crate::{
     mcp_server::{McpServer, State},
     tasks::{LongTask, Tasks, duration},
     theme::{SMALL_TEXT, TEXT, dp, palette},
+    updates::Updates,
     widgets::{icon_button, opens_menu, small_text, spinner, text_button},
 };
 
@@ -60,6 +61,7 @@ impl MainWindow {
             .gap(dp(16.))
             .child(text)
             .children(tasks(cx))
+            .children(update(cx))
             .children(open_transactions(cx))
             .children(mcp_server(cx))
             .children(macro_recording(cx))
@@ -189,6 +191,13 @@ fn mcp_server(cx: &mut Context<MainWindow>) -> Option<impl IntoElement + use<>> 
     };
     let label = text_button("mcp-server", text, color).text_size(SMALL_TEXT).flex_none();
     Some(label.on_click(|_, window, cx: &mut App| window.dispatch_action(Box::new(OpenMcpServer), cx)))
+}
+
+/// A newer version of the app. The user decides when it is a good time for it.
+fn update(cx: &App) -> Option<impl IntoElement + use<>> {
+    let (text, action) = Updates::notice(cx)?;
+    let label = text_button("update", text, palette(cx).link).text_size(SMALL_TEXT).flex_none();
+    Some(label.on_click(move |_, window, cx: &mut App| window.dispatch_action(action.boxed_clone(), cx)))
 }
 
 /// Tells that the keys are recorded, and ends that.

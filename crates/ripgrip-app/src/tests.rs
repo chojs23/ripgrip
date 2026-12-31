@@ -39,6 +39,8 @@ mod summary;
 mod table_rules;
 mod tasks;
 mod undo;
+#[cfg(unix)]
+mod updates;
 mod vim;
 mod virtual_keys;
 mod virtual_objects;
