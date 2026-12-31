@@ -47,7 +47,7 @@ use crate::{
     settings,
     table_data::{Arrangement, TableData},
     theme::{TEXT, code_font, dp, palette},
-    widgets::{error_bar, icon_button, opens_menu, rows_filter, small_text, speaks, toolbar, toolbar_separator},
+    widgets::{bottom_bar, error_bar, icon_button, opens_menu, rows_filter, small_text, speaks, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -577,7 +577,7 @@ impl Render for ResultView {
         let editable = self.data.read(cx).is_editable(cx);
         let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
         let filter = rows_filter(&self.filter);
-        let bar = toolbar(cx)
+        let bar = bottom_bar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
             .children(edits)
@@ -608,9 +608,9 @@ impl Render for ResultView {
         let measure = canvas(measure, |_, _, _, _| ()).absolute().size_full();
         v_flex()
             .size_full()
-            .child(div().relative().flex_none().w_full().child(bar).child(measure))
             .children(error)
             .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
+            .child(div().relative().flex_none().w_full().child(bar).child(measure))
     }
 }
 

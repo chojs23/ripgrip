@@ -13,7 +13,7 @@ use gpui_kit::{
     assets::IconName,
     base::TestSupportExt as _,
     component::{
-        Sizable as _, Size,
+        Disableable as _, Icon, Sizable as _, Size,
         button::{Button, ButtonVariants as _},
         input::Rope,
         menu::{PopupMenu, PopupMenuItem},
@@ -52,10 +52,10 @@ use crate::{
     statement_output::{OutputRequest, StatementOutput},
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
-    theme::{SMALL_TEXT, dp, palette},
+    theme::{SMALL_TEXT, TEXT, dp, palette},
     widgets::{
-        Question, ask, ask_showing, icon_button, long_menu, opens_menu, small_text, speaks, spinner,
-        tinted_icon_button, toggle_button, toolbar, toolbar_separator,
+        Question, ask, ask_showing, bottom_bar, icon_button, long_menu, opens_menu, small_text, speaks, spinner,
+        tinted_icon_button, toggle_button, toolbar_separator,
     },
     workspace::{self, Workspace},
 };
@@ -1482,7 +1482,16 @@ impl ConsoleTab {
         let session = self.session.read(cx);
         let pending = session.in_transaction() && !session.is_busy;
         let (is_relational, has_plans) = (self.source.engine.is_relational(), self.has_plans());
-        let execute = tinted_icon_button(IconName::Play, tr!("Execute"), !busy, colors.success, cx);
+        let key = settings::shortcut("run", cx).map(|key| div().text_size(SMALL_TEXT).opacity(0.8).child(key));
+        let execute = Button::new("execute")
+            .primary()
+            .h(dp(28.))
+            .px(dp(12.))
+            .accessibility_label(tr!("Execute"))
+            .disabled(busy)
+            .child(Icon::new(IconName::Play).size(dp(14.)))
+            .child(div().text_size(TEXT).child(tr!("Execute")))
+            .children(key);
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel Running Statement"), running, colors.danger, cx);
         let format = icon_button(IconName::WandSparkles, tr!("Format SQL"), true, cx);
         let history = icon_button(IconName::RotateCcwClock, tr!("Query History"), true, cx);
@@ -1511,7 +1520,8 @@ impl ConsoleTab {
                 .child(time)
         });
         let elapsed = self.run.as_ref().map(|run| format!("{} s", tenths(run.started.elapsed().as_secs_f64())));
-        toolbar(cx)
+        bottom_bar(cx)
+            .min_h(dp(42.))
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, cx| tab.session.read(cx).cancel())))
             .when(is_relational, |bar| {

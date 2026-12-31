@@ -2,8 +2,8 @@
 //! each tab, and next to it the results of a console.
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, EntityId, EventEmitter, FocusHandle, Focusable, FontWeight,
-    Render, Role, SharedString, Subscription, Window,
+    AnyElement, App, ClickEvent, Context, Div, Entity, EntityId, EventEmitter, FocusHandle, Focusable, Render, Role,
+    SharedString, Subscription, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
@@ -25,8 +25,8 @@ use crate::{
     log_lines::LogLines,
     output::{Output, Pane},
     panel,
-    theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
-    widgets::{icon_button, opens_menu, tab, tinted_icon_button, toolbar},
+    theme::{SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, dp, palette, pixels},
+    widgets::{icon_button, opens_menu, result_line, tab, tinted_icon_button, toolbar},
 };
 
 /// A tab that has a session.
@@ -150,8 +150,7 @@ impl OutputPanel {
     /// The log and the results of the tab, and which tab that is.
     fn bar(&self, shown: Option<Entry>, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
-        let title = div().flex_none().pl(dp(4.)).pr(dp(6.)).font_weight(FontWeight::SEMIBOLD);
-        let tabs = h_flex().id("results").flex_1().min_w_0().gap(dp(4.)).overflow_x_scroll();
+        let tabs = h_flex().id("results").flex_1().min_w_0().h(TOOLBAR_HEIGHT).overflow_x_scroll();
         let tabs = tabs.when_some(shown.clone(), |tabs, Entry { output, .. }| {
             let is_log = output.as_ref().is_none_or(|output| output.read(cx).shown().is_none());
             let log = tab("log".into(), IconName::SquareTerminal, colors.text_muted, tr!("Output").into(), is_log, cx);
@@ -159,7 +158,7 @@ impl OutputPanel {
             let show_log = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 output.iter().for_each(|output| output.update(cx, |output, cx| output.show_log(cx)));
             };
-            tabs.child(log.on_click(show_log)).children(results.into_iter().flatten())
+            tabs.child(log.children(result_line(is_log, cx)).on_click(show_log)).children(results.into_iter().flatten())
         });
         let journal = shown.map(|entry| entry.journal);
         let is_running = journal.as_ref().is_some_and(|journal| journal.read(cx).is_running());
@@ -171,7 +170,7 @@ impl OutputPanel {
         });
         toolbar(cx)
             .flex_nowrap()
-            .child(title.child(panel::title(Panel::Output)))
+            .py_0()
             .child(tabs)
             .child(self.picker(cx))
             .child(stop)

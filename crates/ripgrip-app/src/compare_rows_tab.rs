@@ -43,7 +43,10 @@ use crate::{
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::{TEXT, code_font, dp, palette},
-    widgets::{error_bar, icon_button, long_menu, opens_menu, small_text, spinner, spoken, toolbar, toolbar_separator},
+    widgets::{
+        bottom_bar, error_bar, icon_button, long_menu, opens_menu, small_text, spinner, spoken, toolbar,
+        toolbar_separator,
+    },
     workspace::Workspace,
 };
 
@@ -476,7 +479,7 @@ impl CompareRowsTab {
             )
         });
         let can_submit = self.data.read(cx).is_editable(cx) && found.count() > 0;
-        toolbar(cx)
+        bottom_bar(cx)
             .when(can_submit, |bar| bar.child(review_buttons(&self.data, self.running.is_none(), window, cx)))
             .child(difference_counts(found, cx).child(text).children(is_cut))
             .child(totals(&self.data, cx))
@@ -550,7 +553,7 @@ impl Render for CompareRowsTab {
             .child(self.options(cx))
             .children(error)
             .children(left_out)
-            .children(summary)
             .child(div().flex_1().min_h_0().w_full().child(content))
+            .children(summary)
     }
 }

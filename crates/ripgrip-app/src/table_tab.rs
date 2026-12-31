@@ -35,8 +35,8 @@ use crate::{
     summary_dialog::{Summarized, SummaryDialog},
     table_data::{Destination, TableData, next_sort},
     tasks::{LongTask, Origin},
-    theme::{TEXT, code_font, dp, palette},
-    widgets::{error_bar, icon_button, spinner, tinted_icon_button, toolbar, toolbar_separator},
+    theme::{TEXT, TOOLBAR_HEIGHT, code_font, dp, palette},
+    widgets::{bottom_bar, error_bar, icon_button, spinner, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -735,7 +735,7 @@ impl TableTab {
         }));
         let edits = data.target.is_some().then(|| edit_buttons(&self.data, idle, window, cx));
 
-        toolbar(cx)
+        bottom_bar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
             .children(edits)
@@ -764,7 +764,8 @@ impl TableTab {
                 .child(div().flex_1().min_w_0().child(field.clone()))
         };
         toolbar(cx)
-            .h(dp(30.))
+            .h(TOOLBAR_HEIGHT)
+            .gap(dp(12.))
             .font_family(code_font(cx))
             .text_size(TEXT)
             .child(field(&self.filter))
@@ -783,9 +784,9 @@ impl Render for TableTab {
         let error = self.error.clone().map(|error| error_bar(error, cx));
         v_flex()
             .size_full()
-            .child(self.controls(window, cx))
             .child(self.filter_bar(cx))
             .children(error)
             .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
+            .child(self.controls(window, cx))
     }
 }

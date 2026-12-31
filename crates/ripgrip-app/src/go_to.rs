@@ -460,7 +460,7 @@ impl GoTo {
                 .py(dp(3.))
                 .rounded(dp(5.))
                 .map(|tab| match is_shown {
-                    true => tab.bg(colors.tab_selected).text_color(colors.text),
+                    true => tab.bg(colors.selected).text_color(colors.text),
                     false => tab.text_color(colors.text_muted).hover(|style| style.bg(colors.hover)),
                 })
                 .on_click(cx.listener(move |list, _, _, cx| list.show_scope(scope, cx)))

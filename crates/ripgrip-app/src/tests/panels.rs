@@ -35,6 +35,36 @@ fn panels_move_to_another_side_and_stay_there_after_a_restart() {
 }
 
 #[test]
+fn the_tabs_can_be_a_list_on_the_left() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    for name in ["customers", "orders"] {
+        app.open_tree_item(name);
+        app.until_role(Role::Tab, name);
+    }
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Tabs");
+    app.click("Place of the tabs");
+    app.click_role(Role::MenuItem, "On the left");
+    app.key("escape");
+    app.click_role(Role::Tab, "customers");
+    app.until_role(Role::ColumnHeader, "vip");
+    app.screenshot("tabs on the left");
+    let [first, second] = ["customers", "orders"].map(|name| app.until_role(Role::Tab, name).bounds());
+    assert_eq!(first.left(), second.left());
+    assert!(first.bottom() <= second.top() && second.bottom() < px(200.), "{first:?} {second:?}");
+    assert!(app.until_role(Role::TreeItem, "shop").bounds().top() > second.bottom());
+
+    app.act(|window, cx| window.drag(second.center(), first.center(), cx));
+    app.until_role(Role::ColumnHeader, "total");
+    assert_eq!(app.tabs(), ["orders", "customers"]);
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    assert_eq!(app.until_role(Role::Tab, "orders").bounds(), first);
+}
+
+#[test]
 fn notifications_keep_every_message() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

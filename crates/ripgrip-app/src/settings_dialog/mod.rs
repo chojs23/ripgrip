@@ -169,8 +169,8 @@ impl SettingsDialog {
             plain(dialog, WIDTH, cx)
                 .max_w(room)
                 .p_0()
-                .bg(palette(cx).island)
-                // The islands behind it have the same color.
+                .bg(palette(cx).surface)
+                // The tabs behind it have the same color.
                 .border_color(palette(cx).control_edge)
                 .child(form.clone())
                 // Enter in the search field is no reason to close.

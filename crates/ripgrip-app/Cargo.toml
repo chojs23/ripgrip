@@ -1,6 +1,6 @@
 [package]
 name = "ripgrip-app"
-description = "Desktop database tool with an IntelliJ-style interface"
+description = "Desktop database tool"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

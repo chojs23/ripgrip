@@ -240,7 +240,7 @@ impl Render for MergeDialog {
             .whitespace_nowrap()
             .child(list)
             .vertical_scrollbar(&self.scroll);
-        let texts = v_flex().flex_1().min_h_0().rounded(dp(6.)).overflow_hidden().bg(colors.island);
+        let texts = v_flex().flex_1().min_h_0().rounded(dp(6.)).overflow_hidden().bg(colors.surface);
         v_flex()
             .h(dp(HEIGHT))
             .key_context(CONTEXT)

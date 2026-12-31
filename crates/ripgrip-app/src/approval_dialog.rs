@@ -214,7 +214,7 @@ impl Render for ApprovalDialog {
             .child(div().flex_1())
             .children(count);
         let height = dp(20. * self.lines.clamp(4, MOST_LINES) as f32 + 24.);
-        let preview = div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.preview.clone());
+        let preview = div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.surface).child(self.preview.clone());
         let warnings = self.warnings.as_ref().filter(|lines| !lines.is_empty()).map(|lines| list(lines, cx));
         v_flex().text_size(TEXT).gap(dp(12.)).child(place).child(preview).children(warnings)
     }

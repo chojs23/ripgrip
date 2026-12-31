@@ -17,7 +17,7 @@ use gpui_kit::{
     prelude::*,
 };
 use ripgrip_db::{
-    AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, Qualify, RunScope, Settings, code::Check,
+    AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, Qualify, RunScope, Settings, TabsPlace, code::Check,
 };
 
 use crate::{
@@ -108,7 +108,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 41] = [
+const OTHERS: [Item; 42] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -177,6 +177,21 @@ const OTHERS: [Item; 41] = [
         control: |_, label, cx| {
             let sizes = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
             pick(label, sizes, settings(cx).code_size, number, |settings, size| settings.code_size = size, cx)
+        },
+    },
+    Item {
+        id: "tabs-place",
+        page: Page::Tabs,
+        group: "",
+        label: "Place of the tabs",
+        words: "position vertical side left top",
+        control: |_, label, cx| {
+            let name = |place| match place {
+                TabsPlace::Top => tr!("At the top").into(),
+                TabsPlace::Left => tr!("On the left").into(),
+            };
+            let now = settings(cx).tabs_place;
+            pick(label, [TabsPlace::Top, TabsPlace::Left], now, name, |settings, place| settings.tabs_place = place, cx)
         },
     },
     Item {

@@ -65,7 +65,7 @@ impl SqlEditor {
             .rounded(dp(5.))
             .occlude()
             // The text goes on below it.
-            .bg(colors.island.opacity(0.9))
+            .bg(colors.surface.opacity(0.9))
             .text_size(SMALL_TEXT)
             .text_color(colors.text_muted)
             .child(all)

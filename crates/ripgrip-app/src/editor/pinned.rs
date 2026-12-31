@@ -80,7 +80,7 @@ impl SqlEditor {
             .whitespace_nowrap()
             .line_height(height)
             .text_color(colors.code)
-            .bg(colors.island)
+            .bg(colors.surface)
             .border_b(dp(1.))
             .border_color(colors.border)
             // The wheel still moves the text below.

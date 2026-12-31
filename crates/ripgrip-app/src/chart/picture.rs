@@ -65,7 +65,7 @@ pub fn to_svg(chart: &Chart, style: Style, note: &str, measure: &mut Measure) ->
     } else {
         page.plots(chart, style, note);
     }
-    let (height, body, back) = (page.y + EDGE, page.out, hex(paper().island));
+    let (height, body, back) = (page.y + EDGE, page.out, hex(paper().surface));
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{WIDTH}\" height=\"{height:.0}\" \
          viewBox=\"0 0 {WIDTH} {height:.0}\" font-family=\"{TEXT_FONT}, 'Helvetica Neue', 'Segoe UI', Arial, sans-serif\">\n\
@@ -308,7 +308,7 @@ impl Page<'_, '_> {
 
     /// A ring in the colour of the background keeps a dot apart from what is behind it.
     fn dots(&mut self, series: &Series, points: impl Iterator<Item = (f32, f32)>) {
-        let ring = hex(self.colors.island);
+        let ring = hex(self.colors.surface);
         self.colored(series, &format!(" stroke=\"{ring}\" stroke-width=\"2\""));
         for (x, y) in points {
             // Half of the ring covers the dot.

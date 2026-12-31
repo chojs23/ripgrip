@@ -91,7 +91,8 @@ impl Render for ConsoleView {
             .capture_any_mouse_down(cx.listener(|view, _, _, cx| view.enter(cx)))
             .capture_action(cx.listener(|view, _: &Undo, window, cx| view.replay(true, window, cx)))
             .capture_action(cx.listener(|view, _: &Redo, window, cx| view.replay(false, window, cx)))
-            .child(controls)
             .child(div().flex_1().min_h_0().child(self.editor.clone()))
+            // Between the SQL and what comes of it.
+            .child(controls)
     }
 }

@@ -75,7 +75,7 @@ pub fn draw(bytes: &[u8], picture: &Arc<RenderImage>, cx: &App) -> impl IntoElem
     let (colors, size) = (palette(cx), picture.size(0));
     let kind = format_of(bytes).map_or("", |(_, kind)| kind);
     let about = format!("{kind}   {} × {}   {}", size.width.0, size.height.0, size_text(bytes.len() as u64));
-    let (paper, squares) = (colors.island, checkerboard(colors.border, 8.));
+    let (paper, squares) = (colors.surface, checkerboard(colors.border, 8.));
     let ground = canvas(
         |_, _, _| (),
         move |bounds, (), window, _| {

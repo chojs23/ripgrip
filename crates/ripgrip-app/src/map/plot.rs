@@ -76,7 +76,7 @@ impl MapPlot {
         let view = self.view.map_or_else(|| self.map.view(size), |view| View { size, ..view });
         self.drawn.set(Some((bounds, view)));
         let has_world = self.map.ground == Ground::World;
-        window.paint_quad(fill(bounds, if has_world { palette(cx).frame } else { palette(cx).island }));
+        window.paint_quad(fill(bounds, if has_world { palette(cx).frame } else { palette(cx).surface }));
         self.paint_paths(bounds, view, window, cx);
         if has_world {
             self.paint_cities(bounds, view, window, cx);
@@ -92,7 +92,7 @@ impl MapPlot {
 
     fn paint_paths(&self, bounds: Bounds<Pixels>, view: View, window: &mut Window, cx: &App) {
         let mut drawing = self.drawing.0.borrow_mut();
-        let land = palette(cx).island;
+        let land = palette(cx).surface;
         let is_same = |drawn: &Picture| {
             Rc::ptr_eq(&drawn.map, &self.map)
                 && (drawn.bounds, drawn.view, drawn.current, drawn.land) == (bounds, view, self.current, land)
@@ -143,7 +143,7 @@ impl MapPlot {
         };
         let dot = |row: usize, pixel: Pixel, window: &mut Window| {
             // A ring keeps it apart from what is behind it.
-            circle(pixel, DOT + 4., palette(cx).island, window);
+            circle(pixel, DOT + 4., palette(cx).surface, window);
             circle(pixel, DOT, self.color_of(row, cx), window);
         };
         let mut selected = Vec::new();
@@ -227,7 +227,7 @@ fn world(bounds: Bounds<Pixels>, view: View, cx: &App) -> Paths {
     let thin = || PathBuilder::stroke(px(1.));
     let (land, lakes) = (rings(&world.land), rings(&world.lakes));
     let paths = [
-        (path(PathBuilder::fill(), &land, true, bounds), colors.island),
+        (path(PathBuilder::fill(), &land, true, bounds), colors.surface),
         (path(PathBuilder::fill(), &lakes, true, bounds), colors.frame),
         (path(thin(), &lines(&world.borders), false, bounds), colors.control_edge),
         (path(thin(), &land, true, bounds), colors.control_edge),

@@ -34,7 +34,7 @@ use crate::{
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::{SMALL_TEXT, code_font, dp, palette},
-    widgets::{error_bar, icon_button, small_text, spinner, spoken, toolbar},
+    widgets::{bottom_bar, error_bar, icon_button, small_text, spinner, spoken, toolbar},
     workspace::Workspace,
 };
 
@@ -359,7 +359,7 @@ impl UndoTab {
 
     fn summary(&self, undo: &Undo, window: &Window, cx: &App) -> Div {
         let can_submit = self.data.read(cx).is_editable(cx) && undo.found.count() > 0;
-        toolbar(cx)
+        bottom_bar(cx)
             .when(can_submit, |bar| bar.child(review_buttons(&self.data, self.running.is_none(), window, cx)))
             .child(difference_counts(&undo.found, cx))
             .child(totals(&self.data, cx))

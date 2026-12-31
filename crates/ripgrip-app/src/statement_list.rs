@@ -337,7 +337,7 @@ impl Render for StatementList {
             let color = if statement.has_failed { colors.danger } else { colors.text_muted };
             div().flex_none().text_size(SMALL_TEXT).text_color(color).child(statement.about.clone())
         });
-        let preview = div().flex_1().min_h_0().rounded(dp(6.)).overflow_hidden().bg(colors.island);
+        let preview = div().flex_1().min_h_0().rounded(dp(6.)).overflow_hidden().bg(colors.surface);
         let preview = preview.child(self.preview.clone());
         let remove = self.on_remove.as_ref().map(|_| {
             let button = icon_button(IconName::Trash, tr!("Delete"), self.chosen().is_some(), cx);

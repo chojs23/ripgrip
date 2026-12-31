@@ -52,8 +52,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, ElementInputHandler, Entity, Focusable as _, HeadlessAppContext, Modifiers,
-    MouseButton, Pixels, PlatformInput, PlatformTextSystem, Role, ScrollDelta, ScrollEvent, Window,
+    AnyWindowHandle, App, Bounds, ElementId, ElementInputHandler, Entity, Focusable as _, HeadlessAppContext,
+    Modifiers, MouseButton, Pixels, PlatformInput, PlatformTextSystem, Role, ScrollDelta, ScrollEvent, Window,
     assets::AllAssets,
     base::Root,
     prelude::*,
@@ -87,6 +87,14 @@ const SHOP: &str = "
     SELECT i % 5 + 1, CASE i % 3 WHEN 0 THEN 'new' WHEN 1 THEN 'paid' ELSE 'done' END, i * 1.25,
         CASE WHEN i % 4 = 0 THEN 'gift wrap' END, datetime('2026-01-01', '+' || i || ' hours') FROM n;
 ";
+
+/// The number of the dialog that something is in. The one in front has the highest.
+fn dialog_of(element: &ElementSnapshot) -> Option<u64> {
+    element.path().iter().rev().find_map(|id| match id {
+        ElementId::NamedInteger(name, number) if name == "dialog-instance" => Some(*number),
+        _ => None,
+    })
+}
 
 struct Driver {
     cx: HeadlessAppContext,
@@ -325,8 +333,7 @@ impl Driver {
     }
 
     /// Some buttons are off until the structure of a database is read, and a click would do
-    /// nothing before that. Of several, this takes the last one, as a dialog is drawn after what
-    /// is behind it.
+    /// nothing before that. Of several, this takes the one in the dialog in front, or the last one.
     #[track_caller]
     fn click(&mut self, label: &str) {
         let element = self.until_ready(label);
@@ -338,7 +345,8 @@ impl Driver {
         let is_ready = |e: &ElementSnapshot| e.visible() && e.disabled() != Some(true);
         let names = language::names(label);
         self.until(label, |window| {
-            names.iter().find_map(|name| window.find_all_by_label(name).into_iter().rfind(is_ready))
+            let found = names.iter().flat_map(|name| window.find_all_by_label(name));
+            found.filter(is_ready).max_by_key(dialog_of)
         })
     }
 

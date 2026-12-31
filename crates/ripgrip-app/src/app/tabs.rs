@@ -264,7 +264,7 @@ impl MainWindow {
     ) -> Tab {
         let (workspace, id) = (self.workspace.clone(), source.id);
         let tab = cx.new(|cx| ConsoleTab::new(&workspace, source, document, text, window, cx));
-        // The island for results appears with the first output.
+        // The panel for results appears with the first output.
         cx.observe(&tab, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&tab, |app, tab, _: &Edited, cx| {
             app.edited(tab.entity_id(), cx);
@@ -302,7 +302,7 @@ impl MainWindow {
         Ok(())
     }
 
-    /// New tabs open next to the active one, as in IntelliJ.
+    /// New tabs open next to the active one.
     pub(super) fn add_tab(&mut self, view: Tab, window: &mut Window, cx: &mut Context<Self>) {
         let id = view.id();
         let group = self.tabs.current_mut();

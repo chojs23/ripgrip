@@ -286,7 +286,8 @@ impl RolesForm {
             (None, _) => Some(self.holdings.clone().into_any_element()),
         };
         let holdings = holdings.map(|holdings| {
-            let holdings = div().flex_1().min_h_0().rounded(dp(6.)).overflow_hidden().bg(colors.island).child(holdings);
+            let holdings =
+                div().flex_1().min_h_0().rounded(dp(6.)).overflow_hidden().bg(colors.surface).child(holdings);
             v_flex().flex_1().min_h_0().gap(dp(4.)).child(small_text(tr!("Rights"), colors.text_muted)).child(holdings)
         });
         v_flex()

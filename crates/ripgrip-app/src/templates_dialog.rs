@@ -264,7 +264,7 @@ impl Render for TemplatesDialog {
             .p(dp(6.))
             .rounded(dp(6.))
             .overflow_hidden()
-            .bg(colors.island)
+            .bg(colors.surface)
             .child(self.text.clone());
         let left = v_flex()
             .w(dp(330.))

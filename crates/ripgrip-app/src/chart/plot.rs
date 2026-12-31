@@ -141,7 +141,7 @@ impl ChartPlot {
 
     /// A ring in the colour of the background keeps it apart from what is behind it.
     fn paint_dot(&self, at: (f32, f32), color: Hsla, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
-        self.paint_circle(at, DOT + 4., palette(cx).island, bounds, window);
+        self.paint_circle(at, DOT + 4., palette(cx).surface, bounds, window);
         self.paint_circle(at, DOT, color, bounds, window);
     }
 }
@@ -221,7 +221,7 @@ impl Plot for ChartPlot {
             (Kind::Bars, Some(band)) => line.band(self.px(band)),
             _ => line,
         };
-        let surface = palette(cx).island;
+        let surface = palette(cx).surface;
         let dots = state.dots.iter().zip(&values).map(|(at, (color, ..))| {
             Dot::new(*at).size(self.px(DOT)).halo(self.px(DOT * 2.5)).stroke(surface).fill(*color)
         });

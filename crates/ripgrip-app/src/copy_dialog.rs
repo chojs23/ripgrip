@@ -314,7 +314,7 @@ impl Render for CopyForm {
             }))
         });
         let preview =
-            div().h(dp(240.)).rounded(dp(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
+            div().h(dp(240.)).rounded(dp(6.)).overflow_hidden().bg(palette(cx).surface).child(self.preview.clone());
         v_flex()
             .gap(dp(12.))
             .child(Self::line(tr!("To"), place, cx))

@@ -458,7 +458,7 @@ impl<M: GridModel> Cells<M> {
             .h(code_row_height(cx))
             .px(dp(PADDING))
             .gap(dp(8.))
-            .bg(colors.island)
+            .bg(colors.surface)
             .child(frame)
             .child(div().flex_1().min_w_0().child(input))
             .child(div().flex_none().text_size(SMALL_TEXT).text_color(colors.keyword).child("SQL"));
@@ -668,7 +668,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             let name = self.model.columns()[column].name.clone();
             let input =
                 text_field(&self.editor).aria_label(name).appearance(false).px_0().h(height).text_size(code_text(cx));
-            let element = element.bg(colors.island);
+            let element = element.bg(colors.surface);
             return match editor {
                 Some(Editor::Sql) => element.child(self.sql_editor(input, frame, index, cx)),
                 _ => element.child(frame).child(input),

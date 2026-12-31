@@ -17,7 +17,7 @@ use crate::{
     plan_view::PlanView,
     results::ResultView,
     theme::palette,
-    widgets::{Question, ask, closable_tab, pinned_tab, tab},
+    widgets::{Question, ask, closable_tab, pinned_tab, result_line, tab},
 };
 
 /// What a tab next to the log shows.
@@ -195,6 +195,7 @@ impl Output {
         let icon = if let Pane::Plan(_) = pane { IconName::ListTree } else { IconName::Table };
         let is_shown = self.shown == Some(index);
         let element = tab(("pane", id).into(), icon, palette(cx).link, title.clone(), is_shown, cx)
+            .children(result_line(is_shown, cx))
             .on_click(cx.listener(move |output, _, _, cx| output.show(output.position(id), cx)));
         let output = cx.weak_entity();
         let element = if is_pinned {

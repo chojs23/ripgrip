@@ -335,7 +335,8 @@ impl Render for ScriptForm {
                 form.keep_going = *on;
                 cx.notify();
             }));
-        let preview = div().h(dp(220.)).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.preview.clone());
+        let preview =
+            div().h(dp(220.)).rounded(dp(6.)).overflow_hidden().bg(colors.surface).child(self.preview.clone());
         let add = icon_button(IconName::Plus, tr!("Add Target"), true, cx)
             .on_click(cx.listener(|form, _, _, cx| form.add_target(cx)));
         let targets: Vec<_> = (0..self.targets.len()).map(|index| self.target(index, cx)).collect();

@@ -1,8 +1,4 @@
-//! Colours, fonts and metrics of the IntelliJ "Islands" look.
-//!
-//! The values follow the Islands Light and Islands Dark themes, as documented by
-//! the openidea project (Apache-2.0). No JetBrains icons or product assets are
-//! bundled. The code font, JetBrains Mono, is open source (OFL).
+//! Colours, fonts and metrics of the app.
 
 use std::{
     borrow::Cow,
@@ -45,8 +41,8 @@ pub fn zoom(cx: &App) -> f32 {
     cx.theme().font_size / px(REM)
 }
 
-pub const ISLAND_RADIUS: Rems = dp(10.);
-pub const ISLAND_GAP: Rems = dp(6.);
+/// The corners of dialogs and menus.
+const LARGE_RADIUS: Rems = dp(8.);
 pub const ROW_HEIGHT: Rems = dp(24.);
 pub const TITLE_BAR_HEIGHT: Rems = dp(40.);
 pub const TOOLBAR_HEIGHT: Rems = dp(36.);
@@ -59,18 +55,18 @@ pub const CODE_FONT: &str = "JetBrains Mono";
 
 #[derive(Clone)]
 pub struct Palette {
-    /// The window behind the islands.
+    /// Around the tabs: the title bar, the panels beside them and the status bar.
     pub frame: Hsla,
-    /// Panels that hold content.
-    pub island: Hsla,
+    /// What the user works on: editors, tables and their results.
+    pub surface: Hsla,
     pub popup: Hsla,
     pub border: Hsla,
     pub control_edge: Hsla,
     pub hover: Hsla,
     pub selected: Hsla,
     pub selected_inactive: Hsla,
-    pub tab_selected: Hsla,
-    pub tab_edge: Hsla,
+    /// Along the tab that is in front.
+    pub tab_line: Hsla,
 
     pub text: Hsla,
     pub text_muted: Hsla,
@@ -111,9 +107,9 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// Behind a row that the user has given this color. Nothing shines through, so that it can have another one on top.
+    /// Behind something that the user has given this color, such as a row. Nothing shines through, so that it can have another one on top.
     pub fn row(&self, color: SourceColor) -> Hsla {
-        self.island.blend(source_color(color).opacity(0.16))
+        self.surface.blend(source_color(color).opacity(0.16))
     }
 
     /// Behind a text that the user has looked for.
@@ -169,82 +165,80 @@ fn rgb(hex: u32) -> Hsla {
 }
 
 static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
-    frame: rgb(0x26282c),
-    island: rgb(0x191a1c),
-    popup: rgb(0x26282c),
-    border: rgb(0x2b2d31),
-    control_edge: rgb(0x40434a),
+    frame: rgb(0x10181a),
+    surface: rgb(0x161f22),
+    popup: rgb(0x1c272a),
+    border: rgb(0x283438),
+    control_edge: rgb(0x43545a),
     hover: gpui_kit::white().opacity(0.09),
-    selected: rgb(0x2a4371),
-    selected_inactive: rgb(0x33353b),
-    tab_selected: rgb(0x233558),
-    tab_edge: rgb(0x2e4d89),
-    text: rgb(0xd1d3d9),
-    text_muted: rgb(0x8c8f95),
-    text_faint: rgb(0x5f6269),
-    accent: rgb(0x3871e1),
-    link: rgb(0x71a1fe),
-    danger: rgb(0xf57e84),
-    warning: rgb(0xd59637),
+    selected: rgb(0x1a4346),
+    selected_inactive: rgb(0x263337),
+    tab_line: rgb(0x3fc3c7),
+    text: rgb(0xdbe4e4),
+    text_muted: rgb(0xa0b1b3),
+    text_faint: rgb(0x6c7d80),
+    accent: rgb(0x127a84),
+    link: rgb(0x62cfe0),
+    danger: rgb(0xf0817c),
+    warning: rgb(0xdfa147),
     found_letters: rgb(0xd9ac4a),
-    success: rgb(0x6db083),
-    code: rgb(0xbcbec4),
-    keyword: rgb(0xcf8e6d),
-    string: rgb(0x6aab73),
-    number: rgb(0x2aacb8),
-    comment: rgb(0x7a7e85),
-    function: rgb(0x56a8f5),
-    property: rgb(0xc77dbb),
-    current_line: rgb(0x1f2024),
-    line_number: rgb(0x4b5059),
-    line_number_current: rgb(0xa1a3ab),
-    code_selection: rgb(0x214283),
-    usage: rgb(0x373b45),
-    bracket: rgb(0x50555f),
+    success: rgb(0x6cc26f),
+    code: rgb(0xd5dfdf),
+    keyword: rgb(0xc6adf8),
+    string: rgb(0xedb06f),
+    number: rgb(0x82c4f7),
+    comment: rgb(0x7f9194),
+    function: rgb(0x55d3b8),
+    property: rgb(0xbccfd2),
+    current_line: rgb(0x1b2629),
+    line_number: rgb(0x5f7175),
+    line_number_current: rgb(0xa5b5b7),
+    code_selection: rgb(0x1b4b49),
+    usage: rgb(0x27383c),
+    bracket: rgb(0x3e5559),
     stripe: gpui_kit::white().opacity(0.035),
-    modified: rgb(0x385570),
-    inserted: rgb(0x294436),
-    deleted: rgb(0x484a4a),
+    modified: rgb(0x22425a),
+    inserted: rgb(0x1f4a38),
+    deleted: rgb(0x3a4548),
     series: [0x338ced, 0xe76624, 0x00a888, 0xd28e05, 0xe24d8b, 0x0aac23, 0x9887ef, 0xeb6263].map(rgb),
 });
 
 static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
-    frame: rgb(0xe9eaee),
-    island: rgb(0xffffff),
+    frame: rgb(0xf1f5f5),
+    surface: rgb(0xffffff),
     popup: rgb(0xffffff),
-    border: rgb(0xe9eaee),
-    control_edge: rgb(0xd1d3d9),
+    border: rgb(0xdce3e3),
+    control_edge: rgb(0xbfcaca),
     hover: gpui_kit::black().opacity(0.07),
-    selected: rgb(0xd0dffe),
-    selected_inactive: rgb(0xe9eaee),
-    tab_selected: rgb(0xe3ebfe),
-    tab_edge: rgb(0xa7c5ff),
-    text: rgb(0x000000),
-    text_muted: rgb(0x6c707e),
-    text_faint: rgb(0x9fa2a8),
-    accent: rgb(0x3871e1),
-    link: rgb(0x2f5eb9),
-    danger: rgb(0xc54e58),
-    warning: rgb(0xa56906),
+    selected: rgb(0xd3ede8),
+    selected_inactive: rgb(0xe4ebeb),
+    tab_line: rgb(0x0b7480),
+    text: rgb(0x141d1e),
+    text_muted: rgb(0x566567),
+    text_faint: rgb(0x7d8b8d),
+    accent: rgb(0x0b7480),
+    link: rgb(0x0b6a86),
+    danger: rgb(0xbf3a36),
+    warning: rgb(0x955800),
     found_letters: rgb(0xffdb5c),
-    success: rgb(0x338555),
-    code: rgb(0x080808),
-    keyword: rgb(0x0033b3),
-    string: rgb(0x067d17),
-    number: rgb(0x1750eb),
-    comment: rgb(0x8c8c8c),
-    function: rgb(0x00627a),
-    property: rgb(0x871094),
-    current_line: rgb(0xf5f8fe),
-    line_number: rgb(0xaeb3c2),
-    line_number_current: rgb(0x767a8a),
-    code_selection: rgb(0xa6d2ff),
-    usage: rgb(0xe2e6f0),
-    bracket: rgb(0xcdd2dc),
+    success: rgb(0x2c8a3c),
+    code: rgb(0x141d1e),
+    keyword: rgb(0x6a3da6),
+    string: rgb(0x9c4600),
+    number: rgb(0x0b5fa5),
+    comment: rgb(0x6b797c),
+    function: rgb(0x086259),
+    property: rgb(0x34505a),
+    current_line: rgb(0xf2f8f8),
+    line_number: rgb(0x8d9a9c),
+    line_number_current: rgb(0x455456),
+    code_selection: rgb(0xb9e2dd),
+    usage: rgb(0xe0eaea),
+    bracket: rgb(0xc2d3d2),
     stripe: gpui_kit::black().opacity(0.03),
-    modified: rgb(0xc2d8f2),
-    inserted: rgb(0xbee6be),
-    deleted: rgb(0xd6d6d6),
+    modified: rgb(0xcfe3f3),
+    inserted: rgb(0xc9ecd2),
+    deleted: rgb(0xdadfdf),
     series: [0x257de0, 0xf47230, 0x00b894, 0xf2a600, 0xee7fac, 0x008a17, 0x6a4ce2, 0xec4647].map(rgb),
 });
 
@@ -255,11 +249,11 @@ pub fn palette(cx: &App) -> Rc<Palette> {
 
 pub fn source_color(color: SourceColor) -> Hsla {
     rgb(match color {
-        SourceColor::Red => 0xdb5c5c,
-        SourceColor::Orange => 0xd9822b,
-        SourceColor::Green => 0x57965c,
-        SourceColor::Blue => 0x548af7,
-        SourceColor::Violet => 0x955ae0,
+        SourceColor::Red => 0xd14a4f,
+        SourceColor::Orange => 0xc97a1c,
+        SourceColor::Green => 0x3d9a4b,
+        SourceColor::Blue => 0x3f7fd6,
+        SourceColor::Violet => 0x9561cc,
     })
 }
 
@@ -377,7 +371,7 @@ pub fn apply(settings: &Settings, cx: &mut App) {
         theme.font_size = px(REM * zoom);
         theme.mono_font_size = px(settings.code_size as f32 * zoom);
         theme.radius = px(4. * zoom);
-        theme.radius_lg = pixels_at(ISLAND_RADIUS, zoom);
+        theme.radius_lg = pixels_at(LARGE_RADIUS, zoom);
         (theme.font_family, theme.mono_font_family) = (text_font, code_font);
     });
 }
@@ -427,7 +421,7 @@ fn style(theme: &mut Theme, p: &Palette) {
     let none = transparent_black();
     let white = gpui_kit::white();
     let c = &mut theme.colors;
-    (c.background, c.foreground) = (p.island, p.text);
+    (c.background, c.foreground) = (p.surface, p.text);
     (c.muted, c.muted_foreground) = (p.selected_inactive, p.text_muted);
     (c.border, c.input, c.ring) = (p.border, p.control_edge, p.accent);
     (c.caret, c.selection) = (p.text, p.code_selection);
@@ -444,19 +438,19 @@ fn style(theme: &mut Theme, p: &Palette) {
     (c.link, c.link_hover, c.link_active) = (p.link, p.link, p.link);
     (c.danger, c.warning, c.success) = (p.danger, p.warning, p.success);
     (c.list, c.list_active, c.list_hover) = (none, p.selected, p.hover);
-    (c.table, c.table_head, c.table_head_foreground) = (p.island, p.island, p.text);
+    (c.table, c.table_head, c.table_head_foreground) = (p.surface, p.surface, p.text);
     // The grid draws its own lines and backgrounds, one cell at a time.
     (c.table_row_border, c.table_hover, c.table_active) = (none, none, none);
     (c.title_bar, c.title_bar_border) = (p.frame, none);
     (c.scrollbar, c.scrollbar_thumb) = (none, p.text_faint.opacity(0.5));
     c.scrollbar_thumb_hover = p.text_faint;
     (c.drag_border, c.window_border) = (p.accent, p.border);
-    // IntelliJ dialogs block the window behind them without dimming it.
+    // A dialog blocks the window behind it without dimming it. What it is about stays readable.
     c.overlay = none;
 
     let editor = &mut Arc::make_mut(&mut theme.highlight_theme).style;
-    (editor.editor_background, editor.editor_foreground) = (Some(p.island), Some(p.code));
-    (editor.editor_gutter_background, editor.editor_active_line) = (Some(p.island), Some(p.current_line));
+    (editor.editor_background, editor.editor_foreground) = (Some(p.surface), Some(p.code));
+    (editor.editor_gutter_background, editor.editor_active_line) = (Some(p.surface), Some(p.current_line));
     (editor.editor_line_number, editor.editor_active_line_number) = (Some(p.line_number), Some(p.line_number_current));
     // The fields of a syntax style are private. JSON is the way in.
     editor.syntax = serde_json::from_value(json!({

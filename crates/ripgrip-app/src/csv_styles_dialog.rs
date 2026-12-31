@@ -239,7 +239,7 @@ impl CsvStylesDialog {
             .p(dp(10.))
             .rounded(dp(6.))
             .overflow_hidden()
-            .bg(colors.island)
+            .bg(colors.surface)
             .font_family(code_font(cx))
             .whitespace_nowrap()
             .children(example(style).lines().map(|line| spoken(line.to_owned())).collect::<Vec<_>>());

@@ -91,7 +91,7 @@ pub fn ask_to_stop(
             .children(sessions.iter().take(MAX_SHOWN).map(session))
             .when(hidden > 0, |body| body.child(small_text(tr!("and {count} more", count = hidden), colors.text_muted)))
             .children(effect.map(|effect| small_text(effect, colors.text_muted)))
-            .child(div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(preview.clone()));
+            .child(div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.surface).child(preview.clone()));
         let (enter, click) = (on_yes.clone(), on_yes.clone());
         let cancel = Button::new("cancel").label(tr!("Cancel")).track_focus(&focus);
         let ok = dialog_button(Button::new("ok").label(button).primary(), move |window, cx| {

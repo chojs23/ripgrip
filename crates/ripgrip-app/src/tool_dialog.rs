@@ -341,7 +341,7 @@ impl Render for ToolForm {
             div()
                 .p(dp(10.))
                 .rounded(dp(6.))
-                .bg(colors.island)
+                .bg(colors.surface)
                 .font_family(code_font(cx))
                 .child(spoken(run.text()).whitespace_normal())
         });

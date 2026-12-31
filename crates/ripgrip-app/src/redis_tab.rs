@@ -38,8 +38,8 @@ use crate::{
     table_tab::read_only_mark,
     theme::{dp, palette},
     widgets::{
-        choice, error_bar, icon_button, small_text, spinner, text_field, tinted_icon_button, toggle_button, toolbar,
-        toolbar_separator,
+        bottom_bar, choice, error_bar, icon_button, small_text, spinner, text_field, tinted_icon_button, toggle_button,
+        toolbar, toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -791,7 +791,7 @@ impl Pane {
                 let _ = pane.update(cx, |pane, cx| pane.export(target, window, cx));
             });
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);
-        toolbar(cx)
+        bottom_bar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
             .when(can_edit, |bar| bar.child(edit_buttons(&self.data, !self.busy, window, cx)))
@@ -874,10 +874,10 @@ impl Render for Pane {
         v_flex()
             .size_full()
             .children(title)
-            .when(self.wanted().is_some(), |pane| pane.child(self.controls(window, cx)))
             .children(self.error.clone().map(|error| error_bar(error, cx)))
             .children(notice)
             .child(div().flex_1().min_h_0().w_full().child(self.content()))
+            .when(self.wanted().is_some(), |pane| pane.child(self.controls(window, cx)))
     }
 }
 

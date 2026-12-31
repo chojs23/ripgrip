@@ -616,7 +616,7 @@ impl Render for FindDialog {
         });
         let list = uniform_list("found", self.rows.len(), rows).track_scroll(&self.scroll).size_full();
         let list = div().h(ROW_HEIGHT * ROWS).child(list).vertical_scrollbar(&self.scroll);
-        let preview = div().h(dp(PREVIEW_HEIGHT)).rounded(dp(6.)).overflow_hidden().bg(colors.island);
+        let preview = div().h(dp(PREVIEW_HEIGHT)).rounded(dp(6.)).overflow_hidden().bg(colors.surface);
         let is_text = self.subject.is_none();
         v_flex()
             .key_context(if is_text { search_list::CONTEXT } else { search_list::SOURCES_CONTEXT })

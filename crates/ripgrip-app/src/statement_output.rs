@@ -124,7 +124,7 @@ impl Render for StatementOutput {
             .rounded(dp(6.))
             .border_1()
             .border_color(colors.control_edge)
-            .bg(colors.island)
+            .bg(colors.surface)
             .child(head)
             .children(tabs)
             .children(

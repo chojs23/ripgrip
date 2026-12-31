@@ -26,7 +26,6 @@ use crate::{
     language::{counted, tr},
     line_dialog::GoToLine,
     mcp_server::{McpServer, State},
-    source_dialog::kind_name,
     tasks::{LongTask, Tasks, duration},
     theme::{SMALL_TEXT, TEXT, dp, palette},
     widgets::{icon_button, opens_menu, small_text, spinner, text_button},
@@ -52,15 +51,13 @@ impl MainWindow {
                 false if source.user.is_empty() => source.address(),
                 false => format!("{}@{}", source.user, source.address()),
             };
-            let text = format!("{}  {place}", kind_name(source));
-            small_text(text, colors.text_muted).max_w(dp(320.)).min_w_0().truncate()
+            small_text(place, colors.text_muted).max_w(dp(320.)).min_w_0().truncate()
         });
         h_flex()
             .h(STATUS_BAR_HEIGHT)
             .flex_none()
             .px(dp(14.))
             .gap(dp(16.))
-            .children(self.path(cx))
             .child(text)
             .children(tasks(cx))
             .children(open_transactions(cx))
@@ -74,7 +71,7 @@ impl MainWindow {
     }
 
     /// The way through the explorer to what the tab shows. Each part leads there.
-    fn path(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn path(&self, cx: &mut Context<Self>) -> Option<Div> {
         let colors = palette(cx);
         let tab = self.tabs.active()?;
         let source = tab.source(cx).clone();

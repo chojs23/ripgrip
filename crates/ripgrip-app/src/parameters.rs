@@ -237,7 +237,8 @@ impl Render for ParameterDialog {
                 .child(Checkbox::new(("sql", index)).label("SQL").checked(field.is_sql).on_change(toggle))
         });
         let rows = v_flex().id("parameters").max_h(dp(280.)).overflow_y_scroll().p(dp(3.)).gap(dp(8.)).children(rows);
-        let preview = div().h(dp(150.)).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.preview.clone());
+        let preview =
+            div().h(dp(150.)).rounded(dp(6.)).overflow_hidden().bg(colors.surface).child(self.preview.clone());
         v_flex().text_size(TEXT).gap(dp(12.)).child(rows).child(preview)
     }
 }

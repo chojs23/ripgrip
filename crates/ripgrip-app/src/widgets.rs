@@ -4,11 +4,11 @@ use std::{cell::Cell, ops::Range, rc::Rc};
 
 use crate::language::{self, tr};
 use gpui_kit::{
-    AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, Entity, HighlightStyle, Hsla,
+    AnyElement, App, Axis, BoxShadow, ClickEvent, Context, Div, ElementId, Empty, Entity, HighlightStyle, Hsla,
     ListHorizontalSizingBehavior, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Rems, Role,
     SharedString, Stateful, StyledText, TextRun, UniformList, UniformListScrollHandle, Window,
     assets::IconName,
-    base::{Switch, TestSupportExt as _, actions::Confirm, input::InputContextMenuCapabilities},
+    base::{ObservedElement, Switch, TestSupportExt as _, actions::Confirm, input::InputContextMenuCapabilities},
     canvas,
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
@@ -20,15 +20,14 @@ use gpui_kit::{
         native_menu::NativeMenu,
         spinner::Spinner,
         tooltip::Tooltip,
-        v_flex,
     },
-    div, point,
+    deferred, div, point,
     prelude::{FluentBuilder as _, *},
     px,
 };
 use unicode_width::UnicodeWidthStr as _;
 
-use crate::theme::{ISLAND_RADIUS, ROW_HEIGHT, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, dp, palette, pixels};
+use crate::theme::{ROW_HEIGHT, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, dp, palette, pixels};
 
 /// What these functions return: an element that its user can still give a size, a
 /// click handler and more content.
@@ -64,20 +63,21 @@ pub fn text_area(state: &Entity<TextareaState>) -> Textarea {
     Textarea::new(state).context_menu(move |menu, _, cx| text_menu(menu, area.read(cx).context_menu_capabilities()))
 }
 
-/// A rounded content panel on the window frame. Fills its parent.
-pub fn island(content: impl IntoElement, cx: &App) -> Div {
-    let colors = palette(cx);
-    // Contents are clipped to a rectangle. This ring covers the corners that stick
-    // out of the rounded shape. It needs (√2 - 1) × radius of width.
-    let ring = ISLAND_RADIUS * 0.45;
-    let cover = div().absolute().inset(-ring).border(ring).border_color(colors.frame).rounded(ISLAND_RADIUS + ring);
-    div()
-        .relative()
-        .size_full()
-        .bg(colors.island)
-        .rounded(ISLAND_RADIUS)
-        .child(v_flex().size_full().overflow_hidden().child(content))
-        .child(cover)
+/// What the user works on. Fills its parent.
+pub fn surface(content: impl IntoElement, cx: &App) -> Div {
+    div().size_full().overflow_hidden().bg(palette(cx).surface).child(content)
+}
+
+/// The line between two parts of the window, which the user can drag. As it is thin, it can be
+/// grabbed a little beside it too.
+pub fn divider<T: 'static>(id: impl Into<ElementId>, axis: Axis, dragged: T, cx: &App) -> Div {
+    let (line, handle) = (div().relative().flex_none().bg(palette(cx).border), div().id(id).absolute().occlude());
+    let (line, handle) = match axis {
+        Axis::Horizontal => (line.w(dp(1.)).h_full(), handle.left(dp(-3.)).w(dp(7.)).h_full().cursor_col_resize()),
+        Axis::Vertical => (line.h(dp(1.)).w_full(), handle.top(dp(-3.)).h(dp(7.)).w_full().cursor_row_resize()),
+    };
+    // What comes after the line would otherwise lie on top of the handle.
+    line.child(deferred(handle.on_drag(dragged, |_, _, _, cx| cx.new(|_| Empty))))
 }
 
 /// A toolbar button: only an icon, with no background until the pointer is on it.
@@ -281,9 +281,9 @@ pub fn dragged_label(label: SharedString, cx: &App) -> Div {
         .px(dp(10.))
         .py(dp(4.))
         .rounded(dp(6.))
-        .bg(colors.tab_selected)
+        .bg(colors.popup)
         .border_1()
-        .border_color(colors.tab_edge)
+        .border_color(colors.tab_line)
         .text_size(TEXT)
         .text_color(colors.text)
         .child(label)
@@ -415,15 +415,15 @@ pub fn toolbar(cx: &App) -> Div {
         .border_color(palette(cx).border)
 }
 
-/// One tab of an editor or result area. The caller adds what a click does.
-pub fn tab(
-    id: ElementId,
-    icon: IconName,
-    tint: Hsla,
-    title: SharedString,
-    selected: bool,
-    cx: &App,
-) -> impl Control + use<> {
+/// Like [`toolbar`], for the bottom of what it is about.
+pub fn bottom_bar(cx: &App) -> Div {
+    toolbar(cx).border_b_0().border_t_1()
+}
+
+pub type TabElement = ObservedElement<Stateful<Div>>;
+
+/// One tab of an editor or result area, as high as its bar. The caller adds what a click does.
+pub fn tab(id: ElementId, icon: IconName, tint: Hsla, title: SharedString, selected: bool, cx: &App) -> TabElement {
     let colors = palette(cx);
     h_flex()
         .id(id)
@@ -432,19 +432,22 @@ pub fn tab(
         .aria_selected(selected)
         .test_support()
         .group("tab")
-        .h(dp(28.))
+        .relative()
+        .h_full()
         .flex_none()
-        .px(dp(9.))
+        .px(dp(12.))
         .gap(dp(6.))
-        .rounded(dp(6.))
-        .border_1()
-        .border_color(gpui_kit::transparent_black())
         .map(|tab| match selected {
-            true => tab.bg(colors.tab_selected).border_color(colors.tab_edge).text_color(colors.text),
+            true => tab.text_color(colors.text),
             false => tab.text_color(colors.text_muted).hover(|style| style.bg(colors.hover)),
         })
-        .child(Icon::new(icon).size(dp(15.)).text_color(tint))
-        .child(title)
+        .child(Icon::new(icon).size(dp(15.)).flex_none().text_color(tint))
+        .child(div().flex_auto().min_w_0().truncate().child(title))
+}
+
+/// Along the bottom of the result that is shown.
+pub fn result_line(selected: bool, cx: &App) -> Option<Div> {
+    selected.then(|| div().absolute().bottom_0().left_0().w_full().h(dp(2.)).bg(palette(cx).tab_line))
 }
 
 /// A tab with a close button, which a middle click presses too.

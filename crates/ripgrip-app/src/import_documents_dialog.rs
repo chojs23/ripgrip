@@ -347,7 +347,7 @@ impl Render for ImportDocumentsForm {
                 .child(v_flex().gap(dp(4.)).child(Self::head(cx)).child(rows))
         });
         let height = if self.json.is_some() { dp(320.) } else { dp(150.) };
-        let shown = div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.shown.clone());
+        let shown = div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.surface).child(self.shown.clone());
         let shown = v_flex().gap(dp(4.)).child(small_text(tr!("The first documents"), colors.text_muted)).child(shown);
         v_flex().gap(dp(12.)).child(collection).children(fields).child(shown).children(error)
     }

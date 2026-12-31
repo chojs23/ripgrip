@@ -3,12 +3,14 @@
 use std::collections::HashMap;
 
 use gpui_kit::{
-    Action, AnyElement, App, Axis, ClickEvent, Context, DragMoveEvent, Empty, EntityId, Modifiers, SharedString,
+    Action, AnyElement, App, Axis, ClickEvent, Context, Div, DragMoveEvent, EntityId, Modifiers, SharedString,
     WeakEntity, Window,
     assets::IconName,
     base::Side,
     component::{
-        Icon, h_flex,
+        Icon,
+        button::Button,
+        h_flex,
         menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
         tooltip::Tooltip,
         v_flex,
@@ -17,6 +19,8 @@ use gpui_kit::{
     prelude::*,
     relative,
 };
+
+use ripgrip_db::TabsPlace;
 
 use crate::{
     app::{
@@ -30,8 +34,9 @@ use crate::{
         tab::{Tab, titles},
     },
     language::tr,
-    theme::{ISLAND_GAP, dp, palette, pixels},
-    widgets::{self, closable_tab, icon_button, island, opens_menu, pinned_tab, toolbar},
+    settings::settings,
+    theme::{SMALL_TEXT, dp, palette, pixels},
+    widgets::{self, TabElement, closable_tab, divider, icon_button, opens_menu, pinned_tab, surface, toolbar},
 };
 
 type Titles = HashMap<EntityId, SharedString>;
@@ -61,11 +66,14 @@ fn is_copying(modifiers: Modifiers) -> bool {
 impl MainWindow {
     pub(super) fn tab_area(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.tabs.active().is_none() {
-            return div().size_full().child(island(self.welcome(cx), cx)).into_any_element();
+            return surface(self.welcome(cx), cx).into_any_element();
         }
+        self.layout(&self.tabs.layout, &self.titles(cx), cx)
+    }
+
+    fn titles(&self, cx: &App) -> Titles {
         let views: Vec<&Tab> = self.tabs.iter().collect();
-        let titles = views.iter().map(|tab| tab.id()).zip(titles(&views, cx)).collect();
-        self.layout(&self.tabs.layout, &titles, cx)
+        views.iter().map(|tab| tab.id()).zip(titles(&views, cx)).collect()
     }
 
     fn layout(&self, layout: &Layout, titles: &Titles, cx: &mut Context<Self>) -> AnyElement {
@@ -79,14 +87,7 @@ impl MainWindow {
         let (id, axis) = (split.id, split.axis);
         let [first, second] = split.parts.each_ref().map(|part| self.layout(part, titles, cx));
         let part = || div().min_w_0().min_h_0().overflow_hidden();
-        let edge = div()
-            .id("edge")
-            .flex_none()
-            .map(|edge| match axis {
-                Axis::Horizontal => edge.w(ISLAND_GAP).h_full().cursor_col_resize(),
-                Axis::Vertical => edge.h(ISLAND_GAP).w_full().cursor_row_resize(),
-            })
-            .on_drag(DraggedEdge(id), |_, _, _, cx| cx.new(|_| Empty));
+        let edge = divider("edge", axis, DraggedEdge(id), cx);
         let resize = cx.listener(move |app, event: &DragMoveEvent<DraggedEdge>, _, cx| {
             if event.drag(cx).0 != id {
                 return;
@@ -113,9 +114,10 @@ impl MainWindow {
 
     fn group(&self, group: &Group, titles: &Titles, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = group.active() else { return div().into_any_element() };
+        let has_bar = settings(cx).tabs_place == TabsPlace::Top;
         let content = v_flex()
             .size_full()
-            .child(self.tab_bar(group, titles, cx))
+            .when(has_bar, |content| content.child(self.tab_bar(group, titles, cx)))
             .child(div().flex_1().min_h_0().child(tab.view()));
         let id = group.id;
         div()
@@ -128,7 +130,7 @@ impl MainWindow {
                 app.visit(cx);
                 cx.notify();
             }))
-            .child(island(content, cx))
+            .child(surface(content, cx))
             .child(self.wheel_zoom(cx))
             .when(cx.has_active_drag(), |area| area.child(self.drop_zones(id, cx)))
             .into_any_element()
@@ -141,13 +143,12 @@ impl MainWindow {
     fn tab_bar(&self, group: &Group, titles: &Titles, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let id = group.id;
         let tabs: Vec<AnyElement> =
-            group.list.iter().enumerate().map(|(index, tab)| self.tab(group, index, tab, titles, cx)).collect();
+            group.list.iter().enumerate().map(|(index, tab)| self.top_tab(group, index, tab, titles, cx)).collect();
         let list = h_flex()
             .id("tabs")
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap(dp(4.))
             .overflow_x_scroll()
             .track_scroll(&group.scroll)
             .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
@@ -161,19 +162,114 @@ impl MainWindow {
                     }
                 },
             )));
-        toolbar(cx).h(TAB_BAR_HEIGHT).child(list).child(self.all_tabs(group, titles, cx))
+        let bar = toolbar(cx).h(TAB_BAR_HEIGHT).p_0().pr(dp(8.)).border_b_0().bg(palette(cx).frame);
+        bar.child(list).child(Self::add_button(cx)).child(self.all_tabs(group, titles, cx))
     }
 
-    fn tab(&self, group: &Group, index: usize, tab: &OpenTab, titles: &Titles, cx: &mut Context<Self>) -> AnyElement {
+    fn add_button(cx: &mut Context<Self>) -> Button {
+        icon_button(IconName::Plus, tr!("New Query Console"), true, cx)
+            .on_click(cx.listener(|app, _, window, cx| app.on_new_console(&NewConsole, window, cx)))
+    }
+
+    /// A tab that goes over into what it shows, below it.
+    fn top_tab(
+        &self,
+        group: &Group,
+        index: usize,
+        tab: &OpenTab,
+        titles: &Titles,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (colors, selected) = (palette(cx), index == group.active);
+        let is_current = group.id == self.tabs.current().id;
+        let line = match (selected, is_current) {
+            (true, true) => Some(colors.tab_line),
+            (true, false) => Some(colors.control_edge),
+            (false, _) => tab.preview.then_some(colors.control_edge),
+        };
+        // The next click takes over a tab with a broken line.
+        let line = line.map(|color| {
+            let line = div().absolute().top_0().left_0().w_full().border_t_2().border_color(color);
+            line.when(tab.preview, |line| line.border_dashed())
+        });
+        self.tab(group, index, tab, titles, cx, |tab| {
+            tab.border_r_1().border_color(colors.border).when(selected, |tab| tab.bg(colors.surface)).children(line)
+        })
+    }
+
+    /// The tabs of all groups, one below the other, if the user wants them beside the explorer.
+    pub(super) fn tab_list(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if settings(cx).tabs_place == TabsPlace::Top || self.tabs.active().is_none() {
+            return None;
+        }
+        let colors = palette(cx);
+        let titles = self.titles(cx);
+        let mut groups = Vec::new();
+        for (place, group) in self.tabs.groups().into_iter().enumerate() {
+            let id = group.id;
+            let tabs: Vec<AnyElement> = group
+                .list
+                .iter()
+                .enumerate()
+                .map(|(index, tab)| self.list_tab(group, index, tab, &titles, cx))
+                .collect();
+            let list = v_flex()
+                .id(("tab-list", id))
+                .min_h_0()
+                .gap(dp(2.))
+                .py(dp(4.))
+                .overflow_y_scroll()
+                .track_scroll(&group.scroll)
+                .when(place > 0, |list| list.border_t_1().border_color(colors.border))
+                .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
+                    app.drop_tab(dragged.id, Place::Among(id, usize::MAX), window, cx);
+                }))
+                .children(tabs);
+            groups.push(list);
+        }
+        let title = div().flex_1().text_size(SMALL_TEXT).text_color(colors.text_muted).child(tr!("Open Tabs"));
+        let head = h_flex().flex_none().h(dp(32.)).pl(dp(16.)).pr(dp(8.)).child(title).child(Self::add_button(cx));
+        Some(v_flex().min_h_0().child(head).children(groups))
+    }
+
+    fn list_tab(
+        &self,
+        group: &Group,
+        index: usize,
+        tab: &OpenTab,
+        titles: &Titles,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (colors, selected) = (palette(cx), index == group.active);
+        let is_current = group.id == self.tabs.current().id;
+        self.tab(group, index, tab, titles, cx, |element| {
+            let element = element.h(dp(28.)).mx(dp(8.)).px(dp(8.)).rounded(dp(6.)).border_1();
+            match selected {
+                true if is_current => element.bg(colors.surface).border_color(colors.tab_line),
+                true => element.bg(colors.surface).border_color(colors.border),
+                false => element.border_color(gpui_kit::transparent_black()),
+            }
+            .when(tab.preview, |element| element.border_dashed().border_color(colors.tab_line))
+        })
+    }
+
+    fn tab(
+        &self,
+        group: &Group,
+        index: usize,
+        tab: &OpenTab,
+        titles: &Titles,
+        cx: &mut Context<Self>,
+        style: impl FnOnce(TabElement) -> TabElement,
+    ) -> AnyElement {
         let (view, colors) = (&tab.view, palette(cx));
         let (id, group_id) = (view.id(), group.id);
         let title = titles.get(&id).cloned().unwrap_or_default();
         let selected = index == group.active;
-        let is_current = group_id == self.tabs.current().id;
         let shown = if view.is_unsaved_file(cx) { format!("{title} •").into() } else { title.clone() };
         let [.., full_name] = view.names(cx);
         let dragged = DraggedTab { id, title: title.clone() };
-        let drop_edge = colors.accent;
+        let light = colors.accent.opacity(0.2);
         let element = widgets::tab(
             ("tab", index).into(),
             view.icon(cx),
@@ -181,32 +277,29 @@ impl MainWindow {
             shown,
             selected,
             cx,
-        )
-        .when(selected && !is_current, |tab| {
-            tab.bg(colors.selected_inactive).border_color(gpui_kit::transparent_black())
-        })
-        .when(tab.preview, |tab| tab.border_dashed().border_color(colors.tab_edge))
-        .on_click(cx.listener(move |app, event: &ClickEvent, window, cx| {
-            // The first click may have closed the tab that was here before.
-            let is_double = event.click_count() == 2 && app.clicked_tab == Some(id);
-            app.clicked_tab = Some(id);
-            let was_preview = app.tabs.tab_mut(id).is_some_and(|tab| {
-                let was_preview = tab.preview;
-                tab.preview &= !is_double;
-                was_preview
-            });
-            app.activate(id, window, cx);
-            // The panels are in the main window.
-            if is_double && !was_preview && app.is_main {
-                app.on_hide_all_panels(&HideAllPanels, window, cx);
-            }
-        }))
-        .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx))
-        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-        .drag_over::<DraggedTab>(move |style, _, _, _| style.border_color(drop_edge))
-        .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
-            app.drop_tab(dragged.id, Place::Among(group_id, index), window, cx);
-        }));
+        );
+        let element = style(element)
+            .on_click(cx.listener(move |app, event: &ClickEvent, window, cx| {
+                // The first click may have closed the tab that was here before.
+                let is_double = event.click_count() == 2 && app.clicked_tab == Some(id);
+                app.clicked_tab = Some(id);
+                let was_preview = app.tabs.tab_mut(id).is_some_and(|tab| {
+                    let was_preview = tab.preview;
+                    tab.preview &= !is_double;
+                    was_preview
+                });
+                app.activate(id, window, cx);
+                // The panels are in the main window.
+                if is_double && !was_preview && app.is_main {
+                    app.on_hide_all_panels(&HideAllPanels, window, cx);
+                }
+            }))
+            .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx))
+            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(light))
+            .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
+                app.drop_tab(dragged.id, Place::Among(group_id, index), window, cx);
+            }));
         let app = cx.weak_entity();
         let element = match tab.pinned {
             true => pinned_tab(element, &title, cx, cx.listener(move |app, _, _, cx| app.toggle_pin(id, cx))),
@@ -305,7 +398,8 @@ impl MainWindow {
                     .group_drag_over::<DraggedTab>(name, move |style| style.bg(light)),
             )
         });
-        div().absolute().inset_0().top(TAB_BAR_HEIGHT).children(zones)
+        let has_bar = settings(cx).tabs_place == TabsPlace::Top;
+        div().absolute().inset_0().when(has_bar, |zone| zone.top(TAB_BAR_HEIGHT)).children(zones)
     }
 }
 

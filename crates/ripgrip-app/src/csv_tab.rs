@@ -39,8 +39,8 @@ use crate::{
     table_data::TableData,
     theme::{dp, palette},
     widgets::{
-        Question, ask, error_bar, icon_button, opens_menu, rows_filter, small_text, spinner, tinted_icon_button,
-        toolbar, toolbar_separator,
+        Question, ask, bottom_bar, error_bar, icon_button, opens_menu, rows_filter, small_text, spinner,
+        tinted_icon_button, toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -393,7 +393,7 @@ impl Render for CsvTab {
             cx.listener(|tab, _, _, cx| cx.emit(Action::EditFile { path: tab.path.clone(), as_table: false })),
         );
         let filter = rows_filter(&self.filter);
-        let bar = toolbar(cx)
+        let bar = bottom_bar(cx)
             .child(div().px(dp(4.)).child(small_text(count, colors.text)))
             .child(toolbar_separator(cx))
             .child(row_buttons(&self.data, idle, window, cx))
@@ -411,8 +411,8 @@ impl Render for CsvTab {
             .child(as_text);
         v_flex()
             .size_full()
-            .child(bar)
             .children(self.error.clone().map(|error| error_bar(error, cx)))
             .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
+            .child(bar)
     }
 }

@@ -359,7 +359,7 @@ impl Render for ImportNewForm {
         let content = self.preview.as_ref().map(|preview| {
             let rows = (0..self.columns.len()).map(|index| self.row(index, preview, cx));
             let rows = v_flex().id("fields").max_h(dp(260.)).overflow_y_scroll().p(dp(3.)).gap(dp(6.)).children(rows);
-            let sql = div().h(dp(150.)).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.sql.clone());
+            let sql = div().h(dp(150.)).rounded(dp(6.)).overflow_hidden().bg(colors.surface).child(self.sql.clone());
             v_flex()
                 .gap(dp(12.))
                 .child(self.options(preview, cx))

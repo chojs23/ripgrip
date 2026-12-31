@@ -71,6 +71,7 @@ pub struct Settings {
     /// makes room, unless it is pinned or has something to lose.
     pub tab_limit: Option<usize>,
     pub after_closing: AfterClosing,
+    pub tabs_place: TabsPlace,
     /// The way to servers that cannot be reached directly.
     pub proxy: Option<Proxy>,
     /// The system tells about the end of work that took this many seconds, while the user is in
@@ -164,6 +165,16 @@ pub enum AfterClosing {
     Right,
     Left,
     UsedLast,
+}
+
+/// Where the open tabs are listed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TabsPlace {
+    #[default]
+    Top,
+    /// One below the other, above the panel on the left.
+    Left,
 }
 
 /// Whose keys the commands have, as far as the user has not changed them.
@@ -342,6 +353,7 @@ impl Default for Settings {
             preview_tabs: false,
             tab_limit: None,
             after_closing: AfterClosing::default(),
+            tabs_place: TabsPlace::default(),
             format: Style::default(),
             ignored_checks: BTreeSet::new(),
             templates: Vec::new(),

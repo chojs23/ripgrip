@@ -290,7 +290,7 @@ impl<F: ChangeForm> Render for ChangeDialog<F> {
             .h(self.preview_height)
             .rounded(dp(6.))
             .overflow_hidden()
-            .bg(colors.island)
+            .bg(colors.surface)
             .child(self.preview.clone());
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         // It does not know what the user has written into the preview.

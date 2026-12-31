@@ -367,7 +367,7 @@ impl Render for DiffView {
             .min_h_0()
             .rounded(dp(6.))
             .overflow_hidden()
-            .bg(colors.island)
+            .bg(colors.surface)
             .child(self.names(cx))
             .child(list);
         v_flex()

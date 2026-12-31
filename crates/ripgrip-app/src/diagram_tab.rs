@@ -308,7 +308,7 @@ impl DiagramTab {
             // From afar, the name takes the place of the columns.
             .map(|title| if has_rows { title.h(scaled(TITLE_HEIGHT)).flex_none() } else { title.flex_1().min_h_0() })
             .px(scaled(PADDING))
-            .bg(colors.tab_selected)
+            .bg(colors.selected)
             .text_size(px(title_size))
             .line_height(px(title_size * 1.5))
             .when(has_title, |title| title.child(div().truncate().child(table.title.clone())));
@@ -346,7 +346,7 @@ impl DiagramTab {
             .rounded(scaled(6.))
             .border_1()
             .border_color(if is_selected { colors.accent } else { colors.control_edge })
-            .bg(colors.island)
+            .bg(colors.surface)
             .font_family(code_font(cx))
             .text_size(scaled(TEXT_SIZE))
             .line_height(scaled(ROW_HEIGHT))

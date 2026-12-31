@@ -18,7 +18,7 @@ use crate::{
     results::rows_label,
     table_data::TableData,
     theme::{TEXT, dp, palette},
-    widgets::{long_menu, opens_menu, small_text, spoken, toggle_button, toolbar, toolbar_separator},
+    widgets::{bottom_bar, long_menu, opens_menu, small_text, spoken, toggle_button, toolbar, toolbar_separator},
 };
 
 /// More names than this do not fit on a button.
@@ -188,7 +188,7 @@ impl CompareResultsTab {
             tab.shows_same = !tab.shows_same;
             tab.compare(cx);
         }));
-        toolbar(cx)
+        bottom_bar(cx)
             .child(counts.child(small_text(same, colors.text_muted)))
             .child(toggle)
             .child(self.key_menu(cx))
@@ -205,7 +205,7 @@ impl Render for CompareResultsTab {
             .size_full()
             .child(self.sides(cx))
             .children(self.warnings(cx))
-            .child(self.summary(window, cx))
             .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
+            .child(self.summary(window, cx))
     }
 }

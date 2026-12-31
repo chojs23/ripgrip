@@ -172,7 +172,7 @@ pub use session::{
 };
 pub use settings::{
     AfterClosing, CODE_SIZES, Colors, Completing, EditorLook, ExplorerLook, KeyPress, Keymap, Keys, Language, Look,
-    Macro, Parameters, Qualify, RunScope, SavedScript, ScriptTarget, Settings,
+    Macro, Parameters, Qualify, RunScope, SavedScript, ScriptTarget, Settings, TabsPlace,
 };
 pub use source::{DataSource, Engine, Isolation, SourceColor, Times, TlsFiles, TlsMode};
 pub use source_changes::{ListedSource, SourceChange, SourceStep};

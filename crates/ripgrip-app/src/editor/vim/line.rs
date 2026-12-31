@@ -86,7 +86,7 @@ impl SqlEditor {
             .right_0()
             .px(dp(14.))
             .py(dp(3.))
-            .bg(colors.island)
+            .bg(colors.surface)
             .border_t(dp(1.))
             .border_color(colors.border)
             .font_family(code_font(cx))

@@ -1,4 +1,4 @@
-//! The main window: title bar, tool window stripe, islands and status bar.
+//! The main window: title bar, panels, tabs and status bar.
 
 mod bookmarks;
 mod commands;
@@ -54,7 +54,7 @@ use gpui_kit::{
 use ripgrip_db::{
     Affected, Console, Credentials, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, ListedSource,
     Look, ObjectKind, Outcome, Panel, PanelLayout, PasswordFile, RunScope, SavedTab, Secret, SecretStore, Settings,
-    SourceChange, SourceStep, Store, TabContent, Table, TableKind, WindowState,
+    Side, SourceChange, SourceStep, Store, TabContent, Table, TableKind, WindowState,
     change::{self, Item},
     csv_table::is_csv,
     edit::EditTarget,
@@ -138,16 +138,16 @@ use crate::{
     search_list,
     settings::{self, settings},
     settings_dialog::SettingsDialog,
-    source_dialog::{self, Confirmed, OnConfirm, PasswordPrompt, SourcesDialog, ask_about_key},
+    source_dialog::{self, Confirmed, OnConfirm, PasswordPrompt, SourcesDialog, ask_about_key, kind_name, source_icon},
     statement_list::{self, StatementList},
     table_dialog::TableForm,
     tasks::Tasks,
     templates_dialog::TemplatesDialog,
-    theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
+    theme::{self, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
     tool_dialog::ToolForm,
     undo_tab::UndoTab,
     virtual_key_dialog::KeyForm,
-    widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
+    widgets::{Question, ask, icon_button, opens_menu, small_text, tell, text_button, toolbar_separator},
     work_dialog::Done,
     workspace::{Part, TableName, Workspace},
 };
@@ -157,8 +157,7 @@ const STATUS_TIME: Duration = Duration::from_secs(8);
 const CONTEXT: &str = "MainWindow";
 /// In percent.
 pub const ZOOMS: [u32; 11] = [70, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
-const STATUS_BAR_HEIGHT: Rems = dp(28.);
-const STRIPE_WIDTH: Rems = dp(40.);
+const STATUS_BAR_HEIGHT: Rems = dp(26.);
 const TAB_BAR_HEIGHT: Rems = dp(38.);
 
 /// Sets up everything that is shared by all windows. Call this once.
@@ -2185,39 +2184,74 @@ impl MainWindow {
                 window.remove_window();
             }
         });
-        let bar = TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close);
+        let bar =
+            TitleBar::new().h(TITLE_BAR_HEIGHT).bg(colors.frame).border_color(colors.border).on_close_window(close);
         if !self.is_main {
             let title = self.tabs.active().map(|tab| tab.names(cx)[3].clone());
             let leave = self.leave_button(cx).map(|button| h_flex().mr(dp(8.)).occlude().child(button));
             return bar.child(div().font_weight(FontWeight::SEMIBOLD).children(title)).children(leave);
         }
-        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
-        let badge = source.map(|source| {
-            h_flex()
-                .justify_center()
-                .size(dp(20.))
-                .rounded(dp(5.))
-                .bg(source.color.map_or(colors.accent, theme::source_color))
-                .text_color(gpui_kit::white())
-                .child(source.name.chars().next().unwrap_or('?').to_uppercase().to_string())
-        });
-        let title = source.map_or_else(|| NAME.to_owned(), |source| source.title());
         let dark = cx.theme().is_dark();
         let (icon, label) =
             if dark { (IconName::Sun, tr!("Light Theme")) } else { (IconName::Moon, tr!("Dark Theme")) };
         let theme = icon_button(icon, label, true, cx).on_click(cx.listener(move |app, _, _, cx| {
             app.change_settings(|settings| settings.look = if dark { Look::Light } else { Look::Dark }, cx);
         }));
-        let name = h_flex().gap(dp(8.)).font_weight(FontWeight::SEMIBOLD).children(badge).child(title);
         // Windows moves the window by itself where the title bar can be dragged, and keeps the
         // end of a click there. So this place must not count as a part of the bar.
         let settings = icon_button(IconName::Settings, tr!("Settings"), true, cx)
             .on_click(cx.listener(|app, _, window, cx| app.on_settings(&OpenSettings, window, cx)));
-        let buttons = h_flex().mr(dp(8.)).gap(dp(4.)).occlude();
-        let buttons = buttons.children(self.leave_button(cx)).child(theme).child(settings);
-        let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().flex_none().occlude().child(bar));
-        let start = h_flex().h_full().gap(dp(12.)).children(menu_bar).child(name);
-        bar.child(start).child(buttons)
+        // All the room is for the tab then.
+        let panels = |sides| self.focused.is_none().then(|| self.panel_buttons(sides, cx));
+        let [left, right] = [&[Side::Left][..], &[Side::Bottom, Side::Right]].map(panels);
+        // In a small window, the menu bar gives way. Its menus can be scrolled then.
+        let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().min_w_0().child(bar));
+        let left = left.map(|buttons| buttons.flex_none());
+        let start = h_flex().h_full().min_w_0().occlude().gap(dp(8.)).children(menu_bar).children(left);
+        let end = h_flex().flex_none().mr(dp(8.)).gap(dp(2.)).occlude();
+        let end = end.children(self.leave_button(cx)).children(right).child(toolbar_separator(cx));
+        // The bar of the library is never narrower than what is in its flow.
+        let content = h_flex().absolute().inset_0().justify_between();
+        bar.child(content.child(start).child(self.place_box(cx)).child(end.child(theme).child(settings)))
+    }
+
+    /// Where the tab in front belongs. It has the color of the data source, so that nobody takes
+    /// one server for another.
+    fn place_box(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let path = self.path(cx);
+        let workspace = self.workspace.read(cx);
+        let source = self.current_source(cx).and_then(|id| workspace.source(id));
+        let color = source.and_then(|source| source.color);
+        let icon = source.map(|source| {
+            let (icon, tint) = source_icon(source, workspace, cx.theme().is_dark(), &colors);
+            icon.size(dp(15.)).flex_none().text_color(tint)
+        });
+        let title = source.map_or_else(|| NAME.to_owned(), |source| source.title());
+        // In a small window, this makes room for the names.
+        let kind = source.map(|source| small_text(kind_name(source), colors.text_muted));
+        let kind = kind.map(|kind| kind.min_w_0().flex_shrink(1000.).truncate());
+        h_flex()
+            .flex_1()
+            // At least the logo of the database.
+            .min_w(dp(37.))
+            .max_w(dp(460.))
+            .h(dp(28.))
+            .mx(dp(12.))
+            .px(dp(10.))
+            .gap(dp(8.))
+            .overflow_hidden()
+            .rounded(dp(6.))
+            .border_1()
+            .border_color(color.map_or(colors.control_edge, theme::source_color))
+            .bg(color.map_or(colors.surface, |color| colors.row(color)))
+            .children(icon)
+            .map(|place| match path {
+                Some(path) => place.child(div().occlude().min_w_0().overflow_hidden().child(path)),
+                None => place.child(div().min_w_0().truncate().child(title)),
+            })
+            .child(div().flex_1())
+            .children(kind)
     }
 
     /// What to do next, shown while no tab is open.
@@ -2258,10 +2292,7 @@ impl Render for MainWindow {
         self.tell_output(cx);
         let tabs = self.tab_area(cx);
         let drop_zone = cx.has_active_drag().then(|| Self::file_drop_zone(window, cx));
-        let center = match self.is_main {
-            true => self.with_panels(tabs, cx),
-            false => self.with_output(tabs, cx).px(ISLAND_GAP),
-        };
+        let center = self.with_panels(tabs, cx);
         v_flex()
             .id("main-window")
             .key_context(CONTEXT)
@@ -2373,7 +2404,7 @@ impl Render for MainWindow {
             .child(div().flex_1().min_h_0().child(center))
             .map(|window| match &self.focused {
                 // An error must not get lost.
-                Some(_) if !self.status.is_error => window.pb(ISLAND_GAP),
+                Some(_) if !self.status.is_error => window,
                 _ => window.child(self.status_bar(cx)),
             })
             .children(drop_zone)
