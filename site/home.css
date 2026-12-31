@@ -41,7 +41,7 @@ nav > a:hover, summary:hover { color: var(--link) }
 .languages [aria-current] { font-weight: 650 }
 
 h1 { font-size: 52px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em }
-.tagline { margin: 10px 0 28px; font-size: 23px; line-height: 1.4 }
+.tagline { margin: 10px 0 28px; font-size: 23px; line-height: 1.4; text-wrap: balance }
 .button { display: inline-block; padding: 13px 28px; border-radius: 7px; background: var(--button); color: var(--on-button); font-size: 18px; font-weight: 600; text-decoration: none }
 .button:hover, .button:active { background: var(--press) }
 .others, .systems { margin-top: 12px; font-size: 15.5px; color: var(--quiet) }

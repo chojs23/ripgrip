@@ -1,6 +1,6 @@
 {
   "en": {
-    "name": "English", "language": "Language", "tagline": "Open source database client", "systems": "macOS, Windows and Linux",
+    "name": "English", "language": "Language", "tagline": "Fast, lightweight, feature-rich client for SQL and NoSQL databases", "systems": "macOS, Windows and Linux",
     "manual": "Manual", "download": "Download", "download-for": "Download for {}", "others": "All downloads",
     "databases": "Databases", "features": "Features", "install": "Installation", "source": "Source code",
     "groups": [
@@ -11,7 +11,7 @@
     ]
   },
   "de": {
-    "name": "Deutsch", "language": "Sprache", "tagline": "Open-Source-Datenbank-Client", "systems": "macOS, Windows und Linux",
+    "name": "Deutsch", "language": "Sprache", "tagline": "Schneller, schlanker und funktionsreicher Client für SQL- und NoSQL-Datenbanken", "systems": "macOS, Windows und Linux",
     "manual": "Handbuch", "download": "Download", "download-for": "Download für {}", "others": "Alle Downloads",
     "databases": "Datenbanken", "features": "Funktionen", "install": "Installation", "source": "Quellcode",
     "groups": [
@@ -22,7 +22,7 @@
     ]
   },
   "es": {
-    "name": "Español", "language": "Idioma", "tagline": "Cliente de bases de datos de código abierto", "systems": "macOS, Windows y Linux",
+    "name": "Español", "language": "Idioma", "tagline": "Cliente rápido, ligero y completo para bases de datos SQL y NoSQL", "systems": "macOS, Windows y Linux",
     "manual": "Manual", "download": "Descargar", "download-for": "Descargar para {}", "others": "Todas las descargas",
     "databases": "Bases de datos", "features": "Funciones", "install": "Instalación", "source": "Código fuente",
     "groups": [
@@ -33,7 +33,7 @@
     ]
   },
   "fr": {
-    "name": "Français", "language": "Langue", "tagline": "Client de base de données open source", "systems": "macOS, Windows et Linux",
+    "name": "Français", "language": "Langue", "tagline": "Client rapide, léger et complet pour bases de données SQL et NoSQL", "systems": "macOS, Windows et Linux",
     "manual": "Manuel", "download": "Télécharger", "download-for": "Télécharger pour {}", "others": "Tous les téléchargements",
     "databases": "Bases de données", "features": "Fonctionnalités", "install": "Installation", "source": "Code source",
     "groups": [
@@ -44,7 +44,7 @@
     ]
   },
   "ko": {
-    "name": "한국어", "language": "언어", "tagline": "오픈소스 데이터베이스 클라이언트", "systems": "macOS, Windows, Linux",
+    "name": "한국어", "language": "언어", "tagline": "빠르고 가볍고 기능이 풍부한 SQL, NoSQL 데이터베이스 클라이언트", "systems": "macOS, Windows, Linux",
     "manual": "설명서", "download": "다운로드", "download-for": "{}용 다운로드", "others": "모든 다운로드",
     "databases": "데이터베이스", "features": "기능", "install": "설치 방법", "source": "소스 코드",
     "groups": [
@@ -55,7 +55,7 @@
     ]
   },
   "ja": {
-    "name": "日本語", "language": "言語", "tagline": "オープンソースのデータベースクライアント", "systems": "macOS、Windows、Linux",
+    "name": "日本語", "language": "言語", "tagline": "高速、軽量、多機能なSQL・NoSQLデータベースクライアント", "systems": "macOS、Windows、Linux",
     "manual": "マニュアル", "download": "ダウンロード", "download-for": "{}版をダウンロード", "others": "すべてのダウンロード",
     "databases": "データベース", "features": "機能", "install": "インストール方法", "source": "ソースコード",
     "groups": [
@@ -66,7 +66,7 @@
     ]
   },
   "zh": {
-    "name": "简体中文", "language": "语言", "tagline": "开源数据库客户端", "systems": "macOS、Windows、Linux",
+    "name": "简体中文", "language": "语言", "tagline": "快速、轻量、功能丰富的 SQL 和 NoSQL 数据库客户端", "systems": "macOS、Windows、Linux",
     "manual": "手册", "download": "下载", "download-for": "下载 {} 版", "others": "全部下载",
     "databases": "数据库", "features": "功能", "install": "安装方法", "source": "源代码",
     "groups": [
