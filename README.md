@@ -1,7 +1,7 @@
 # ripgrip
 
-A fast, native database client, written in Rust with
-[GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
+Fast, lightweight, feature-rich client for SQL and NoSQL databases, written in
+Rust with [GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
 
 [Download](https://ripgrip.dev) · [Manual](https://ripgrip.dev/manual/)
 
