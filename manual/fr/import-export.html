@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import et export – Manuel de ripgrip</title>
-<meta name="description" content="Bouton avec une flèche, au-dessus d’une table ou d’un résultat">
+<meta name="description" content="Bouton avec une flèche, en dessous d’une table ou d’un résultat">
 <link rel="alternate" hreflang="en" href="../import-export.html">
 <link rel="alternate" hreflang="de" href="../de/import-export.html">
 <link rel="alternate" hreflang="es" href="../es/import-export.html">
@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>Import et export</h1>
 </section>
-<section id="export"><h2>Exporter des lignes</h2><aside><p>Bouton avec une flèche, au-dessus d’une table ou d’un résultat</p></aside>
+<section id="export"><h2>Exporter des lignes</h2><aside><p>Bouton avec une flèche, en dessous d’une table ou d’un résultat</p></aside>
 <p>Vous pouvez enregistrer une table ou un résultat de requête dans un fichier. Sélectionnez un format et un fichier pour exporter toutes les lignes, y compris celles qui n’ont pas encore été chargées.</p>
 <p>Les formats pris en charge sont CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML et XML. SQL UPDATE est disponible pour les lignes d’une seule table qui contiennent la clé primaire.</p>
 <p>Pour exporter plusieurs tables, sélectionnez-les dans l’explorateur, faites un clic droit dessus et sélectionnez <b>Exporter les données</b>. Chaque table est enregistrée dans un fichier distinct du dossier que vous sélectionnez.</p>
@@ -65,12 +65,12 @@
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Importer un fichier</h2><aside><p>Clic droit sur une table <i>›</i> Importer un fichier</p></aside>
 <p>Vous pouvez ajouter à une table les données d’un fichier CSV ou d’une feuille Excel ou LibreOffice. Les colonnes de même nom sont associées automatiquement. Vous pouvez associer les autres colonnes manuellement.</p>
-<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="Un fichier CSV, avec une colonne de la table pour chaque champ" loading="lazy"></picture>
+<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="679" height="360" alt="Un fichier CSV, avec une colonne de la table pour chaque champ" loading="lazy"></picture>
 <p>Si le fichier contient une erreur, le numéro de la ligne s’affiche et aucune ligne n’est ajoutée.</p>
 <p>Pour créer une table à partir d’un fichier, faites un clic droit sur un schéma et sélectionnez <b>Importer un fichier dans une nouvelle table</b>. Les noms et les types des colonnes sont déterminés d’après le contenu du fichier.</p></section>
 <section id="csv"><h2>Formats CSV</h2><aside><p>Fichier <i>›</i> Formats CSV</p></aside>
 <p>Vous pouvez ajouter des formats CSV avec un délimiteur, des guillemets et un encodage spécifiques.</p>
-<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Un format avec des points-virgules" loading="lazy"></picture></section>
+<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="779" height="522" alt="Un format avec des points-virgules" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copier une table vers une autre base de données</h2><aside><p>Clic droit sur une table <i>›</i> Copier la table vers</p></aside>
 <p>Vous pouvez copier une table vers une autre base de données. Les deux bases peuvent être de types différents, par exemple PostgreSQL et SQLite. Vous pouvez aussi faire glisser la table sur une autre source de données dans l’explorateur. Si vous sélectionnez plusieurs tables, elles sont copiées ensemble.</p>
 <p>Les colonnes, la clé primaire et les index sont copiés avec les données. Les clés étrangères, les contraintes CHECK et les triggers ne sont pas copiés.</p>
@@ -81,7 +81,7 @@
 <p>Pour exécuter des fichiers SQL dans plusieurs bases de données, sélectionnez <b>Exécuter</b> &gt; <b>Exécuter des fichiers SQL…</b>, puis ajoutez les fichiers et les bases de données. Les bases de données sont traitées l’une après l’autre. Pour réutiliser les mêmes fichiers et bases de données, saisissez un nom et cliquez sur <b>Enregistrer la configuration</b>.</p></section>
 <section id="related"><h2>Exporter avec les lignes liées</h2><aside><p>Clic droit sur une ligne <i>›</i> Exporter avec les lignes liées</p></aside>
 <p>Lorsque vous exportez des lignes sélectionnées, vous pouvez inclure les lignes d’autres tables qui leur sont liées par des clés étrangères. Par exemple, si vous sélectionnez une commande, le client, les articles de la commande et les produits correspondants sont également exportés.</p>
-<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Une commande, avec des lignes de trois autres tables" loading="lazy"></picture>
+<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="639" height="432" alt="Une commande, avec des lignes de trois autres tables" loading="lazy"></picture>
 <p>Sélectionnez les tables à inclure dans la liste. Les tables dont la coche est pâle ne peuvent pas être exclues, car d’autres lignes y font référence.</p>
 <p>Si vous ne souhaitez pas exporter des valeurs telles que des noms ou des adresses e-mail, sélectionnez les colonnes concernées sous <b>Anonymiser les valeurs</b>. Des valeurs fictives sont alors enregistrées à la place des valeurs réelles.</p>
 <p class="note">Cette fonction est disponible pour PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server et SQLite. Seules les lignes liées par des clés étrangères sont incluses.</p></section>

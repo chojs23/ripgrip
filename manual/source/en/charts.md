@@ -1,7 +1,7 @@
 # Charts, maps and column summary
 
 ## Chart
-where: Button with bars, above a table or result
+where: Button with bars, below a table or result
 
 You can display a table or a query result as a chart. Select the columns for the X and Y axes to create the chart.
 
@@ -18,7 +18,7 @@ Click the button on the right to save the chart as a PNG or SVG file, or to copy
 : Charts only include the rows that are loaded. Up to 8 lines are displayed, and the remaining values are combined as “Others”. On Linux, charts cannot be copied to the clipboard.
 
 ## Map
-where: Button with a map, above a table or result
+where: Button with a map, below a table or result
 
 Tables and results that contain locations can be displayed on a map. The map button is only available for the following kinds of locations:
 

@@ -278,7 +278,7 @@ pub struct MainWindow {
     output: Entity<OutputPanel>,
     problems: Entity<Outline>,
     notifications: Entity<Notifications>,
-    menu_bar: Option<Entity<AppMenuBar>>,
+    pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
     panels: PanelLayout,
     /// What was open before all panels were hidden at once.
     hidden_panels: Vec<Panel>,

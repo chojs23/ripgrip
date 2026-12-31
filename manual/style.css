@@ -4,15 +4,15 @@
 
 :root {
   color-scheme: light dark;
-  --page: #fff; --text: #1d2432; --quiet: #5c6475; --line: #dcdfe6; --sample: #f5f6f8; --mark: #fff0b8;
-  --link: #1c50c4; --link-line: #a9bdec;
-  --frame: #3f9c5e; --keyword: #0033b3; --string: #067d17; --number: #1750eb; --comment: #6f7480; --function: #00627a;
+  --page: #fff; --text: #141d1e; --quiet: #566567; --line: #dce3e3; --sample: #f1f5f5; --mark: #fff0b8;
+  --link: #0b6a86; --link-line: #9fcbd6;
+  --frame: #2c8a3c; --keyword: #6a3da6; --string: #9c4600; --number: #0b5fa5; --comment: #616f72; --function: #086259;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #1a1b1e; --text: #d6d9df; --quiet: #9a9fab; --line: #36383e; --sample: #232529; --mark: #5b4b16;
-    --link: #8fb0ff; --link-line: #46598a;
-    --frame: #57a472; --keyword: #cf8e6d; --string: #6aab73; --number: #2aacb8; --comment: #8a8f98; --function: #56a8f5;
+    --page: #161f22; --text: #dbe4e4; --quiet: #a0b1b3; --line: #324046; --sample: #1e292d; --mark: #5b4b16;
+    --link: #62cfe0; --link-line: #2f6570;
+    --frame: #6cc26f; --keyword: #c6adf8; --string: #edb06f; --number: #82c4f7; --comment: #8b9c9f; --function: #55d3b8;
   }
 }
 

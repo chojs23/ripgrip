@@ -21,7 +21,7 @@ Les résultats de requêtes disposent aussi d’un champ de filtre. Ce filtre ne
 
 ## Pages
 
-Pour changer de page, cliquez sur les flèches en haut à gauche. Cliquez sur le nombre de lignes pour compter toutes les lignes de la table, aller à la dernière page ou modifier le nombre de lignes par page. Pour le modifier dans toutes les tables, accédez à **Réglages** > **Données**.
+Pour changer de page, cliquez sur les flèches en bas à gauche. Cliquez sur le nombre de lignes pour compter toutes les lignes de la table, aller à la dernière page ou modifier le nombre de lignes par page. Pour le modifier dans toutes les tables, accédez à **Réglages** > **Données**.
 
 ## Suivre les clés étrangères
 key: data.follow data.peek
@@ -46,7 +46,7 @@ Pour enregistrer une requête en tant que vue, faites un clic droit sur un sché
 
 ## Panneau de valeur et enregistrement
 
-Cliquez sur les boutons en haut à droite pour ouvrir les panneaux suivants :
+Cliquez sur les boutons en bas à droite pour ouvrir les panneaux suivants :
 
 - **Afficher le panneau de valeur** affiche la valeur complète de la cellule sélectionnée. Le JSON est mis en forme, et les images sont affichées directement.
 - **Afficher l’enregistrement** présente les colonnes de la ligne sélectionnée les unes sous les autres.

@@ -23,7 +23,7 @@ To always run the same part, go to **Settings** > **SQL Editor** and select one 
 - Everything from the statement at the caret to the end
 - The whole text
 
-To stop a running query, click the square button beside the green arrow.
+To stop a running query, click the square button beside **Execute**.
 
 ## Results
 
@@ -64,7 +64,7 @@ If a transaction stays open for a long time, a notification is displayed. If you
 
 ## Session and schema
 
-Select the default schema from the list at the top right. Running `USE` or `SET search_path` also changes the default schema.
+Select the default schema from the list at the bottom right of the editor. Running `USE` or `SET search_path` also changes the default schema.
 
 To use the console with another data source, click the name of the data source. You can also select the session of another console there. Consoles that use the same session share temporary tables and transactions.
 

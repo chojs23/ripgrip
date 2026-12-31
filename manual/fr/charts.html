@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Graphiques, cartes et résumé de colonne – Manuel de ripgrip</title>
-<meta name="description" content="Bouton avec des barres, au-dessus d’une table ou d’un résultat">
+<meta name="description" content="Bouton avec des barres, en dessous d’une table ou d’un résultat">
 <link rel="alternate" hreflang="en" href="../charts.html">
 <link rel="alternate" hreflang="de" href="../de/charts.html">
 <link rel="alternate" hreflang="es" href="../es/charts.html">
@@ -54,22 +54,22 @@
 <main id="main-text">
 <section><h1>Graphiques, cartes et résumé de colonne</h1>
 </section>
-<section id="chart"><h2>Graphique</h2><aside><p>Bouton avec des barres, au-dessus d’une table ou d’un résultat</p></aside>
+<section id="chart"><h2>Graphique</h2><aside><p>Bouton avec des barres, en dessous d’une table ou d’un résultat</p></aside>
 <p>Vous pouvez afficher une table ou un résultat de requête sous forme de graphique. Sélectionnez les colonnes des axes X et Y pour créer le graphique.</p>
 <ul><li>Les lignes qui ont la même valeur X peuvent être regroupées pour en afficher la somme, la moyenne ou le nombre.</li><li>Les dates peuvent être regroupées par jour, semaine, mois ou année.</li><li>Si vous sélectionnez une colonne dans <b>Séparer par</b>, une courbe distincte s’affiche pour chaque valeur de cette colonne.</li></ul>
-<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Les commandes, avec une courbe par statut" loading="lazy"></picture>
+<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="319" alt="Les commandes, avec une courbe par statut" loading="lazy"></picture>
 <p>Vous avez le choix entre des barres, des courbes et des points. Pour créer un histogramme, sélectionnez <b>Intervalles (histogramme)</b> pour l’axe X.</p>
 <p>Cliquez sur le bouton de droite pour enregistrer le graphique dans un fichier PNG ou SVG, ou pour le copier dans le presse-papiers.</p>
 <p class="note">Les graphiques ne tiennent compte que des lignes chargées. Jusqu’à 8 courbes sont affichées, et les autres valeurs sont regroupées sous « Autres ». Sous Linux, il n’est pas possible de copier un graphique dans le presse-papiers.</p></section>
-<section id="map"><h2>Carte</h2><aside><p>Bouton avec une carte, au-dessus d’une table ou d’un résultat</p></aside>
+<section id="map"><h2>Carte</h2><aside><p>Bouton avec une carte, en dessous d’une table ou d’un résultat</p></aside>
 <p>Les tables et les résultats qui contiennent des positions géographiques peuvent être affichés sur une carte. Le bouton de la carte n’est disponible que pour les types de positions suivants :</p>
 <ul><li>Géométries PostGIS et MySQL</li><li>GeoJSON et WKT</li><li>Colonnes avec la latitude et la longitude</li></ul>
 <p>Cliquez sur un point de la carte pour sélectionner sa ligne.</p>
-<picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Neuf magasins sur la carte" loading="lazy"></picture>
+<picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="614" alt="Neuf magasins sur la carte" loading="lazy"></picture>
 <p>La carte affiche les côtes, les frontières et les villes, mais pas les rues. Vous pouvez l’utiliser sans connexion Internet.</p></section>
 <section id="column-summary"><h2>Résumé d’une colonne</h2><aside><p>Clic droit sur un nom de colonne <i>›</i> Résumé de la colonne</p></aside>
 <p>Vous pouvez afficher un résumé des valeurs d’une colonne. Il indique le nombre de valeurs vides et de valeurs distinctes, le minimum, le maximum et la distribution. Pour les colonnes de texte, les valeurs les plus fréquentes sont également répertoriées. Cliquez sur une valeur pour n’afficher que les lignes qui la contiennent.</p>
-<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="Le résumé d’une colonne de nombres" loading="lazy"></picture>
+<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="459" height="410" alt="Le résumé d’une colonne de nombres" loading="lazy"></picture>
 <p class="note">Jusqu’à 1 000 000 de lignes d’une table sont lues. Pour inclure les lignes restantes, cliquez sur <b>Lire toutes les lignes</b>.</p></section>
 <footer><a href="editing.html" rel="prev">Modifier des données</a><a href="import-export.html" rel="next">Import et export</a></footer>
 </main>

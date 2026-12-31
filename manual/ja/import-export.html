@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>インポートとエクスポート – ripgripマニュアル</title>
-<meta name="description" content="テーブルまたは結果の上の矢印のボタン">
+<meta name="description" content="テーブルまたは結果の下の矢印のボタン">
 <link rel="alternate" hreflang="en" href="../import-export.html">
 <link rel="alternate" hreflang="de" href="../de/import-export.html">
 <link rel="alternate" hreflang="es" href="../es/import-export.html">
@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>インポートとエクスポート</h1>
 </section>
-<section id="export"><h2>行のエクスポート</h2><aside><p>テーブルまたは結果の上の矢印のボタン</p></aside>
+<section id="export"><h2>行のエクスポート</h2><aside><p>テーブルまたは結果の下の矢印のボタン</p></aside>
 <p>テーブルやクエリの結果をファイルに保存できます。形式とファイルを選択すると、まだ読み込まれていない行も含めて、すべての行がエクスポートされます。</p>
 <p>使用できる形式は、CSV、TSV、Excel、JSON、SQL INSERT、SQL UPDATE、Markdown、HTML、XMLです。SQL UPDATEは、主キーを含む1つのテーブルの行で使用できます。</p>
 <p>複数のテーブルをエクスポートするには、エクスプローラーでテーブルを選択して右クリックし、<b>データをエクスポート…</b>を選択します。選択したフォルダーに、テーブルごとに1つのファイルが保存されます。</p>
@@ -65,12 +65,12 @@
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>ファイルのインポート</h2><aside><p>テーブルを右クリック <i>›</i> ファイルをインポート</p></aside>
 <p>CSVファイル、またはExcelやLibreOfficeのシートから、テーブルにデータを追加できます。名前が同じ列は、自動的に対応付けられます。残りの列は、手動で対応付けることができます。</p>
-<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="CSVファイルのフィールドとテーブルの列の対応付け" loading="lazy"></picture>
+<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="679" height="360" alt="CSVファイルのフィールドとテーブルの列の対応付け" loading="lazy"></picture>
 <p>ファイルにエラーがある場合は、その行番号が表示され、行は1つも追加されません。</p>
 <p>ファイルから新しいテーブルを作成するには、スキーマを右クリックし、<b>新しいテーブルとしてインポート…</b>を選択します。列の名前と型は、ファイルの内容に基づいて決まります。</p></section>
 <section id="csv"><h2>CSV形式</h2><aside><p>ファイル <i>›</i> CSV形式</p></aside>
 <p>区切り文字、引用符、文字コードを指定して、CSV形式を追加できます。</p>
-<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="セミコロンで区切る形式" loading="lazy"></picture></section>
+<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="779" height="522" alt="セミコロンで区切る形式" loading="lazy"></picture></section>
 <section id="copy-table"><h2>別のデータベースへのテーブルのコピー</h2><aside><p>テーブルを右クリック <i>›</i> テーブルをコピー</p></aside>
 <p>テーブルを別のデータベースにコピーできます。PostgreSQLとSQLiteのように、データベースの種類が異なっていてもかまいません。エクスプローラーで、テーブルを別のデータソースにドラッグしてコピーすることもできます。複数のテーブルを選択すると、まとめてコピーできます。</p>
 <p>データとともに、列、主キー、インデックスもコピーされます。外部キー、CHECK制約、トリガーはコピーされません。</p>
@@ -81,7 +81,7 @@
 <p>複数のデータベースでSQLファイルを実行するには、<b>実行</b> &gt; <b>SQLファイルを実行…</b>を選択し、ファイルとデータベースを追加します。データベースごとに順番に実行されます。同じファイルとデータベースを再び使用するには、名前を入力して<b>構成を保存</b>をクリックします。</p></section>
 <section id="related"><h2>関連する行を含むエクスポート</h2><aside><p>行を右クリック <i>›</i> 関連する行も含めてエクスポート</p></aside>
 <p>選択した行をエクスポートするときに、外部キーで関連付けられたほかのテーブルの行も含めることができます。たとえば、注文を選択すると、その顧客、注文明細、商品もエクスポートされます。</p>
-<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="1件の注文と、ほかの3つのテーブルの行" loading="lazy"></picture>
+<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="639" height="432" alt="1件の注文と、ほかの3つのテーブルの行" loading="lazy"></picture>
 <p>エクスポートに含めるテーブルを一覧から選択します。チェックマークが薄い色で表示されているテーブルは、ほかの行から参照されているため、除外できません。</p>
 <p>名前やメールアドレスなどの値をエクスポートしたくない場合は、<b>値をマスク</b>で列を選択します。実際の値の代わりに、架空の値が保存されます。</p>
 <p class="note">この機能は、PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLiteで使用できます。含まれるのは、外部キーで関連付けられた行だけです。</p></section>

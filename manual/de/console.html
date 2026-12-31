@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>Abfragekonsole</h1>
 <p>Eine Konsole ist ein Editor, in dem Sie SQL schreiben und ausführen. Jede Konsole gehört zu einer Datenquelle. Der Text wird automatisch gespeichert. Um eine Konsole umzubenennen, klicken Sie im Explorer mit der rechten Maustaste darauf und wählen Sie <b>Umbenennen…</b> aus.</p>
-<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Eine Konsole nach drei Anweisungen, eine davon mit Fehler" loading="lazy"></picture></section>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="614" alt="Eine Konsole nach drei Anweisungen, eine davon mit Fehler" loading="lazy"></picture></section>
 <section id="run"><h2>Anweisungen ausführen</h2><aside><p>Ausführen <i>›</i> Ausführen oder übernehmen</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Drücken Sie <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>, um die Anweisung am Cursor auszuführen. Wenn Sie Text ausgewählt haben, wird nur die Auswahl ausgeführt. Die Anweisung, die ausgeführt wird, ist mit einem grünen Rahmen markiert.</p>
 <p>Nach der Ausführung wird vor der Anweisung der Status und dahinter die Ausführungszeit angezeigt. Ist ein Fehler aufgetreten, bewegen Sie den Mauszeiger auf das Statussymbol, um die Fehlermeldung zu lesen.</p>
@@ -62,7 +62,7 @@
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="Auswahl zwischen der Unterabfrage und der ganzen Anweisung" loading="lazy"></picture>
 <p>Wenn immer derselbe Teil ausgeführt werden soll, öffnen Sie <b>Einstellungen</b> &gt; <b>SQL-Editor</b> und wählen Sie eine der folgenden Optionen aus:</p>
 <ul><li>Die ganze Anweisung am Cursor</li><li>Die innerste Abfrage am Cursor</li><li>Alles ab der Anweisung am Cursor bis zum Ende</li><li>Der ganze Text</li></ul>
-<p>Um eine laufende Abfrage zu stoppen, klicken Sie auf die quadratische Schaltfläche neben dem grünen Pfeil.</p></section>
+<p>Um eine laufende Abfrage zu stoppen, klicken Sie auf die quadratische Schaltfläche neben <b>Ausführen</b>.</p></section>
 <section id="results"><h2>Ergebnisse</h2>
 <p>Abfrageergebnisse werden in Tabs unter der Konsole angezeigt. Standardmäßig erhält ein Tab den Namen der Tabelle. Wenn Sie über die Abfrage einen Kommentar schreiben, wird stattdessen der Kommentar als Name verwendet.</p>
 <pre><code><span class="c">-- Beste Kunden seit Juli</span>
@@ -82,15 +82,15 @@
 <p>Schlägt in PostgreSQL eine Anweisung fehl, wird nur diese Anweisung zurückgerollt und Sie können die Transaktion fortsetzen.</p>
 <p>Bleibt eine Transaktion längere Zeit offen, wird eine Benachrichtigung angezeigt. Wenn Sie eine Konsole mit einer offenen Transaktion schließen, wird die Transaktion zurückgerollt.</p></section>
 <section id="session-and-schema"><h2>Sitzung und Schema</h2>
-<p>Das Standardschema wählen Sie in der Liste oben rechts aus. Es ändert sich auch, wenn Sie <code>USE</code> oder <code>SET search_path</code> ausführen.</p>
+<p>Das Standardschema wählen Sie in der Liste unten rechts im Editor aus. Es ändert sich auch, wenn Sie <code>USE</code> oder <code>SET search_path</code> ausführen.</p>
 <p>Um die Konsole mit einer anderen Datenquelle zu verwenden, klicken Sie auf den Namen der Datenquelle. Dort können Sie auch die Sitzung einer anderen Konsole auswählen. Konsolen mit derselben Sitzung teilen sich temporäre Tabellen und Transaktionen.</p></section>
 <section id="parameters"><h2>Parameter</h2>
 <p>Enthält eine Abfrage Parameter wie <code>:name</code>, <code>?</code> oder <code>$1</code>, wird beim Ausführen ein Fenster geöffnet, in dem Sie die Werte eingeben.</p>
-<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Zwei Parameter und die Abfrage mit den eingesetzten Werten" loading="lazy"></picture>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="559" height="338" alt="Zwei Parameter und die Abfrage mit den eingesetzten Werten" loading="lazy"></picture>
 <p>Anführungszeichen werden automatisch ergänzt. Wenn Sie einen SQL-Ausdruck wie <code>now()</code> eingeben möchten, aktivieren Sie <b>SQL</b>. Um Parameter in einem anderen Format wie <code>${name}</code> zu verwenden, fügen Sie in den Einstellungen ein Beispiel für das Format hinzu.</p></section>
 <section id="history"><h2>Abfrageverlauf</h2><aside><p>Ausführen <i>›</i> Abfrageverlauf</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
 <p>Im Abfrageverlauf finden Sie die Abfragen, die Sie auf einer Datenquelle ausgeführt haben. Die neueste Abfrage steht an erster Stelle. Wählen Sie eine Abfrage aus und drücken Sie <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>, um sie in die Konsole einzufügen, oder <kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd>, um sie aus dem Verlauf zu löschen.</p>
-<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Frühere Abfragen und eine Vorschau der ausgewählten Abfrage" loading="lazy"></picture></section>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="899" height="200" alt="Frühere Abfragen und eine Vorschau der ausgewählten Abfrage" loading="lazy"></picture></section>
 <section id="output"><h2>Ausgabe</h2>
 <p>Auf dem Tab <b>Ausgabe</b> werden die ausgeführten Anweisungen mit Ausführungszeit, Anzahl der Zeilen und Meldungen des Servers angezeigt. Wenn Sie auch die Abfragen sehen möchten, die ripgrip intern ausführt, wählen Sie im Menü <b>Ausführen</b> den Befehl <b>SQL-Protokoll</b> aus.</p></section>
 <footer><a href="explorer.html" rel="prev">Datenbank-Explorer</a><a href="editor.html" rel="next">SQL-Editor</a></footer>

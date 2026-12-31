@@ -55,7 +55,7 @@
 <section><h1>テストデータ</h1><aside><p>テーブルを右クリック <i>›</i> テストデータを生成</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
 <p>テーブルに、自動生成したテストデータを追加できます。データは、列の型と制約に合わせて生成されます。</p>
-<picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="テーブルの各列に設定する値" loading="lazy"></picture>
+<picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="929" height="384" alt="テーブルの各列に設定する値" loading="lazy"></picture>
 <p>名前、メールアドレス、都市、日付などの値の種類は、列名に基づいて自動的に選択されます。値の種類とNULLの割合は、列ごとに変更できます。名前は、英語または韓国語で生成できます。</p>
 <p>外部キーの列には、参照先のテーブルに存在する値が入力されます。参照先のテーブルが空の場合は、先にそのテーブルにデータを追加してください。一意の列では、値は重複しません。</p>
 <p class="note">一度に追加できるのは、最大1,000,000行です。すべての行が1つのトランザクションで追加されるため、<code>CHECK</code>制約やトリガーによってエラーが発生した場合、行は1つも追加されません。</p></section>

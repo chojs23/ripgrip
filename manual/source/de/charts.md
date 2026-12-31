@@ -1,7 +1,7 @@
 # Diagramme, Karten und Spaltenübersicht
 
 ## Diagramm
-where: Balkensymbol über einer Tabelle oder einem Ergebnis
+where: Balkensymbol unter einer Tabelle oder einem Ergebnis
 
 Sie können eine Tabelle oder ein Abfrageergebnis als Diagramm darstellen. Wählen Sie dazu die Spalten für die X- und die Y-Achse aus.
 
@@ -18,7 +18,7 @@ Als Darstellung stehen Balken, Linien und Punkte zur Auswahl. Für ein Histogram
 : Diagramme enthalten nur die geladenen Zeilen. Es werden bis zu 8 Linien angezeigt, die übrigen Werte werden als „Andere“ zusammengefasst. Unter Linux können Diagramme nicht in die Zwischenablage kopiert werden.
 
 ## Karte
-where: Kartensymbol über einer Tabelle oder einem Ergebnis
+where: Kartensymbol unter einer Tabelle oder einem Ergebnis
 
 Tabellen und Ergebnisse, die Ortsangaben enthalten, können auf einer Karte angezeigt werden. Das Kartensymbol ist nur bei den folgenden Arten von Ortsangaben verfügbar:
 

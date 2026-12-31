@@ -57,17 +57,17 @@
 <section id="ask"><h2>Read-only and confirmation</h2><aside><p>Data source <i>›</i> Options</p></aside>
 <p>You can set the following options for a data source.</p>
 <ul><li><b>Read-only</b> blocks all changes.</li><li><b>Ask before changes</b> displays each change and runs it only after you confirm it.</li></ul>
-<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="The question before an UPDATE" loading="lazy"></picture></section>
+<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="559" height="124" alt="The question before an UPDATE" loading="lazy"></picture></section>
 <section id="risky"><h2>Warnings before risky statements</h2><aside><p class="mac">ripgrip <i>›</i> Settings</p><p class="pc">File <i>›</i> Settings</p></aside>
 <p>Regardless of the options of the data source, a confirmation window is displayed before the following statements are run:</p>
 <ul><li><code>UPDATE</code> and <code>DELETE</code> without <code>WHERE</code></li><li>Statements that delete data, such as <code>DROP</code> and <code>TRUNCATE</code></li><li>Structure changes that lock a large table</li></ul>
-<picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="The question before a table is dropped" loading="lazy"></picture>
+<picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="399" height="124" alt="The question before a table is dropped" loading="lazy"></picture>
 <p>Hover over <b>?</b> to see details and alternatives such as <code>CREATE INDEX CONCURRENTLY</code>. If you do not want to see these warnings, clear <b>Ask before risky schema changes</b> in the settings.</p>
 <p class="note">Warnings about locks are only displayed for PostgreSQL, MySQL and SQL Server. For other databases, warnings are only displayed if data would be deleted. No warnings are displayed when you run a whole <code>.sql</code> file.</p></section>
 <section id="undo"><h2>Undo executed changes</h2><aside><p>Run <i>›</i> Undo Executed Changes</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
 <p>You can undo <code>UPDATE</code> and <code>DELETE</code> statements that have already been run. The previous rows are kept for 7 days. Select the statement in the list, check the rows and undo the change.</p>
-<picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="Three rows of an UPDATE that would get their old city back" loading="lazy"></picture>
+<picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="294" alt="Three rows of an UPDATE that would get their old city back" loading="lazy"></picture>
 <p>Rows that have been changed again since then are not restored. To restore them as well, select the corresponding option.</p>
 <p class="note">Only single statements on tables with a primary key can be undone. Up to 10,000 rows or 32 MB are kept. <code>TRUNCATE</code>, <code>DROP</code> and rows that were deleted through a foreign key cannot be undone. If the previous rows could not be kept, a message is displayed in the output.</p>
 <p>The previous rows are stored in a file on your computer that only you can read. If you clear <b>Keep old rows for undo</b> in the settings, the stored rows are deleted.</p></section>

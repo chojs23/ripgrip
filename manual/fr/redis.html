@@ -56,10 +56,10 @@
 </section>
 <section id="browse"><h2>Parcourir les clés</h2>
 <p>Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. Les clés sont regroupées dans des dossiers d’après les deux-points contenus dans leur nom. Par exemple, <code>user:ada</code> s’affiche dans le dossier <code>user</code>. Vous pouvez filtrer les clés par type et avec un motif tel que <code>user:*</code>.</p>
-<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Les clés qui commencent par user et les champs de l’une d’elles" loading="lazy"></picture>
+<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="1200" height="360" alt="Les clés qui commencent par user et les champs de l’une d’elles" loading="lazy"></picture>
 <p>Les clés sont lues avec la commande <code>SCAN</code>.</p></section>
 <section id="edit"><h2>Modifier des clés</h2>
-<p>Les boutons au-dessus de la liste vous permettent d’ajouter et de supprimer des clés, et de modifier leur expiration. Saisissez l’expiration au format <code>90s</code>, <code>15m</code>, <code>2h</code> ou <code>7d</code>. Pour renommer ou copier une clé, faites un clic droit dessus.</p>
+<p>Les boutons en dessous de la liste vous permettent d’ajouter et de supprimer des clés, et de modifier leur expiration. Saisissez l’expiration au format <code>90s</code>, <code>15m</code>, <code>2h</code> ou <code>7d</code>. Pour renommer ou copier une clé, faites un clic droit dessus.</p>
 <p>Vous pouvez modifier les champs d’un hash, les membres d’un set et les entrées d’une liste de la même manière que les <a href="editing.html">lignes d’une table</a>.</p>
 <p class="note">Les chaînes de plus de 1 MiB ne peuvent pas être modifiées. Les entrées d’un stream peuvent être ajoutées et supprimées, mais pas modifiées.</p></section>
 <section id="cluster"><h2>Redis Cluster</h2>

@@ -63,7 +63,7 @@
 <p><code>EXECUTE</code> や <code>PREPARE … FROM</code> の後の文字列など、文字列内のSQLも色分けと補完の対象になります。その他の文字列では、前に <code>/* language=SQL */</code> と入力します。</p></section>
 <section id="templates"><h2>テンプレート</h2><aside><p>コード <i>›</i> SQLテンプレート</p></aside>
 <p>テンプレートを使用すると、短い名前を入力して、よく使うSQLを挿入できます。たとえば、<code>sel</code>と入力して一覧から選択すると、<code>SELECT * FROM</code>が挿入されます。テンプレートにプレースホルダーが含まれている場合は、<kbd>Tab</kbd>キーを押すと次のプレースホルダーに移動します。</p>
-<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="テンプレートの一覧" loading="lazy"></picture>
+<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="859" height="492" alt="テンプレートの一覧" loading="lazy"></picture>
 <p>独自のテンプレートを作成することもできます。</p>
 <ol><li>テンプレートとして使用するSQLを選択します。</li><li><b>コード</b>メニューの<b>テンプレートとして保存…</b>を選択します。</li><li>プレースホルダーを<code>${name}</code>の形式で入力します。<code>${selected}</code>は、テンプレートの使用時に選択しているテキストに置き換えられます。</li></ol>
 <p>テーブル名や列名の後に、ドットに続けて入力するテンプレートもあります。たとえば、<code>orders.from</code>は<code>SELECT * FROM orders</code>に、<code>total.between</code>は列<code>total</code>に対する条件に置き換えられます。</p>
@@ -86,7 +86,7 @@
 <pre><code><span class="k">SELECT</span> id, total
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
-<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="設定の「SQL整形」ページ" loading="lazy"></picture>
+<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="921" height="622" alt="設定の「SQL整形」ページ" loading="lazy"></picture>
 <p>整形の方法は、<b>設定</b> &gt; <b>SQL整形</b>で変更できます。</p></section>
 <section id="lines"><h2>編集のショートカット</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>行または選択範囲を複製</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>行を削除</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>行を上または下に移動</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>行をコメント化、またはコメントを解除</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>次にある同じ単語を選択範囲に追加</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>矩形選択</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>選択範囲を拡大または縮小</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>選択範囲を<code>coalesce( )</code>や<code>CASE</code>などで囲む</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>以前にコピーしたテキストを貼り付け</td></tr></tbody></table></div></section>

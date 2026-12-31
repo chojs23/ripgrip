@@ -1,7 +1,7 @@
 # Importar y exportar
 
 ## Exportar filas
-where: Botón con una flecha, encima de una tabla o un resultado
+where: Botón con una flecha, debajo de una tabla o un resultado
 
 Puede guardar una tabla o el resultado de una consulta en un archivo. Seleccione un formato y un archivo para exportar todas las filas, incluidas las que todavía no se han cargado.
 

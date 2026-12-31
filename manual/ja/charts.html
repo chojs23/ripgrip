@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>グラフ、地図、列の概要 – ripgripマニュアル</title>
-<meta name="description" content="テーブルまたは結果の上の棒グラフのボタン">
+<meta name="description" content="テーブルまたは結果の下の棒グラフのボタン">
 <link rel="alternate" hreflang="en" href="../charts.html">
 <link rel="alternate" hreflang="de" href="../de/charts.html">
 <link rel="alternate" hreflang="es" href="../es/charts.html">
@@ -54,22 +54,22 @@
 <main id="main-text">
 <section><h1>グラフ、地図、列の概要</h1>
 </section>
-<section id="chart"><h2>グラフ</h2><aside><p>テーブルまたは結果の上の棒グラフのボタン</p></aside>
+<section id="chart"><h2>グラフ</h2><aside><p>テーブルまたは結果の下の棒グラフのボタン</p></aside>
 <p>テーブルやクエリの結果をグラフで表示できます。X軸とY軸に使用する列を選択すると、グラフが作成されます。</p>
 <ul><li>X軸の値が同じ行は、合計、平均、件数のいずれかで集計できます。</li><li>日付は、日、週、月、年の単位でまとめることができます。</li><li><b>系列</b>で列を選択すると、その列の値ごとに線が表示されます。</li></ul>
-<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="状態ごとに線を分けた注文のグラフ" loading="lazy"></picture>
+<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="319" alt="状態ごとに線を分けた注文のグラフ" loading="lazy"></picture>
 <p>グラフの種類は、棒、折れ線、点から選択できます。ヒストグラムを表示するには、X軸に<b>範囲 (ヒストグラム)</b>を選択します。</p>
 <p>右側のボタンをクリックすると、グラフをPNGファイルまたはSVGファイルとして保存したり、クリップボードにコピーしたりできます。</p>
 <p class="note">グラフに含まれるのは、読み込み済みの行だけです。線は最大8本まで表示され、残りの値は「その他」にまとめられます。Linuxでは、グラフをクリップボードにコピーできません。</p></section>
-<section id="map"><h2>地図</h2><aside><p>テーブルまたは結果の上の地図のボタン</p></aside>
+<section id="map"><h2>地図</h2><aside><p>テーブルまたは結果の下の地図のボタン</p></aside>
 <p>位置情報を含むテーブルや結果を、地図に表示できます。地図のボタンは、次の種類の位置情報がある場合にのみ使用できます。</p>
 <ul><li>PostGISとMySQLのジオメトリ</li><li>GeoJSONとWKT</li><li>緯度と経度の列</li></ul>
 <p>地図上の点をクリックすると、その行が選択されます。</p>
-<picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="地図に表示された9つの店舗" loading="lazy"></picture>
+<picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="614" alt="地図に表示された9つの店舗" loading="lazy"></picture>
 <p>地図には海岸線、国境、都市が表示されますが、道路は表示されません。インターネットに接続していなくても使用できます。</p></section>
 <section id="column-summary"><h2>列の概要</h2><aside><p>列名を右クリック <i>›</i> 列の概要</p></aside>
 <p>列に含まれる値の概要を確認できます。空の値の数、異なる値の数、最小値、最大値、値の分布が表示されます。文字列の列では、頻出値も一覧表示されます。値をクリックすると、その値を含む行だけが表示されます。</p>
-<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="数値の列の概要" loading="lazy"></picture>
+<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="459" height="410" alt="数値の列の概要" loading="lazy"></picture>
 <p class="note">テーブルから読み取られるのは、最大1,000,000行です。残りの行も含めるには、<b>すべての行を読み取る</b>をクリックします。</p></section>
 <footer><a href="editing.html" rel="prev">データの編集</a><a href="import-export.html" rel="next">インポートとエクスポート</a></footer>
 </main>

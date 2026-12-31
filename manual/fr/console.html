@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>Console de requêtes</h1>
 <p>Une console est un éditeur dans lequel vous écrivez et exécutez du SQL. Chaque console appartient à une source de données, et son texte est enregistré automatiquement. Pour renommer une console, faites un clic droit dessus dans l’explorateur et sélectionnez <b>Renommer</b>.</p>
-<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Une console après l’exécution de trois instructions, dont une en erreur" loading="lazy"></picture></section>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="614" alt="Une console après l’exécution de trois instructions, dont une en erreur" loading="lazy"></picture></section>
 <section id="run"><h2>Exécuter des instructions</h2><aside><p>Exécuter <i>›</i> Exécuter ou envoyer</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Appuyez sur <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> pour exécuter l’instruction sous le curseur. Si du texte est sélectionné, seule la sélection est exécutée. Un cadre vert indique l’instruction qui sera exécutée.</p>
 <p>Après l’exécution, l’état s’affiche devant l’instruction, et la durée après celle-ci. En cas d’erreur, placez le pointeur sur l’icône d’état pour voir le message d’erreur.</p>
@@ -62,7 +62,7 @@
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="Le choix entre la sous-requête et l’instruction entière" loading="lazy"></picture>
 <p>Pour toujours exécuter la même partie, ouvrez <b>Réglages</b> &gt; <b>Éditeur SQL</b> et sélectionnez l’une des options suivantes :</p>
 <ul><li>L’instruction entière sous le curseur</li><li>La requête la plus interne sous le curseur</li><li>Toutes les instructions, de celle sous le curseur jusqu’à la fin</li><li>Tout le texte</li></ul>
-<p>Pour arrêter une requête en cours, cliquez sur le bouton carré à côté de la flèche verte.</p></section>
+<p>Pour arrêter une requête en cours, cliquez sur le bouton carré à côté d’<b>Exécuter</b>.</p></section>
 <section id="results"><h2>Résultats</h2>
 <p>Les résultats des requêtes s’affichent dans des onglets sous la console. Par défaut, un onglet porte le nom de la table. Si vous écrivez un commentaire au-dessus de la requête, ce commentaire sert de nom.</p>
 <pre><code><span class="c">-- Meilleurs clients depuis juillet</span>
@@ -82,15 +82,15 @@
 <p>Dans PostgreSQL, si une instruction échoue, seule cette instruction est annulée et vous pouvez poursuivre la transaction.</p>
 <p>Si une transaction reste ouverte longtemps, une notification s’affiche. Si vous fermez une console alors qu’une transaction est ouverte, celle-ci est annulée.</p></section>
 <section id="session-and-schema"><h2>Session et schéma</h2>
-<p>Sélectionnez le schéma par défaut dans la liste en haut à droite. Les instructions <code>USE</code> et <code>SET search_path</code> modifient aussi le schéma par défaut.</p>
+<p>Sélectionnez le schéma par défaut dans la liste en bas à droite de l’éditeur. Les instructions <code>USE</code> et <code>SET search_path</code> modifient aussi le schéma par défaut.</p>
 <p>Pour utiliser la console avec une autre source de données, cliquez sur le nom de la source de données. Vous pouvez également y sélectionner la session d’une autre console. Les consoles qui utilisent la même session partagent les tables temporaires et les transactions.</p></section>
 <section id="parameters"><h2>Paramètres</h2>
 <p>Si une requête contient des paramètres tels que <code>:name</code>, <code>?</code> ou <code>$1</code>, une boîte de dialogue s’ouvre à l’exécution pour vous permettre de saisir les valeurs.</p>
-<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Deux paramètres et la requête avec leurs valeurs" loading="lazy"></picture>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="559" height="338" alt="Deux paramètres et la requête avec leurs valeurs" loading="lazy"></picture>
 <p>Les guillemets sont ajoutés automatiquement. Pour saisir une expression SQL telle que <code>now()</code>, cochez <b>SQL</b>. Pour utiliser des paramètres dans un autre format, tel que <code>${name}</code>, ajoutez un exemple de ce format dans les réglages.</p></section>
 <section id="history"><h2>Historique</h2><aside><p>Exécuter <i>›</i> Historique des requêtes</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
 <p>L’historique répertorie les requêtes que vous avez exécutées sur une source de données, en commençant par la plus récente. Sélectionnez une requête et appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> pour l’insérer dans la console ou sur <kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd> pour la supprimer de l’historique.</p>
-<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Les requêtes précédentes et un aperçu de la requête sélectionnée" loading="lazy"></picture></section>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="899" height="200" alt="Les requêtes précédentes et un aperçu de la requête sélectionnée" loading="lazy"></picture></section>
 <section id="output"><h2>Sortie</h2>
 <p>L’onglet <b>Sortie</b> affiche les instructions exécutées, avec leur durée, le nombre de lignes et les messages du serveur. Pour voir les requêtes que ripgrip exécute en interne, sélectionnez <b>Journal SQL</b> dans le menu <b>Exécuter</b>.</p></section>
 <footer><a href="explorer.html" rel="prev">Explorateur de bases de données</a><a href="editor.html" rel="next">Éditeur SQL</a></footer>

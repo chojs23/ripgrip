@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import and export – ripgrip manual</title>
-<meta name="description" content="Button with an arrow, above a table or result">
+<meta name="description" content="Button with an arrow, below a table or result">
 <link rel="alternate" hreflang="de" href="de/import-export.html">
 <link rel="alternate" hreflang="es" href="es/import-export.html">
 <link rel="alternate" hreflang="fr" href="fr/import-export.html">
@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>Import and export</h1>
 </section>
-<section id="export"><h2>Export rows</h2><aside><p>Button with an arrow, above a table or result</p></aside>
+<section id="export"><h2>Export rows</h2><aside><p>Button with an arrow, below a table or result</p></aside>
 <p>You can save a table or a query result as a file. Select a format and a file to export all rows, including rows that have not been loaded yet.</p>
 <p>The supported formats are CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML and XML. SQL UPDATE is available for rows of a single table that include the primary key.</p>
 <p>To export several tables, select them in the explorer, right-click them and select <b>Export Data</b>. Each table is saved as a separate file in the folder that you select.</p>
@@ -65,12 +65,12 @@
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Import a file</h2><aside><p>Right-click a table <i>›</i> Import File</p></aside>
 <p>You can add data from a CSV file or an Excel or LibreOffice sheet to a table. Columns with the same name are matched automatically. You can assign the remaining columns manually.</p>
-<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="A CSV file, with a column of the table for each field" loading="lazy"></picture>
+<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="679" height="360" alt="A CSV file, with a column of the table for each field" loading="lazy"></picture>
 <p>If the file contains an error, the line number is displayed and no rows are added.</p>
 <p>To create a new table from a file, right-click a schema and select <b>Import File as New Table</b>. The names and types of the columns are determined from the contents of the file.</p></section>
 <section id="csv"><h2>CSV formats</h2><aside><p>File <i>›</i> CSV Formats</p></aside>
 <p>You can add CSV formats with a specific delimiter, quote character and encoding.</p>
-<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="A format with semicolons" loading="lazy"></picture></section>
+<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="779" height="522" alt="A format with semicolons" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copy a table to another database</h2><aside><p>Right-click a table <i>›</i> Copy Table to</p></aside>
 <p>You can copy a table to another database. The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to another data source in the explorer. To copy several tables at once, select them first.</p>
 <p>The columns, the primary key and the indexes are copied along with the data. Foreign keys, check constraints and triggers are not copied.</p>
@@ -81,7 +81,7 @@
 <p>To run SQL files on several databases, select <b>Run</b> &gt; <b>Run SQL Files…</b> and add the files and the databases. The databases are processed one after another. To use the same files and databases again, enter a name and click <b>Save Configuration</b>.</p></section>
 <section id="related"><h2>Export with related rows</h2><aside><p>Right-click a row <i>›</i> Export with Related Rows</p></aside>
 <p>When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well.</p>
-<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="One order, with rows of three more tables" loading="lazy"></picture>
+<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="639" height="432" alt="One order, with rows of three more tables" loading="lazy"></picture>
 <p>Select the tables to include from the list. Tables with a pale check mark cannot be excluded because other rows refer to them.</p>
 <p>If you do not want to export values such as names or email addresses, select the columns in <b>Mask Values</b>. Made-up values are then saved instead of the real ones.</p>
 <p class="note">This feature is available for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server and SQLite. Only rows that are linked by foreign keys are included.</p></section>

@@ -23,7 +23,7 @@ Wenn immer derselbe Teil ausgeführt werden soll, öffnen Sie **Einstellungen** 
 - Alles ab der Anweisung am Cursor bis zum Ende
 - Der ganze Text
 
-Um eine laufende Abfrage zu stoppen, klicken Sie auf die quadratische Schaltfläche neben dem grünen Pfeil.
+Um eine laufende Abfrage zu stoppen, klicken Sie auf die quadratische Schaltfläche neben **Ausführen**.
 
 ## Ergebnisse
 
@@ -64,7 +64,7 @@ Bleibt eine Transaktion längere Zeit offen, wird eine Benachrichtigung angezeig
 
 ## Sitzung und Schema
 
-Das Standardschema wählen Sie in der Liste oben rechts aus. Es ändert sich auch, wenn Sie `USE` oder `SET search_path` ausführen.
+Das Standardschema wählen Sie in der Liste unten rechts im Editor aus. Es ändert sich auch, wenn Sie `USE` oder `SET search_path` ausführen.
 
 Um die Konsole mit einer anderen Datenquelle zu verwenden, klicken Sie auf den Namen der Datenquelle. Dort können Sie auch die Sitzung einer anderen Konsole auswählen. Konsolen mit derselben Sitzung teilen sich temporäre Tabellen und Transaktionen.
 

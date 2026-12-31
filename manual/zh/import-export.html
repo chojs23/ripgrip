@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>导入和导出 – ripgrip 手册</title>
-<meta name="description" content="表或结果上方的箭头按钮">
+<meta name="description" content="表或结果下方的箭头按钮">
 <link rel="alternate" hreflang="en" href="../import-export.html">
 <link rel="alternate" hreflang="de" href="../de/import-export.html">
 <link rel="alternate" hreflang="es" href="../es/import-export.html">
@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>导入和导出</h1>
 </section>
-<section id="export"><h2>导出行</h2><aside><p>表或结果上方的箭头按钮</p></aside>
+<section id="export"><h2>导出行</h2><aside><p>表或结果下方的箭头按钮</p></aside>
 <p>表和查询结果可以保存为文件。选择格式和文件后，会导出所有行，包括尚未加载的行。</p>
 <p>支持的格式有 CSV、TSV、Excel、JSON、SQL INSERT、SQL UPDATE、Markdown、HTML 和 XML。SQL UPDATE 仅适用于来自单个表且包含主键的行。</p>
 <p>要导出多个表，请在资源管理器中选择这些表，右键单击，然后选择<b>导出数据…</b>。每个表会在所选文件夹中保存为一个单独的文件。</p>
@@ -65,12 +65,12 @@
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>导入文件</h2><aside><p>右键单击表 <i>›</i> 导入文件</p></aside>
 <p>可以将 CSV 文件、Excel 工作表或 LibreOffice 工作表中的数据添加到表中。名称相同的列会自动匹配，其余的列可以手动指定。</p>
-<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="CSV 文件，每个字段对应表中的一列" loading="lazy"></picture>
+<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="679" height="360" alt="CSV 文件，每个字段对应表中的一列" loading="lazy"></picture>
 <p>如果文件中有错误，则会显示出错的行号，并且不会添加任何行。</p>
 <p>要根据文件创建新表，请右键单击 Schema，然后选择<b>将文件导入新表</b>。列的名称和类型会根据文件内容确定。</p></section>
 <section id="csv"><h2>CSV 格式</h2><aside><p>文件 <i>›</i> CSV 格式</p></aside>
 <p>可以添加使用特定分隔符、引号字符和编码的 CSV 格式。</p>
-<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="使用分号的格式" loading="lazy"></picture></section>
+<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="779" height="522" alt="使用分号的格式" loading="lazy"></picture></section>
 <section id="copy-table"><h2>将表复制到另一个数据库</h2><aside><p>右键单击表 <i>›</i> 复制表到</p></aside>
 <p>表可以复制到另一个数据库。两个数据库的类型可以不同，例如 PostgreSQL 和 SQLite。也可以在资源管理器中将表拖到另一个数据源上。选中多张表后，可以一次全部复制。</p>
 <p>列、主键和索引会与数据一起复制。外键、检查约束和触发器不会复制。</p>
@@ -81,7 +81,7 @@
 <p>要在多个数据库中运行 SQL 文件，请选择<b>运行</b> &gt; <b>运行 SQL 文件…</b>，然后添加文件和数据库。各数据库依次运行。要再次使用相同的文件和数据库，请输入名称并点击<b>保存配置</b>。</p></section>
 <section id="related"><h2>连同关联的行导出</h2><aside><p>右键单击行 <i>›</i> 连同关联的行导出</p></aside>
 <p>导出选中的行时，可以一并导出其他表中通过外键与之关联的行。例如，如果选择一个订单，则该订单的客户、订单明细和商品也会一起导出。</p>
-<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="一个订单，以及另外三张表中的行" loading="lazy"></picture>
+<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="639" height="432" alt="一个订单，以及另外三张表中的行" loading="lazy"></picture>
 <p>请在列表中选择要包含的表。勾选标记颜色较浅的表无法排除，因为有其他行引用了这些表。</p>
 <p>如果不想导出姓名或电子邮箱地址等值，请在<b>数据脱敏</b>中选择相应的列。这样，文件中保存的是虚构的值，而不是真实的值。</p>
 <p class="note">此功能适用于 PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server 和 SQLite。只包含通过外键关联的行。</p></section>

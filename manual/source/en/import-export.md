@@ -1,7 +1,7 @@
 # Import and export
 
 ## Export rows #export
-where: Button with an arrow, above a table or result
+where: Button with an arrow, below a table or result
 
 You can save a table or a query result as a file. Select a format and a file to export all rows, including rows that have not been loaded yet.
 

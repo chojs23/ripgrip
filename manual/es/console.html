@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>Consola de consultas</h1>
 <p>Una consola es un editor en el que puede escribir y ejecutar SQL. Cada consola pertenece a un origen de datos y su texto se guarda automáticamente. Para cambiar el nombre de una consola, haga clic en ella con el botón derecho en el explorador y seleccione <b>Renombrar</b>.</p>
-<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Una consola después de tres sentencias, una de ellas con un error" loading="lazy"></picture></section>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="614" alt="Una consola después de tres sentencias, una de ellas con un error" loading="lazy"></picture></section>
 <section id="run"><h2>Ejecutar sentencias</h2><aside><p>Ejecutar <i>›</i> Ejecutar o enviar</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> para ejecutar la sentencia en la que se encuentra el cursor. Si ha seleccionado texto, solo se ejecuta la selección. La sentencia que se va a ejecutar aparece dentro de un marco verde.</p>
 <p>Una vez ejecutada la sentencia, el estado se muestra delante de ella y el tiempo transcurrido, detrás. Si se ha producido un error, sitúe el puntero sobre el icono de estado para ver el mensaje.</p>
@@ -62,7 +62,7 @@
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="La elección entre la subconsulta y la sentencia completa" loading="lazy"></picture>
 <p>Para ejecutar siempre la misma parte, vaya a <b>Configuración</b> &gt; <b>Editor SQL</b> y seleccione una de las siguientes opciones:</p>
 <ul><li>La sentencia completa en la que se encuentra el cursor</li><li>La consulta más interna en la que se encuentra el cursor</li><li>Todo el texto desde la sentencia del cursor hasta el final</li><li>El texto completo</li></ul>
-<p>Para detener una consulta en curso, haga clic en el botón cuadrado situado junto a la flecha verde.</p></section>
+<p>Para detener una consulta en curso, haga clic en el botón cuadrado situado junto a <b>Ejecutar</b>.</p></section>
 <section id="results"><h2>Resultados</h2>
 <p>Los resultados de las consultas se muestran en pestañas debajo de la consola. De forma predeterminada, cada pestaña lleva el nombre de la tabla. Si escribe un comentario encima de la consulta, se usa el comentario como nombre.</p>
 <pre><code><span class="c">-- Mejores clientes desde julio</span>
@@ -82,15 +82,15 @@
 <p>En PostgreSQL, si una sentencia falla, solo se hace rollback de esa sentencia y puede continuar la transacción.</p>
 <p>Si una transacción permanece abierta durante mucho tiempo, se muestra una notificación. Si cierra una consola con una transacción abierta, se hace rollback de la transacción.</p></section>
 <section id="session-and-schema"><h2>Sesión y esquema</h2>
-<p>Seleccione el esquema predeterminado en la lista de la parte superior derecha. El esquema predeterminado también cambia al ejecutar <code>USE</code> o <code>SET search_path</code>.</p>
+<p>Seleccione el esquema predeterminado en la lista de la parte inferior derecha del editor. El esquema predeterminado también cambia al ejecutar <code>USE</code> o <code>SET search_path</code>.</p>
 <p>Para usar la consola con otro origen de datos, haga clic en el nombre del origen de datos. Allí también puede seleccionar la sesión de otra consola. Las consolas que usan la misma sesión comparten las tablas temporales y las transacciones.</p></section>
 <section id="parameters"><h2>Parámetros</h2>
 <p>Si una consulta contiene parámetros como <code>:name</code>, <code>?</code> o <code>$1</code>, al ejecutarla se abre una ventana para introducir los valores.</p>
-<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Dos parámetros y la consulta con sus valores" loading="lazy"></picture>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="559" height="338" alt="Dos parámetros y la consulta con sus valores" loading="lazy"></picture>
 <p>Las comillas se agregan automáticamente. Para introducir una expresión SQL como <code>now()</code>, marque <b>SQL</b>. Si desea usar parámetros en otro formato, como <code>${name}</code>, agregue un ejemplo del formato en la configuración.</p></section>
 <section id="history"><h2>Historial</h2><aside><p>Ejecutar <i>›</i> Historial de consultas</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
 <p>Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> para insertarla en la consola o <kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd> para eliminarla del historial.</p>
-<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Consultas anteriores y una vista previa de la seleccionada" loading="lazy"></picture></section>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="899" height="200" alt="Consultas anteriores y una vista previa de la seleccionada" loading="lazy"></picture></section>
 <section id="output"><h2>Salida</h2>
 <p>La pestaña <b>Salida</b> muestra las sentencias ejecutadas junto con el tiempo transcurrido, el número de filas y los mensajes del servidor. Para ver las consultas que ripgrip ejecuta internamente, seleccione <b>Log de SQL</b> en el menú <b>Ejecutar</b>.</p></section>
 <footer><a href="explorer.html" rel="prev">Explorador de bases de datos</a><a href="editor.html" rel="next">Editor SQL</a></footer>

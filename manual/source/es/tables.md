@@ -21,7 +21,7 @@ Los resultados de las consultas también tienen un campo de filtro. Este filtro 
 
 ## Páginas
 
-Para ir a otra página, haga clic en las flechas de la parte superior izquierda. Haga clic en el número de filas para contar todas las filas de la tabla, ir a la última página o cambiar el número de filas por página. Para cambiarlo en todas las tablas, vaya a **Configuración** > **Datos**.
+Para ir a otra página, haga clic en las flechas de la parte inferior izquierda. Haga clic en el número de filas para contar todas las filas de la tabla, ir a la última página o cambiar el número de filas por página. Para cambiarlo en todas las tablas, vaya a **Configuración** > **Datos**.
 
 ## Seguir claves foráneas
 key: data.follow data.peek
@@ -46,7 +46,7 @@ Para guardar una consulta como vista, haga clic con el botón derecho en un esqu
 
 ## Panel de valor y vista de registro
 
-Haga clic en los botones de la parte superior derecha para abrir los siguientes paneles:
+Haga clic en los botones de la parte inferior derecha para abrir los siguientes paneles:
 
 - **Mostrar panel de valor** abre un panel con el valor completo de la celda seleccionada. El contenido JSON se muestra con formato y las imágenes se visualizan como tales.
 - **Mostrar registro** abre un panel con las columnas de la fila seleccionada, una debajo de otra.

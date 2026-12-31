@@ -5,6 +5,10 @@ key: tab.next tab.previous switcher
 
 Drag a tab to change its position. If you right-click a tab and select **Pin Tab**, it stays open when you close all other tabs. To reopen the last closed tab, press {tab.reopen}.
 
+To display the open tabs as a list on the left, go to **Settings** > **Tabs** and select **On the left** for **Place of the tabs**.
+
+![The open tabs above the explorer](tabs-left)
+
 Press {switcher} to display a list of the recently used tabs.
 
 ![The switcher with three tables](switcher)
@@ -27,7 +31,7 @@ Drag a tab out of the window to open it in a new window.
 ## Panels
 key: explorer bookmarks problems structure output
 
-Click the buttons at the left and right edges of the window to open panels. To hide all panels, press {panels.hide}. Press it again to show them.
+Click the buttons in the title bar to open panels. To hide all panels, press {panels.hide}. Press it again to show them.
 
 | Panel | Contents |
 | --- | --- |

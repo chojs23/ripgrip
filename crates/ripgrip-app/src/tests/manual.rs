@@ -5,10 +5,10 @@
 //! RIPGRIP_SCREENSHOTS=/tmp/german RIPGRIP_LANGUAGE=de cargo test -p ripgrip-app manual:: -- --ignored
 //! ```
 //!
-//! The scenes of [`servers`] need PostgreSQL, Redis and MongoDB of `compose.yaml`.
+//! The scenes of [`servers`] need PostgreSQL, Redis and MongoDB of `compose.yaml`, and those of [`readme`] need Redis.
 
 use gpui_kit::{ClipboardItem, Modifiers, base::test_support::snapshots};
-use ripgrip_db::{Credentials, Language, Look, Session, Settings, Tunnels, Window as Rows};
+use ripgrip_db::{Credentials, Language, Look, Session, Settings, TabsPlace, Tunnels, Window as Rows};
 
 use super::{language::names, *};
 use crate::{
@@ -21,12 +21,16 @@ const DATA: &str = include_str!("manual.sql");
 
 /// Left, top, width and height of parts of the window, in points.
 const FULL: u32 = u32::MAX;
-const PANES: [u32; 4] = [340, 40, 660, 612];
-const TOP_PANE: [u32; 4] = [340, 40, 660, 292];
-const BOTTOM_PANE: [u32; 4] = [340, 338, 660, 314];
+const WIDTH: f32 = 961.;
+const HEIGHT: f32 = 680.;
+/// Where the tabs start, next to the explorer.
+const LEFT: u32 = 301;
+const PANES: [u32; 4] = [LEFT, 40, 660, 614];
+const TOP_PANE: [u32; 4] = [LEFT, 40, 660, 294];
+const BOTTOM_PANE: [u32; 4] = [LEFT, 335, 660, 319];
 
 fn pane(height: u32) -> [u32; 4] {
-    [340, 40, 660, height]
+    [LEFT, 40, 660, height]
 }
 
 /// The language that the pictures are for.
@@ -43,7 +47,7 @@ fn wording(text: &'static str) -> &'static str {
 
 /// A console without its tab.
 fn editor(height: u32) -> [u32; 4] {
-    [340, 78, 660, height]
+    [LEFT, 78, 660, height]
 }
 
 impl Driver {
@@ -52,20 +56,25 @@ impl Driver {
     }
 
     fn sources(files: &[(&str, &str)]) -> Self {
-        Self::sources_in(files, 1040.)
+        Self::sources_in(files, WIDTH, HEIGHT)
+    }
+
+    /// Has a window in which a tab is this high, so that a picture shows the buttons below its rows.
+    fn low(files: &[(&str, &str)], width: f32, tab: u32) -> Self {
+        Self::sources_in(files, width, tab as f32 + 66.)
     }
 
     /// Starts the app in the language that the pictures are for.
-    fn start_in(folder: tempfile::TempDir, width: f32) -> Self {
+    fn start_in(folder: tempfile::TempDir, width: f32, height: f32) -> Self {
         let settings = Settings { language: language(), ..Settings::default() };
         Store::new(folder.path()).save_settings(&settings).unwrap();
-        let mut app = Self::start_sized(folder, MemorySecrets::default(), size(px(width), px(680.)));
+        let mut app = Self::start_sized(folder, MemorySecrets::default(), size(px(width), px(height)));
         app.act(|window, _| window.activate_window());
         app
     }
 
-    fn sources_in(files: &[(&str, &str)], width: f32) -> Self {
-        let mut app = Self::start_in(Self::folder_with(files), width);
+    fn sources_in(files: &[(&str, &str)], width: f32, height: f32) -> Self {
+        let mut app = Self::start_in(Self::folder_with(files), width, height);
         app.open_tree_item("shop");
         app.until_role(Role::TreeItem, "orders");
         app
@@ -80,7 +89,7 @@ impl Driver {
 
     /// Has more room, for a list at the caret that is as wide as a pane.
     fn wide_console(text: &str) -> Self {
-        let mut app = Self::sources_in(&[("shop", DATA)], 1120.);
+        let mut app = Self::sources_in(&[("shop", DATA)], 1041., HEIGHT);
         app.write(text);
         app
     }
@@ -126,6 +135,15 @@ impl Driver {
         self.picture(name, [left, top, right - left, (bottom - top).min(height)]);
     }
 
+    /// Saves the whole window as it is on a Mac: the menus are at the top of the screen there.
+    fn window_picture(&mut self, name: &str) {
+        let main = self.main.clone();
+        self.act(|_, cx| main.update(cx, |main, _| main.menu_bar = None));
+        let size = self.act(|window, _| window.viewport_size());
+        // The status bar names the file, which is in a folder of the test.
+        self.picture(name, [0, 0, f32::from(size.width) as u32, f32::from(size.height) as u32 - 26]);
+    }
+
     /// Saves the window, and next to it which part of it the manual shows: left, top, width and
     /// height, in points.
     fn picture(&mut self, name: &str, part: [u32; 4]) {
@@ -142,8 +160,22 @@ impl Driver {
                 self.cx.advance_clock(Duration::from_millis(400));
                 self.act(|_, _| ());
             }
-            let image = self.cx.capture_screenshot(self.window).expect("a GPU or software renderer");
+            let mut image = self.cx.capture_screenshot(self.window).expect("a GPU or software renderer");
+            if part[..2] == [0, 0] {
+                image.enumerate_pixels_mut().for_each(|(column, row, pixel)| add_button(column, row, &mut pixel.0));
+            }
             image.save(folder.join(format!("{name}{ending}.png"))).unwrap();
+        }
+    }
+}
+
+/// The system draws the buttons of a window, so a picture from a test has none.
+fn add_button(column: u32, row: u32, pixel: &mut [u8; 4]) {
+    for (x, color) in [(20., [255, 95, 87]), (40., [254, 188, 46]), (60., [40, 200, 64])] {
+        let (dx, dy) = (column as f32 + 0.5 - x * 2., row as f32 + 0.5 - 40.);
+        let inside = (12.5 - dx.hypot(dy)).clamp(0., 1.);
+        for (now, new) in pixel.iter_mut().zip(color) {
+            *now = (f32::from(*now) * (1. - inside) + new as f32 * inside).round() as u8;
         }
     }
 }
@@ -151,6 +183,79 @@ impl Driver {
 const BEST: &str = "SELECT c.name, c.city, count(*) AS orders,\n       round(sum(o.total), 2) AS spent\n\
     FROM orders o\n     JOIN customers c ON c.id = o.customer_id\nWHERE o.created_at >= '2026-07-01'\n  \
     AND o.status <> 'returned'\nGROUP BY c.id\nORDER BY spent DESC;";
+
+// What the manual and the README show alike.
+
+fn best_customers(app: &mut Driver) {
+    let title = match language() {
+        Language::System | Language::English => "Best customers since July",
+        Language::German => "Beste Kunden seit Juli",
+        Language::Spanish => "Mejores clientes desde julio",
+        Language::French => "Meilleurs clients depuis juillet",
+        Language::Korean => "7월 이후 우수 고객",
+        Language::Japanese => "7月以降の優良顧客",
+        Language::SimplifiedChinese => "7 月以来的优质客户",
+    };
+    app.write(&format!("-- {title}\n{BEST}|"));
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "spent");
+    app.click_cell("spent", 2, 1);
+}
+
+fn change_customers(app: &mut Driver) {
+    app.table("customers", "city");
+    app.click_cell("city", 1, 2);
+    app.key("secondary-a");
+    app.type_text("Seville");
+    app.key("enter");
+    app.click_cell("name", 4, 1);
+    app.click("Delete Rows");
+    app.click("Add Row");
+    app.type_text("Mia Lind");
+    app.key("enter");
+}
+
+fn add_phone(app: &mut Driver) {
+    app.click_role(Role::TreeItem, "customers");
+    app.key("secondary-f6");
+    app.until_label("Modify Table customers");
+    app.click("Add Column");
+    app.type_text("phone");
+    app.click_field("Type 7");
+    app.type_text("TEXT");
+}
+
+/// Of the rows that are shown.
+fn weekly_sales(app: &mut Driver) {
+    app.click("Show Chart");
+    app.until_part(Role::Image, wording("Chart: {title}"));
+    app.click("Group X");
+    app.click_role(Role::MenuItem, "By week");
+    app.click("Split by");
+    app.click_role(Role::MenuItem, "status");
+}
+
+fn keys_of_a_cache(database: u32) {
+    let mut commands: Vec<String> = [("ada", "Seoul"), ("ben", "Lyon"), ("chloe", "Oslo"), ("daan", "Porto")]
+        .iter()
+        .map(|(name, city)| format!("HSET user:{name} name {name} city {city} visits 12 theme dark"))
+        .collect();
+    commands.extend((1..=9).map(|id| format!("SET session:{id}f3a9 open EX {}", 3600 * id)));
+    commands.extend((1..=5).map(|id| format!("SET cache:page:{id} '<html>' EX 600")));
+    commands.push("RPUSH queue:mail welcome receipt reminder".into());
+    commands.push("ZADD scores 310 ada 280 ben 145 chloe".into());
+    fill_redis(database, &commands.iter().map(String::as_str).collect::<Vec<_>>());
+}
+
+fn one_user(app: &mut Driver, database: &str) {
+    app.open_tree_item(database);
+    app.until_role(Role::ColumnHeader, "ttl");
+    app.click("Folders");
+    app.click_role(Role::TreeItem, "user");
+    app.until_label("1-4 of 4");
+    app.click_cell("key", 0, 1);
+    app.until_role(Role::ColumnHeader, "field");
+}
 
 macro_rules! scenes {
     ($($name:ident $body:block)*) => {
@@ -164,20 +269,9 @@ macro_rules! scenes {
 
 scenes! {
     overview {
-        let title = match language() {
-            Language::System | Language::English => "Best customers since July",
-            Language::German => "Beste Kunden seit Juli",
-            Language::Spanish => "Mejores clientes desde julio",
-            Language::French => "Meilleurs clients depuis juillet",
-            Language::Korean => "7월 이후 우수 고객",
-            Language::Japanese => "7月以降の優良顧客",
-            Language::SimplifiedChinese => "7 月以来的优质客户",
-        };
-        let mut app = Driver::console(&format!("-- {title}\n{BEST}|"));
-        app.key("secondary-enter");
-        app.until_role(Role::ColumnHeader, "spent");
-        app.click_cell("spent", 2, 1);
-        app.picture("overview", [0, 34, 1040, 622]);
+        let mut app = Driver::shop();
+        best_customers(&mut app);
+        app.window_picture("overview");
     }
 
     new_source {
@@ -213,10 +307,10 @@ scenes! {
         app.key("right");
         app.open_tree_item("columns");
         app.until_role(Role::TreeItem, "created_at");
-        app.picture("explorer", [40, 40, 294, 560]);
+        app.picture("explorer", [0, 40, 300, 614]);
         app.key("secondary-f");
         app.type_text("cust");
-        app.picture("explorer-filter", [40, 40, 294, 180]);
+        app.picture("explorer-filter", [0, 40, 300, 180]);
     }
 
     table_menu {
@@ -224,7 +318,7 @@ scenes! {
         let table = app.until_role(Role::TreeItem, "customers").bounds().center();
         app.act(|window, cx| press_at(window, MouseButton::Right, table, 1, cx));
         app.until_role(Role::MenuItem, "Rename…");
-        app.picture("table-menu", [40, 40, 440, 640]);
+        app.picture("table-menu", [0, 40, 440, 614]);
     }
 
     completion {
@@ -255,7 +349,7 @@ scenes! {
         );
         app.key("secondary-enter");
         app.until_label("statement");
-        app.picture("console-choose", [340, 78, 740, 240]);
+        app.picture("console-choose", [LEFT, 78, 740, 240]);
     }
 
     parameters {
@@ -354,15 +448,15 @@ scenes! {
     }
 
     record {
-        let mut app = Driver::shop();
+        let mut app = Driver::low(&[("shop", DATA)], WIDTH, 330);
         app.table("customers", "email");
         app.click_cell("name", 1, 1);
         app.click("Show Record");
-        app.picture("table-record", pane(286));
+        app.picture("table-record", pane(330));
     }
 
     colors {
-        let mut app = Driver::sources_in(&[("shop", DATA)], 1140.);
+        let mut app = Driver::low(&[("shop", DATA)], 1060., 420);
         app.table("orders", "total");
         app.choose_below_cell("status", 0, "Row Color", "Green");
         app.choose_below_cell("status", 2, "Row Color", "Orange");
@@ -373,22 +467,13 @@ scenes! {
         // The totals of the cells need more room than the tab has beside the explorer.
         app.key("secondary-1");
         app.key("secondary-1");
-        app.picture("table-colors", [40, 40, 1060, 400]);
+        app.picture("table-colors", [0, 40, 1060, 420]);
     }
 
     edits {
-        let mut app = Driver::shop();
-        app.table("customers", "city");
-        app.click_cell("city", 1, 2);
-        app.key("secondary-a");
-        app.type_text("Seville");
-        app.key("enter");
-        app.click_cell("name", 4, 1);
-        app.click("Delete Rows");
-        app.click("Add Row");
-        app.type_text("Mia Lind");
-        app.key("enter");
-        app.picture("edit-pending", pane(446));
+        let mut app = Driver::low(&[("shop", DATA)], WIDTH, 474);
+        change_customers(&mut app);
+        app.picture("edit-pending", pane(474));
         app.click("Preview Pending Changes");
         app.until_role(Role::MultilineTextInput, "Pending Changes");
         app.dialog("edit-preview", 150);
@@ -432,12 +517,7 @@ scenes! {
         app.table("orders", "total");
         app.write("SELECT created_at, status, total FROM orders WHERE created_at < '2026-06-01'|");
         app.key("secondary-enter");
-        app.click("Show Chart");
-        app.until_part(Role::Image, wording("Chart: {title}"));
-        app.click("Group X");
-        app.click_role(Role::MenuItem, "By week");
-        app.click("Split by");
-        app.click_role(Role::MenuItem, "status");
+        weekly_sales(&mut app);
         app.picture("chart", BOTTOM_PANE);
     }
 
@@ -468,8 +548,11 @@ scenes! {
 
     csv_format {
         let mut app = Driver::shop();
-        // The panel of files can have the same name, and is further down.
-        let menu = app.until_label("File");
+        // The panel of files can have the same name, and is further to the right.
+        let menu = app.until("File", |window| {
+            let found = names("File").iter().flat_map(|name| window.find_all_by_label(name)).collect::<Vec<_>>();
+            found.into_iter().min_by_key(|e| e.bounds().left())
+        });
         app.click_element(&menu, 1);
         app.click_role(Role::MenuItem, "CSV Formats…");
         app.click_role(Role::Button, "New Format");
@@ -500,13 +583,7 @@ scenes! {
 
     modify {
         let mut app = Driver::shop();
-        app.click_role(Role::TreeItem, "customers");
-        app.key("secondary-f6");
-        app.until_label("Modify Table customers");
-        app.click("Add Column");
-        app.type_text("phone");
-        app.click_field("Type 7");
-        app.type_text("TEXT");
+        add_phone(&mut app);
         app.dialog("modify-table", FULL);
     }
 
@@ -533,13 +610,13 @@ scenes! {
     compare_data {
         let staging = format!("{DATA} PRAGMA foreign_keys = OFF; UPDATE customers SET city = 'Busan' WHERE id = 1; UPDATE customers SET vip = 0 WHERE id = 4;
             DELETE FROM customers WHERE id = 6; INSERT INTO customers (id, name, since) VALUES (20, 'Finn Ek', '2026-02-01');");
-        let mut app = Driver::sources(&[("shop", DATA), ("staging", &staging)]);
+        let mut app = Driver::low(&[("shop", DATA), ("staging", &staging)], WIDTH, 350);
         app.choose_in_menu(Role::TreeItem, "customers", "Compare Data…");
         app.click("Data source to match");
         app.click_role(Role::MenuItem, "staging");
         app.click("Compare");
         app.until_label("2 changed");
-        app.picture("compare-data", pane(320));
+        app.picture("compare-data", pane(350));
     }
 
     diagram {
@@ -562,11 +639,11 @@ scenes! {
     }
 
     split {
-        let mut app = Driver::sources_in(&[("shop", DATA)], 1280.);
+        let mut app = Driver::sources_in(&[("shop", DATA)], 1200., HEIGHT);
         app.write("SELECT *\nFROM orders\nWHERE customer_id = 3;|");
         app.choose_in_menu(Role::TreeItem, "customers", "Open in Right Split");
         app.until_role(Role::ColumnHeader, "name");
-        app.picture("split", [34, 34, 1212, 420]);
+        app.picture("split", [0, 40, 1200, 420]);
     }
 
     go_to {
@@ -590,7 +667,7 @@ scenes! {
         let home = folder.path().join("home");
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join(".claude.json"), "{}").unwrap();
-        let mut app = Driver::start_in(folder, 1040.);
+        let mut app = Driver::start_in(folder, WIDTH, HEIGHT);
         app.run_command("MCP Server");
         app.click("Enable MCP server");
         app.until_label("MCP Server On");
@@ -629,12 +706,12 @@ scenes! {
         app.put("SELECT c.name, l.level\nFROM shop.customers c\n     JOIN crm.levels l ON l.customer = c.id;");
         app.key("secondary-enter");
         app.until_role(Role::ColumnHeader, "level");
-        app.picture("joined", [34, 34, 972, 480]);
+        app.picture("joined", [0, 40, 961, 480]);
     }
 
     ddl_files {
         // Its tables have the same names, so it stays closed.
-        let mut app = Driver::start_in(Driver::folder_with(&[("shop", DATA)]), 1040.);
+        let mut app = Driver::start_in(Driver::folder_with(&[("shop", DATA)]), WIDTH, HEIGHT);
         let folder = app.folder.path().join("migrations");
         std::fs::create_dir(&folder).unwrap();
         for (name, sql) in [
@@ -651,7 +728,7 @@ scenes! {
         app.click_role(Role::Button, "OK");
         app.open_tree_item("orders");
         app.until_role(Role::Tab, "V2__orders.sql");
-        app.picture("ddl-data-source", [34, 34, 972, 400]);
+        app.picture("ddl-data-source", [0, 40, 961, 400]);
     }
 
     versions {
@@ -674,6 +751,19 @@ scenes! {
         app.choose_in_header("status", "Filter…");
         app.act(|_, _| ());
         app.dialog("table-values", FULL);
+    }
+
+    tabs_on_the_left {
+        let mut app = Driver::shop();
+        app.act(|_, cx| settings::apply(Settings { tabs_place: TabsPlace::Left, ..settings(cx).clone() }, cx));
+        for (name, column) in [("customers", "city"), ("products", "price")] {
+            app.table(name, column);
+        }
+        app.write("SELECT count(*) FROM orders;|");
+        app.click_role(Role::Tab, "products");
+        app.until_role(Role::ColumnHeader, "stock");
+        app.click_cell("name", 1, 1);
+        app.picture("tabs-left", [0, 40, 660, 340]);
     }
 
     tabs_switch {
@@ -708,7 +798,7 @@ mod servers {
         ANALYZE;
         CREATE SCHEMA archive; CREATE SCHEMA billing; CREATE SCHEMA staging";
 
-    fn source(engine: Engine, name: &str, port: u16, user: &str, database: &str) -> DataSource {
+    pub(super) fn source(engine: Engine, name: &str, port: u16, user: &str, database: &str) -> DataSource {
         let (name, host, user, database) = (name.into(), "127.0.0.1".into(), user.into(), database.into());
         DataSource { name, host, port, user, database, ..DataSource::new(engine) }
     }
@@ -730,9 +820,13 @@ mod servers {
     }
 
     fn open(source: &DataSource) -> Driver {
+        open_sized(source, WIDTH, HEIGHT)
+    }
+
+    fn open_sized(source: &DataSource, width: f32, height: f32) -> Driver {
         let folder = tempfile::tempdir().unwrap();
         Store::new(folder.path()).save_sources(std::slice::from_ref(source)).unwrap();
-        let mut app = Driver::start_in(folder, 1040.);
+        let mut app = Driver::start_in(folder, width, height);
         app.open_tree_item(&source.name);
         app.enter_password();
         app
@@ -757,7 +851,7 @@ mod servers {
             app.choose_in_menu(Role::TreeItem, "store", "Choose Schemas…");
             let staging = app.until_role(Role::CheckBox, "staging");
             app.click_element(&staging, 1);
-            app.picture("schemas", [40, 40, 440, 344]);
+            app.picture("schemas", [0, 40, 440, 344]);
         }
 
         status_and_locks {
@@ -793,24 +887,10 @@ mod servers {
         }
 
         redis {
-            let mut commands: Vec<String> = [("ada", "Seoul"), ("ben", "Lyon"), ("chloe", "Oslo"), ("daan", "Porto")]
-                .iter()
-                .map(|(name, city)| format!("HSET user:{name} name {name} city {city} visits 12 theme dark"))
-                .collect();
-            commands.extend((1..=9).map(|id| format!("SET session:{id}f3a9 open EX {}", 3600 * id)));
-            commands.extend((1..=5).map(|id| format!("SET cache:page:{id} '<html>' EX 600")));
-            commands.push("RPUSH queue:mail welcome receipt reminder".into());
-            commands.push("ZADD scores 310 ada 280 ben 145 chloe".into());
-            fill_redis(3, &commands.iter().map(String::as_str).collect::<Vec<_>>());
-            let mut app = open(&source(Engine::Redis, "cache", 56379, "", "3"));
-            app.open_tree_item("db3");
-            app.until_role(Role::ColumnHeader, "ttl");
-            app.click("Folders");
-            app.click_role(Role::TreeItem, "user");
-            app.until_label("1-4 of 4");
-            app.click_cell("key", 0, 1);
-            app.until_role(Role::ColumnHeader, "field");
-            app.picture("redis", [34, 34, 972, 480]);
+            keys_of_a_cache(3);
+            let mut app = open_sized(&source(Engine::Redis, "cache", 56379, "", "3"), 1200., 426.);
+            one_user(&mut app, "db3");
+            app.picture("redis", [0, 40, 1200, 360]);
         }
 
         redis_memory {
@@ -848,6 +928,73 @@ mod servers {
             app.key("secondary-enter");
             app.until_role(Role::ColumnHeader, "sold");
             app.picture("mongodb-console", PANES);
+        }
+    }
+}
+
+/// The whole window, larger than in the manual.
+mod readme {
+    use super::*;
+
+    fn open() -> Driver {
+        let folder = Driver::folder_with(&[("shop", DATA)]);
+        let store = Store::new(folder.path());
+        let mut sources = store.load_sources().unwrap();
+        sources.push(servers::source(Engine::Redis, "cache", 56379, "", "5"));
+        // They only show what else can be in the list.
+        let others = [
+            (Engine::Postgres, "warehouse"),
+            (Engine::Mysql, "crm"),
+            (Engine::MongoDb, "events"),
+            (Engine::SqlServer, "billing"),
+            (Engine::DynamoDb, "sessions"),
+        ];
+        sources.extend(others.map(|(engine, name)| servers::source(engine, name, 1, "ada", "")));
+        store.save_sources(&sources).unwrap();
+        Driver::start_in(folder, 1280., 826.)
+    }
+
+    fn shop() -> Driver {
+        let mut app = open();
+        app.open_tree_item("shop");
+        app.until_role(Role::TreeItem, "orders");
+        app
+    }
+
+    scenes! {
+        console {
+            let mut app = shop();
+            best_customers(&mut app);
+            app.window_picture("console");
+        }
+
+        edits {
+            let mut app = shop();
+            change_customers(&mut app);
+            app.window_picture("edits");
+        }
+
+        modify_table {
+            let mut app = shop();
+            add_phone(&mut app);
+            app.window_picture("modify-table");
+        }
+
+        chart {
+            let mut app = shop();
+            app.table("orders", "total");
+            app.until_label("1-500 of 500+");
+            weekly_sales(&mut app);
+            app.window_picture("chart");
+        }
+
+        redis {
+            keys_of_a_cache(5);
+            let mut app = open();
+            app.open_tree_item("cache");
+            app.enter_password();
+            one_user(&mut app, "db5");
+            app.window_picture("redis");
         }
     }
 }

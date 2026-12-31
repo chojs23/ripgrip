@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>Data sources</h1>
 <p>A data source contains the details that are required to connect to a database, such as the address, the user and the connection options. Before you can work with a database, you need to add a data source for it.</p>
-<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="614" alt="The window with all data sources, on the page General" loading="lazy"></picture></section>
+<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="859" height="614" alt="The window with all data sources, on the page General" loading="lazy"></picture></section>
 <section id="add-a-data-source"><h2>Add a data source</h2><aside><p>File <i>›</i> Data Sources</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
 <ol><li>Click <b>+</b> and select the database type.</li><li>Enter the connection details. If you paste a connection URL into <b>URL</b>, the other fields are filled in automatically. JDBC URLs and <code>mongodb+srv</code> URLs are also supported.</li><li>Click <b>Test Connection</b> to check the connection, and then click <b>OK</b>.</li></ol>
 <p>To connect through a Unix socket, enter its path in <b>Host</b>, for example <code>/tmp</code> for PostgreSQL or <code>/tmp/mysql.sock</code> for MySQL.</p>
@@ -63,12 +63,12 @@
 <p>You can assign a color to each data source. The color is displayed on everything that belongs to the data source.</p></section>
 <section id="ssh"><h2>SSH and TLS</h2>
 <p>If the database is only accessible through another server, enter that server in <b>SSH server</b>. The keys, the agent and the <code>~/.ssh/config</code> file of the <code>ssh</code> command are used for the connection. If you leave the SSH port or the local port empty, the port is selected automatically.</p>
-<picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="614" alt="The page SSH/TLS" loading="lazy"></picture>
+<picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="859" height="614" alt="The page SSH/TLS" loading="lazy"></picture>
 <p>When you connect to an SSH server for the first time, the fingerprint of its key is displayed. Check the fingerprint and click <b>Connect</b>. The key is then saved in <code>~/.ssh/known_hosts</code>.</p>
 <p>In <b>TLS</b>, select the encryption mode and whether to verify the server certificate. If required, specify a CA certificate, a client certificate and a client key. Client keys with a passphrase are not supported.</p></section>
 <section id="options"><h2>Options</h2>
 <p>On the Options page, you can configure the following settings for each data source.</p>
-<picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="614" alt="The page Options" loading="lazy"></picture>
+<picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="859" height="614" alt="The page Options" loading="lazy"></picture>
 <div class="table"><table><thead><tr><th>Option</th><th>Description</th></tr></thead><tbody><tr><td><b>Read-only</b></td><td>Blocks all statements that change data or structure</td></tr><tr><td><b>Ask before changes</b></td><td>Displays statements that change something and asks for confirmation before running them</td></tr><tr><td><b>Transactions</b></td><td>Specifies whether each statement is committed automatically or you commit manually</td></tr><tr><td><b>Isolation Level</b></td><td>The isolation level for new sessions</td></tr><tr><td><b>Connect timeout</b></td><td>The time to wait for a server that does not respond</td></tr><tr><td><b>Structure</b></td><td>Specifies when columns and indexes are loaded. With <b>Names first</b>, they are loaded when a table is used. <b>Automatic</b> does this for databases with more than 5,000 tables or 500 MongoDB collections</td></tr><tr><td><b>Databases</b>, <b>Schemas</b></td><td>The names to load, for example <code>app_*, public</code>. <code>-*_old</code> excludes names</td></tr><tr><td><b>Time limit</b></td><td>Queries that take longer are stopped. The limit does not apply to exports and imports</td></tr><tr><td><b>Keep alive</b></td><td>Sends a query at regular intervals so that firewalls do not close the connection</td></tr><tr><td><b>Auto-disconnect</b></td><td>Closes connections that have not been used for this time</td></tr><tr><td><b>Time zone</b></td><td>The time zone in which times are displayed</td></tr><tr><td><b>Startup SQL</b></td><td>SQL that runs at the start of each session, for example <code>SET ROLE reader</code></td></tr></tbody></table></div>
 <p class="note">To rule out changes completely, connect as a database user without write permission. The startup SQL is stored without encryption, so do not enter passwords in it.</p></section>
 <section id="several-databases-on-one-server"><h2>Several databases on one server</h2>
@@ -79,14 +79,14 @@
 <pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
 <span class="k">FROM</span> shop.customers c
   <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
-<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="A joined data source named all, and a query over two databases" loading="lazy"></picture>
+<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="961" height="480" alt="A joined data source named all, and a query over two databases" loading="lazy"></picture>
 <p>Enter the name of the data source before the table name. If no database is specified for a MySQL data source, add the name of the database as well, for example <code>crm.db.table</code>.</p>
 <p class="note">Conditions that apply to a single table are processed by the server of that table. Up to 2,000,000 rows are read from each table, and decimals are converted to floating-point numbers.</p></section>
 <section id="sql-files"><h2>SQL files as a data source</h2><aside><p>+ <i>›</i> DDL Data Source</p></aside>
 <p class="for">SQL databases</p>
 <p>You can view the tables that SQL files create, such as the migration files of a project, without a database.</p>
 <ol><li>Click <b>+</b>, select <b>DDL Data Source</b> and select the type of database that the files are written for.</li><li>Click <b>Add Folder…</b> or <b>Add Files…</b> and select the SQL files.</li></ol>
-<picture><source srcset="images/ddl-data-source-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ddl-data-source.webp" width="972" height="400" alt="A table from migration files, and the statement that creates it" loading="lazy"></picture>
+<picture><source srcset="images/ddl-data-source-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ddl-data-source.webp" width="961" height="400" alt="A table from migration files, and the statement that creates it" loading="lazy"></picture>
 <p>Double-click a table to open the file at the statement that creates it. The explorer is updated when a file is changed.</p>
 <p>To save a schema of a database as SQL files, right-click the schema and select <b>Dump to DDL Data Source</b>. You can later <a href="compare.html#structure">compare</a> the schema with the files and update the files.</p>
 <p class="note">Files are read in the order of their names, for example <code>V2</code> before <code>V10</code>. Files larger than 20 MB are skipped.</p></section>

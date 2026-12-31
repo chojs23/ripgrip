@@ -56,10 +56,10 @@
 </section>
 <section id="browse"><h2>Schlüssel anzeigen</h2>
 <p>Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen. Die Schlüssel werden anhand der Doppelpunkte in ihren Namen in Ordnern gruppiert. So wird <code>user:ada</code> zum Beispiel im Ordner <code>user</code> angezeigt. Sie können die Schlüssel nach Typ und mit einem Muster wie <code>user:*</code> filtern.</p>
-<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Schlüssel, die mit „user“ beginnen, und die Felder eines Schlüssels" loading="lazy"></picture>
+<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="1200" height="360" alt="Schlüssel, die mit „user“ beginnen, und die Felder eines Schlüssels" loading="lazy"></picture>
 <p>Die Schlüssel werden mit dem Befehl <code>SCAN</code> gelesen.</p></section>
 <section id="edit"><h2>Schlüssel bearbeiten</h2>
-<p>Mit den Schaltflächen über der Liste können Sie Schlüssel hinzufügen und löschen sowie ihre Ablaufzeit ändern. Geben Sie die Ablaufzeit im Format <code>90s</code>, <code>15m</code>, <code>2h</code> oder <code>7d</code> ein. Um einen Schlüssel umzubenennen oder zu kopieren, klicken Sie mit der rechten Maustaste darauf.</p>
+<p>Mit den Schaltflächen unter der Liste können Sie Schlüssel hinzufügen und löschen sowie ihre Ablaufzeit ändern. Geben Sie die Ablaufzeit im Format <code>90s</code>, <code>15m</code>, <code>2h</code> oder <code>7d</code> ein. Um einen Schlüssel umzubenennen oder zu kopieren, klicken Sie mit der rechten Maustaste darauf.</p>
 <p>Die Felder eines Hashs, die Member eines Sets und die Einträge einer Liste können Sie auf die gleiche Weise bearbeiten wie die <a href="editing.html">Zeilen einer Tabelle</a>.</p>
 <p class="note">Strings, die größer als 1 MiB sind, können nicht bearbeitet werden. Stream-Einträge können hinzugefügt und gelöscht, aber nicht geändert werden.</p></section>
 <section id="cluster"><h2>Redis Cluster</h2>

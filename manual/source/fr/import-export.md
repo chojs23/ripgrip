@@ -1,7 +1,7 @@
 # Import et export
 
 ## Exporter des lignes
-where: Bouton avec une flèche, au-dessus d’une table ou d’un résultat
+where: Bouton avec une flèche, en dessous d’une table ou d’un résultat
 
 Vous pouvez enregistrer une table ou un résultat de requête dans un fichier. Sélectionnez un format et un fichier pour exporter toutes les lignes, y compris celles qui n’ont pas encore été chargées.
 

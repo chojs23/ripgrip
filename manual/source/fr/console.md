@@ -23,7 +23,7 @@ Pour toujours exécuter la même partie, ouvrez **Réglages** > **Éditeur SQL**
 - Toutes les instructions, de celle sous le curseur jusqu’à la fin
 - Tout le texte
 
-Pour arrêter une requête en cours, cliquez sur le bouton carré à côté de la flèche verte.
+Pour arrêter une requête en cours, cliquez sur le bouton carré à côté d’**Exécuter**.
 
 ## Résultats
 
@@ -64,7 +64,7 @@ Si une transaction reste ouverte longtemps, une notification s’affiche. Si vou
 
 ## Session et schéma
 
-Sélectionnez le schéma par défaut dans la liste en haut à droite. Les instructions `USE` et `SET search_path` modifient aussi le schéma par défaut.
+Sélectionnez le schéma par défaut dans la liste en bas à droite de l’éditeur. Les instructions `USE` et `SET search_path` modifient aussi le schéma par défaut.
 
 Pour utiliser la console avec une autre source de données, cliquez sur le nom de la source de données. Vous pouvez également y sélectionner la session d’une autre console. Les consoles qui utilisent la même session partagent les tables temporaires et les transactions.
 

@@ -10,7 +10,7 @@ The keys are read with the `SCAN` command.
 
 ## Edit keys #edit
 
-With the buttons above the list, you can add and delete keys and change their expiry. Enter the expiry in the format `90s`, `15m`, `2h` or `7d`. To rename or copy a key, right-click it.
+With the buttons below the list, you can add and delete keys and change their expiry. Enter the expiry in the format `90s`, `15m`, `2h` or `7d`. To rename or copy a key, right-click it.
 
 You can edit the fields of a hash, the members of a set and the entries of a list in the same way as the [rows of a table](editing).
 

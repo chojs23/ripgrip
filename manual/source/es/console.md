@@ -23,7 +23,7 @@ Para ejecutar siempre la misma parte, vaya a **Configuración** > **Editor SQL**
 - Todo el texto desde la sentencia del cursor hasta el final
 - El texto completo
 
-Para detener una consulta en curso, haga clic en el botón cuadrado situado junto a la flecha verde.
+Para detener una consulta en curso, haga clic en el botón cuadrado situado junto a **Ejecutar**.
 
 ## Resultados
 
@@ -64,7 +64,7 @@ Si una transacción permanece abierta durante mucho tiempo, se muestra una notif
 
 ## Sesión y esquema
 
-Seleccione el esquema predeterminado en la lista de la parte superior derecha. El esquema predeterminado también cambia al ejecutar `USE` o `SET search_path`.
+Seleccione el esquema predeterminado en la lista de la parte inferior derecha del editor. El esquema predeterminado también cambia al ejecutar `USE` o `SET search_path`.
 
 Para usar la consola con otro origen de datos, haga clic en el nombre del origen de datos. Allí también puede seleccionar la sesión de otra consola. Las consolas que usan la misma sesión comparten las tablas temporales y las transacciones.
 

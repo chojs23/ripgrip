@@ -1,7 +1,7 @@
 # Gráficos, mapas y resumen de columnas
 
 ## Gráfico
-where: Botón con barras, encima de una tabla o un resultado
+where: Botón con barras, debajo de una tabla o un resultado
 
 Puede mostrar una tabla o el resultado de una consulta como gráfico. Para crear el gráfico, seleccione las columnas de los ejes X e Y.
 
@@ -18,7 +18,7 @@ Haga clic en el botón de la derecha para guardar el gráfico como archivo PNG o
 : Los gráficos solo incluyen las filas cargadas. Se muestran hasta 8 líneas, y los valores restantes se agrupan en “Otros”. En Linux, los gráficos no se pueden copiar al portapapeles.
 
 ## Mapa
-where: Botón con un mapa, encima de una tabla o un resultado
+where: Botón con un mapa, debajo de una tabla o un resultado
 
 Las tablas y los resultados que contienen ubicaciones se pueden mostrar en un mapa. El botón del mapa solo está disponible para los siguientes tipos de ubicaciones:
 

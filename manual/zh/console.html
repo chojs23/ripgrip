@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>查询控制台</h1>
 <p>控制台是用于编写和运行 SQL 的编辑器。每个控制台都属于一个数据源，其中的文本会自动保存。要重命名控制台，请在资源管理器中右键单击该控制台，然后选择<b>重命名…</b>。</p>
-<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="运行三条语句后的控制台，其中一条语句出错" loading="lazy"></picture></section>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="614" alt="运行三条语句后的控制台，其中一条语句出错" loading="lazy"></picture></section>
 <section id="run"><h2>运行语句</h2><aside><p>运行 <i>›</i> 执行或写入</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>按 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 可以运行光标处的语句。如果选中了文本，则只运行选中的部分。将要运行的语句会以绿色边框标出。</p>
 <p>语句运行后，其前面会显示状态，后面会显示用时。如果出错，将鼠标悬停在状态图标上即可查看错误信息。</p>
@@ -62,7 +62,7 @@
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="选择运行子查询或整条语句" loading="lazy"></picture>
 <p>如果希望每次都运行同一范围，请转到<b>设置</b> &gt; <b>SQL 编辑器</b>，然后选择以下选项之一：</p>
 <ul><li>光标处的整条语句</li><li>光标处最内层的查询</li><li>从光标处的语句到末尾的全部内容</li><li>全部文本</li></ul>
-<p>要停止正在运行的查询，请单击绿色箭头旁边的方形按钮。</p></section>
+<p>要停止正在运行的查询，请单击<b>执行</b>旁边的方形按钮。</p></section>
 <section id="results"><h2>结果</h2>
 <p>查询结果显示在控制台下方的标签页中。默认情况下，标签页以表名命名。如果在查询上方写有注释，则使用该注释作为名称。</p>
 <pre><code><span class="c">-- 7 月以来的优质客户</span>
@@ -82,15 +82,15 @@
 <p>在 PostgreSQL 中，如果某条语句失败，则只回滚该语句，事务可以继续进行。</p>
 <p>如果事务长时间未结束，则会显示通知。如果关闭控制台时仍有未结束的事务，该事务会被回滚。</p></section>
 <section id="session-and-schema"><h2>会话和 Schema</h2>
-<p>可以在右上角的列表中选择默认 Schema。运行 <code>USE</code> 或 <code>SET search_path</code> 也会更改默认 Schema。</p>
+<p>可以在编辑器右下角的列表中选择默认 Schema。运行 <code>USE</code> 或 <code>SET search_path</code> 也会更改默认 Schema。</p>
 <p>要将控制台用于另一个数据源，请单击数据源的名称。在此处还可以选择另一个控制台的会话。使用同一会话的控制台共享临时表和事务。</p></section>
 <section id="parameters"><h2>参数</h2>
 <p>如果查询包含 <code>:name</code>、<code>?</code> 或 <code>$1</code> 等参数，运行时会打开用于输入参数值的窗口。</p>
-<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="两个参数，以及填入参数值的查询" loading="lazy"></picture>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="559" height="338" alt="两个参数，以及填入参数值的查询" loading="lazy"></picture>
 <p>引号会自动添加。要输入 <code>now()</code> 等 SQL 表达式，请勾选 <b>SQL</b>。要使用 <code>${name}</code> 等其他格式的参数，请在设置中添加该格式的示例。</p></section>
 <section id="history"><h2>查询历史</h2><aside><p>运行 <i>›</i> 查询历史</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
 <p>查询历史列出在某个数据源上运行过的查询，最近的查询排在最前面。选择一条查询并按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>，即可将其插入控制台；按 <kbd class="mac">⇧⌦</kbd><kbd class="pc">Shift+Delete</kbd> 可将其从历史中删除。</p>
-<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="历史查询，以及所选查询的预览" loading="lazy"></picture></section>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="899" height="200" alt="历史查询，以及所选查询的预览" loading="lazy"></picture></section>
 <section id="output"><h2>输出</h2>
 <p><b>输出</b>标签页显示运行过的语句，以及用时、行数和服务器消息。要查看 ripgrip 在内部运行的查询，请在<b>运行</b>菜单中选择 <b>SQL 日志</b>。</p></section>
 <footer><a href="explorer.html" rel="prev">数据库资源管理器</a><a href="editor.html" rel="next">SQL 编辑器</a></footer>

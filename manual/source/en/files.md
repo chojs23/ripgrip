@@ -4,7 +4,7 @@
 menu: File > Open SQL File
 key: file.open file.save
 
-You can open SQL files, and edit and run them like a console. You can also drag a file onto the window, or open it from a terminal or file manager. Select the data source to run the file on at the top right.
+You can open SQL files, and edit and run them like a console. You can also drag a file onto the window, or open it from a terminal or file manager. Select the data source to run the file on at the bottom right of the editor.
 
 If another program changes the file, it is reloaded automatically. If you have also changed the file in ripgrip, you can choose which version to keep.
 

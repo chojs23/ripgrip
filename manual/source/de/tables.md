@@ -21,7 +21,7 @@ Auch Abfrageergebnisse haben ein Filterfeld. Dieser Filter wird nur auf die bere
 
 ## Seiten
 
-Mit den Pfeilen oben links wechseln Sie zu einer anderen Seite. Klicken Sie auf die Anzahl der Zeilen, um alle Zeilen der Tabelle zu zählen, zur letzten Seite zu wechseln oder die Anzahl der Zeilen pro Seite zu ändern. Für alle Tabellen ändern Sie die Anzahl unter **Einstellungen** > **Daten**.
+Mit den Pfeilen unten links wechseln Sie zu einer anderen Seite. Klicken Sie auf die Anzahl der Zeilen, um alle Zeilen der Tabelle zu zählen, zur letzten Seite zu wechseln oder die Anzahl der Zeilen pro Seite zu ändern. Für alle Tabellen ändern Sie die Anzahl unter **Einstellungen** > **Daten**.
 
 ## Fremdschlüsseln folgen
 key: data.follow data.peek
@@ -46,7 +46,7 @@ Um eine Abfrage als View zu speichern, klicken Sie mit der rechten Maustaste auf
 
 ## Wert-Panel und Datensatz
 
-Mit den Schaltflächen oben rechts öffnen Sie die folgenden Panels:
+Mit den Schaltflächen unten rechts öffnen Sie die folgenden Panels:
 
 - **Wert-Panel anzeigen**: Hier sehen Sie den vollständigen Wert der ausgewählten Zelle. JSON wird formatiert, Bilder werden grafisch dargestellt.
 - **Datensatz anzeigen**: Hier werden die Spalten der ausgewählten Zeile untereinander aufgelistet.

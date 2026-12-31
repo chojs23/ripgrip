@@ -5,6 +5,10 @@ key: tab.next tab.previous switcher
 
 Pour déplacer un onglet, faites-le glisser vers une autre position. Si vous faites un clic droit sur un onglet et sélectionnez **Épingler l’onglet**, il reste ouvert lorsque vous fermez tous les autres. Pour rouvrir le dernier onglet fermé, appuyez sur {tab.reopen}.
 
+Pour afficher les onglets ouverts sous forme de liste à gauche, accédez à **Réglages** > **Onglets** et sélectionnez **À gauche** pour **Position des onglets**.
+
+![Les onglets ouverts au-dessus de l’explorateur](tabs-left)
+
 Appuyez sur {switcher} pour afficher la liste des onglets récemment utilisés.
 
 ![Le sélecteur avec trois tables](switcher)
@@ -27,7 +31,7 @@ Pour ouvrir un onglet dans une nouvelle fenêtre, vous pouvez aussi le faire gli
 ## Panneaux
 key: explorer bookmarks problems structure output
 
-Pour ouvrir un panneau, cliquez sur le bouton correspondant, sur le bord gauche ou droit de la fenêtre. Pour masquer tous les panneaux, appuyez sur {panels.hide}. Appuyez de nouveau sur les mêmes touches pour les réafficher.
+Pour ouvrir un panneau, cliquez sur le bouton correspondant dans la barre de titre. Pour masquer tous les panneaux, appuyez sur {panels.hide}. Appuyez de nouveau sur les mêmes touches pour les réafficher.
 
 | Panneau | Contenu |
 | --- | --- |

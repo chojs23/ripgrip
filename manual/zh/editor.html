@@ -63,7 +63,7 @@
 <p>字符串中的 SQL（例如 <code>EXECUTE</code> 或 <code>PREPARE … FROM</code> 之后的字符串）同样支持语法高亮和补全。对于其他字符串，请在其前面输入 <code>/* language=SQL */</code>。</p></section>
 <section id="templates"><h2>模板</h2><aside><p>代码 <i>›</i> 语句模板</p></aside>
 <p>使用模板时，只需输入简短的名称，即可插入常用的 SQL。例如，输入 <code>sel</code> 并从列表中选择该模板，就会插入 <code>SELECT * FROM</code>。如果模板包含占位符，按 <kbd>Tab</kbd> 可以移到下一个占位符。</p>
-<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="模板列表" loading="lazy"></picture>
+<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="859" height="492" alt="模板列表" loading="lazy"></picture>
 <p>也可以创建自己的模板。</p>
 <ol><li>选中要用作模板的 SQL。</li><li>在<b>代码</b>菜单中选择<b>保存为模板</b>。</li><li>按 <code>${name}</code> 的格式编写占位符。使用模板时，<code>${selected}</code> 会替换为当时选中的文本。</li></ol>
 <p>有些模板需要在表名或列名后输入，中间用点号分隔。例如，<code>orders.from</code> 会替换为 <code>SELECT * FROM orders</code>，<code>total.between</code> 会替换为针对 <code>total</code> 列的条件。</p>
@@ -86,7 +86,7 @@
 <pre><code><span class="k">SELECT</span> id, total
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
-<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="设置中的“SQL 格式”页" loading="lazy"></picture>
+<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="921" height="622" alt="设置中的“SQL 格式”页" loading="lazy"></picture>
 <p>可以在<b>设置</b> &gt; <b>SQL 格式</b>中更改格式。</p></section>
 <section id="lines"><h2>编辑快捷键</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>向下复制当前行或选区</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>删除当前行</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>上移或下移当前行</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>注释行或取消注释</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>将该词的下一个匹配项添加到选区</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>列选择</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>扩大或缩小选区</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>包围选区，例如使用 <code>coalesce( )</code> 或 <code>CASE</code></td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>粘贴之前复制过的文本</td></tr></tbody></table></div></section>

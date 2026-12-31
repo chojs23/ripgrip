@@ -56,10 +56,10 @@
 </section>
 <section id="browse"><h2>キーの表示</h2>
 <p>エクスプローラーでデータベースをダブルクリックすると、キーが表示されます。キーは、名前に含まれるコロンを区切りとしてフォルダーに分けられます。たとえば、<code>user:ada</code>は<code>user</code>フォルダーに表示されます。キーは、型や<code>user:*</code>などのパターンでフィルターできます。</p>
-<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="userで始まるキーと、1つのキーのフィールド" loading="lazy"></picture>
+<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="1200" height="360" alt="userで始まるキーと、1つのキーのフィールド" loading="lazy"></picture>
 <p>キーは<code>SCAN</code>コマンドで読み取られます。</p></section>
 <section id="edit"><h2>キーの編集</h2>
-<p>一覧の上にあるボタンを使用して、キーの追加、削除、有効期限の変更ができます。有効期限は、<code>90s</code>、<code>15m</code>、<code>2h</code>、<code>7d</code>の形式で入力します。キーの名前を変更したり、キーをコピーしたりするには、キーを右クリックします。</p>
+<p>一覧の下にあるボタンを使用して、キーの追加、削除、有効期限の変更ができます。有効期限は、<code>90s</code>、<code>15m</code>、<code>2h</code>、<code>7d</code>の形式で入力します。キーの名前を変更したり、キーをコピーしたりするには、キーを右クリックします。</p>
 <p>ハッシュのフィールド、セットのメンバー、リストの要素は、<a href="editing.html">テーブルの行</a>と同じ方法で編集できます。</p>
 <p class="note">1 MiBを超える文字列は編集できません。ストリームのエントリは、追加と削除はできますが、変更はできません。</p></section>
 <section id="cluster"><h2>Redis Cluster</h2>

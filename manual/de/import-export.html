@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import und Export – ripgrip-Handbuch</title>
-<meta name="description" content="Pfeilsymbol über einer Tabelle oder einem Ergebnis">
+<meta name="description" content="Pfeilsymbol unter einer Tabelle oder einem Ergebnis">
 <link rel="alternate" hreflang="en" href="../import-export.html">
 <link rel="alternate" hreflang="es" href="../es/import-export.html">
 <link rel="alternate" hreflang="fr" href="../fr/import-export.html">
@@ -54,7 +54,7 @@
 <main id="main-text">
 <section><h1>Import und Export</h1>
 </section>
-<section id="export"><h2>Zeilen exportieren</h2><aside><p>Pfeilsymbol über einer Tabelle oder einem Ergebnis</p></aside>
+<section id="export"><h2>Zeilen exportieren</h2><aside><p>Pfeilsymbol unter einer Tabelle oder einem Ergebnis</p></aside>
 <p>Sie können eine Tabelle oder ein Abfrageergebnis als Datei speichern. Wählen Sie dazu ein Format und eine Datei aus. Es werden alle Zeilen exportiert, auch solche, die noch nicht geladen wurden.</p>
 <p>Unterstützt werden die Formate CSV, TSV, Excel, JSON, SQL INSERT, SQL UPDATE, Markdown, HTML und XML. SQL UPDATE ist für Zeilen einer einzelnen Tabelle verfügbar, die den Primärschlüssel enthalten.</p>
 <p>Um mehrere Tabellen zu exportieren, wählen Sie sie im Explorer aus, klicken Sie mit der rechten Maustaste darauf und wählen Sie <b>Daten exportieren…</b> aus. Jede Tabelle wird als eigene Datei in dem Ordner gespeichert, den Sie auswählen.</p>
@@ -65,12 +65,12 @@
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Datei importieren</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Datei importieren</p></aside>
 <p>Sie können Daten aus einer CSV-Datei oder aus einem Tabellenblatt von Excel oder LibreOffice in eine Tabelle importieren. Spalten mit demselben Namen werden automatisch zugeordnet. Die übrigen Spalten können Sie manuell zuordnen.</p>
-<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="Eine CSV-Datei und die Zuordnung ihrer Felder zu den Spalten der Tabelle" loading="lazy"></picture>
+<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="679" height="360" alt="Eine CSV-Datei und die Zuordnung ihrer Felder zu den Spalten der Tabelle" loading="lazy"></picture>
 <p>Enthält die Datei einen Fehler, wird die Zeilennummer angezeigt. In diesem Fall werden keine Zeilen hinzugefügt.</p>
 <p>Um aus einer Datei eine neue Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie <b>Datei als neue Tabelle importieren…</b> aus. Die Namen und Typen der Spalten werden anhand des Dateiinhalts bestimmt.</p></section>
 <section id="csv"><h2>CSV-Formate</h2><aside><p>Datei <i>›</i> CSV-Formate</p></aside>
 <p>Sie können CSV-Formate hinzufügen und dafür das Trennzeichen, das Anführungszeichen und die Kodierung festlegen.</p>
-<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Ein Format mit Semikolon als Trennzeichen" loading="lazy"></picture></section>
+<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="779" height="522" alt="Ein Format mit Semikolon als Trennzeichen" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Tabelle in eine andere Datenbank kopieren</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Tabelle kopieren nach</p></aside>
 <p>Sie können eine Tabelle in eine andere Datenbank kopieren. Die Datenbanken können von unterschiedlichem Typ sein, zum Beispiel PostgreSQL und SQLite. Alternativ können Sie die Tabelle im Explorer auf eine andere Datenquelle ziehen. Wenn Sie mehrere Tabellen auswählen, werden sie zusammen kopiert.</p>
 <p>Zusammen mit den Daten werden die Spalten, der Primärschlüssel und die Indizes kopiert. Fremdschlüssel, Check-Constraints und Trigger werden nicht kopiert.</p>
@@ -81,7 +81,7 @@
 <p>Um SQL-Dateien in mehreren Datenbanken auszuführen, wählen Sie <b>Ausführen</b> &gt; <b>SQL-Dateien ausführen…</b> und fügen Sie die Dateien und Datenbanken hinzu. Die Datenbanken werden nacheinander bearbeitet. Um dieselben Dateien und Datenbanken erneut zu verwenden, geben Sie einen Namen ein und klicken Sie auf <b>Konfiguration speichern</b>.</p></section>
 <section id="related"><h2>Mit verknüpften Zeilen exportieren</h2><aside><p>Rechtsklick auf eine Zeile <i>›</i> Mit verknüpften Zeilen exportieren</p></aside>
 <p>Beim Exportieren ausgewählter Zeilen können Sie auch die Zeilen anderer Tabellen einbeziehen, die über Fremdschlüssel mit ihnen verknüpft sind. Wenn Sie zum Beispiel eine Bestellung auswählen, werden auch der Kunde, die Bestellpositionen und die Produkte exportiert.</p>
-<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Eine Bestellung mit Zeilen aus drei weiteren Tabellen" loading="lazy"></picture>
+<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="639" height="432" alt="Eine Bestellung mit Zeilen aus drei weiteren Tabellen" loading="lazy"></picture>
 <p>Wählen Sie in der Liste die Tabellen aus, die einbezogen werden sollen. Tabellen mit einem blassen Häkchen können nicht ausgeschlossen werden, weil andere Zeilen auf sie verweisen.</p>
 <p>Wenn Sie Werte wie Namen oder E-Mail-Adressen nicht exportieren möchten, wählen Sie die Spalten unter <b>Werte maskieren</b> aus. Anstelle der echten Werte werden dann erfundene Werte gespeichert.</p>
 <p class="note">Diese Funktion ist für PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server und SQLite verfügbar. Es werden nur Zeilen einbezogen, die über Fremdschlüssel verknüpft sind.</p></section>

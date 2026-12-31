@@ -4,7 +4,7 @@
 menu: Fichier > Ouvrir un fichier SQL
 key: file.open file.save
 
-Vous pouvez ouvrir des fichiers SQL, les modifier et les exécuter comme une console. Vous pouvez aussi faire glisser un fichier sur la fenêtre, ou l’ouvrir depuis un terminal ou un gestionnaire de fichiers. Sélectionnez en haut à droite la source de données sur laquelle exécuter le fichier.
+Vous pouvez ouvrir des fichiers SQL, les modifier et les exécuter comme une console. Vous pouvez aussi faire glisser un fichier sur la fenêtre, ou l’ouvrir depuis un terminal ou un gestionnaire de fichiers. Sélectionnez en bas à droite de l’éditeur la source de données sur laquelle exécuter le fichier.
 
 Si un autre programme modifie le fichier, celui-ci est rechargé automatiquement. Si vous l’avez également modifié dans ripgrip, vous pouvez choisir la version à conserver.
 

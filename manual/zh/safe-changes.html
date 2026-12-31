@@ -57,17 +57,17 @@
 <section id="ask"><h2>只读和更改前询问</h2><aside><p>数据源 <i>›</i> 选项</p></aside>
 <p>可以为数据源设置以下选项。</p>
 <ul><li><b>只读</b>：阻止所有更改。</li><li><b>更改前询问</b>：显示每项更改，确认后才会运行。</li></ul>
-<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="运行 UPDATE 之前的确认对话框" loading="lazy"></picture></section>
+<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="559" height="124" alt="运行 UPDATE 之前的确认对话框" loading="lazy"></picture></section>
 <section id="risky"><h2>高风险语句警告</h2><aside><p class="mac">ripgrip <i>›</i> 设置</p><p class="pc">文件 <i>›</i> 设置</p></aside>
 <p>无论数据源的选项如何设置，运行以下语句之前都会显示确认对话框：</p>
 <ul><li>没有 <code>WHERE</code> 的 <code>UPDATE</code> 和 <code>DELETE</code></li><li>删除数据的语句，例如 <code>DROP</code> 和 <code>TRUNCATE</code></li><li>会锁定大表的结构更改</li></ul>
-<picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="删除表之前的确认对话框" loading="lazy"></picture>
+<picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="399" height="124" alt="删除表之前的确认对话框" loading="lazy"></picture>
 <p>将鼠标悬停在 <b>?</b> 上，可以查看详细信息和替代方法，例如 <code>CREATE INDEX CONCURRENTLY</code>。如果不想显示这些警告，请在设置中取消勾选<b>有风险的结构更改前询问</b>。</p>
 <p class="note">有关锁定的警告仅适用于 PostgreSQL、MySQL 和 SQL Server。对于其他数据库，只有在数据会被删除时才显示警告。运行整个 <code>.sql</code> 文件时不显示警告。</p></section>
 <section id="undo"><h2>撤销已执行的更改</h2><aside><p>运行 <i>›</i> 撤销已执行的更改</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
 <p>可以撤销已经运行的 <code>UPDATE</code> 和 <code>DELETE</code> 语句。更改前的行会保留 7 天。在列表中选择语句，检查其中的行，然后撤销更改。</p>
-<picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="一条 UPDATE 语句更改的三行，撤销后将恢复原来的城市" loading="lazy"></picture>
+<picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="294" alt="一条 UPDATE 语句更改的三行，撤销后将恢复原来的城市" loading="lazy"></picture>
 <p>在此之后又更改过的行不会恢复。如果也要恢复这些行，请勾选相应的选项。</p>
 <p class="note">只能撤销在有主键的表上运行的单条语句。最多保留 10,000 行或 32 MB。<code>TRUNCATE</code>、<code>DROP</code> 以及通过外键删除的行无法撤销。如果未能保留更改前的行，输出中会显示一条消息。</p>
 <p>更改前的行保存在本机的一个文件中，只有当前用户可以读取。如果在设置中取消勾选<b>保留旧行以便撤销</b>，已保存的行会被删除。</p></section>

@@ -56,10 +56,10 @@
 </section>
 <section id="browse"><h2>Explorar claves</h2>
 <p>Haga doble clic en una base de datos en el explorador para ver sus claves. Las claves se agrupan en carpetas según los dos puntos de sus nombres. Por ejemplo, <code>user:ada</code> se muestra en la carpeta <code>user</code>. Puede filtrar las claves por tipo y con un patrón como <code>user:*</code>.</p>
-<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Claves que empiezan por user y los campos de una de ellas" loading="lazy"></picture>
+<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="1200" height="360" alt="Claves que empiezan por user y los campos de una de ellas" loading="lazy"></picture>
 <p>Las claves se leen con el comando <code>SCAN</code>.</p></section>
 <section id="edit"><h2>Editar claves</h2>
-<p>Con los botones situados encima de la lista puede agregar y eliminar claves, y cambiar su expiración. Introduzca la expiración con el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>. Para renombrar o copiar una clave, haga clic en ella con el botón derecho.</p>
+<p>Con los botones situados debajo de la lista puede agregar y eliminar claves, y cambiar su expiración. Introduzca la expiración con el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>. Para renombrar o copiar una clave, haga clic en ella con el botón derecho.</p>
 <p>Los campos de un hash, los miembros de un set y los elementos de una lista se editan del mismo modo que las <a href="editing.html">filas de una tabla</a>.</p>
 <p class="note">Las cadenas de más de 1 MiB no se pueden editar. Las entradas de un stream se pueden agregar y eliminar, pero no modificar.</p></section>
 <section id="cluster"><h2>Redis Cluster</h2>

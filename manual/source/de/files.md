@@ -4,7 +4,7 @@
 menu: Datei > SQL-Datei öffnen
 key: file.open file.save
 
-Sie können SQL-Dateien öffnen und wie eine Konsole bearbeiten und ausführen. Alternativ können Sie eine Datei in das Fenster ziehen oder sie aus einem Terminal oder Dateimanager öffnen. Oben rechts wählen Sie die Datenquelle aus, auf der die Datei ausgeführt werden soll.
+Sie können SQL-Dateien öffnen und wie eine Konsole bearbeiten und ausführen. Alternativ können Sie eine Datei in das Fenster ziehen oder sie aus einem Terminal oder Dateimanager öffnen. Unten rechts im Editor wählen Sie die Datenquelle aus, auf der die Datei ausgeführt werden soll.
 
 Wird die Datei von einem anderen Programm geändert, wird sie automatisch neu geladen. Haben Sie die Datei auch in ripgrip geändert, können Sie auswählen, welche Version Sie behalten möchten.
 

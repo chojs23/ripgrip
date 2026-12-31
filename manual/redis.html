@@ -56,10 +56,10 @@
 </section>
 <section id="browse"><h2>Browse keys</h2>
 <p>Double-click a database in the explorer to view its keys. Keys are grouped into folders by the colons in their names. For example, <code>user:ada</code> is displayed in the folder <code>user</code>. You can filter the keys by type and by a pattern such as <code>user:*</code>.</p>
-<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Keys that start with user, and the fields of one" loading="lazy"></picture>
+<picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="1200" height="360" alt="Keys that start with user, and the fields of one" loading="lazy"></picture>
 <p>The keys are read with the <code>SCAN</code> command.</p></section>
 <section id="edit"><h2>Edit keys</h2>
-<p>With the buttons above the list, you can add and delete keys and change their expiry. Enter the expiry in the format <code>90s</code>, <code>15m</code>, <code>2h</code> or <code>7d</code>. To rename or copy a key, right-click it.</p>
+<p>With the buttons below the list, you can add and delete keys and change their expiry. Enter the expiry in the format <code>90s</code>, <code>15m</code>, <code>2h</code> or <code>7d</code>. To rename or copy a key, right-click it.</p>
 <p>You can edit the fields of a hash, the members of a set and the entries of a list in the same way as the <a href="editing.html">rows of a table</a>.</p>
 <p class="note">Strings larger than 1 MiB cannot be edited. Stream entries can be added and deleted, but not changed.</p></section>
 <section id="cluster"><h2>Redis Cluster</h2>

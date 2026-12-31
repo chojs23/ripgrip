@@ -10,7 +10,7 @@ Les clés sont lues avec la commande `SCAN`.
 
 ## Modifier des clés
 
-Les boutons au-dessus de la liste vous permettent d’ajouter et de supprimer des clés, et de modifier leur expiration. Saisissez l’expiration au format `90s`, `15m`, `2h` ou `7d`. Pour renommer ou copier une clé, faites un clic droit dessus.
+Les boutons en dessous de la liste vous permettent d’ajouter et de supprimer des clés, et de modifier leur expiration. Saisissez l’expiration au format `90s`, `15m`, `2h` ou `7d`. Pour renommer ou copier une clé, faites un clic droit dessus.
 
 Vous pouvez modifier les champs d’un hash, les membres d’un set et les entrées d’une liste de la même manière que les [lignes d’une table](editing).
 

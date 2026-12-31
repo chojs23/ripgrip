@@ -21,7 +21,7 @@ Query results also have a filter field. This filter only applies to the rows tha
 
 ## Pages
 
-To go to another page, click the arrows at the top left. Click the number of rows to count all rows of the table, go to the last page or change the number of rows per page. To change the number for all tables, go to **Settings** > **Data**.
+To go to another page, click the arrows at the bottom left. Click the number of rows to count all rows of the table, go to the last page or change the number of rows per page. To change the number for all tables, go to **Settings** > **Data**.
 
 ## Follow foreign keys #follow
 key: data.follow data.peek
@@ -46,7 +46,7 @@ To save a query as a view, right-click a schema and select **Add Virtual View…
 
 ## Value panel and record view #panels
 
-Click the buttons at the top right to open the following panels:
+Click the buttons at the bottom right to open the following panels:
 
 - **Show Value Panel** displays the full value of the selected cell. JSON is formatted, and images are displayed as pictures.
 - **Show Record** lists the columns of the selected row vertically.

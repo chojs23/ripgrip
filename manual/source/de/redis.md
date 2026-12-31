@@ -10,7 +10,7 @@ Die Schlüssel werden mit dem Befehl `SCAN` gelesen.
 
 ## Schlüssel bearbeiten
 
-Mit den Schaltflächen über der Liste können Sie Schlüssel hinzufügen und löschen sowie ihre Ablaufzeit ändern. Geben Sie die Ablaufzeit im Format `90s`, `15m`, `2h` oder `7d` ein. Um einen Schlüssel umzubenennen oder zu kopieren, klicken Sie mit der rechten Maustaste darauf.
+Mit den Schaltflächen unter der Liste können Sie Schlüssel hinzufügen und löschen sowie ihre Ablaufzeit ändern. Geben Sie die Ablaufzeit im Format `90s`, `15m`, `2h` oder `7d` ein. Um einen Schlüssel umzubenennen oder zu kopieren, klicken Sie mit der rechten Maustaste darauf.
 
 Die Felder eines Hashs, die Member eines Sets und die Einträge einer Liste können Sie auf die gleiche Weise bearbeiten wie die [Zeilen einer Tabelle](editing).
 

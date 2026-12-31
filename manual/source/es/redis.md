@@ -10,7 +10,7 @@ Las claves se leen con el comando `SCAN`.
 
 ## Editar claves
 
-Con los botones situados encima de la lista puede agregar y eliminar claves, y cambiar su expiración. Introduzca la expiración con el formato `90s`, `15m`, `2h` o `7d`. Para renombrar o copiar una clave, haga clic en ella con el botón derecho.
+Con los botones situados debajo de la lista puede agregar y eliminar claves, y cambiar su expiración. Introduzca la expiración con el formato `90s`, `15m`, `2h` o `7d`. Para renombrar o copiar una clave, haga clic en ella con el botón derecho.
 
 Los campos de un hash, los miembros de un set y los elementos de una lista se editan del mismo modo que las [filas de una tabla](editing).
 

@@ -5,6 +5,10 @@ key: tab.next tab.previous switcher
 
 Um einen Tab zu verschieben, ziehen Sie ihn an die gewünschte Position. Damit ein Tab geöffnet bleibt, wenn Sie alle anderen Tabs schließen, klicken Sie mit der rechten Maustaste darauf und wählen Sie **Tab anheften** aus. Den zuletzt geschlossenen Tab öffnen Sie mit {tab.reopen} wieder.
 
+Um die offenen Tabs links als Liste anzuzeigen, wählen Sie unter **Einstellungen** > **Tabs** für **Position der Tabs** die Option **Links** aus.
+
+![Die offenen Tabs über dem Explorer](tabs-left)
+
 Drücken Sie {switcher}, um eine Liste der zuletzt verwendeten Tabs anzuzeigen.
 
 ![Liste der zuletzt verwendeten Tabs mit drei Tabellen](switcher)
@@ -27,7 +31,7 @@ Ziehen Sie einen Tab aus dem Fenster heraus, um ihn in einem neuen Fenster zu ö
 ## Panels
 key: explorer bookmarks problems structure output
 
-Klicken Sie auf die Schaltflächen am linken und rechten Rand des Fensters, um Panels zu öffnen. Um alle Panels auszublenden, drücken Sie {panels.hide}. Drücken Sie das Tastenkürzel erneut, um sie wieder einzublenden.
+Klicken Sie auf die Schaltflächen in der Titelleiste, um Panels zu öffnen. Um alle Panels auszublenden, drücken Sie {panels.hide}. Drücken Sie das Tastenkürzel erneut, um sie wieder einzublenden.
 
 | Panel | Inhalt |
 | --- | --- |

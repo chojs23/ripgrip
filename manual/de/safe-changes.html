@@ -57,17 +57,17 @@
 <section id="ask"><h2>Schreibschutz und Bestätigung</h2><aside><p>Datenquelle <i>›</i> Optionen</p></aside>
 <p>Für eine Datenquelle können Sie die folgenden Optionen aktivieren.</p>
 <ul><li><b>Schreibgeschützt</b> blockiert alle Änderungen.</li><li><b>Vor Änderungen fragen</b> zeigt jede Änderung an und führt sie erst aus, nachdem Sie sie bestätigt haben.</li></ul>
-<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="Die Rückfrage vor einem UPDATE" loading="lazy"></picture></section>
+<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="559" height="124" alt="Die Rückfrage vor einem UPDATE" loading="lazy"></picture></section>
 <section id="risky"><h2>Warnungen vor riskanten Anweisungen</h2><aside><p class="mac">ripgrip <i>›</i> Einstellungen</p><p class="pc">Datei <i>›</i> Einstellungen</p></aside>
 <p>Unabhängig von den Optionen der Datenquelle wird vor dem Ausführen der folgenden Anweisungen ein Bestätigungsfenster angezeigt:</p>
 <ul><li><code>UPDATE</code> und <code>DELETE</code> ohne <code>WHERE</code></li><li>Anweisungen, die Daten löschen, zum Beispiel <code>DROP</code> und <code>TRUNCATE</code></li><li>Strukturänderungen, die eine große Tabelle sperren</li></ul>
-<picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="Die Rückfrage vor dem Löschen einer Tabelle" loading="lazy"></picture>
+<picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="399" height="124" alt="Die Rückfrage vor dem Löschen einer Tabelle" loading="lazy"></picture>
 <p>Bewegen Sie den Mauszeiger auf <b>?</b>, um Details und Alternativen wie <code>CREATE INDEX CONCURRENTLY</code> anzuzeigen. Wenn Sie diese Warnungen nicht sehen möchten, deaktivieren Sie in den Einstellungen die Option <b>Vor riskanten Schemaänderungen fragen</b>.</p>
 <p class="note">Warnungen vor Sperren werden nur für PostgreSQL, MySQL und SQL Server angezeigt. Bei anderen Datenbanken erscheint nur dann eine Warnung, wenn Daten gelöscht würden. Beim Ausführen einer ganzen <code>.sql</code>-Datei werden keine Warnungen angezeigt.</p></section>
 <section id="undo"><h2>Ausgeführte Änderungen zurücknehmen</h2><aside><p>Ausführen <i>›</i> Ausgeführte Änderungen zurücknehmen</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
 <p>Sie können <code>UPDATE</code>- und <code>DELETE</code>-Anweisungen zurücknehmen, die bereits ausgeführt wurden. Die vorherigen Zeilen werden 7 Tage lang aufbewahrt. Wählen Sie die Anweisung in der Liste aus, prüfen Sie die Zeilen und nehmen Sie die Änderung zurück.</p>
-<picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="Drei Zeilen eines UPDATE, deren alte Stadt wiederhergestellt würde" loading="lazy"></picture>
+<picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="294" alt="Drei Zeilen eines UPDATE, deren alte Stadt wiederhergestellt würde" loading="lazy"></picture>
 <p>Zeilen, die danach erneut geändert wurden, werden nicht wiederhergestellt. Wenn Sie auch diese Zeilen wiederherstellen möchten, aktivieren Sie die entsprechende Option.</p>
 <p class="note">Nur einzelne Anweisungen für Tabellen mit Primärschlüssel können zurückgenommen werden. Es werden bis zu 10.000 Zeilen oder 32 MB aufbewahrt. <code>TRUNCATE</code>, <code>DROP</code> und das Löschen von Zeilen über einen Fremdschlüssel lassen sich nicht zurücknehmen. Konnten die vorherigen Zeilen nicht aufbewahrt werden, wird in der Ausgabe eine Meldung angezeigt.</p>
 <p>Die vorherigen Zeilen werden auf Ihrem Computer in einer Datei gespeichert, die nur Sie lesen können. Wenn Sie in den Einstellungen <b>Alte Zeilen zum Zurücknehmen aufbewahren</b> deaktivieren, werden die gespeicherten Zeilen gelöscht.</p></section>

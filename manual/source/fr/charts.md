@@ -1,7 +1,7 @@
 # Graphiques, cartes et résumé de colonne
 
 ## Graphique
-where: Bouton avec des barres, au-dessus d’une table ou d’un résultat
+where: Bouton avec des barres, en dessous d’une table ou d’un résultat
 
 Vous pouvez afficher une table ou un résultat de requête sous forme de graphique. Sélectionnez les colonnes des axes X et Y pour créer le graphique.
 
@@ -18,7 +18,7 @@ Cliquez sur le bouton de droite pour enregistrer le graphique dans un fichier PN
 : Les graphiques ne tiennent compte que des lignes chargées. Jusqu’à 8 courbes sont affichées, et les autres valeurs sont regroupées sous « Autres ». Sous Linux, il n’est pas possible de copier un graphique dans le presse-papiers.
 
 ## Carte
-where: Bouton avec une carte, au-dessus d’une table ou d’un résultat
+where: Bouton avec une carte, en dessous d’une table ou d’un résultat
 
 Les tables et les résultats qui contiennent des positions géographiques peuvent être affichés sur une carte. Le bouton de la carte n’est disponible que pour les types de positions suivants :
 

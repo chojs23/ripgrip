@@ -1,7 +1,7 @@
 # Import und Export
 
 ## Zeilen exportieren
-where: Pfeilsymbol über einer Tabelle oder einem Ergebnis
+where: Pfeilsymbol unter einer Tabelle oder einem Ergebnis
 
 Sie können eine Tabelle oder ein Abfrageergebnis als Datei speichern. Wählen Sie dazu ein Format und eine Datei aus. Es werden alle Zeilen exportiert, auch solche, die noch nicht geladen wurden.
 

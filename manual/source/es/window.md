@@ -5,6 +5,10 @@ key: tab.next tab.previous switcher
 
 Arrastre una pestaña para cambiar su posición. Si hace clic con el botón derecho en una pestaña y selecciona **Anclar pestaña**, la pestaña permanece abierta al cerrar todas las demás. Para volver a abrir la última pestaña cerrada, pulse {tab.reopen}.
 
+Para mostrar las pestañas abiertas como una lista a la izquierda, vaya a **Configuración** > **Pestañas** y seleccione **A la izquierda** en **Posición de las pestañas**.
+
+![Las pestañas abiertas encima del explorador](tabs-left)
+
 Pulse {switcher} para mostrar una lista de las pestañas usadas recientemente.
 
 ![El selector de pestañas con tres tablas](switcher)
@@ -27,7 +31,7 @@ Arrastre una pestaña fuera de la ventana para abrirla en una ventana nueva.
 ## Paneles
 key: explorer bookmarks problems structure output
 
-Haga clic en los botones de los bordes izquierdo y derecho de la ventana para abrir los paneles. Para ocultar todos los paneles, pulse {panels.hide}. Pulse el atajo de nuevo para volver a mostrarlos.
+Haga clic en los botones de la barra de título para abrir los paneles. Para ocultar todos los paneles, pulse {panels.hide}. Pulse el atajo de nuevo para volver a mostrarlos.
 
 | Panel | Contenido |
 | --- | --- |

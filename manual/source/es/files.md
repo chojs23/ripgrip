@@ -4,7 +4,7 @@
 menu: Archivo > Abrir archivo SQL
 key: file.open file.save
 
-Puede abrir archivos SQL, y editarlos y ejecutarlos como una consola. También puede arrastrar un archivo a la ventana o abrirlo desde un terminal o el administrador de archivos. En la parte superior derecha, seleccione el origen de datos en el que se debe ejecutar el archivo.
+Puede abrir archivos SQL, y editarlos y ejecutarlos como una consola. También puede arrastrar un archivo a la ventana o abrirlo desde un terminal o el administrador de archivos. En la parte inferior derecha del editor, seleccione el origen de datos en el que se debe ejecutar el archivo.
 
 Si el archivo se modifica con otro programa, se recarga automáticamente. Si también ha modificado el archivo en ripgrip, puede elegir qué versión desea conservar.
 
