@@ -19,7 +19,10 @@ Rust with [GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
 - Amazon Redshift
 - MySQL and MariaDB
 - SQLite
+- DuckDB
+- ClickHouse
 - SQL Server
+- Oracle
 - MongoDB
 - Redis
 - DynamoDB

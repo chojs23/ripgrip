@@ -18,8 +18,9 @@ MANUAL = SITE.parent / "target/manual"
 APP = SITE.parent / "crates/ripgrip-app"
 ADDRESS = "https://ripgrip.dev/"
 DATABASES = {
-    "postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB", "sqlite": "SQLite", "sqlserver": "SQL Server",
-    "mongodb": "MongoDB", "redis": "Redis", "dynamodb": "DynamoDB", "cockroachdb": "CockroachDB", "redshift": "Redshift",
+    "postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB", "sqlite": "SQLite", "duckdb": "DuckDB",
+    "clickhouse": "ClickHouse", "sqlserver": "SQL Server", "oracle": "Oracle", "mongodb": "MongoDB", "redis": "Redis",
+    "dynamodb": "DynamoDB", "cockroachdb": "CockroachDB", "redshift": "Redshift",
 }
 # A picture, and the page of the manual about it, which gives it its title.
 PICTURES = {"edit-pending": "editing.html", "diagram": "diagrams.html", "compare-structure": "compare.html#structure", "status": "status.html"}
