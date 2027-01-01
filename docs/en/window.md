@@ -1,5 +1,9 @@
 # Windows, tabs and panels
 
+## Menus #menus
+
+On macOS, the menus are at the top of the screen. On Windows and Linux, click the **Menu** button (☰) at the top left of the window or press `F10`.
+
 ## Tabs
 key: tab.next tab.previous switcher
 

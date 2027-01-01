@@ -10,6 +10,7 @@ mod find_in_files;
 mod groups;
 mod help;
 pub mod macros;
+mod main_menu;
 mod marks;
 mod modes;
 mod navigate;
@@ -31,7 +32,6 @@ mod windows;
 
 use std::{
     collections::BTreeSet,
-    mem,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -39,13 +39,12 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, EntityId, FocusHandle, FontWeight, Menu,
+    AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, EntityId, FocusHandle, FontWeight,
     MouseButton, NavigationDirection, Pixels, QuitMode, Rems, Subscription, SystemNotificationResponse, Task,
     TitlebarOptions, WeakEntity, WeakFocusHandle, Window, WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
-        ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex, input::Redo,
-        menu::AppMenuBar, v_flex,
+        ActiveTheme as _, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex, input::Redo, v_flex,
     },
     div, point,
     prelude::*,
@@ -88,6 +87,7 @@ use crate::{
         },
         find_in_files::Within,
         groups::{Tabs, Which},
+        main_menu::MainMenu,
         modes::Focused,
         outline::Outline,
         places::Places,
@@ -213,9 +213,6 @@ pub fn answer(response: &SystemNotificationResponse, cx: &mut App) {
 
 fn renew_menus(cx: &mut App) {
     cx.set_menus(menus());
-    if MENUS_IN_WINDOW {
-        GlobalState::global_mut(cx).set_app_menus(menus().into_iter().map(Menu::owned).collect());
-    }
 }
 
 /// The window, once the system has made it.
@@ -280,7 +277,9 @@ pub struct MainWindow {
     output: Entity<OutputPanel>,
     problems: Entity<Outline>,
     notifications: Entity<Notifications>,
-    pub(crate) menu_bar: Option<Entity<AppMenuBar>>,
+    /// Whether the menus are in this window.
+    pub(crate) has_menu: bool,
+    main_menu: Option<MainMenu>,
     panels: PanelLayout,
     /// What was open before all panels were hidden at once.
     hidden_panels: Vec<Panel>,
@@ -334,10 +333,7 @@ impl MainWindow {
             let text = tr!("Saved data could not be loaded: {error}", error = language::message(&error.message));
             app.say(Status { text, is_error: true }, cx);
         }
-        // The bar reads them once, and those who wait for new settings are only told later.
-        renew_menus(cx);
-        app.menu_bar = MENUS_IN_WINDOW.then(|| AppMenuBar::new(cx));
-        let mut language = settings::settings(cx).language;
+        app.has_menu = MENUS_IN_WINDOW;
         app._subscriptions.extend([
             cx.subscribe_in(&app.explorer, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
@@ -361,12 +357,6 @@ impl MainWindow {
                 app.handle(action, window, cx);
             }),
             cx.observe_window_appearance(window, |_, _, cx| theme::apply(&settings::settings(cx).clone(), cx)),
-            settings::observe(cx, move |app, cx| {
-                let old = mem::replace(&mut language, settings::settings(cx).language);
-                if let Some(bar) = app.menu_bar.as_ref().filter(|_| old != language) {
-                    bar.update(cx, |bar, cx| bar.reload(cx));
-                }
-            }),
         ]);
 
         let (entity, handle) = (cx.weak_entity(), app.handle);
@@ -462,7 +452,8 @@ impl MainWindow {
             output: cx.new(OutputPanel::new),
             problems: cx.new(|cx| Outline::new(Panel::Problems, cx)),
             notifications,
-            menu_bar: None,
+            has_menu: false,
+            main_menu: None,
             panels: PanelLayout::default(),
             hidden_panels: Vec::new(),
             focused: None,
@@ -2231,15 +2222,13 @@ impl MainWindow {
         // All the room is for the tab then.
         let panels = |side| self.focused.is_none().then(|| self.panel_buttons(side, cx));
         let [left, right] = [Side::Left, Side::Right].map(panels);
-        // In a small window, the menu bar gives way. Its menus can be scrolled then.
-        let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().min_w_0().child(bar));
-        let left = left.map(|buttons| buttons.flex_none());
-        let start = h_flex().h_full().min_w_0().occlude().gap(dp(8.)).children(menu_bar).children(left);
+        let start = h_flex().flex_none().gap(dp(6.)).occlude().children(self.menu_button(cx));
+        let start = start.when(self.has_menu && left.is_some(), |start| start.child(toolbar_separator(cx)));
         let end = h_flex().flex_none().mr(dp(8.)).gap(dp(2.)).occlude();
         let end = end.children(self.leave_button(cx)).children(right).child(toolbar_separator(cx));
         // The bar of the library is never narrower than what is in its flow.
         let content = h_flex().absolute().inset_0().justify_between();
-        bar.child(content.child(start).child(self.place_box(cx)).child(end.child(theme).child(settings)))
+        bar.child(content.child(start.children(left)).child(self.place_box(cx)).child(end.child(theme).child(settings)))
     }
 
     /// Where the tab in front belongs. It has the color of the data source, so that nobody takes
@@ -2410,6 +2399,7 @@ impl Render for MainWindow {
                 MouseButton::Navigate(NavigationDirection::Forward),
                 cx.listener(|app, _, window, cx| app.step_place(false, window, cx)),
             )
+            .on_action(cx.listener(Self::on_open_menu))
             .on_action(cx.listener(Self::on_settings))
             .on_action(cx.listener(Self::on_show_sources))
             .on_action(cx.listener(Self::on_templates))

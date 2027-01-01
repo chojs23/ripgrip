@@ -6,15 +6,13 @@ use crate::settings::settings;
 #[test]
 fn the_help_menu_tells_about_the_app_and_its_keys() {
     let mut app = Driver::open();
-    app.click("Help");
-    app.click_role(Role::MenuItem, "About ripgrip");
+    app.choose_in_main_menu(&["Help", "About ripgrip"]);
     app.until_label("Copy and Close");
     app.screenshot("about");
     app.click("Copy and Close");
     assert!(app.clipboard().starts_with("ripgrip\nVersion: 0.1.0"), "{}", app.clipboard());
 
-    app.click("Help");
-    app.click_role(Role::MenuItem, "Keyboard Shortcuts");
+    app.choose_in_main_menu(&["Help", "Keyboard Shortcuts"]);
     app.until_label("Change Shortcuts…");
     app.screenshot("shortcuts");
     app.type_text("query console");

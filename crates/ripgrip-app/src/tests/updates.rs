@@ -18,8 +18,7 @@ fn a_newer_version_is_downloaded_and_installed_from_the_settings() {
 
     let mut app = Driver::open();
     app.act(|_, cx| Updates::use_releases(Channel::new(address, &key), place, cx));
-    app.click("Help");
-    app.click_role(Role::MenuItem, "Check for Updates…");
+    app.choose_in_main_menu(&["Help", "Check for Updates…"]);
     app.until_label("Version 9.8.7 is available");
     app.until_label(&about::version());
     app.screenshot("update-found");

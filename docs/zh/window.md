@@ -1,5 +1,9 @@
 # 窗口、标签页和面板
 
+## 菜单 #menus
+
+在 macOS 上，菜单位于屏幕顶部。在 Windows 和 Linux 上，请单击窗口左上角的**菜单**按钮（☰），或按 `F10`。
+
 ## 标签页
 key: tab.next tab.previous switcher
 

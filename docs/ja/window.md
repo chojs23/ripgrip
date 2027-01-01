@@ -1,5 +1,9 @@
 # ウィンドウ、タブ、パネル
 
+## メニュー #menus
+
+macOSでは、メニューは画面の上部にあります。WindowsとLinuxでは、ウィンドウ左上の**メニュー**ボタン（☰）をクリックするか、`F10`キーを押します。
+
 ## タブ
 key: tab.next tab.previous switcher
 

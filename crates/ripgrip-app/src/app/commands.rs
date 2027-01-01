@@ -21,6 +21,7 @@ use crate::{
 actions!(
     app,
     [
+        OpenMenu,
         NewConsole,
         CloseTab,
         CloseOtherTabs,
@@ -151,7 +152,7 @@ pub fn commands() -> Vec<Command> {
     // Elsewhere, DataGrip has F11 for it, which is the key for a full screen in most apps.
     let bookmark = if cfg!(target_os = "macos") { "f3" } else { "ctrl-f2" };
     let stop = if cfg!(target_os = "macos") { "cmd-f2" } else { "shift-f5" };
-    vec![
+    let mut commands = vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
         Command::new(area, "file.attach", "Attach Folder", None, AttachFolder),
@@ -247,7 +248,12 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "sources", "Data Sources", "secondary-;", ShowSources),
         Command::new(area, "mcp-server", "MCP Server", None, OpenMcpServer),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
-    ]
+    ];
+    if MENUS_IN_WINDOW {
+        // The last one with a key gets it, and that should be a command that the user gave this key to.
+        commands.insert(0, Command::new(area, "menu", "Menu", "f10", OpenMenu));
+    }
+    commands
 }
 
 /// Whether the menus are in the window. On macOS they are at the top of the screen, where tests

@@ -354,6 +354,15 @@ impl Driver {
         })
     }
 
+    /// Goes through the menus of the window.
+    #[track_caller]
+    fn choose_in_main_menu(&mut self, path: &[&str]) {
+        self.click("Menu");
+        for entry in path {
+            self.click_role(Role::MenuItem, entry);
+        }
+    }
+
     /// Answers the question of a dialog. Before that is open, only the menu has this name.
     #[track_caller]
     fn agree_to_run(&mut self) {
@@ -996,12 +1005,14 @@ fn the_menus_do_what_the_shortcuts_do() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.click("File");
+    app.click("Menu");
+    app.click_role(Role::MenuItem, "File");
     app.screenshot("menus");
     app.click_role(Role::MenuItem, "New Query Console");
     app.until_label("SQL");
     app.type_text("select 1");
-    app.click("Code");
+    app.key("f10");
+    app.click_role(Role::MenuItem, "Code");
     app.click_role(Role::MenuItem, "Format SQL");
     app.screenshot("menus after");
     assert_eq!(app.copy_all().trim_end(), "SELECT 1");

@@ -1,5 +1,9 @@
 # 창, 탭, 패널
 
+## 메뉴 #menus
+
+macOS에서는 메뉴가 화면 맨 위에 있습니다. Windows와 Linux에서는 창 왼쪽 위의 **메뉴** 버튼(☰)을 클릭하거나 `F10` 키를 누릅니다.
+
 ## 탭
 key: tab.next tab.previous switcher
 

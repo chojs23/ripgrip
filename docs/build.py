@@ -95,6 +95,8 @@ MENUS = {
     for language in LANGUAGES
 }
 KEYS = {area: read_keys(code) for area, code in RUST.items()}
+# On macOS the menus are at the top of the screen and need no key.
+KEYS["app"]["menu"] = (KEYS["app"]["menu"][0], None, KEYS["app"]["menu"][2])
 COMMANDS = {id: command for area in KEYS.values() for id, command in area.items()}
 
 MAC = {"secondary": "⌘", "cmd": "⌘", "ctrl": "⌃", "alt": "⌥", "shift": "⇧"}

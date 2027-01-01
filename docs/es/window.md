@@ -1,5 +1,9 @@
 # Ventanas, pestañas y paneles
 
+## Menús #menus
+
+En macOS, los menús están en la parte superior de la pantalla. En Windows y Linux, haga clic en el botón **Menú** (☰) de la esquina superior izquierda de la ventana o pulse `F10`.
+
 ## Pestañas
 key: tab.next tab.previous switcher
 

@@ -1,5 +1,9 @@
 # Fenêtres, onglets et panneaux
 
+## Menus #menus
+
+Sous macOS, les menus se trouvent en haut de l’écran. Sous Windows et Linux, cliquez sur le bouton **Menu** (☰) en haut à gauche de la fenêtre ou appuyez sur `F10`.
+
 ## Onglets
 key: tab.next tab.previous switcher
 

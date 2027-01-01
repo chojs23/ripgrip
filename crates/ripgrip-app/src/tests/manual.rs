@@ -138,7 +138,7 @@ impl Driver {
     /// Saves the whole window as it is on a Mac: the menus are at the top of the screen there.
     fn window_picture(&mut self, name: &str) {
         let main = self.main.clone();
-        self.act(|_, cx| main.update(cx, |main, _| main.menu_bar = None));
+        self.act(|_, cx| main.update(cx, |main, _| main.has_menu = false));
         let size = self.act(|window, _| window.viewport_size());
         self.picture(name, [0, 0, f32::from(size.width) as u32, f32::from(size.height) as u32]);
     }
@@ -417,8 +417,7 @@ scenes! {
 
     templates {
         let mut app = Driver::shop();
-        app.click("Code");
-        app.click_role(Role::MenuItem, "Statement Templates…");
+        app.choose_in_main_menu(&["Code", "Statement Templates…"]);
         app.dialog("templates", FULL);
     }
 
@@ -552,13 +551,7 @@ scenes! {
 
     csv_format {
         let mut app = Driver::shop();
-        // The panel of files can have the same name, and is further to the right.
-        let menu = app.until("File", |window| {
-            let found = names("File").iter().flat_map(|name| window.find_all_by_label(name)).collect::<Vec<_>>();
-            found.into_iter().min_by_key(|e| e.bounds().left())
-        });
-        app.click_element(&menu, 1);
-        app.click_role(Role::MenuItem, "CSV Formats…");
+        app.choose_in_main_menu(&["File", "CSV Formats…"]);
         app.click_role(Role::Button, "New Format");
         app.type_text("Accounting");
         app.click_field("Delimiter");
