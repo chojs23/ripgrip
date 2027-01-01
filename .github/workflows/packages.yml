@@ -1,5 +1,4 @@
-# Makes the packages, and checks the page with the licences in them. Only a release also gets those
-# for macOS, see release.yml: they are made by hand all the time.
+# Makes the packages, and checks the page with the licences in them.
 #
 # Release builds take long, and what only they can break is in the libraries or in the scripts:
 # the shaders that are compiled for Windows, and what the packages contain. So main only makes
@@ -30,7 +29,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
-# As in ci.yml, only main saves caches, and none of a job that has not come to its end.
+# As in ci.yml, only main saves caches, and none of a job that has not come to its end. A release can
+# use those of main, but not those of another tag. So main has to make every package that a release has.
 jobs:
   # The packages contain this page, so it has to fit the libraries in Cargo.lock.
   licences:
@@ -91,7 +91,6 @@ jobs:
 
   macos:
     name: macOS (${{ matrix.processor }})
-    if: startsWith(github.ref, 'refs/tags/')
     runs-on: macos-15
     timeout-minutes: 90
     strategy:
@@ -104,6 +103,11 @@ jobs:
           persist-credentials: false
       - name: Install Rust
         run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Both processors are one job with the same kind of runner, so they would share a cache.
+          key: ${{ matrix.processor }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: packaging/macos/package.sh ${{ matrix.processor }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
