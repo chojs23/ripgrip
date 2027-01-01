@@ -450,8 +450,9 @@ impl Session {
         Ok(grants)
     }
 
-    /// It has the lists of PostgreSQL, but nothing in them. `SHOW GRANTS` tells instead, only not who gave a
-    /// right.
+    /// It has the lists of PostgreSQL, but nothing in them, and never tells who gave a right. `SHOW GRANTS` would
+    /// tell the rest in one way for all, but goes through the members of each role for it. That takes seconds on a
+    /// server with many users, so only databases, which are quick, are asked like this.
     async fn cockroach_grants(&mut self, on: &Securable) -> Result<Grants> {
         let engine = Engine::Cockroach;
         let owners =
@@ -460,31 +461,36 @@ impl Session {
             owners("relowner", format!("pg_class JOIN pg_namespace n ON n.oid = relnamespace WHERE {filter}"))
         };
         let mut tables = 1;
-        let mut place_of_all = None;
-        let (known, place, owners): (&[&str], _, _) = match on {
+        let (known, place, rights, owners): (&[&str], _, _, _) = match on {
             Securable::Server => return Err(DbError::query("CockroachDB has no rights on a whole server")),
             Securable::Database(name) => (
                 &COCKROACH_DATABASE,
                 format!("DATABASE {}", identifier(engine, name)),
+                format!("(SELECT * FROM [SHOW GRANTS ON DATABASE {}])", identifier(engine, name)),
                 owners("datdba", format!("pg_database WHERE datname = {}", text_of(name))),
             ),
             Securable::Schema(name) => (
                 &COCKROACH_SCHEMA,
                 format!("SCHEMA {}", identifier(engine, name)),
+                format!("information_schema.schema_privileges WHERE table_schema = {}", text_of(name)),
                 owners("nspowner", format!("pg_namespace WHERE nspname = {}", text_of(name))),
             ),
             Securable::TablesOf(schema) => {
                 let is_table = format!("nspname = {} AND relkind IN ('r', 'v', 'm')", text_of(schema));
                 let names = format!(
-                    "SELECT quote_ident(relname) FROM pg_class JOIN pg_namespace n ON n.oid = relnamespace
-                     WHERE {is_table}"
+                    "SELECT relname FROM pg_class JOIN pg_namespace n ON n.oid = relnamespace WHERE {is_table}"
                 );
-                let schema = identifier(engine, schema);
-                let names = self.rows(&names).await?;
-                let names: Vec<String> = names.iter().map(|row| format!("{schema}.{}", text(row, 0))).collect();
-                tables = names.len();
-                place_of_all = Some(format!("ALL TABLES IN SCHEMA {schema}"));
-                (&COCKROACH_TABLE, format!("TABLE {}", names.join(", ")), relation(is_table))
+                tables = self.rows(&names).await?.len();
+                (
+                    &COCKROACH_TABLE,
+                    format!("ALL TABLES IN SCHEMA {}", identifier(engine, schema)),
+                    format!(
+                        "information_schema.table_privileges
+                         WHERE table_schema = {} AND table_name IN ({names})",
+                        text_of(schema)
+                    ),
+                    relation(is_table),
+                )
             }
             Securable::Object(object) => {
                 let (schema, name) = (text_of(&object.schema), text_of(&object.name));
@@ -496,21 +502,28 @@ impl Session {
                     ObjectKind::Table(_) => (
                         &COCKROACH_TABLE,
                         format!("TABLE {path}"),
+                        format!(
+                            "information_schema.table_privileges WHERE table_schema = {schema} AND table_name = {name}"
+                        ),
                         relation(format!("nspname = {schema} AND relname = {name}")),
                     ),
-                    ObjectKind::Routine { kind, arguments } => (
-                        &["EXECUTE"],
-                        format!("{} {path}", if *kind == RoutineKind::Function { "FUNCTION" } else { "PROCEDURE" }),
-                        owners(
-                            "proowner",
+                    ObjectKind::Routine { kind, arguments } => {
+                        let routine = format!(
+                            "pg_proc JOIN pg_namespace n ON n.oid = pronamespace
+                             WHERE nspname = {schema} AND proname = {name}
+                               AND pg_get_function_identity_arguments(pg_proc.oid) = {}",
+                            text_of(arguments)
+                        );
+                        (
+                            &["EXECUTE"],
+                            format!("{} {path}", if *kind == RoutineKind::Function { "FUNCTION" } else { "PROCEDURE" }),
                             format!(
-                                "pg_proc JOIN pg_namespace n ON n.oid = pronamespace
-                                 WHERE nspname = {schema} AND proname = {name}
-                                   AND pg_get_function_identity_arguments(pg_proc.oid) = {}",
-                                text_of(arguments)
+                                "information_schema.role_routine_grants WHERE routine_schema = {schema}
+                                 AND specific_name IN (SELECT proname || '_' || pg_proc.oid::text FROM {routine})"
                             ),
-                        ),
-                    ),
+                            owners("proowner", routine),
+                        )
+                    }
                 }
             }
         };
@@ -520,7 +533,10 @@ impl Session {
         // How many of the tables somebody has a right on, and may give to others.
         let mut held: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
         if tables > 0 {
-            let rights = format!("SELECT grantee, privilege_type, is_grantable::int FROM [SHOW GRANTS ON {place}]");
+            // One says `t`, the others `YES`.
+            let rights = format!(
+                "SELECT grantee, privilege_type, (is_grantable::text IN ('true', 't', 'YES'))::int FROM {rights}"
+            );
             let rows = self.rows(&rights).await?;
             let named = rows.iter().map(|row| text(row, 1)).filter(|name| name != "ALL");
             let more: BTreeSet<String> = named.filter(|name| !privileges.contains(name)).collect();
@@ -535,7 +551,6 @@ impl Session {
                 }
             }
         }
-        let place = place_of_all.unwrap_or(place);
         let mut grants = Grants { place, privileges, ..Grants::default() };
         grants.owners = self.rows(&owners).await?.iter().map(|row| text(row, 0)).collect();
 
