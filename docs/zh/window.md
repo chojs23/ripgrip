@@ -31,7 +31,7 @@ key: tab.window
 ## 面板
 key: explorer bookmarks problems structure output
 
-单击标题栏中的按钮可以打开面板。要隐藏所有面板，请按 {panels.hide}。再按一次可重新显示。
+单击标题栏或窗口左下角的按钮可以打开面板。要隐藏所有面板，请按 {panels.hide}。再按一次可重新显示。
 
 | 面板 | 内容 |
 | --- | --- |

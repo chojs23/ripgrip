@@ -31,7 +31,7 @@ Arrastre una pestaña fuera de la ventana para abrirla en una ventana nueva.
 ## Paneles
 key: explorer bookmarks problems structure output
 
-Haga clic en los botones de la barra de título para abrir los paneles. Para ocultar todos los paneles, pulse {panels.hide}. Pulse el atajo de nuevo para volver a mostrarlos.
+Haga clic en los botones de la barra de título y de la parte inferior izquierda de la ventana para abrir los paneles. Para ocultar todos los paneles, pulse {panels.hide}. Pulse el atajo de nuevo para volver a mostrarlos.
 
 | Panel | Contenido |
 | --- | --- |

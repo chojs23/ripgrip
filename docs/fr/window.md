@@ -31,7 +31,7 @@ Pour ouvrir un onglet dans une nouvelle fenêtre, vous pouvez aussi le faire gli
 ## Panneaux
 key: explorer bookmarks problems structure output
 
-Pour ouvrir un panneau, cliquez sur le bouton correspondant dans la barre de titre. Pour masquer tous les panneaux, appuyez sur {panels.hide}. Appuyez de nouveau sur les mêmes touches pour les réafficher.
+Pour ouvrir un panneau, cliquez sur le bouton correspondant dans la barre de titre ou en bas à gauche de la fenêtre. Pour masquer tous les panneaux, appuyez sur {panels.hide}. Appuyez de nouveau sur les mêmes touches pour les réafficher.
 
 | Panneau | Contenu |
 | --- | --- |

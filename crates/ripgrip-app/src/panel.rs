@@ -30,7 +30,7 @@ pub fn icon(panel: Panel) -> IconName {
         Panel::Files => IconName::Folder,
         Panel::Bookmarks => IconName::Bookmark,
         Panel::Structure => IconName::ListTree,
-        Panel::Output => IconName::SquareTerminal,
+        Panel::Output => IconName::ScrollText,
         Panel::Problems => IconName::TriangleAlert,
         Panel::Notifications => IconName::Bell,
     }

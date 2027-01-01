@@ -16,7 +16,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use ripgrip_db::{Charset, Engine, LineBreak, Panel, SavedTab, TabContent, TextFormat, diagram::Scope};
+use ripgrip_db::{Charset, Engine, LineBreak, Panel, SavedTab, Side, TabContent, TextFormat, diagram::Scope};
 
 use crate::{
     app::{MainWindow, OpenMcpServer, STATUS_BAR_HEIGHT, commands::RecordMacro, macros},
@@ -54,11 +54,15 @@ impl MainWindow {
             };
             small_text(place, colors.text_muted).max_w(dp(320.)).min_w_0().truncate()
         });
+        // All the room is for the tab otherwise, and only the main window has panels.
+        let panels = (self.is_main && self.focused.is_none()).then(|| self.panel_buttons(Side::Bottom, cx).flex_none());
         h_flex()
             .h(STATUS_BAR_HEIGHT)
             .flex_none()
-            .px(dp(14.))
+            .pl(dp(8.))
+            .pr(dp(14.))
             .gap(dp(16.))
+            .children(panels)
             .child(text)
             .children(tasks(cx))
             .children(update(cx))

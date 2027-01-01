@@ -33,7 +33,7 @@ use gpui_kit::{
     uniform_list,
 };
 use ripgrip_db::{
-    DataSource, DbObject, ObjectKind,
+    DataSource, DbObject, ObjectKind, Panel,
     source_folders::{Moved, folders, parent},
 };
 use uuid::Uuid;
@@ -44,11 +44,11 @@ use crate::{
     data_search_tab::SearchScope,
     keys::{Area, Command, bind},
     language::tr,
+    panel::panel_bar,
     settings::{self, settings},
     theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
     widgets::{
-        MenuKey, TreeRow, bottom_bar, dragged_label, icon_button, opens_menu, show_start, spoken, tall_menu, tree_list,
-        tree_row,
+        MenuKey, TreeRow, dragged_label, icon_button, opens_menu, show_start, spoken, tall_menu, tree_list, tree_row,
     },
     workspace::{FirstLoaded, Part, Workspace},
 };
@@ -609,7 +609,7 @@ impl Explorer {
         is_any
     }
 
-    fn buttons(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let current = self.current_source();
         let with_source = |icon, label, action: fn(Uuid) -> Action| {
             icon_button(icon, label, current.is_some(), cx).on_click(cx.listener(move |_, _, _, cx| {
@@ -636,7 +636,7 @@ impl Explorer {
         });
         let buttons =
             [add.into_any_element(), refresh.into_any_element(), console.into_any_element(), look.into_any_element()];
-        bottom_bar(cx).children(buttons)
+        panel_bar(Panel::Explorer, buttons, cx).border_b_0()
     }
 
     fn rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -809,14 +809,14 @@ impl Render for Explorer {
         self.rebuild(cx);
         let colors = palette(cx);
         let field = self.search_field(cx);
-        let panel = v_flex().size_full().text_size(TEXT).child(div().px(dp(10.)).pt(dp(10.)).pb(dp(4.)).child(field));
+        let field = div().px(dp(10.)).pb(dp(4.)).child(field);
+        let panel = v_flex().size_full().text_size(TEXT).child(self.header(cx)).child(field);
         if self.workspace.read(cx).lines().is_empty() {
             let explorer = cx.weak_entity();
             let add = Button::new("first-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));
             let hint = spoken(tr!("No data sources yet")).text_color(colors.text_faint);
-            let hint = v_flex().flex_1().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add);
-            return panel.child(hint).child(self.buttons(cx));
+            return panel.child(v_flex().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add));
         }
         let list = uniform_list("tree", self.nodes.len(), cx.processor(Self::rows));
         let lines = self.nodes.iter().map(|node| (node.depth, &node.label, node.more()));
@@ -866,7 +866,7 @@ impl Render for Explorer {
             .pt(dp(4.))
             .child(list)
             .scrollbar(&self.scroll, ScrollbarAxis::Both);
-        panel.child(tree).child(self.buttons(cx))
+        panel.child(tree)
     }
 }
 

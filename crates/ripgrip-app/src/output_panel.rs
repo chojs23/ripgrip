@@ -153,7 +153,7 @@ impl OutputPanel {
         let tabs = h_flex().id("results").flex_1().min_w_0().h(TOOLBAR_HEIGHT).overflow_x_scroll();
         let tabs = tabs.when_some(shown.clone(), |tabs, Entry { output, .. }| {
             let is_log = output.as_ref().is_none_or(|output| output.read(cx).shown().is_none());
-            let log = tab("log".into(), IconName::SquareTerminal, colors.text_muted, tr!("Output").into(), is_log, cx);
+            let log = tab("log".into(), IconName::ScrollText, colors.text_muted, tr!("Output").into(), is_log, cx);
             let results = output.as_ref().map(|output| output.update(cx, |output, cx| output.tabs(cx)));
             let show_log = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 output.iter().for_each(|output| output.update(cx, |output, cx| output.show_log(cx)));

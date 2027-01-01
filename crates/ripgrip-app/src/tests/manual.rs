@@ -61,7 +61,7 @@ impl Driver {
 
     /// Has a window in which a tab is this high, so that a picture shows the buttons below its rows.
     fn low(files: &[(&str, &str)], width: f32, tab: u32) -> Self {
-        Self::sources_in(files, width, tab as f32 + 66.)
+        Self::sources_in(files, width, tab as f32 + 70.)
     }
 
     /// Starts the app in the language that the pictures are for.
@@ -140,8 +140,7 @@ impl Driver {
         let main = self.main.clone();
         self.act(|_, cx| main.update(cx, |main, _| main.menu_bar = None));
         let size = self.act(|window, _| window.viewport_size());
-        // The status bar names the file, which is in a folder of the test.
-        self.picture(name, [0, 0, f32::from(size.width) as u32, f32::from(size.height) as u32 - 26]);
+        self.picture(name, [0, 0, f32::from(size.width) as u32, f32::from(size.height) as u32]);
     }
 
     /// Saves the window, and next to it which part of it the manual shows: left, top, width and
@@ -163,6 +162,11 @@ impl Driver {
             let mut image = self.cx.capture_screenshot(self.window).expect("a GPU or software renderer");
             if part[..2] == [0, 0] {
                 image.enumerate_pixels_mut().for_each(|(column, row, pixel)| add_button(column, row, &mut pixel.0));
+                // The status bar names the file, which is in a folder of the test. Only the buttons stay.
+                let (width, height) = image.dimensions();
+                let empty = *image.get_pixel(2, height - 4);
+                let rest = (height - 2 * 30..height).flat_map(|row| (2 * 72..width).map(move |column| (column, row)));
+                rest.for_each(|(column, row)| image.put_pixel(column, row, empty));
             }
             image.save(folder.join(format!("{name}{ending}.png"))).unwrap();
         }
@@ -951,7 +955,7 @@ mod readme {
         ];
         sources.extend(others.map(|(engine, name)| servers::source(engine, name, 1, "ada", "")));
         store.save_sources(&sources).unwrap();
-        Driver::start_in(folder, 1280., 826.)
+        Driver::start_in(folder, 1280., 800.)
     }
 
     fn shop() -> Driver {

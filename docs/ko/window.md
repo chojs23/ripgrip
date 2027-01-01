@@ -31,7 +31,7 @@ key: tab.window
 ## 패널
 key: explorer bookmarks problems structure output
 
-제목 표시줄의 버튼을 클릭하면 패널이 열립니다. {panels.hide} 키를 누르면 모든 패널이 숨겨지고, 다시 누르면 표시됩니다.
+제목 표시줄이나 창 왼쪽 아래의 버튼을 클릭하면 패널이 열립니다. {panels.hide} 키를 누르면 모든 패널이 숨겨지고, 다시 누르면 표시됩니다.
 
 | 패널 | 내용 |
 | --- | --- |

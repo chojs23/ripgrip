@@ -159,7 +159,7 @@ const STATUS_TIME: Duration = Duration::from_secs(8);
 const CONTEXT: &str = "MainWindow";
 /// In percent.
 pub const ZOOMS: [u32; 11] = [70, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
-const STATUS_BAR_HEIGHT: Rems = dp(26.);
+const STATUS_BAR_HEIGHT: Rems = dp(30.);
 const TAB_BAR_HEIGHT: Rems = dp(38.);
 
 /// Sets up everything that is shared by all windows. Call this once.
@@ -2229,8 +2229,8 @@ impl MainWindow {
         let settings = icon_button(IconName::Settings, tr!("Settings"), true, cx)
             .on_click(cx.listener(|app, _, window, cx| app.on_settings(&OpenSettings, window, cx)));
         // All the room is for the tab then.
-        let panels = |sides| self.focused.is_none().then(|| self.panel_buttons(sides, cx));
-        let [left, right] = [&[Side::Left][..], &[Side::Bottom, Side::Right]].map(panels);
+        let panels = |side| self.focused.is_none().then(|| self.panel_buttons(side, cx));
+        let [left, right] = [Side::Left, Side::Right].map(panels);
         // In a small window, the menu bar gives way. Its menus can be scrolled then.
         let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().min_w_0().child(bar));
         let left = left.map(|buttons| buttons.flex_none());

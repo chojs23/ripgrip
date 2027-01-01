@@ -31,7 +31,7 @@ Drag a tab out of the window to open it in a new window.
 ## Panels
 key: explorer bookmarks problems structure output
 
-Click the buttons in the title bar to open panels. To hide all panels, press {panels.hide}. Press it again to show them.
+Click the buttons in the title bar and at the bottom left of the window to open panels. To hide all panels, press {panels.hide}. Press it again to show them.
 
 | Panel | Contents |
 | --- | --- |

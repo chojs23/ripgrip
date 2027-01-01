@@ -31,7 +31,7 @@ Ziehen Sie einen Tab aus dem Fenster heraus, um ihn in einem neuen Fenster zu ö
 ## Panels
 key: explorer bookmarks problems structure output
 
-Klicken Sie auf die Schaltflächen in der Titelleiste, um Panels zu öffnen. Um alle Panels auszublenden, drücken Sie {panels.hide}. Drücken Sie das Tastenkürzel erneut, um sie wieder einzublenden.
+Klicken Sie auf die Schaltflächen in der Titelleiste und links unten im Fenster, um Panels zu öffnen. Um alle Panels auszublenden, drücken Sie {panels.hide}. Drücken Sie das Tastenkürzel erneut, um sie wieder einzublenden.
 
 | Panel | Inhalt |
 | --- | --- |

@@ -276,11 +276,9 @@ impl MainWindow {
         self.output.update(cx, |output, cx| output.follow(entries, cx));
     }
 
-    /// The buttons that show and hide the panels of these sides.
-    pub(super) fn panel_buttons(&self, sides: &[Side], cx: &mut Context<Self>) -> Div {
-        let panels = sides.iter().flat_map(|side| {
-            Panel::ALL.into_iter().filter(|panel| self.panels.side(*panel) == *side).collect::<Vec<_>>()
-        });
+    /// The buttons that show and hide the panels of this side.
+    pub(super) fn panel_buttons(&self, side: Side, cx: &mut Context<Self>) -> Div {
+        let panels = Panel::ALL.into_iter().filter(|panel| self.panels.side(*panel) == side);
         h_flex().gap(dp(2.)).children(panels.map(|panel| self.panel_button(panel, cx)).collect::<Vec<_>>())
     }
 
