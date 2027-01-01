@@ -50,9 +50,12 @@ Depends: $libraries, libvulkan1
 Recommends: mesa-vulkan-drivers, openssh-client, xdg-desktop-portal
 Suggests: gnome-keyring
 Homepage: https://ripgrip.dev
-Description: Database tool for PostgreSQL, MySQL, MariaDB and SQLite
+Description: Client for SQL and NoSQL databases
  Shows the structure of databases, runs queries, and edits, compares, copies
  and exports data.
+ .
+ Works with PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite,
+ SQL Server, MongoDB, Redis and DynamoDB.
 CONTROL
 deb=$packages/ripgrip-linux-$machine.deb
 dpkg-deb --root-owner-group --build "$work/deb" "$deb"
