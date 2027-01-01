@@ -8,6 +8,8 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
+homepage = "https://ripgrip.dev"
+repository = "https://github.com/chojs23/ripgrip"
 publish = false
 
 [workspace.dependencies]
