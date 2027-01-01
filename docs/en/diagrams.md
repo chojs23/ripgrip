@@ -13,6 +13,6 @@ The diagram of a schema contains all tables of the schema. The diagram of a tabl
 - To zoom in or out, hold {=secondary} and scroll.
 - To open a table, double-click its box.
 
-With the buttons at the top, you can rearrange the boxes, show only key columns and save the diagram as an SVG file.
+With the buttons at the top, you can rearrange the boxes, show only key columns and save the diagram as an SVG or [Mermaid](https://mermaid.js.org) file. **Copy as Mermaid** copies the diagram as text, which GitHub and GitLab display as a diagram in Markdown.
 
 : The positions of the boxes are not saved when you close the tab. Views are not included in diagrams.

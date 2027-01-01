@@ -1846,6 +1846,11 @@ fn a_diagram_shows_the_tables_and_leads_to_their_rows() {
     let after = app.until_role(Role::ListItem, "orders").bounds().origin;
     assert_eq!(after - before, gpui_kit::point(px(60.), px(90.)));
     app.screenshot("diagram");
+    app.click("Save or Copy Diagram");
+    app.screenshot("diagram menu");
+    app.click_role(Role::MenuItem, "Copy as Mermaid");
+    let copied = app.clipboard();
+    assert!(copied.starts_with("erDiagram\n") && copied.contains("\"orders\" }o--"), "{copied}");
 
     let table = app.until_role(Role::ListItem, "customers");
     app.click_element(&table, 2);

@@ -32,11 +32,12 @@ use ripgrip_db::{
 
 use crate::{
     action::Action,
+    clips,
     explorer::emit_from,
     files::choose_new_file,
     language::{counted, tr},
     theme::{Palette, code_font, palette},
-    widgets::{icon_button, small_text, spoken, toggle_button, toolbar, toolbar_separator},
+    widgets::{icon_button, opens_menu, small_text, spoken, toggle_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -155,9 +156,15 @@ impl DiagramTab {
         self.fit(cx);
     }
 
-    fn export(&self, path: &Path, cx: &mut Context<Self>) {
+    fn save_as(&mut self, ending: &str, write: fn(&Diagram) -> String, window: &mut Window, cx: &mut Context<Self>) {
+        let (Scope::Schema(name) | Scope::Table { table: name, .. }) = &self.scope;
+        let name = format!("{name} Diagram.{ending}");
+        choose_new_file(&name, window, cx, move |tab, path, _, cx| tab.export(&path, &write(&tab.diagram), cx));
+    }
+
+    fn export(&self, path: &Path, text: &str, cx: &mut Context<Self>) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        cx.emit(match std::fs::write(path, self.diagram.to_svg()) {
+        cx.emit(match std::fs::write(path, text) {
             Ok(()) => Action::info(tr!("Diagram written to {name}", name)),
             Err(error) => Action::error(format!("{name}: {error}")),
         });
@@ -268,13 +275,6 @@ impl DiagramTab {
             .on_click(cx.listener(|tab, _, _, cx| tab.arrange(cx)));
         let keys = toggle_button(IconName::KeyRound, tr!("Show Only Keys"), self.keys_only, cx)
             .on_click(cx.listener(|tab, _, _, cx| tab.set_keys_only(!tab.keys_only, cx)));
-        let export = icon_button(IconName::Download, tr!("Save as SVG"), has_tables, cx).on_click(cx.listener(
-            |tab, _, window, cx| {
-                let (Scope::Schema(name) | Scope::Table { table: name, .. }) = &tab.scope;
-                let name = format!("{name} Diagram.svg");
-                choose_new_file(&name, window, cx, |tab, path, _, cx| tab.export(&path, cx));
-            },
-        ));
         let (tables, keys_found) = (self.diagram.boxes.len(), self.diagram.links.len());
         let count = tr!("{one}, {other}", one = counted(tables, "table"), other = counted(keys_found, "foreign key"));
         toolbar(cx)
@@ -285,9 +285,31 @@ impl DiagramTab {
             .child(toolbar_separator(cx))
             .child(arrange)
             .child(keys)
-            .child(export)
+            .child(self.export_button(has_tables, cx))
             .child(div().flex_1())
             .child(div().px(px(8.)).child(small_text(count, colors.text_muted)))
+    }
+
+    fn export_button(&self, has_tables: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let button = icon_button(IconName::Download, tr!("Save or Copy Diagram"), has_tables, cx);
+        let view = cx.weak_entity();
+        opens_menu(button, move |menu, _, _| {
+            let item = |label: &'static str, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                let view = view.clone();
+                PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                    let _ = view.update(cx, |tab, cx| run(tab, window, cx));
+                })
+            };
+            menu.item(item(tr!("Save as SVG…"), |tab, window, cx| tab.save_as("svg", Diagram::to_svg, window, cx)))
+                .item(item(tr!("Save as Mermaid…"), |tab, window, cx| {
+                    tab.save_as("mmd", Diagram::to_mermaid, window, cx)
+                }))
+                .separator()
+                .item(item(tr!("Copy as Mermaid"), |tab, _, cx| {
+                    clips::copy(tab.diagram.to_mermaid(), cx);
+                    cx.emit(Action::info(tr!("Diagram copied as Mermaid").to_owned()));
+                }))
+        })
     }
 
     fn is_visible(&self, table: &TableBox) -> bool {
@@ -313,6 +335,7 @@ impl DiagramTab {
             .line_height(px(title_size * 1.5))
             .when(has_title, |title| title.child(div().truncate().child(table.title.clone())));
         let rows = table.rows.iter().filter(|_| has_rows).map(|row| {
+            let (name, type_name) = row.labels();
             let mark = match (row.is_primary, row.is_foreign) {
                 (true, _) => Some(("PK", colors.warning)),
                 (_, true) => Some(("FK", colors.link)),
@@ -326,8 +349,8 @@ impl DiagramTab {
                 .px(scaled(PADDING))
                 .whitespace_nowrap()
                 .child(div().w(scaled(MARK_WIDTH)).flex_none().children(mark_text))
-                .child(div().flex_1().child(row.name.clone()))
-                .child(div().text_color(colors.text_muted).child(row.type_name.clone()))
+                .child(div().flex_1().child(name))
+                .child(div().text_color(colors.text_muted).child(type_name))
         });
         let is_selected = self.selected == Some(index);
         let (source, object, open) = (self.source.id, self.object(index), self.open(index));

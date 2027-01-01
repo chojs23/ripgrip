@@ -78,6 +78,7 @@ fn write_box(out: &mut String, table: &super::TableBox) -> std::fmt::Result {
         escape(&table.title)
     )?;
     for (index, row) in table.rows.iter().enumerate() {
+        let (name, type_name) = row.labels();
         let y = baseline(y + TITLE_HEIGHT + index as f32 * ROW_HEIGHT, ROW_HEIGHT);
         let mark = match (row.is_primary, row.is_foreign) {
             (true, _) => Some(("PK", "#a56906")),
@@ -97,8 +98,8 @@ fn write_box(out: &mut String, table: &super::TableBox) -> std::fmt::Result {
             out,
             "<text x=\"{name_x:.1}\" y=\"{y:.1}\" fill=\"{TEXT}\">{}</text>\
              <text x=\"{type_x:.1}\" y=\"{y:.1}\" fill=\"{FAINT}\" text-anchor=\"end\">{}</text>",
-            escape(&row.name),
-            escape(&row.type_name)
+            escape(&name),
+            escape(&type_name)
         )?;
     }
     out.push_str("</g>\n");

@@ -4,6 +4,7 @@
 //! here, so that the texts fit into the boxes.
 
 mod layout;
+mod mermaid;
 mod svg;
 
 use std::collections::{BTreeSet, HashMap};
@@ -68,6 +69,13 @@ pub struct Row {
     pub is_foreign: bool,
 }
 
+impl Row {
+    /// The name and the type, as far as there is room for them in a box.
+    pub fn labels(&self) -> (String, String) {
+        (short(&self.name, MAX_NAME), short(&self.type_name, MAX_TYPE))
+    }
+}
+
 /// A foreign key. It leads from the table that has it to the one it refers to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
@@ -77,6 +85,10 @@ pub struct Link {
     pub to: (usize, usize),
     /// The database does not have it.
     pub is_virtual: bool,
+    /// A row can also refer to nothing.
+    pub is_optional: bool,
+    /// At most one row refers to another.
+    pub is_single: bool,
     /// Points on the way that keep the line off other boxes.
     way: Vec<Point>,
 }
@@ -111,7 +123,10 @@ impl Line {
 impl TableBox {
     fn new(schema: &str, table: &Table, title: String, rows: Vec<Row>) -> Self {
         // A letter of Korean, Chinese or Japanese is about as wide as two others.
-        let row = |row: &Row| row.name.width() + row.type_name.width() + 2;
+        let row = |row: &Row| {
+            let (name, type_name) = row.labels();
+            name.width() + type_name.width() + 2
+        };
         let widest = rows.iter().map(row).max().unwrap_or(0) as f32 * GLYPH_WIDTH + MARK_WIDTH;
         let title_width = title.width() as f32 * GLYPH_WIDTH;
         Self {
@@ -163,8 +178,8 @@ impl Diagram {
             let columns = table.columns.iter();
             let shown = columns.filter(|c| !keys_only || c.primary_key || linked.contains(&*c.name));
             let rows = shown.map(|column| Row {
-                name: short(&column.name, MAX_NAME),
-                type_name: short(&column.type_name, MAX_TYPE),
+                name: column.name.clone(),
+                type_name: column.type_name.clone(),
                 is_primary: column.primary_key,
                 is_foreign: is_foreign(&column.name),
             });
@@ -174,7 +189,7 @@ impl Diagram {
         // SQLite does not name the target columns if they are the primary key.
         let row = |index: usize, columns: &[String]| {
             let rows = &boxes[index].rows;
-            let named = columns.first().and_then(|name| rows.iter().position(|row| row.name == short(name, MAX_NAME)));
+            let named = columns.first().and_then(|name| rows.iter().position(|row| row.name == *name));
             named.or_else(|| rows.iter().position(|row| row.is_primary)).unwrap_or(0)
         };
         let links = keys.iter().map(|(from, to, key)| Link {
@@ -182,6 +197,8 @@ impl Diagram {
             from: (*from, row(*from, &key.columns)),
             to: (*to, row(*to, &key.target_columns)),
             is_virtual: tables[*from].1.virtual_keys.contains(key),
+            is_optional: tables[*from].1.columns.iter().any(|c| !c.not_null && key.columns.contains(&c.name)),
+            is_single: is_unique(tables[*from].1, &key.columns),
             way: Vec::new(),
         });
         let links = links.collect();
@@ -277,6 +294,21 @@ impl Diagram {
     pub fn to_svg(&self) -> String {
         svg::write(self)
     }
+
+    /// For documents that draw a diagram from text.
+    pub fn to_mermaid(&self) -> String {
+        mermaid::write(self)
+    }
+}
+
+/// Whether no two rows have the same values in these columns.
+fn is_unique(table: &Table, columns: &[String]) -> bool {
+    let has = |key: &mut dyn Iterator<Item = &String>| {
+        let mut key = key.peekable();
+        key.peek().is_some() && key.all(|name| columns.contains(name))
+    };
+    has(&mut table.columns.iter().filter(|column| column.primary_key).map(|column| &column.name))
+        || table.indexes.iter().any(|index| index.unique && !index.partial && has(&mut index.columns.iter()))
 }
 
 /// The tables of the scope, with the names of their schemas. Views have no foreign keys.

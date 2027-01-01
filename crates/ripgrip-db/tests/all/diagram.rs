@@ -1,7 +1,7 @@
 //! Diagrams are made from a catalog alone, so these need no database.
 
 use ripgrip_db::{
-    Catalog, ColumnInfo, ForeignKey, Schema, Table, TableKind,
+    Catalog, ColumnInfo, ForeignKey, Index, Schema, Table, TableKind,
     diagram::{Diagram, Scope},
 };
 
@@ -109,4 +109,39 @@ fn a_key_that_only_the_user_knows_is_dashed() {
     let is_dashed = |name: &str| diagram.links.iter().find(|link| link.name == name).unwrap().is_virtual;
     assert!(is_dashed("visits_customers") && !is_dashed("orders_customers"));
     assert_eq!(diagram.to_svg().matches("stroke-dasharray").count(), 1);
+}
+
+#[test]
+fn becomes_a_text_that_mermaid_draws() {
+    let mut tables =
+        vec![table("customers", 0, &[]), table("carts", 0, &["customers"]), table("orders", 0, &["customers"])];
+    let customers = &mut tables[0].columns;
+    customers.push(ColumnInfo {
+        name: "e-mail 2".into(),
+        type_name: "character varying(80)".into(),
+        ..customers[0].clone()
+    });
+    customers[1].primary_key = false;
+    // A cart belongs to one customer, and each customer has only one.
+    tables[1].columns[1].not_null = true;
+    tables[1].indexes.push(Index { unique: true, columns: vec!["customers_id".into()], ..Index::default() });
+    tables[2].columns[1].type_name = "enum('new','paid')".into();
+    let diagram = Diagram::new(&catalog(tables), &Scope::Schema("shop".into()), false);
+    let text = r#"erDiagram
+    "customers" {
+        bigint id PK
+        character_varying(80) e-mail_2 "e-mail 2"
+    }
+    "carts" {
+        bigint id PK
+        bigint customers_id FK
+    }
+    "orders" {
+        bigint id PK
+        enum customers_id FK
+    }
+    "carts" |o--|| "customers" : "carts_customers"
+    "orders" }o--o| "customers" : "orders_customers"
+"#;
+    assert_eq!(diagram.to_mermaid(), text);
 }
