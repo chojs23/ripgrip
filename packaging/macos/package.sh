@@ -36,5 +36,10 @@ codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$work/ripgrip.a
 # Shows the app next to the folder that it is dragged into.
 ln -s /Applications "$work/Applications"
 image=target/packages/ripgrip-macos-$processor.dmg
-hdiutil create -quiet -ov -volname ripgrip -srcfolder "$work" -format UDZO "$image"
+# macOS looks for malware in new programs, and while it does, this can fail with "Resource busy".
+for attempt in 1 2 3 4 5; do
+  hdiutil create -ov -volname ripgrip -srcfolder "$work" -format UDZO "$image" && break
+  ((attempt < 5)) || exit 1
+  sleep $((attempt * 5))
+done
 echo "$image"
