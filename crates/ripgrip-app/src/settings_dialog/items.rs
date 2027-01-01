@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     AfterClosing, Dates, Digits, Keymap, Language, Look, NewVersions, Nulls, Qualify, RunScope, Settings, TabsPlace,
-    code::Check,
+    ThemeMode, code::Check,
 };
 
 use crate::{
@@ -31,7 +31,8 @@ use crate::{
     settings::settings,
     settings_dialog::{Page, SettingsDialog, format, proxy::ProxyDialog},
     templates_dialog::TemplatesDialog,
-    theme::{self, PAINTS, Paint, dp, palette},
+    theme::{self, PAINTS, dp, palette},
+    themes,
     updates::Updates,
     widgets::{choice_from, icon_button, small_text, switch},
 };
@@ -69,8 +70,13 @@ impl Item {
             "tell-after" => tr!("Shown while you are in another app"),
             "new-versions" => tr!("Updates are installed when you quit ripgrip"),
             "match-case" => tr!("Keywords and functions are found in any case"),
+            "import-theme" => tr!("To share a theme, select Export… in its menu"),
             _ => return None,
         })
+    }
+
+    pub fn is_gallery(&self) -> bool {
+        matches!(self.id, "light-theme" | "dark-theme")
     }
 
     /// All that the search looks at. The English words help those who know them from elsewhere.
@@ -93,9 +99,21 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
         id: paint.id,
         page: Page::Colors,
         group: match paint.id {
-            "accent" | "selected" => "Interface",
-            "modified" | "inserted" | "deleted" => "Data",
-            _ => "SQL Editor",
+            "code"
+            | "keyword"
+            | "string"
+            | "number"
+            | "comment"
+            | "function"
+            | "property"
+            | "current-line"
+            | "line-number"
+            | "line-number-current"
+            | "code-selection"
+            | "usage"
+            | "bracket" => "SQL Editor",
+            "stripe" | "modified" | "inserted" | "deleted" => "Data",
+            _ => "Interface",
         },
         label: paint.label,
         words: "color colour theme",
@@ -112,7 +130,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 45] = [
+const OTHERS: [Item; 48] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -130,10 +148,21 @@ const OTHERS: [Item; 45] = [
         },
     },
     Item {
-        id: "theme",
+        id: "zoom",
         page: Page::Appearance,
         group: "",
-        label: "Theme",
+        label: "Zoom",
+        words: "scale size larger smaller",
+        control: |_, label, cx| {
+            let name = |zoom| format!("{zoom}%").into();
+            pick(label, ZOOMS, settings(cx).zoom, name, |settings, zoom| settings.zoom = zoom, cx)
+        },
+    },
+    Item {
+        id: "theme",
+        page: Page::Appearance,
+        group: "Theme",
+        label: "Theme mode",
         words: "dark light system mode colours colors",
         control: |_, label, cx| {
             let name = |look| match look {
@@ -146,15 +175,28 @@ const OTHERS: [Item; 45] = [
         },
     },
     Item {
-        id: "zoom",
+        id: "import-theme",
         page: Page::Appearance,
-        group: "",
-        label: "Zoom",
-        words: "scale size larger smaller",
-        control: |_, label, cx| {
-            let name = |zoom| format!("{zoom}%").into();
-            pick(label, ZOOMS, settings(cx).zoom, name, |settings, zoom| settings.zoom = zoom, cx)
-        },
+        group: "Theme",
+        label: "Theme from a file",
+        words: "import export share custom colours colors",
+        control: |form, label, cx| form.import_button(label, cx),
+    },
+    Item {
+        id: "light-theme",
+        page: Page::Appearance,
+        group: "Theme",
+        label: "Light theme",
+        words: "colours colors custom skin",
+        control: |form, _, cx| form.gallery(ThemeMode::Light, cx),
+    },
+    Item {
+        id: "dark-theme",
+        page: Page::Appearance,
+        group: "Theme",
+        label: "Dark theme",
+        words: "colours colors custom skin",
+        control: |form, _, cx| form.gallery(ThemeMode::Dark, cx),
     },
     Item {
         id: "text-font",
@@ -686,9 +728,8 @@ impl ColorChoice {
             let picker = cx.new(|cx| ColorPickerState::new(window, cx).default_value(color));
             let picked = cx.subscribe(&picker, |form, _, ColorPickerEvent::Change(color), cx| {
                 let Some(color) = color else { return };
-                let mut settings = settings(cx).clone();
-                Paint::changed(&mut settings, cx).insert(paint.id.to_owned(), color.to_hex());
-                form.change(|old| *old = settings, cx);
+                let (color, mode) = (Some(color.to_hex()), theme::mode(cx));
+                form.change(|settings| themes::paint(paint, color, mode, settings), cx);
             });
             Self { picker, _picked: picked }
         });
@@ -723,12 +764,10 @@ impl SettingsDialog {
 
     fn color(&self, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let index = PAINTS.iter().position(|paint| language::text(paint.label) == label).expect("made from it");
-        let id = PAINTS[index].id;
-        let is_changed = Paint::changed(&mut settings(cx).clone(), cx).contains_key(id);
+        let (paint, mode) = (&PAINTS[index], theme::mode(cx));
+        let is_changed = themes::is_painted(paint, mode, settings(cx));
         let reset = cx.listener(move |form, _, _, cx| {
-            let mut settings = settings(cx).clone();
-            Paint::changed(&mut settings, cx).remove(id);
-            form.change(|old| *old = settings, cx);
+            form.change(|settings| themes::paint(paint, None, mode, settings), cx);
         });
         let reset = icon_button(IconName::Undo2, tr!("Use the Usual Color"), true, cx).on_click(reset);
         let picker = ColorPicker::new(&self.colors[index].picker).accessibility_label(label).anchor(Anchor::TopRight);

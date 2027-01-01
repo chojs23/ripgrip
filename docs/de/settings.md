@@ -10,9 +10,33 @@ Um eine Einstellung zu finden, geben Sie im Suchfeld ein Wort wie „dunkel“ o
 
 ## Darstellung
 
-Sie können zwischen dem hellen Design, dem dunklen Design und der Systemeinstellung wählen. Außerdem können Sie die Farben der einzelnen Designs und die Schriften ändern.
+Sie können die Sprache, den Zoom, das Design und die Schriften ändern.
 
 ripgrip ist auf Englisch, Deutsch, Spanisch, Französisch, Koreanisch, Japanisch und Chinesisch verfügbar. Standardmäßig wird die Sprache des Betriebssystems verwendet.
+
+## Designs #themes
+
+Sie können ein helles und ein dunkles Design auswählen. Unter **Modus** legen Sie fest, welches davon verwendet wird. Um der Einstellung des Betriebssystems zu folgen, wählen Sie **Wie das System**.
+
+So erstellen Sie ein eigenes Design:
+
+1. Wählen Sie im Menü eines Designs **Farben bearbeiten**.
+2. Klicken Sie auf eine Farbe und wählen Sie eine neue aus. Bei einem mitgelieferten Design werden die Änderungen in einer Kopie gespeichert.
+
+Um ein Design weiterzugeben, wählen Sie in seinem Menü **Exportieren…**. Um ein Design aus einer Datei hinzuzufügen, klicken Sie auf **Importieren…**.
+
+Eine Designdatei ist eine JSON-Datei. Für Farben, die in der Datei fehlen, werden die Farben von ripgrip Light oder ripgrip Dark verwendet.
+
+```json
+{
+  "name": "Night",
+  "mode": "dark",
+  "colors": {
+    "surface": "#101820",
+    "keyword": "#ffb454"
+  }
+}
+```
 
 ## Tastenkürzel
 

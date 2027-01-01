@@ -657,7 +657,7 @@ scenes! {
     settings_window {
         let mut app = Driver::shop();
         app.key("secondary-,");
-        app.dialog("settings", 430);
+        app.dialog("settings", FULL);
         app.click_role(Role::ListItem, "Shortcuts");
         app.dialog("settings-shortcuts", FULL);
     }

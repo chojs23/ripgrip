@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Console, CsvStyle, DataSource, DbError, ErrorKind, McpAccess, Result, SchemaNames, Settings, ShownSchemas, Store,
-    complete::Template, store::write_atomic,
+    Console, CsvStyle, DataSource, DbError, ErrorKind, McpAccess, OwnTheme, Result, SchemaNames, Settings,
+    ShownSchemas, Store, complete::Template, store::write_atomic,
 };
 
 /// Goes up when an older app would misunderstand the file.
@@ -184,6 +184,9 @@ impl Portable {
             let is_new = |style: &CsvStyle| settings.csv_styles.iter().all(|new| new.name != style.name);
             let kept: Vec<CsvStyle> = old.csv_styles.into_iter().filter(is_new).collect();
             settings.csv_styles.extend(kept);
+            let is_new = |theme: &OwnTheme| settings.themes.own.iter().all(|new| new.id != theme.id);
+            let kept: Vec<_> = old.themes.own.into_iter().filter(is_new).collect();
+            settings.themes.own.extend(kept);
             settings.programs = old.programs;
             settings.mcp = old.mcp;
         }

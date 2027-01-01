@@ -4,6 +4,7 @@ mod format;
 mod items;
 mod proxy;
 mod shortcuts;
+mod themes;
 
 use std::{cell::Cell, rc::Rc};
 
@@ -35,7 +36,7 @@ use crate::{
     language::{self, tr},
     search_list::{self, Key, search_row},
     settings,
-    theme::{TEXT, dp, palette, pixels},
+    theme::{self, TEXT, dp, palette, pixels},
     updates::Updates,
     widgets::{help, icon_label, plain, small_text, spoken, text_field},
     workspace::Workspace,
@@ -267,6 +268,8 @@ impl SettingsDialog {
         let control = item.draw(self, cx);
         let help = item.help().map(|text| help(text, cx));
         let row = explained_row(item.id, item.name(), help);
+        // Pictures need more room than there is beside the name.
+        let row = row.when(item.is_gallery(), |row| row.flex_col().items_stretch().py(dp(10.)));
         row.when(is_marked, |row| row.relative().bg(palette(cx).selected_inactive).child(self.shows_itself()))
             .child(control)
             .into_any_element()
@@ -376,9 +379,12 @@ impl Render for SettingsDialog {
             true => tr!("Found"),
             false => self.page.title(),
         };
-        // Each theme has colors of its own.
-        let theme = if cx.theme().is_dark() { tr!("Dark theme") } else { tr!("Light theme") };
-        let theme = (self.page == Page::Colors && !is_searching).then(|| small_text(theme, colors.text_muted));
+        let theme = (self.page == Page::Colors && !is_searching).then(|| {
+            let theme = crate::themes::chosen(theme::mode(cx), settings::settings(cx));
+            let hint = tr!("Changing a color makes a copy of this built-in theme");
+            let hint = theme.is_built_in().then(|| help(hint, cx));
+            h_flex().gap(dp(6.)).child(small_text(theme.name, colors.text_muted)).children(hint)
+        });
         let title = spoken(title).text_size(dp(16.)).font_weight(FontWeight::SEMIBOLD);
         let header = h_flex().h(HEADER_HEIGHT).flex_none().px(dp(20.)).gap(dp(10.)).child(title).children(theme);
         let cards = v_flex()

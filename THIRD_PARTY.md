@@ -11,6 +11,7 @@ of the app contains it, together with this file.
 | [Lucide](https://lucide.dev), through `gpui-kit-assets` | Icons | ISC and MIT, text in `licenses.html` |
 | [Devicon](https://github.com/devicons/devicon) | Logos of the databases in the explorer | MIT, [text](crates/ripgrip-app/assets/logos/Devicon-LICENSE.txt) |
 | [Simple Icons](https://github.com/simple-icons/simple-icons) | Logo of CockroachDB in the explorer | CC0 1.0 |
+| [Catppuccin](https://github.com/catppuccin/catppuccin), [Dracula](https://github.com/dracula/dracula-theme), [Gruvbox](https://github.com/morhetz/gruvbox), [Nord](https://github.com/nordtheme/nord), [Rosé Pine](https://github.com/rose-pine/rose-pine-theme), [Solarized](https://github.com/altercation/solarized), [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) | Colours of the themes with these names. Some are lighter or darker than in the original, so that texts are easier to read | MIT, [text](crates/ripgrip-app/assets/themes/Themes-LICENSE.txt) |
 | [GPUI and GPUI Kit](https://github.com/longbridge/gpui-kit) | Window, text, editor and table controls | Apache-2.0 |
 | [Natural Earth](https://www.naturalearthdata.com) | Coasts, borders and cities of the map view, in `world.bin` | Public domain |
 | [SQLite](https://sqlite.org), through `libsqlite3-sys` | Reading and writing SQLite files | Public domain |

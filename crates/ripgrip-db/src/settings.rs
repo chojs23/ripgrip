@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    CsvStyle, Display, McpAccess, Proxy, Result, Store, complete::Template, export_options::ExportOptions,
+    CsvStyle, Display, McpAccess, Proxy, Result, Store, Themes, complete::Template, export_options::ExportOptions,
     store::write_atomic,
 };
 
@@ -29,7 +29,8 @@ pub struct Settings {
     pub text_font: Option<String>,
     /// The font of SQL and data.
     pub code_font: Option<String>,
-    pub colors: Colors,
+    #[serde(alias = "colors")]
+    pub themes: Themes,
     /// The text size of SQL and data, in pixels.
     pub code_size: u32,
     /// How many rows a query or a table loads at once.
@@ -224,14 +225,6 @@ impl From<SavedKeys> for Keys {
     }
 }
 
-/// The colours that the user has changed, by the id of the colour, such as `"#cf8e6d"`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Colors {
-    pub light: BTreeMap<String, String>,
-    pub dark: BTreeMap<String, String>,
-}
-
 /// What the explorer shows of a database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -350,7 +343,7 @@ impl Default for Settings {
             zoom: 100,
             text_font: None,
             code_font: None,
-            colors: Colors::default(),
+            themes: Themes::default(),
             code_size: 13,
             page_size: 500,
             display: Display::default(),

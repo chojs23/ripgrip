@@ -63,12 +63,12 @@ use gpui_kit::{
     test::{ElementSnapshot, TestInput, TestQueryExt as _, TestWindowExt as _},
 };
 use ripgrip_db::{
-    DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, PasswordFile, Secret, SecretStore, Store,
-    TableKind,
+    DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, PasswordFile, Secret, SecretStore, Settings,
+    Store, TableKind, ThemeMode,
 };
 use uuid::Uuid;
 
-use crate::{MainWindow, backend::Backend, theme};
+use crate::{MainWindow, backend::Backend, settings::settings, theme, themes};
 
 const SHOP: &str = "
     CREATE TABLE customers (
@@ -1048,9 +1048,12 @@ fn settings_work_at_once_and_after_a_restart() {
     let width = app.until_role(Role::ColumnHeader, "id").bounds().size.width;
 
     app.click("Settings");
+    app.click_field("Find Setting");
+    app.type_text("font size");
     app.click("Font size of SQL and data");
     app.click_role(Role::MenuItem, "20");
     app.click_field("Find Setting");
+    app.key("secondary-a");
     app.type_text("rows page");
     app.click("Rows per page");
     app.click_role(Role::MenuItem, "100");
@@ -1117,10 +1120,12 @@ fn the_theme_the_zoom_and_the_fonts_stay_after_a_restart() {
     let row = app.until_role(Role::TreeItem, "customers").bounds().size.height;
     let column = app.until_role(Role::ColumnHeader, "email").bounds().size.width;
     app.click("Settings");
-    for (setting, value) in [("Theme", "Dark"), ("Zoom", "150%")] {
+    for (setting, value) in [("Theme mode", "Dark"), ("Zoom", "150%")] {
         app.click(setting);
         app.click_role(Role::MenuItem, value);
     }
+    app.click_field("Find Setting");
+    app.type_text("font of sql");
     app.click("Font of SQL and data");
     app.type_text("inter");
     app.key("enter");
@@ -1163,13 +1168,10 @@ fn numbers_and_dates_look_as_the_user_likes() {
     assert_eq!(app.copy_cell("total", 1), "2.5");
 }
 
-#[test]
-fn a_color_is_changed_for_one_theme() {
-    let mut app = Driver::open();
-    let keyword = |app: &mut Driver| app.cx.update(|cx| theme::palette(cx).keyword);
-    let usual = keyword(&mut app);
-    app.click("Settings");
-    app.click_role(Role::ListItem, "Colors");
+/// In the settings.
+fn make_keywords_red(app: &mut Driver) {
+    app.click_field("Find Setting");
+    app.type_text("keywords");
     app.click("Keywords");
     app.screenshot("color picker");
     let is_code = |e: &ElementSnapshot| e.value().is_some_and(|value| value.starts_with('#'));
@@ -1179,6 +1181,63 @@ fn a_color_is_changed_for_one_theme() {
     app.key("secondary-a");
     app.type_text("#ff0000");
     app.key("enter");
+}
+
+#[test]
+fn a_theme_is_chosen_changed_and_given_to_others() {
+    let codes = |app: &mut Driver| app.cx.update(|cx| theme::palette(cx).codes());
+    let mut app = Driver::open();
+    app.click("Settings");
+    app.click("Theme mode");
+    app.click_role(Role::MenuItem, "Dark");
+    app.click_role(Role::RadioButton, "Nord");
+    let nord = codes(&mut app);
+    assert_eq!(nord["surface"], "#2e3440");
+    app.screenshot("themes");
+
+    app.click("More for Nord");
+    app.click_role(Role::MenuItem, "Edit Colors");
+    make_keywords_red(&mut app);
+    app.screenshot("own theme");
+    let red = codes(&mut app);
+    assert_eq!(red["keyword"], "#ff0000");
+    app.click_field("Find Setting");
+    app.key("secondary-a");
+    app.type_text("dark theme");
+    app.click("More for Nord 2");
+    app.screenshot("menu of an own theme");
+    app.click_role(Role::MenuItem, "Rename…");
+    app.type_text("Red Nord");
+    app.key("enter");
+    app.until_role(Role::RadioButton, "Red Nord");
+    app.click_role(Role::RadioButton, "Nord");
+    assert_eq!(codes(&mut app), nord);
+    app.click_role(Role::RadioButton, "Red Nord");
+    let file = app.folder.path().join("red.json");
+    app.cx.update(|cx| themes::chosen(ThemeMode::Dark, settings(cx)).export(&file)).unwrap();
+
+    let (folder, mut imported) = (Driver::folder_with(&[("shop", SHOP)]), Settings::default());
+    themes::import(&file, &mut imported).unwrap();
+    Store::new(folder.path()).save_settings(&imported).unwrap();
+    let mut other = Driver::start(folder);
+    other.click("Dark Theme");
+    other.until_role(Role::Button, "Light Theme");
+    assert_eq!(codes(&mut other), red);
+
+    app.click("More for Red Nord");
+    app.click_role(Role::MenuItem, "Delete");
+    app.click_role(Role::Button, "Delete");
+    assert_eq!(codes(&mut app), nord);
+}
+
+#[test]
+fn a_color_is_changed_for_one_theme() {
+    let mut app = Driver::open();
+    let keyword = |app: &mut Driver| app.cx.update(|cx| theme::palette(cx).keyword);
+    let usual = keyword(&mut app);
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Colors");
+    make_keywords_red(&mut app);
     app.key("escape");
     app.key("secondary-q");
 
@@ -1194,6 +1253,8 @@ fn a_color_is_changed_for_one_theme() {
     app.click("Settings");
     app.click_role(Role::ListItem, "Colors");
     app.screenshot("colors");
+    app.click_field("Find Setting");
+    app.type_text("keywords");
     app.click("Use the Usual Color");
     assert_eq!(keyword(&mut app), usual);
 }

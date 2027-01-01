@@ -10,9 +10,33 @@ Pour trouver un réglage, saisissez un mot tel que « sombre » ou « police�
 
 ## Apparence
 
-Vous pouvez choisir entre le thème clair, le thème sombre et le réglage du système. Vous pouvez également modifier les couleurs de chaque thème et les polices.
+Vous pouvez modifier la langue, le zoom, le thème et les polices.
 
 ripgrip est disponible en anglais, allemand, espagnol, français, coréen, japonais et chinois. Par défaut, la langue du système d’exploitation est utilisée.
+
+## Thèmes #themes
+
+Vous pouvez choisir un thème clair et un thème sombre. L’option **Mode** détermine lequel des deux est utilisé. Pour suivre le réglage du système d’exploitation, sélectionnez **Comme le système**.
+
+Pour créer votre propre thème :
+
+1. Dans le menu d’un thème, sélectionnez **Modifier les couleurs**.
+2. Cliquez sur une couleur et choisissez-en une nouvelle. S’il s’agit d’un thème intégré, les modifications sont enregistrées dans une copie.
+
+Pour partager un thème, sélectionnez **Exporter…** dans son menu. Pour ajouter un thème à partir d’un fichier, cliquez sur **Importer…**.
+
+Un fichier de thème est un fichier JSON. Pour les couleurs absentes du fichier, celles de ripgrip Light ou de ripgrip Dark sont utilisées.
+
+```json
+{
+  "name": "Night",
+  "mode": "dark",
+  "colors": {
+    "surface": "#101820",
+    "keyword": "#ffb454"
+  }
+}
+```
 
 ## Raccourcis
 

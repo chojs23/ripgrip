@@ -10,9 +10,33 @@ Para buscar un ajuste, escriba una palabra como “oscuro” o “fuente” en e
 
 ## Apariencia
 
-Puede elegir entre el tema claro, el tema oscuro y el ajuste del sistema. También puede cambiar los colores de cada tema y las fuentes.
+Puede cambiar el idioma, el zoom, el tema y las fuentes.
 
 ripgrip está disponible en inglés, alemán, español, francés, coreano, japonés y chino. De forma predeterminada, se usa el idioma del sistema operativo.
+
+## Temas #themes
+
+Puede elegir un tema claro y un tema oscuro. En **Modo** se selecciona cuál de los dos se usa. Para seguir el ajuste del sistema operativo, seleccione **Igual que el sistema**.
+
+Para crear un tema propio:
+
+1. En el menú de un tema, seleccione **Editar colores**.
+2. Haga clic en un color y seleccione uno nuevo. Si el tema es uno de los incluidos, los cambios se guardan en una copia.
+
+Para compartir un tema, seleccione **Exportar…** en su menú. Para añadir un tema desde un archivo, haga clic en **Importar…**.
+
+Un archivo de tema es un archivo JSON. Para los colores que no están en el archivo se usan los de ripgrip Light o ripgrip Dark.
+
+```json
+{
+  "name": "Night",
+  "mode": "dark",
+  "colors": {
+    "surface": "#101820",
+    "keyword": "#ffb454"
+  }
+}
+```
 
 ## Atajos
 

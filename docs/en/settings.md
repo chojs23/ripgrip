@@ -10,9 +10,33 @@ To find a setting, enter a word such as “dark” or “font” in the search f
 
 ## Appearance #look
 
-You can choose between the light theme, the dark theme and the system setting. You can also change the colors of each theme and the fonts.
+You can change the language, the zoom, the theme and the fonts.
 
 ripgrip is available in English, German, Spanish, French, Korean, Japanese and Chinese. By default, the language of the operating system is used.
+
+## Themes #themes
+
+You can choose a light theme and a dark theme. **Theme mode** sets which of them is used. To follow the operating system, select **Same as the system**.
+
+To make your own theme:
+
+1. In the menu of a theme, select **Edit Colors**.
+2. Click a color and select a new one. If the theme is built in, the changes are saved in a copy.
+
+To share a theme, select **Export…** in its menu. To add a theme from a file, click **Import…**.
+
+A theme file is a JSON file. Colors that are not in the file are taken from ripgrip Light or ripgrip Dark.
+
+```json
+{
+  "name": "Night",
+  "mode": "dark",
+  "colors": {
+    "surface": "#101820",
+    "keyword": "#ffb454"
+  }
+}
+```
 
 ## Shortcuts
 

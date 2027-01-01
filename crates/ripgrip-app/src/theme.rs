@@ -18,7 +18,7 @@ use gpui_kit::{
 use ripgrip_db::{Language, Look, Settings, SourceColor};
 use serde_json::json;
 
-use crate::{language, settings::settings};
+use crate::{language, settings::settings, themes};
 
 /// The library sizes its controls in rem and their text at 0.875 rem. With this many pixels in
 /// a rem, that text is as large as ours.
@@ -112,23 +112,66 @@ impl Palette {
         self.surface.blend(source_color(color).opacity(0.16))
     }
 
+    /// With other colours, by their ids. Someone may have written one by hand that is none.
+    pub fn painted(&self, colors: &BTreeMap<String, String>) -> Self {
+        let mut painted = self.clone();
+        for paint in &PAINTS {
+            if let Some(color) = colors.get(paint.id).and_then(|color| Hsla::parse_hex(color).ok()) {
+                *(paint.of)(&mut painted) = color;
+            }
+        }
+        painted
+    }
+
+    /// Every colour by its id, such as `#1e90ff`.
+    pub fn codes(&self) -> BTreeMap<String, String> {
+        let mut colors = self.clone();
+        PAINTS.iter().map(|paint| (paint.id.to_owned(), (paint.of)(&mut colors).to_hex().to_lowercase())).collect()
+    }
+
+    pub fn is_color(code: &str) -> bool {
+        Hsla::parse_hex(code).is_ok()
+    }
+
+    /// For what is on the accent, such as the label of a button.
+    pub fn on_accent(&self) -> Hsla {
+        let (white, black) = (gpui_kit::white(), rgb(0x141414));
+        if contrast(self.accent, white) >= contrast(self.accent, black) { white } else { black }
+    }
+
     /// Behind a text that the user has looked for.
     pub fn found(&self) -> Hsla {
         self.found_letters.opacity(0.45)
     }
 }
 
-/// A colour that the user can change.
+/// A colour that a theme can have.
 pub struct Paint {
-    /// Stands for the colour in the settings file, so it must stay the same.
+    /// Stands for the colour in the files of themes, so it must stay the same.
     pub id: &'static str,
     pub label: &'static str,
     of: fn(&mut Palette) -> &mut Hsla,
 }
 
-pub static PAINTS: [Paint; 15] = [
+pub static PAINTS: [Paint; 35] = [
+    Paint { id: "frame", label: "Window", of: |colors| &mut colors.frame },
+    Paint { id: "surface", label: "Editors and tables", of: |colors| &mut colors.surface },
+    Paint { id: "popup", label: "Menus and dialogs", of: |colors| &mut colors.popup },
+    Paint { id: "border", label: "Lines between areas", of: |colors| &mut colors.border },
+    Paint { id: "control-edge", label: "Borders of fields", of: |colors| &mut colors.control_edge },
+    Paint { id: "text", label: "Text", of: |colors| &mut colors.text },
+    Paint { id: "text-muted", label: "Secondary text", of: |colors| &mut colors.text_muted },
+    Paint { id: "text-faint", label: "Faint text", of: |colors| &mut colors.text_faint },
     Paint { id: "accent", label: "Buttons and focus", of: |colors| &mut colors.accent },
+    Paint { id: "tab-line", label: "Line of the open tab", of: |colors| &mut colors.tab_line },
+    Paint { id: "link", label: "Links", of: |colors| &mut colors.link },
+    Paint { id: "hover", label: "Under the pointer", of: |colors| &mut colors.hover },
     Paint { id: "selected", label: "Selected rows", of: |colors| &mut colors.selected },
+    Paint { id: "selected-inactive", label: "Selected rows without focus", of: |colors| &mut colors.selected_inactive },
+    Paint { id: "found-letters", label: "Search matches", of: |colors| &mut colors.found_letters },
+    Paint { id: "success", label: "Success", of: |colors| &mut colors.success },
+    Paint { id: "warning", label: "Warnings", of: |colors| &mut colors.warning },
+    Paint { id: "danger", label: "Errors", of: |colors| &mut colors.danger },
     Paint { id: "code", label: "Text of SQL and data", of: |colors| &mut colors.code },
     Paint { id: "keyword", label: "Keywords", of: |colors| &mut colors.keyword },
     Paint { id: "string", label: "Texts in quotes", of: |colors| &mut colors.string },
@@ -137,8 +180,16 @@ pub static PAINTS: [Paint; 15] = [
     Paint { id: "function", label: "Functions", of: |colors| &mut colors.function },
     Paint { id: "property", label: "Columns", of: |colors| &mut colors.property },
     Paint { id: "current-line", label: "Line of the caret", of: |colors| &mut colors.current_line },
+    Paint { id: "line-number", label: "Line numbers", of: |colors| &mut colors.line_number },
+    Paint {
+        id: "line-number-current",
+        label: "Line number of the caret",
+        of: |colors| &mut colors.line_number_current,
+    },
     Paint { id: "code-selection", label: "Selected text", of: |colors| &mut colors.code_selection },
     Paint { id: "usage", label: "Usages of a name", of: |colors| &mut colors.usage },
+    Paint { id: "bracket", label: "Brackets at the caret", of: |colors| &mut colors.bracket },
+    Paint { id: "stripe", label: "Every other row", of: |colors| &mut colors.stripe },
     Paint { id: "modified", label: "Changed cells", of: |colors| &mut colors.modified },
     Paint { id: "inserted", label: "Added rows", of: |colors| &mut colors.inserted },
     Paint { id: "deleted", label: "Deleted rows", of: |colors| &mut colors.deleted },
@@ -148,14 +199,20 @@ impl Paint {
     pub fn now(&self, cx: &App) -> Hsla {
         *(self.of)(&mut Palette::clone(&palette(cx)))
     }
-
-    /// The colours that the user has changed, for the theme that is in use.
-    pub fn changed<'a>(settings: &'a mut Settings, cx: &App) -> &'a mut BTreeMap<String, String> {
-        if cx.theme().is_dark() { &mut settings.colors.dark } else { &mut settings.colors.light }
-    }
 }
 
-/// With the changes of the user.
+/// How well one can be told from the other, from 1 to 21, as the accessibility guidelines of the
+/// web define it. Text needs 4.5.
+pub fn contrast(one: Hsla, other: Hsla) -> f32 {
+    let light = |color: Hsla| {
+        let linear = |part: f32| if part <= 0.04045 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) };
+        let color = color.to_rgb();
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b) + 0.05
+    };
+    let (one, other) = (light(one), light(other));
+    one.max(other) / one.min(other)
+}
+
 struct Current(Rc<Palette>);
 
 impl Global for Current {}
@@ -164,7 +221,7 @@ fn rgb(hex: u32) -> Hsla {
     gpui_kit::rgb(hex).into()
 }
 
-static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
+pub static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
     frame: rgb(0x10181a),
     surface: rgb(0x161f22),
     popup: rgb(0x1c272a),
@@ -203,7 +260,7 @@ static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
     series: [0x338ced, 0xe76624, 0x00a888, 0xd28e05, 0xe24d8b, 0x0aac23, 0x9887ef, 0xeb6263].map(rgb),
 });
 
-static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
+pub static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
     frame: rgb(0xf1f5f5),
     surface: rgb(0xffffff),
     popup: rgb(0xffffff),
@@ -245,6 +302,15 @@ static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
 /// The colours of the active theme.
 pub fn palette(cx: &App) -> Rc<Palette> {
     cx.global::<Current>().0.clone()
+}
+
+/// Which themes are for the app as it is now.
+pub fn mode(cx: &App) -> ripgrip_db::ThemeMode {
+    made_for(cx.theme().mode)
+}
+
+fn made_for(mode: ThemeMode) -> ripgrip_db::ThemeMode {
+    if mode.is_dark() { ripgrip_db::ThemeMode::Dark } else { ripgrip_db::ThemeMode::Light }
 }
 
 pub fn source_color(color: SourceColor) -> Hsla {
@@ -349,16 +415,7 @@ pub fn apply(settings: &Settings, cx: &mut App) {
         Look::Light => ThemeMode::Light,
         Look::Dark => ThemeMode::Dark,
     };
-    let (mut colors, changed) = match mode.is_dark() {
-        true => (DARK.clone(), &settings.colors.dark),
-        false => (LIGHT.clone(), &settings.colors.light),
-    };
-    for paint in &PAINTS {
-        if let Some(color) = changed.get(paint.id).and_then(|color| Hsla::parse_hex(color).ok()) {
-            *(paint.of)(&mut colors) = color;
-        }
-    }
-    let colors = Rc::new(colors);
+    let colors = Rc::new(themes::chosen(made_for(mode), settings).colors);
     cx.set_global(Current(colors.clone()));
     let text_font = installed(settings.text_font.as_deref(), TEXT_FONT, cx);
     let code_font = installed(settings.code_font.as_deref(), CODE_FONT, cx);
@@ -419,7 +476,6 @@ fn style(theme: &mut Theme, p: &Palette) {
     theme.list.active_highlight = false;
 
     let none = transparent_black();
-    let white = gpui_kit::white();
     let c = &mut theme.colors;
     (c.background, c.foreground) = (p.surface, p.text);
     (c.muted, c.muted_foreground) = (p.selected_inactive, p.text_muted);
@@ -428,9 +484,9 @@ fn style(theme: &mut Theme, p: &Palette) {
     (c.accent, c.accent_foreground) = (p.selected, p.text);
     (c.popover, c.popover_foreground) = (p.popup, p.text);
     (c.primary, c.primary_hover, c.primary_active) = (p.accent, p.accent, p.accent);
-    c.primary_foreground = white;
+    c.primary_foreground = p.on_accent();
     (c.button_primary, c.button_primary_hover, c.button_primary_active) = (p.accent, p.accent, p.accent);
-    c.button_primary_foreground = white;
+    c.button_primary_foreground = p.on_accent();
     (c.button, c.button_hover, c.button_active) = (none, p.hover, p.selected_inactive);
     c.button_foreground = p.text;
     (c.secondary, c.secondary_hover, c.secondary_active) = (none, p.hover, p.selected_inactive);
@@ -444,7 +500,11 @@ fn style(theme: &mut Theme, p: &Palette) {
     (c.title_bar, c.title_bar_border) = (p.frame, none);
     (c.scrollbar, c.scrollbar_thumb) = (none, p.text_faint.opacity(0.5));
     c.scrollbar_thumb_hover = p.text_faint;
-    (c.drag_border, c.window_border) = (p.accent, p.border);
+    (c.drag_border, c.drop_target, c.window_border) = (p.accent, p.selected, p.border);
+    (c.tab, c.tab_bar, c.tab_bar_segmented, c.tab_active) = (none, p.frame, p.frame, p.selected);
+    (c.tab_foreground, c.tab_active_foreground) = (p.text_muted, p.text);
+    (c.slider_bar, c.slider_thumb, c.progress_bar) = (p.accent, p.text, p.accent);
+    (c.list_head, c.list_even, c.skeleton) = (none, none, p.selected_inactive);
     // A dialog blocks the window behind it without dimming it. What it is about stays readable.
     c.overlay = none;
 

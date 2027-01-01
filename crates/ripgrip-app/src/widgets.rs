@@ -530,7 +530,7 @@ pub fn switch(
         .rounded_full()
         .bg(track)
         .focus_visible(|style| style.shadow(vec![ring]))
-        .child(div().size(dp(14.)).rounded_full().bg(gpui_kit::white()))
+        .child(div().size(dp(14.)).rounded_full().bg(if on { colors.on_accent() } else { gpui_kit::white() }))
 }
 
 /// A round question mark. Those who want to know more get the text by pointing at it.

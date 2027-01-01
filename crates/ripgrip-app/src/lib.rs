@@ -104,6 +104,7 @@ mod templates_dialog;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod themes;
 mod tool_dialog;
 mod undo_tab;
 mod updates;

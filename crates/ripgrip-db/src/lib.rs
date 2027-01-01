@@ -130,6 +130,7 @@ pub mod text_diff;
 mod text_file;
 pub mod text_merge;
 pub mod text_search;
+mod themes;
 mod tls;
 pub mod totals;
 mod tunnel;
@@ -173,8 +174,8 @@ pub use session::{
     Canceller, Finish, Flow, Outcome, Reader, Session, Sink, Submitted, may_change, may_change_schema, one_statement,
 };
 pub use settings::{
-    AfterClosing, CODE_SIZES, Colors, Completing, EditorLook, ExplorerLook, KeyPress, Keymap, Keys, Language, Look,
-    Macro, NewVersions, Parameters, Qualify, RunScope, SavedScript, ScriptTarget, Settings, TabsPlace,
+    AfterClosing, CODE_SIZES, Completing, EditorLook, ExplorerLook, KeyPress, Keymap, Keys, Language, Look, Macro,
+    NewVersions, Parameters, Qualify, RunScope, SavedScript, ScriptTarget, Settings, TabsPlace,
 };
 pub use source::{DataSource, Engine, Isolation, SourceColor, Times, TlsFiles, TlsMode};
 pub use source_changes::{ListedSource, SourceChange, SourceStep};
@@ -186,6 +187,7 @@ pub use table_notes::{
 };
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};
 pub use text_file::{Charset, LineBreak, TextFormat};
+pub use themes::{OwnTheme, ThemeId, ThemeMode, Themes};
 pub use tunnel::{Ssh, Tunnels};
 pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};
 pub use versions::{Ended, Version};
