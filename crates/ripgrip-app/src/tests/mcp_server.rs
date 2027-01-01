@@ -95,6 +95,8 @@ fn an_ai_tool_changes_what_the_user_allows() {
     assert!(settings.contains(r#""theme": "dark""#), "{settings}");
     let tool = Tool::new(&settings);
     app.click("Close");
+    // The server starts again after each change of the access.
+    app.until("the server", |_| tool.query("SELECT 1").map(drop));
 
     let execute = |sql: &'static str| {
         let tool = tool.clone();
