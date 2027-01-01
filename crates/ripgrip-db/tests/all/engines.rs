@@ -778,6 +778,10 @@ async fn gives_up_a_server_that_does_not_answer(server: Server) {
     }
     let fixture = Fixture::new(server).await;
     let mut session = fixture.session().await;
+    if server == Server::Postgres {
+        // Otherwise it would not notice, and the index of another test would wait for the end of the query.
+        run(&mut session, "SET client_connection_check_interval = '100ms'").await;
+    }
     let canceller = session.canceller();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
