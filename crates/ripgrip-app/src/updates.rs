@@ -62,7 +62,9 @@ impl Global for Updates {}
 impl Updates {
     /// Looks for new versions from time to time, if the user wants that.
     pub fn follow(workspace: &Entity<Workspace>, cx: &mut App) {
-        let (backend, place) = (workspace.read(cx).backend.clone(), Place::current());
+        let backend = workspace.read(cx).backend.clone();
+        // What somebody has built from the source is not a release, and no release should replace it.
+        let place = Place::current().filter(|_| about::is_package());
         if let Some(place) = place.clone() {
             // The version before this one is still there after an update.
             cx.background_spawn(async move { place.tidy() }).detach();
@@ -77,7 +79,6 @@ impl Updates {
             async {}
         })
         .detach();
-        // One that somebody has built from the source is not a release.
         if !about::is_package() {
             return;
         }
@@ -116,7 +117,8 @@ impl Updates {
         if matches!(updates.state, State::Checking | State::Loading(..) | State::Ready(..)) {
             return;
         }
-        let asked = updates.backend.look_for_update(updates.channel.clone(), env!("CARGO_PKG_VERSION"));
+        let (channel, place) = (updates.channel.clone(), updates.place.clone());
+        let asked = updates.backend.look_for_update(channel, env!("CARGO_PKG_VERSION"), place);
         if by_user {
             Self::set(State::Checking, cx);
         }
@@ -125,7 +127,7 @@ impl Updates {
             cx.update(|cx| match found {
                 Ok(Some(update)) => {
                     let is_wanted = settings(cx).new_versions == NewVersions::Install;
-                    let can_install = Self::can_install(&update, cx);
+                    let can_install = update.has_package();
                     Self::set(State::Found(update), cx);
                     if is_wanted && can_install {
                         Self::download(cx);
@@ -137,10 +139,6 @@ impl Updates {
             });
         });
         cx.global_mut::<Self>()._work = Some(work);
-    }
-
-    fn can_install(update: &Update, cx: &App) -> bool {
-        update.has_package() && cx.global::<Self>().place.is_some()
     }
 
     fn download(cx: &mut App) {
@@ -199,12 +197,12 @@ impl Updates {
                 let page = update.page.clone();
                 let notes = button("notes", tr!("Release Notes")).on_click(move |_, _, cx| cx.open_url(&page));
                 let page = update.page.clone();
-                let get = match Self::can_install(&update, cx) {
+                let get = match update.has_package() {
                     true => button("update", tr!("Update")).on_click(|_, _, cx| Self::download(cx)),
                     false => button("page", tr!("Download Page")).on_click(move |_, _, cx| cx.open_url(&page)),
                 };
                 // The page of the download has the notes too.
-                let notes = Self::can_install(&update, cx).then_some(notes);
+                let notes = update.has_package().then_some(notes);
                 row.child(found(&update)).children(notes).child(get.primary())
             }
             State::Loading(update, bytes) => {

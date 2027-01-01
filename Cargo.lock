@@ -7466,6 +7466,7 @@ dependencies = [
  "uuid",
  "win32job",
  "winauth",
+ "zip",
 ]
 
 [[package]]

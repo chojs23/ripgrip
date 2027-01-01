@@ -1,14 +1,17 @@
 //! A release on a small server, made by the script that makes the real ones.
 
+#[cfg(unix)]
+use std::{env, path::PathBuf};
 use std::{
-    env, fs,
+    fs,
     io::{BufRead as _, BufReader, Write as _},
     net::TcpListener,
-    path::{Path, PathBuf},
+    path::Path,
     process::Command,
     thread,
 };
 
+#[cfg(unix)]
 use ripgrip_db::update::Place;
 
 fn run(program: &str, args: &[&str]) {
@@ -21,7 +24,9 @@ pub fn publish(version: &str, release: &Path) -> (String, String) {
     let key = release.with_file_name("key");
     let [folder, key_path] = [release, &key].map(|path| path.to_str().unwrap());
     run("ssh-keygen", &["-q", "-t", "ed25519", "-N", "", "-f", key_path]);
-    run(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/update-feed.py"), &[version, folder, key_path]);
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/update-feed.py");
+    run(python, &[script, version, folder, key_path]);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let release = release.to_owned();
@@ -47,6 +52,7 @@ pub fn publish(version: &str, release: &Path) -> (String, String) {
 }
 
 /// Makes the package of a version for this system. Returns the program in an app that has it installed, and that app.
+#[cfg(unix)]
 pub fn package(version: &str, release: &Path, installed: &Path) -> (PathBuf, Place) {
     let arch = env::consts::ARCH;
     fs::create_dir(installed).unwrap();

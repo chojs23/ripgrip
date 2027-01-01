@@ -42,7 +42,7 @@ pub struct Update {
     pub version: String,
     /// What is new in it, and all its files.
     pub page: String,
-    /// `None` if the app cannot get it by itself on this system.
+    /// `None` if the app cannot replace itself with it.
     package: Option<Package>,
 }
 
@@ -62,7 +62,7 @@ struct Signed {
 #[derive(Deserialize)]
 struct Feed {
     version: String,
-    /// By their systems, such as `macos-aarch64`.
+    /// By their systems, such as `macos-aarch64`. Windows has another one without the installer.
     files: HashMap<String, FeedFile>,
 }
 
@@ -90,8 +90,13 @@ impl Channel {
         Self { releases, key: PublicKey::read(key) }
     }
 
-    /// Looks for a version that is newer than `current`.
-    pub async fn check(&self, current: &str, proxy: Option<&ProxyLogin>) -> Result<Option<Update>> {
+    /// Looks for a version that is newer than `current`, and for its package for `place`.
+    pub async fn check(
+        &self,
+        current: &str,
+        place: Option<&Place>,
+        proxy: Option<&ProxyLogin>,
+    ) -> Result<Option<Update>> {
         let response = get(format!("{}/latest/download/{FEED}", self.releases), proxy).await?;
         if response.status == 404 {
             return Err(problem("There is no release of ripgrip yet"));
@@ -104,8 +109,8 @@ impl Channel {
         if numbers(&version) <= numbers(current) {
             return Ok(None);
         }
-        let system = format!("{}-{}", env::consts::OS, env::consts::ARCH);
-        let file = files.remove(&system).filter(|file| self.key.is_some() && is_plain(&file.name));
+        let file = place.and_then(|place| files.remove(&place.package()));
+        let file = file.filter(|file| self.key.is_some() && is_plain(&file.name));
         let package =
             file.map(|file| Package { address: format!("{}/download/v{version}/{}", self.releases, file.name), file });
         Ok(Some(Update { page: format!("{}/tag/v{version}", self.releases), version, package }))
@@ -113,7 +118,7 @@ impl Channel {
 }
 
 impl Update {
-    /// Whether the app can bring this version to `place` by itself.
+    /// Whether the app can replace itself with this version.
     pub fn has_package(&self) -> bool {
         self.package.is_some()
     }

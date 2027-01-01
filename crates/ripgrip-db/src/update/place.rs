@@ -1,10 +1,14 @@
 //! Where this app is on the disk, and how another version gets there.
 
 use std::{
-    env, fs, io,
+    env,
+    fs::{self, File},
+    io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
+
+use zip::ZipArchive;
 
 use super::problem;
 use crate::Result;
@@ -19,6 +23,8 @@ pub enum Place {
     AppImage(PathBuf),
     /// Where the installer has put it, on Windows.
     Installed(Users),
+    /// The one file that is the app, on Windows without the installer.
+    Program(PathBuf),
 }
 
 /// Whom the installer has installed the app for. The next one has to be told, or there are two of them.
@@ -45,9 +51,11 @@ impl Place {
             let app = program.ancestors().nth(3).filter(|app| app.extension().is_some_and(|end| end == "app"));
             Self::Bundle(app?.to_owned())
         } else if cfg!(windows) {
-            let folder = program.parent().filter(|folder| folder.join("unins000.exe").is_file())?;
-            let is_for_all = env::var_os("ProgramFiles").is_some_and(|programs| folder.starts_with(programs));
-            Self::Installed(if is_for_all { Users::All } else { Users::One })
+            let is_for_all = env::var_os("ProgramFiles").is_some_and(|programs| program.starts_with(programs));
+            match program.with_file_name("unins000.exe").is_file() {
+                true => Self::Installed(if is_for_all { Users::All } else { Users::One }),
+                false => Self::Program(program),
+            }
         } else {
             // Other AppImages start their programs with these variables too.
             let folder = env::var_os("APPDIR").filter(|folder| program.starts_with(folder));
@@ -58,17 +66,23 @@ impl Place {
 
     fn is_open(&self) -> bool {
         match self {
-            Self::Bundle(path) | Self::AppImage(path) => {
+            Self::Bundle(path) | Self::AppImage(path) | Self::Program(path) => {
                 path.parent().is_some_and(|folder| tempfile::tempfile_in(folder).is_ok())
             }
             Self::Installed(_) => true,
         }
     }
 
+    /// What a release calls the package for it.
+    pub(super) fn package(&self) -> String {
+        let kind = if matches!(self, Self::Program(_)) { "-zip" } else { "" };
+        format!("{}-{}{kind}", env::consts::OS, env::consts::ARCH)
+    }
+
     /// Next to the app, because only on the same disk one takes the place of the other in one step.
     fn folder(&self) -> PathBuf {
         match self {
-            Self::Bundle(path) | Self::AppImage(path) => path.with_file_name(".ripgrip-update"),
+            Self::Bundle(path) | Self::AppImage(path) | Self::Program(path) => path.with_file_name(".ripgrip-update"),
             Self::Installed(_) => env::temp_dir().join("ripgrip-update"),
         }
     }
@@ -91,15 +105,16 @@ impl Place {
 
     pub(super) fn unpack(self, package: PathBuf) -> Result<Ready> {
         let new = match &self {
-            Self::Bundle(_) => copy_from_image(&package)
-                .map_err(|error| problem(&format!("The update could not be unpacked: {error}")))?,
+            Self::Bundle(_) => copy_from_image(&package),
+            Self::Program(_) => take_from_archive(&package),
             Self::AppImage(_) => {
                 #[cfg(unix)]
                 fs::set_permissions(&package, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-                package
+                Ok(package)
             }
-            Self::Installed(_) => package,
+            Self::Installed(_) => Ok(package),
         };
+        let new = new.map_err(|error| problem(&format!("The update could not be unpacked: {error}")))?;
         Ok(Ready { place: self, new })
     }
 }
@@ -108,19 +123,20 @@ impl Ready {
     /// What to start after [`Self::install`]. `None` if the installer does that.
     pub fn restarts_from(&self) -> Option<&Path> {
         match &self.place {
-            Place::Bundle(path) | Place::AppImage(path) => Some(path),
+            Place::Bundle(path) | Place::AppImage(path) | Place::Program(path) => Some(path),
             Place::Installed(_) => None,
         }
     }
 
-    /// Has to be the last thing that the app does. The app that runs is not changed by it on macOS and Linux, and on
-    /// Windows the installer waits for its end.
+    /// Has to be the last thing that the app does. The app that runs is not changed by it, and the installer waits for
+    /// its end.
     ///
     /// `starts` is whether the installer starts the new version. The other systems leave that to the caller.
     pub fn install(&self, starts: bool) -> Result<()> {
         let replaced = match &self.place {
-            Place::Bundle(app) => {
-                let old = self.new.with_file_name("old.app");
+            // Nobody can delete or overwrite a program that runs on Windows, but it can be moved.
+            Place::Bundle(app) | Place::Program(app) => {
+                let old = self.new.with_file_name("old");
                 fs::rename(app, &old).and_then(|()| {
                     fs::rename(&self.new, app).inspect_err(|_| {
                         let _ = fs::rename(&old, app);
@@ -150,6 +166,16 @@ fn copy_from_image(image: &Path) -> io::Result<PathBuf> {
     let copied = run(Command::new("/usr/bin/ditto").arg(disk.join("ripgrip.app")).arg(&app));
     let _ = run(Command::new("/usr/bin/hdiutil").args(["detach", "-quiet", "-force"]).arg(&disk));
     copied.and_then(|()| fs::remove_file(image)).map(|()| app)
+}
+
+/// Takes the program out of the archive, next to that. Returns where it is.
+fn take_from_archive(archive: &Path) -> io::Result<PathBuf> {
+    let program = archive.with_file_name("ripgrip.exe");
+    let mut files = ZipArchive::new(File::open(archive)?)?;
+    let mut new = File::create(&program)?;
+    io::copy(&mut files.by_name("ripgrip.exe")?, &mut new)?;
+    new.sync_all()?;
+    Ok(program)
 }
 
 fn run(command: &mut Command) -> io::Result<()> {

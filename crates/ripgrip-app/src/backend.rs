@@ -372,9 +372,18 @@ impl Backend {
     }
 
     /// Asks whether there is a newer version of the app than `current`.
-    pub fn look_for_update(&self, channel: Channel, current: &'static str) -> Job<Result<Option<Update>>> {
+    /// `place` is what the new version has to replace.
+    pub fn look_for_update(
+        &self,
+        channel: Channel,
+        current: &'static str,
+        place: Option<Place>,
+    ) -> Job<Result<Option<Update>>> {
         let access = self.access.clone();
-        self.ask(async move { channel.check(current, proxy_login(&access, |_| true).await?.as_ref()).await })
+        self.ask(async move {
+            let proxy = proxy_login(&access, |_| true).await?;
+            channel.check(current, place.as_ref(), proxy.as_ref()).await
+        })
     }
 
     /// `loaded` counts the bytes. The download ends when nobody listens there any more.

@@ -17,10 +17,8 @@ mod patience;
 mod proxy;
 mod redis;
 mod redshift;
-#[cfg(unix)]
 mod release;
 mod risks;
 mod source_folders;
-#[cfg(unix)]
 mod update;
 mod virtual_keys;
