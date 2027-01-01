@@ -421,6 +421,21 @@ class Manual:
             out.append(f"<h2>{title}</h2><ul>{rows}</ul>")
         return "\n".join(out)
 
+    def file(self, page):
+        """What the address of a page ends with. The first page has the address of its folder."""
+        return "" if page is self.home else f"{page.name}.html"
+
+    def description(self, page, body):
+        """The text below the title in the results of a search engine: the first sentences of the page,
+        or the ones in words.json, for a page that starts with something else."""
+        if text := WORDS[self.language]["descriptions"].get(page.name):
+            return text
+        # Beside a heading are only menus and keys.
+        if first := re.search(r"<p>(.+?)</p>", re.sub(r"<aside>.*?</aside>", "", body, flags=re.DOTALL), re.DOTALL):
+            return plain(first[1])
+        page.problem("no text that could describe the page")
+        return page.title
+
     def write(self):
         shutil.copytree(self.images, self.folder / "images", dirs_exist_ok=True)
         words = WORDS[self.language]
@@ -435,11 +450,13 @@ class Manual:
             values = {
                 **words, "lang": self.language, "up": up, "near": near,
                 "title": html.escape(words["manual"] if page is self.home else f"{page.title} – {words['manual']}"),
-                "description": html.escape(plain(first[1]) if (first := re.search(r"<p>(.+?)</p>", body, re.DOTALL)) else page.title),
+                "description": html.escape(self.description(page, body)),
+                "address": addresses[self.language] + self.file(page),
                 "navigation": self.navigation(page),
                 "alternates": "\n".join(
-                    f'<link rel="alternate" hreflang="{other}" href="{address}{"" if page is self.home else page.name + ".html"}">'
-                    for other, address in addresses.items()),
+                    f'<link rel="alternate" hreflang="{other}" href="{address}{self.file(page)}">'
+                    # A reader of any other language gets the English page.
+                    for other, address in [*addresses.items(), ("x-default", addresses["en"])]),
                 "languages": "\n".join(
                     f'<li><a href="{folder}{page.name}.html" lang="{other}" hreflang="{other}"'
                     f'{" aria-current=true" if other == self.language else ""}>{WORDS[other]["name"]}</a></li>'

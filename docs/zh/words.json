@@ -18,5 +18,12 @@
     "其他数据库",
     "应用",
     "参考"
-  ]
+  ],
+  "descriptions": {
+    "index": "ripgrip 使用手册。ripgrip 是一款开源数据库客户端，支持 PostgreSQL、MySQL、MariaDB、SQLite、SQL Server、MongoDB、Redis、DynamoDB、CockroachDB 和 Redshift，可在 macOS、Windows 和 Linux 上使用。",
+    "start": "在 macOS、Windows 或 Linux 上安装 ripgrip，连接数据库，打开表并运行查询。",
+    "settings": "ripgrip 的语言、主题、字体、键盘快捷键、日期和数字格式、代理和更新设置。",
+    "glossary": "ripgrip 和数据库中使用的术语，例如 DDL、外键、锁、执行计划和事务。",
+    "safe-changes": "将数据源设为只读、更改前询问、高风险语句警告，以及撤销已执行的更改。"
+  }
 }

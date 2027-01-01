@@ -50,7 +50,9 @@ def home():
     for system, files in re.findall(r"<tr><td>(\w+)</td><td>(<a .+?)</td>", section("start.html#install")):
         files = "".join(f"<li>{file}</li>" for file in re.findall(r"<a .+?</a>", files))
         downloads.append(f'<div data-system="{system}"><h3>{system}</h3><ul>{files}</ul></div>')
+    *most, last = DATABASES.values()
     parts = {
+        "databases": f"{', '.join(most)} and {last}",
         "overview": picture("overview", loading=""),
         "logos": "\n".join(
             f'<li><picture><source srcset="logos/{file}-dark.svg" media="(prefers-color-scheme: dark)">'

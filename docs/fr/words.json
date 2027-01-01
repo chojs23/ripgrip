@@ -18,5 +18,12 @@
     "Autres bases de données",
     "L’application",
     "Référence"
-  ]
+  ],
+  "descriptions": {
+    "index": "Mode d’emploi de ripgrip, un client de bases de données open source pour PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, MongoDB, Redis, DynamoDB, CockroachDB et Redshift sous macOS, Windows et Linux.",
+    "start": "Installer ripgrip sous macOS, Windows ou Linux, se connecter à une base de données, ouvrir une table et exécuter une requête.",
+    "settings": "Langue, thèmes, polices, raccourcis clavier, formats de date et de nombre, proxy et mises à jour dans ripgrip.",
+    "glossary": "Termes utilisés dans ripgrip et dans les bases de données : DDL, clé étrangère, verrou, plan d’exécution, transaction, etc.",
+    "safe-changes": "Sources de données en lecture seule, confirmation avant les modifications, avertissements avant les instructions risquées et annulation des modifications exécutées."
+  }
 }
