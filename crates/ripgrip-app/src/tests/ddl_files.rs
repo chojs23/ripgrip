@@ -45,7 +45,7 @@ fn sql_files_follow_the_database_that_they_come_from() {
     let (main, into) = (app.main.clone(), folder.clone());
     app.act(|window, cx| main.update(cx, |main, cx| main.dump_to_files(id, "main".into(), into, window, cx)));
     app.until_role(Role::TreeItem, "schema");
-    let customers = folder.join("tables/customers.sql");
+    let customers = folder.join("tables").join("customers.sql");
     assert!(std::fs::read_to_string(&customers).unwrap().starts_with("CREATE TABLE customers"));
 
     app.scalar("ALTER TABLE customers ADD COLUMN phone TEXT");
