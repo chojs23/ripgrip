@@ -346,6 +346,10 @@ impl Session {
                 if !own.can_change && own.of_tables != others.of_tables {
                     return Err(DbError::query(ONLY_ONE_ZONE));
                 }
+                // Some servers before 26.4 already read the times of an insert in the zone of the session.
+                if others.of_session != others.of_tables {
+                    other.use_time_zone(&others.of_tables).await?;
+                }
                 return self.use_time_zone(&others.of_tables).await;
             }
             _ => return Ok(()),
