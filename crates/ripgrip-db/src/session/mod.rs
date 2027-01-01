@@ -1591,6 +1591,20 @@ impl Session {
     }
 
     pub async fn introspect_with(&mut self, wanted: &Wanted) -> Result<Catalog> {
+        match self.read_structure(wanted).await {
+            // Somebody else has just dropped what the query was reading. The next one does not find it any more.
+            Err(error)
+                if self.engine.is_postgres_like()
+                    && !self.in_transaction
+                    && error.message.contains("cache lookup failed") =>
+            {
+                self.read_structure(wanted).await
+            }
+            result => result,
+        }
+    }
+
+    async fn read_structure(&mut self, wanted: &Wanted) -> Result<Catalog> {
         if let Some(catalog) = self.catalog_of_files(wanted).await {
             return catalog;
         }
