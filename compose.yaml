@@ -3,6 +3,13 @@
 # The health checks use TCP on purpose. While an image sets up its database, a
 # temporary server already answers on the socket, but not yet on the port.
 name: ripgrip-test
+# Only until a server is ready. The checks of all of them together would take most of the two processors at GitHub,
+# as some start a whole program each time.
+x-until-ready: &until-ready
+  start_period: 5m
+  start_interval: 2s
+  interval: 1h
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -28,9 +35,8 @@ services:
           -c shared_preload_libraries=pg_stat_statements
     ports: ["127.0.0.1:55432:5432"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
-      interval: 1s
-      retries: 60
   # Has the extension that a debugger needs. There is no package of it for the image above.
   debugger:
     image: postgres:17
@@ -46,9 +52,8 @@ services:
         exec docker-entrypoint.sh postgres -c shared_preload_libraries=plugin_debugger
     ports: ["127.0.0.1:55433:5432"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
-      interval: 1s
-      retries: 90
   cockroach:
     image: cockroachdb/cockroach:latest-v25.4
     command: ["start-single-node", "--store=type=mem,size=1GiB", "--cache=128MiB", "--max-sql-memory=256MiB"]
@@ -58,6 +63,7 @@ services:
       COCKROACH_PASSWORD: ripgrip
     ports: ["127.0.0.1:56257:26257"]
     healthcheck:
+      <<: *until-ready
       # The user comes after the server has started, and gets its rights last.
       test:
         - CMD
@@ -65,8 +71,6 @@ services:
         - sql
         - --url=postgresql://root@127.0.0.1:26257/?sslrootcert=certs/ca.crt&sslcert=certs/client.root.crt&sslkey=certs/client.root.key&sslmode=verify-ca
         - --execute=SELECT 1 / count(*) FROM system.role_members WHERE member = 'tester'
-      interval: 2s
-      retries: 60
   mysql:
     image: mysql:8.4
     # Lets the tests read the certificates that it makes for itself.
@@ -76,9 +80,8 @@ services:
       MYSQL_DATABASE: ripgrip
     ports: ["127.0.0.1:53306:3306"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pripgrip"]
-      interval: 1s
-      retries: 60
   mariadb:
     image: mariadb:11.8
     # MySQL counts its statements without being asked to.
@@ -87,9 +90,8 @@ services:
       MARIADB_ROOT_PASSWORD: ripgrip
     ports: ["127.0.0.1:53307:3306"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-pripgrip"]
-      interval: 1s
-      retries: 60
   mssql:
     image: mcr.microsoft.com/mssql/server:2022-latest
     # There is no image for ARM.
@@ -99,9 +101,8 @@ services:
       MSSQL_SA_PASSWORD: Ripgrip-12345
     ports: ["127.0.0.1:51433:1433"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-U", "sa", "-P", "Ripgrip-12345", "-Q", "SELECT 1"]
-      interval: 1s
-      retries: 90
   mongo:
     image: mongo:8
     # Transactions only exist where several servers can belong together, also if there is just one. Those
@@ -117,6 +118,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ripgrip
     ports: ["127.0.0.1:57017:27017"]
     healthcheck:
+      <<: *until-ready
       test:
         - CMD
         - mongosh
@@ -126,9 +128,7 @@ services:
         - |
           try { rs.status() } catch { rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]}) }
           if (!db.hello().isWritablePrimary) quit(1)
-      interval: 2s
       timeout: 20s
-      retries: 60
   # Three servers with the same data. They call each other by the addresses that they also have out here, so
   # both sides use the same ports. With certificates, which the tests read as documents.
   mongo-replicas:
@@ -172,6 +172,7 @@ services:
         wait
     ports: ["127.0.0.1:57018:57018", "127.0.0.1:57019:57019", "127.0.0.1:57020:57020"]
     healthcheck:
+      <<: *until-ready
       test:
         - CMD
         - mongosh
@@ -179,9 +180,7 @@ services:
         - mongodb://root:ripgrip@127.0.0.1:57018,127.0.0.1:57019,127.0.0.1:57020/?replicaSet=rs1
         - --eval
         - if (!db.getSiblingDB("certs").files.countDocuments()) quit(1)
-      interval: 2s
       timeout: 20s
-      retries: 60
   redis:
     image: redis:8-alpine
     # With certificates, which the tests read as keys. The encrypted port asks clients for one.
@@ -205,9 +204,8 @@ services:
           --tls-cert-file server.pem --tls-key-file server.key
     ports: ["127.0.0.1:56379:6379", "127.0.0.1:56380:6380"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 -a ripgrip get ready | grep -q 1"]
-      interval: 1s
-      retries: 60
   # Three masters that share the keys. As above, both sides use the same ports. Only this computer can reach
   # those that the masters have for each other. After a restart, they still know each other.
   redis-cluster:
@@ -228,25 +226,22 @@ services:
         wait
     ports: ["127.0.0.1:57001:57001", "127.0.0.1:57002:57002", "127.0.0.1:57003:57003"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD-SHELL", "REDISCLI_AUTH=ripgrip redis-cli -p 57003 cluster info | grep -q cluster_state:ok"]
-      interval: 1s
-      retries: 60
   # Keeps the tables of each access key apart, so every test uses its own.
   dynamodb:
     image: amazon/dynamodb-local:latest
     ports: ["127.0.0.1:58000:8000"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD-SHELL", "curl --silent http://127.0.0.1:8000"]
-      interval: 1s
-      retries: 60
   # Answers like RDS, ElastiCache and DynamoDB, but only has their lists and no servers.
   aws:
     image: motoserver/moto:latest
     ports: ["127.0.0.1:55000:5000"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD-SHELL", "python -c 'import urllib.request as r; r.urlopen(\"http://127.0.0.1:5000/moto-api/\")'"]
-      interval: 1s
-      retries: 60
   # Lets `tunnel` in without a password or key and `visitor` with one, but only from this
   # computer, and only to open tunnels to the servers above.
   ssh:
@@ -261,9 +256,8 @@ services:
         exec /usr/sbin/sshd -D -e -o PermitEmptyPasswords=yes -o AllowTcpForwarding=local -o PerSourcePenalties=no
     ports: ["127.0.0.1:52222:22"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD", "nc", "-z", "127.0.0.1", "22"]
-      interval: 1s
-      retries: 60
   # A SOCKS5 proxy and an HTTP proxy. Both want a login. Only they know the servers above by
   # the names that they have here.
   proxy:
@@ -288,6 +282,5 @@ services:
         exec tinyproxy -d -c /tmp/tinyproxy.conf
     ports: ["127.0.0.1:51080:1080", "127.0.0.1:58888:8888"]
     healthcheck:
+      <<: *until-ready
       test: ["CMD-SHELL", "nc -z 127.0.0.1 1080 && nc -z 127.0.0.1 8888"]
-      interval: 1s
-      retries: 60
