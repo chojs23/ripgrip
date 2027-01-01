@@ -3,6 +3,8 @@ use ripgrip_db::{LogFile, complete::Template, portable::Part};
 use super::*;
 use crate::settings::settings;
 
+const VERSION: &str = concat!("Version: ", env!("CARGO_PKG_VERSION"));
+
 #[test]
 fn the_help_menu_tells_about_the_app_and_its_keys() {
     let mut app = Driver::open();
@@ -10,7 +12,7 @@ fn the_help_menu_tells_about_the_app_and_its_keys() {
     app.until_label("Copy and Close");
     app.screenshot("about");
     app.click("Copy and Close");
-    assert!(app.clipboard().starts_with("ripgrip\nVersion: 0.1.0"), "{}", app.clipboard());
+    assert!(app.clipboard().starts_with(&format!("ripgrip\n{VERSION}")), "{}", app.clipboard());
 
     app.choose_in_main_menu(&["Help", "Keyboard Shortcuts"]);
     app.until_label("Change Shortcuts…");
@@ -29,7 +31,7 @@ fn the_report_has_what_helps_to_find_a_problem() {
     log.write("WARN  the server is gone").unwrap();
     app.act(|window, cx| main.update(cx, |main, cx| main.save_report(&path, window, cx)));
     let report = std::fs::read_to_string(app.folder.path().join("report.txt")).unwrap();
-    for part in ["Version: 0.1.0", "SQLite: 1 (0 with SSH, 0 read-only)", "\"zoom\": 100", "WARN  the server is gone"] {
+    for part in [VERSION, "SQLite: 1 (0 with SSH, 0 read-only)", "\"zoom\": 100", "WARN  the server is gone"] {
         assert!(report.contains(part), "{report}");
     }
 }
