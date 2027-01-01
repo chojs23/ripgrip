@@ -8,6 +8,14 @@
 | Windows | [.exe](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe), [.zip](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64.zip) | Ejecute el instalador, o descomprima el archivo .zip y ejecute `ripgrip.exe` |
 | Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb), [.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | Instale el paquete, o conceda permiso de ejecución al archivo AppImage y ábralo |
 
+En macOS, también puede instalar ripgrip con [Homebrew](https://brew.sh):
+
+```
+brew install --cask chojs23/tap/ripgrip
+```
+
+ripgrip no está notarizado por Apple. Homebrew elimina el atributo de cuarentena de la aplicación, por lo que no se muestra la advertencia de seguridad siguiente.
+
 La primera vez que abra ripgrip, macOS y Windows mostrarán una advertencia de seguridad. Para abrirlo:
 
 - macOS: En Ajustes del Sistema > Privacidad y seguridad, haga clic en «Abrir igualmente».

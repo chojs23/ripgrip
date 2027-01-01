@@ -8,6 +8,14 @@
 | Windows | [.exe](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe), [.zip](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64.zip) | インストーラーを実行するか、.zip ファイルを展開して `ripgrip.exe` を実行します |
 | Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb)、[.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | パッケージをインストールします。AppImageの場合は、実行権限を付けて起動します |
 
+macOSでは、[Homebrew](https://brew.sh)でもインストールできます。
+
+```
+brew install --cask chojs23/tap/ripgrip
+```
+
+ripgripはAppleの公証を受けていません。Homebrewでインストールすると、アプリの隔離属性が削除されるため、次のセキュリティの警告は表示されません。
+
 ripgripを初めて開くと、macOSとWindowsではセキュリティの警告が表示されます。次の手順で開きます。
 
 - macOS：「システム設定」>「プライバシーとセキュリティ」で「このまま開く」をクリックします。

@@ -27,3 +27,4 @@ ssh-keygen -Y verify -f "$work/signers" -I ripgrip -n ripgrip-update -s "$work/f
 
 gh release upload "$tag" "$work/packages/update.json" --clobber
 echo "To publish it: gh release edit $tag --draft=false --latest"
+echo "Then renew the cask: see packaging/homebrew-cask.py"

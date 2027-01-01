@@ -8,6 +8,14 @@
 | Windows | [.exe](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe), [.zip](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64.zip) | 运行安装程序，或解压 .zip 文件后运行 `ripgrip.exe` |
 | Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb)、[.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | 安装软件包，或为 AppImage 文件添加可执行权限后运行 |
 
+在 macOS 上，也可以使用 [Homebrew](https://brew.sh) 安装：
+
+```
+brew install --cask chojs23/tap/ripgrip
+```
+
+ripgrip 未经 Apple 公证。通过 Homebrew 安装时会移除应用的隔离属性，因此不会显示下述安全警告。
+
 首次打开 ripgrip 时，macOS 和 Windows 会显示安全警告。请按以下步骤打开：
 
 - macOS：在“系统设置”>“隐私与安全”中，点击“仍要打开”。
