@@ -13,6 +13,9 @@ repository = "https://github.com/chojs23/ripgrip"
 publish = false
 
 [workspace.dependencies]
+# DBeaver hides the passwords of its connections with these two.
+aes = "0.9"
+cbc = { version = "0.2", features = ["alloc"] }
 # Opens the browser for a login. On Windows, no shell gets to see the address.
 open = { version = "5", features = ["shellexecute-on-windows"] }
 # Finds the credentials wherever the tools of AWS keep them, and renews those of SSO.
@@ -66,6 +69,8 @@ mysql_async = { version = "0.37", default-features = false, features = ["minimal
 resvg = { version = "0.49", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
 # Writes the rows straight into the file, which only the newest version can.
 rust_xlsxwriter = { version = "0.107", features = ["streaming"] }
+# The lists of other apps for macOS, which can be in a binary form.
+plist = "1"
 proc-macro2 = "1"
 regex = "1"
 ring = "0.17"
@@ -79,6 +84,8 @@ security-framework = "3"
 serde = { version = "1", features = ["derive"] }
 # The settings of other programs go through it, whose numbers must not change on the way.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "unbounded_depth"] }
+# Reads the files of Docker Compose, with their anchors and merged parts.
+serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
 similar = "2"
 # What the system does with a silent connection. Tokio does not offer it.
 socket2 = "0.6"

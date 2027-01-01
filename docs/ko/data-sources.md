@@ -102,6 +102,19 @@ AWS 계정에 있는 RDS, Aurora, ElastiCache, DynamoDB 데이터베이스를 �
 
 비밀번호와 SSH 서버는 직접 입력해야 합니다.
 
+## 다른 도구의 연결 가져오기
+where: + > 연결 가져오기
+
+DBeaver와 TablePlus의 연결, Docker Compose 파일에 있는 데이터베이스를 가져올 수 있습니다.
+
+1. **+**를 클릭하고 **연결 가져오기…**를 선택합니다. 이 컴퓨터에 있는 DBeaver와 TablePlus의 연결이 목록에 표시됩니다.
+2. 파일에서 가져오려면 **파일 고르기…**를 클릭하고 DBeaver의 `data-sources.json`, TablePlus의 `Connections.plist` 또는 Docker Compose 파일을 선택합니다.
+3. 가져올 연결을 체크하고 **가져오기**를 클릭합니다.
+
+![DBeaver와 Docker Compose 파일에서 찾은 연결](import-connections)
+
+DBeaver와 Docker Compose의 비밀번호는 함께 가져옵니다. TablePlus 연결의 비밀번호는 직접 입력해야 합니다.
+
 ## 연결 끊기
 where: 데이터 소스 우클릭 > 연결 끊기
 key: explorer.disconnect

@@ -1496,6 +1496,16 @@
     "Find in AWS Account…": "Buscar en cuenta de AWS…",
     "Find More in This Account…": "Buscar más en esta cuenta…",
     "Find Data Sources in an AWS Account": "Buscar orígenes de datos en una cuenta de AWS",
+    "Import Connections": "Importar conexiones",
+    "Import Connections…": "Importar conexiones…",
+    "No connections found": "No se encontraron conexiones",
+    "{connections} found": "Encontrado: {connections}",
+    "{count} connection": "{count} conexión | {count} conexiones",
+    "{database} is not supported": "{database} no es compatible",
+    "The port is not published": "El puerto no está publicado",
+    "The host is missing": "Falta el host",
+    "Imported without the jump server": "Se importa sin el servidor de salto",
+    "data-sources.json of DBeaver, Connections.plist of TablePlus, or a Docker Compose file. Passwords of TablePlus stay in its keychain.": "data-sources.json de DBeaver, Connections.plist de TablePlus o un archivo de Docker Compose. Las contraseñas de TablePlus permanecen en su llavero.",
     "Regions": "Regiones",
     "Region of the profile, or eu-west-1, us-east-1": "Región del perfil, o eu-west-1, us-east-1",
     "Choose a Profile": "Elegir un perfil",
@@ -2564,6 +2574,8 @@
     "The update could not be downloaded: HTTP {status}": "No se pudo descargar la actualización: HTTP {status}",
     "The downloaded update is damaged": "La actualización descargada está dañada",
     "The update could not be unpacked: {error}": "No se pudo descomprimir la actualización: {error}",
-    "ripgrip could not be replaced: {error}": "No se pudo reemplazar ripgrip: {error}"
+    "ripgrip could not be replaced: {error}": "No se pudo reemplazar ripgrip: {error}",
+    "This is not a connection file of DBeaver, TablePlus or Docker Compose": "Este no es un archivo de conexiones de DBeaver, TablePlus o Docker Compose",
+    "The passwords of DBeaver cannot be read": "No se pueden leer las contraseñas de DBeaver"
   }
 }

@@ -516,11 +516,13 @@ fn commands(window: &Window, cx: &App) -> Vec<Thing> {
     let joining = thing(IconName::Plus, joining, String::new(), Action::NewJoiningSource);
     let cloud = tr!("Find Data Sources in an AWS Account").to_owned();
     let cloud = thing(IconName::Search, cloud, String::new(), Action::FindInCloud(None));
+    let import = tr!("Import Connections").to_owned();
+    let import = thing(IconName::Import, import, String::new(), Action::ImportConnections);
     let settings = ITEMS.iter().map(|item| {
         let place = tr!("Settings: {page}", page = item.page.title());
         thing(IconName::Settings, both_names(item.label), place, Action::ShowSetting(item.id))
     });
-    commands.chain(sources).chain([joining, cloud]).chain(settings).collect()
+    commands.chain(sources).chain([joining, cloud, import]).chain(settings).collect()
 }
 
 impl Render for GoTo {

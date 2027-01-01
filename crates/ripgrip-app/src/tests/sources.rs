@@ -671,3 +671,44 @@ fn a_copy_of_a_data_source_has_its_password() {
     let copy = sources.iter().find(|source| source.name == "server [2]").unwrap().id;
     app.until("the password of the copy", |_| secrets.get(copy, Secret::Password).unwrap());
 }
+
+#[test]
+fn connections_of_other_tools_become_data_sources() {
+    let folder = tempfile::tempdir().unwrap();
+    let project = folder.path().join("home/Library/DBeaverData/workspace6/General/.dbeaver");
+    std::fs::create_dir_all(&project).unwrap();
+    let server = |name: &str, folder: &str, host: &str| {
+        serde_json::json!({
+            "provider": "postgresql", "driver": "postgres-jdbc", "name": name, "folder": folder,
+            "configuration": {
+                "host": host, "port": "5432", "database": "shop", "user": "ada", "password": "secret", "type": "prod"
+            }
+        })
+    };
+    let file = serde_json::json!({"connections": {
+        "1": server("orders", "work/shop", "db.internal"),
+        "2": server("billing", "", "billing.internal"),
+        "3": {"provider": "oracle", "driver": "oracle_thin", "name": "payroll", "configuration": {}},
+    }});
+    std::fs::write(project.join("data-sources.json"), file.to_string()).unwrap();
+
+    let secrets = SharedSecrets::default();
+    let mut app = Driver::start_with(folder, secrets.clone());
+    app.click("New Data Source");
+    app.click("Import Connections…");
+    app.until_label("2 connections found");
+    app.until_label("payroll: oracle is not supported");
+    app.click_role(Role::CheckBox, "orders");
+    app.screenshot("connections");
+    app.click("Import");
+    app.until_label("1 data source added");
+    app.screenshot("connections imported");
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    let orders = sources.iter().find(|source| source.name == "orders").unwrap();
+    assert_eq!((orders.host.as_str(), orders.folder.as_str()), ("db.internal", "work/shop"));
+    assert_eq!(secrets.get(orders.id, Secret::Password).unwrap().as_deref(), Some("secret"));
+
+    app.click_role(Role::Button, "New Data Source or Folder");
+    app.click_role(Role::MenuItem, "Import Connections…");
+    app.until_label("Already here");
+}

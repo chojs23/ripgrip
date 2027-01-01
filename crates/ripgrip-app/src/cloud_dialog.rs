@@ -1,13 +1,12 @@
 //! Finds the databases of an AWS account, and adds those that the user picks.
 
-use std::{collections::BTreeSet, rc::Rc};
+use std::rc::Rc;
 
 use gpui_kit::{
     App, Context, Entity, Focusable as _, SharedString, Task, Window,
     assets::IconName,
     component::{
-        Disableable as _, WindowExt as _, button::Button, checkbox::Checkbox, h_flex, input::InputState,
-        menu::PopupMenuItem, v_flex,
+        Disableable as _, WindowExt as _, button::Button, h_flex, input::InputState, menu::PopupMenuItem, v_flex,
     },
     div,
     prelude::{FluentBuilder as _, *},
@@ -21,6 +20,7 @@ use crate::{
     language::{self, counted, tr},
     source_dialog::row,
     theme::{SMALL_TEXT, dp, palette},
+    tick_list::{Line, Of, Ticks},
     widgets::{
         dialog_button, dialog_footer, error_bar, icon_button, long_menu, opens_menu, plain, small_text, spinner,
         spoken, text_field,
@@ -41,7 +41,7 @@ pub struct CloudDialog {
     /// What was asked for last, with the answer.
     asked: Option<(String, String)>,
     answer: Option<Result<Found, SharedString>>,
-    chosen: BTreeSet<usize>,
+    ticks: Ticks,
     _reading: Task<()>,
     _finding: Option<Task<()>>,
 }
@@ -63,7 +63,7 @@ impl CloudDialog {
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |window_dialog, _, cx| {
             let (enter, click) = ((dialog.clone(), on_add.clone()), (dialog.clone(), on_add.clone()));
-            let has_chosen = !dialog.read(cx).chosen.is_empty();
+            let has_ticks = !dialog.read(cx).ticks.is_empty();
             plain(window_dialog, dp(860.), cx)
                 .title(tr!("Find in AWS Account"))
                 .child(dialog.clone())
@@ -76,7 +76,7 @@ impl CloudDialog {
                     }
                     Self::add(dialog, on_add, window, cx)
                 })
-                .footer(dialog_footer(tr!("Add"), has_chosen, move |window, cx| {
+                .footer(dialog_footer(tr!("Add"), has_ticks, move |window, cx| {
                     if Self::add(&click.0, &click.1, window, cx) {
                         window.close_dialog(cx);
                     }
@@ -114,7 +114,7 @@ impl CloudDialog {
             regions,
             asked: None,
             answer: None,
-            chosen: BTreeSet::new(),
+            ticks: Ticks::default(),
             _reading: reading,
             _finding: None,
         }
@@ -142,7 +142,7 @@ impl CloudDialog {
         let job = self.workspace.read(cx).backend.find_in_cloud(&account, regions);
         self.asked = Some(typed);
         self.answer = None;
-        self.chosen.clear();
+        self.ticks.clear();
         self._finding = Some(cx.spawn_in(window, async move |dialog, cx| {
             let Ok(answer) = job.await else { return };
             let _ = dialog.update(cx, |dialog, cx| {
@@ -161,8 +161,7 @@ impl CloudDialog {
     /// Whether a click closes the dialog, as there is something to add.
     fn add(dialog: &Entity<Self>, on_add: &OnAdd, window: &mut Window, cx: &mut App) -> bool {
         let state = dialog.read(cx);
-        let chosen = state.chosen.iter().filter_map(|index| state.found().get(*index));
-        let sources: Vec<_> = chosen.map(|found| found.source.clone()).collect();
+        let sources: Vec<_> = state.ticks.of(state.found()).map(|found| found.source.clone()).collect();
         if sources.is_empty() {
             return false;
         }
@@ -213,51 +212,17 @@ impl CloudDialog {
         })
     }
 
-    fn list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let colors = palette(cx);
-        let rows = self.found().iter().enumerate().map(|(index, found)| {
-            let is_known = self.is_known(&found.source, cx);
+    fn lines(&self, cx: &App) -> Vec<Line> {
+        let line = |found: &CloudDatabase| {
             let source = &found.source;
-            let place = if source.engine == Engine::DynamoDb { String::new() } else { source.host.clone() };
-            let place = if is_known { tr!("Already here").to_owned() } else { place };
-            let choose = cx.listener(move |dialog, on: &bool, _, cx| {
-                match *on {
-                    true => dialog.chosen.insert(index),
-                    false => dialog.chosen.remove(&index),
-                };
-                cx.notify();
-            });
-            let check = Checkbox::new(("found", index))
-                .label(source.name.clone())
-                .checked(self.chosen.contains(&index))
-                .disabled(is_known)
-                .on_change(choose);
-            let part = |text: String| small_text(text, colors.text_muted).truncate();
-            h_flex()
-                .h(dp(26.))
-                .flex_none()
-                .gap(dp(12.))
-                .child(div().w(dp(210.)).flex_none().min_w_0().overflow_hidden().child(check))
-                .child(part(found.about.clone()).w(dp(150.)).flex_none())
-                .child(part(found.region.clone()).w(dp(96.)).flex_none())
-                .child(part(place).flex_1().min_w_0())
-        });
-        v_flex().id("found").max_h(dp(300.)).overflow_y_scroll().children(rows.collect::<Vec<_>>())
-    }
-
-    /// Takes all that are not here yet, or none.
-    fn all(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let new = self.found().iter().enumerate().filter(|(_, found)| !self.is_known(&found.source, cx));
-        let new: BTreeSet<_> = new.map(|(index, _)| index).collect();
-        let is_all = !new.is_empty() && self.chosen == new;
-        Checkbox::new("all")
-            .label(tr!("{databases} found", databases = counted(self.found().len(), "database")))
-            .checked(is_all)
-            .disabled(new.is_empty())
-            .on_change(cx.listener(move |dialog, on: &bool, _, cx| {
-                dialog.chosen = if *on { new.clone() } else { BTreeSet::new() };
-                cx.notify();
-            }))
+            Line {
+                name: source.name.clone(),
+                is_known: self.is_known(source, cx),
+                about: vec![(150., found.about.clone()), (96., found.region.clone())],
+                place: if source.engine == Engine::DynamoDb { String::new() } else { source.host.clone() },
+            }
+        };
+        self.found().iter().map(line).collect()
     }
 }
 
@@ -284,7 +249,12 @@ impl Render for CloudDialog {
         let nothing = small_text(tr!("There are no databases"), colors.text_muted);
         body.map(|body| match found.databases.is_empty() {
             true => body.when(!has_problems, |body| body.child(nothing)),
-            false => body.child(self.all(cx)).child(self.list(cx)),
+            false => {
+                let lines = self.lines(cx);
+                let ticks: Of<Self> = |dialog| &mut dialog.ticks;
+                let label = tr!("{databases} found", databases = counted(lines.len(), "database"));
+                body.child(self.ticks.all(label, &lines, ticks, cx)).child(self.ticks.list(lines, ticks, cx))
+            }
         })
         .when(has_problems, |body| {
             body.child(v_flex().id("problems").max_h(dp(120.)).overflow_y_scroll().gap(dp(4.)).children(problems))

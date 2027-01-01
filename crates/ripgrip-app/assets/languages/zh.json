@@ -1496,6 +1496,16 @@
     "Find in AWS Account…": "在 AWS 账户中查找…",
     "Find More in This Account…": "在此账户中查找更多…",
     "Find Data Sources in an AWS Account": "在 AWS 账户中查找数据源",
+    "Import Connections": "导入连接",
+    "Import Connections…": "导入连接…",
+    "No connections found": "未找到连接",
+    "{connections} found": "找到 {connections}",
+    "{count} connection": "{count} 个连接",
+    "{database} is not supported": "不支持 {database}",
+    "The port is not published": "端口未发布",
+    "The host is missing": "缺少主机",
+    "Imported without the jump server": "导入时不包含跳板服务器",
+    "data-sources.json of DBeaver, Connections.plist of TablePlus, or a Docker Compose file. Passwords of TablePlus stay in its keychain.": "DBeaver 的 data-sources.json、TablePlus 的 Connections.plist 或 Docker Compose 文件。TablePlus 的密码保留在其钥匙串中。",
     "Regions": "区域",
     "Region of the profile, or eu-west-1, us-east-1": "配置文件的区域，或 eu-west-1、us-east-1",
     "Choose a Profile": "选择配置文件",
@@ -2564,6 +2574,8 @@
     "The update could not be downloaded: HTTP {status}": "无法下载更新：HTTP {status}",
     "The downloaded update is damaged": "下载的更新已损坏",
     "The update could not be unpacked: {error}": "无法解压更新：{error}",
-    "ripgrip could not be replaced: {error}": "无法替换 ripgrip：{error}"
+    "ripgrip could not be replaced: {error}": "无法替换 ripgrip：{error}",
+    "This is not a connection file of DBeaver, TablePlus or Docker Compose": "这不是 DBeaver、TablePlus 或 Docker Compose 的连接文件",
+    "The passwords of DBeaver cannot be read": "无法读取 DBeaver 的密码"
   }
 }

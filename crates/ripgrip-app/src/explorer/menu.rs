@@ -82,7 +82,7 @@ fn entry_without_key(
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static, cx: &App) -> PopupMenu {
     let is_dark = cx.theme().is_dark();
-    let (join, files, find) = (emit.clone(), emit.clone(), emit.clone());
+    let (join, files, find, import) = (emit.clone(), emit.clone(), emit.clone(), emit.clone());
     Engine::ALL
         .into_iter()
         .fold(menu.min_w(px(160.)), |menu, engine| {
@@ -105,6 +105,10 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
         .item(
             PopupMenuItem::new(tr!("Find in AWS Account…"))
                 .on_click(move |_, _, cx| find(Action::FindInCloud(None), cx)),
+        )
+        .item(
+            PopupMenuItem::new(tr!("Import Connections…"))
+                .on_click(move |_, _, cx| import(Action::ImportConnections, cx)),
         )
         // Its key only works in the tree, and this menu also opens without one.
         .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))

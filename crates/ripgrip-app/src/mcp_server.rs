@@ -24,6 +24,7 @@ use uuid::Uuid;
 use crate::{
     approval_dialog::ask_for_approval,
     backend::{Backend, ToolEvent, can_be_lent},
+    files,
     language::{self, tr},
     logos::logo,
     settings::{self, settings},
@@ -190,11 +191,7 @@ impl McpDialog {
 
     /// Where the clients have their settings.
     fn home(&self, cx: &App) -> PathBuf {
-        // Those of the developer are none of the business of a test.
-        if cfg!(test) {
-            return self.workspace.read(cx).store.root().join("home");
-        }
-        std::env::home_dir().unwrap_or_default()
+        files::home(&self.workspace.read(cx).store)
     }
 
     /// `None` as long as the server has never been on.

@@ -1496,6 +1496,16 @@
     "Find in AWS Account…": "AWS 계정에서 찾기…",
     "Find More in This Account…": "이 계정에서 더 찾기…",
     "Find Data Sources in an AWS Account": "AWS 계정에서 데이터 소스 찾기",
+    "Import Connections": "연결 가져오기",
+    "Import Connections…": "연결 가져오기…",
+    "No connections found": "연결을 찾지 못했습니다",
+    "{connections} found": "{connections} 찾음",
+    "{count} connection": "연결 {count}개",
+    "{database} is not supported": "{database}은(는) 지원하지 않습니다",
+    "The port is not published": "포트가 공개되어 있지 않습니다",
+    "The host is missing": "호스트가 없습니다",
+    "Imported without the jump server": "점프 서버 없이 가져옵니다",
+    "data-sources.json of DBeaver, Connections.plist of TablePlus, or a Docker Compose file. Passwords of TablePlus stay in its keychain.": "DBeaver의 data-sources.json, TablePlus의 Connections.plist 또는 Docker Compose 파일입니다. TablePlus의 비밀번호는 키체인에 있어 가져오지 않습니다.",
     "Regions": "리전",
     "Region of the profile, or eu-west-1, us-east-1": "프로필의 리전 또는 eu-west-1, us-east-1",
     "Choose a Profile": "프로필 고르기",
@@ -2564,6 +2574,8 @@
     "The update could not be downloaded: HTTP {status}": "업데이트를 다운로드할 수 없습니다: HTTP {status}",
     "The downloaded update is damaged": "다운로드한 업데이트가 손상되었습니다",
     "The update could not be unpacked: {error}": "업데이트의 압축을 풀 수 없습니다: {error}",
-    "ripgrip could not be replaced: {error}": "ripgrip을 새 버전으로 바꿀 수 없습니다: {error}"
+    "ripgrip could not be replaced: {error}": "ripgrip을 새 버전으로 바꿀 수 없습니다: {error}",
+    "This is not a connection file of DBeaver, TablePlus or Docker Compose": "DBeaver, TablePlus, Docker Compose의 연결 파일이 아닙니다",
+    "The passwords of DBeaver cannot be read": "DBeaver의 비밀번호를 읽을 수 없습니다"
   }
 }

@@ -101,6 +101,7 @@ use crate::{
     columns_dialog,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
+    connections_dialog::ConnectionsDialog,
     console::ConsoleTab,
     console_session::Sessions,
     copy_dialog::CopyForm,
@@ -269,7 +270,7 @@ struct Shared {
 pub struct MainWindow {
     handle: AnyWindowHandle,
     is_main: bool,
-    workspace: Entity<Workspace>,
+    pub workspace: Entity<Workspace>,
     explorer: Entity<Explorer>,
     files: Entity<FilesPanel>,
     bookmarks: Entity<BookmarkList>,
@@ -593,6 +594,13 @@ impl MainWindow {
                     let _ = app.update(cx, |app, cx| app.add_sources(sources, window, cx));
                 };
                 CloudDialog::open(account, &self.workspace, add, window, cx);
+            }
+            Action::ImportConnections => {
+                let app = cx.weak_entity();
+                let import = move |connections, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.import_connections(connections, window, cx));
+                };
+                ConnectionsDialog::open(&self.workspace, import, window, cx);
             }
             Action::CopySources(ids) => self.copy_sources(ids, cx),
             Action::PasteSources => self.paste_sources(window, cx),

@@ -5,6 +5,7 @@ mod changing;
 mod chart;
 mod cloud;
 mod code;
+mod connections;
 mod ddl_files;
 mod debugger;
 mod diagram;

@@ -35,6 +35,7 @@ use ripgrip_db::{
     comments::Comments,
     compare::Comparison,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
+    connections,
     copy::{self, TableCopy},
     copy_result::ResultCopy,
     ddl_files::{self, FileChange, Spot},
@@ -369,6 +370,15 @@ impl Backend {
 
     pub fn aws_profiles(&self) -> Job<Vec<String>> {
         self.spawn(cloud::profiles())
+    }
+
+    /// Looks for the connections of other tools in the folder of the user.
+    pub fn find_connections(&self, home: PathBuf) -> Job<Result<connections::Found>> {
+        self.read(move |_| Ok(connections::find(&home)))
+    }
+
+    pub fn read_connections(&self, path: PathBuf) -> Job<Result<connections::Found>> {
+        self.read(move |_| connections::read_file(&path))
     }
 
     /// Asks whether there is a newer version of the app than `current`.

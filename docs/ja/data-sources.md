@@ -102,6 +102,19 @@ AWSアカウントにあるRDS、Aurora、ElastiCache、DynamoDBのデータベ�
 
 パスワードとSSHサーバーは、手動で入力する必要があります。
 
+## 他のツールの接続をインポート
+where: + > 接続をインポート
+
+DBeaverとTablePlusの接続、およびDocker Composeファイルにあるデータベースをインポートできます。
+
+1. **+**をクリックし、**接続をインポート…**を選択します。このコンピューターにあるDBeaverとTablePlusの接続が一覧に表示されます。
+2. ファイルからインポートするには、**ファイルを選択…**をクリックし、DBeaverの`data-sources.json`、TablePlusの`Connections.plist`、またはDocker Composeファイルを選択します。
+3. インポートする接続を選択し、**インポート**をクリックします。
+
+![DBeaverとDocker Composeファイルの接続](import-connections)
+
+DBeaverとDocker Composeのパスワードは、接続と一緒にインポートされます。TablePlusの接続のパスワードは、手動で入力する必要があります。
+
 ## 切断
 where: データソースを右クリック > 切断
 key: explorer.disconnect

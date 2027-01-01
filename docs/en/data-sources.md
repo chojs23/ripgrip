@@ -102,6 +102,19 @@ You can search your AWS account for RDS, Aurora, ElastiCache and DynamoDB databa
 
 Enter the passwords and SSH servers manually.
 
+## Import connections #import
+where: + > Import Connections
+
+You can import the connections of DBeaver and TablePlus, and the databases in a Docker Compose file.
+
+1. Click **+** and select **Import Connections…**. The connections of DBeaver and TablePlus on this computer are listed.
+2. To import from a file, click **Choose a File…** and select `data-sources.json` of DBeaver, `Connections.plist` of TablePlus or a Docker Compose file.
+3. Select the connections to import, and then click **Import**.
+
+![Connections from DBeaver and a Docker Compose file](import-connections)
+
+Passwords are imported from DBeaver and Docker Compose. For connections of TablePlus, enter the passwords manually.
+
 ## Disconnect
 where: Right-click a data source > Disconnect
 key: explorer.disconnect

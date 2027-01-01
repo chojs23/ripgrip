@@ -102,6 +102,19 @@ Sie können Ihr AWS-Konto nach Datenbanken von RDS, Aurora, ElastiCache und Dyna
 
 Passwörter und SSH-Server müssen Sie selbst eingeben.
 
+## Verbindungen importieren
+where: + > Verbindungen importieren
+
+Sie können die Verbindungen von DBeaver und TablePlus sowie die Datenbanken einer Docker-Compose-Datei importieren.
+
+1. Klicken Sie auf **+** und wählen Sie **Verbindungen importieren…** aus. Die Verbindungen von DBeaver und TablePlus auf diesem Computer werden aufgelistet.
+2. Um aus einer Datei zu importieren, klicken Sie auf **Datei auswählen…** und wählen Sie `data-sources.json` von DBeaver, `Connections.plist` von TablePlus oder eine Docker-Compose-Datei aus.
+3. Wählen Sie die Verbindungen aus, die Sie importieren möchten, und klicken Sie auf **Importieren**.
+
+![Verbindungen aus DBeaver und einer Docker-Compose-Datei](import-connections)
+
+Die Passwörter von DBeaver und Docker Compose werden mit importiert. Für Verbindungen von TablePlus müssen Sie die Passwörter selbst eingeben.
+
 ## Verbindung trennen
 where: Rechtsklick auf eine Datenquelle > Trennen
 key: explorer.disconnect

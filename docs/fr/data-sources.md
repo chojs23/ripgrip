@@ -102,6 +102,19 @@ Vous pouvez rechercher des bases de données RDS, Aurora, ElastiCache et DynamoD
 
 Vous devez saisir manuellement les mots de passe et les serveurs SSH.
 
+## Importer des connexions
+where: + > Importer des connexions
+
+Vous pouvez importer les connexions de DBeaver et de TablePlus, ainsi que les bases de données d’un fichier Docker Compose.
+
+1. Cliquez sur **+** et sélectionnez **Importer des connexions…**. Les connexions de DBeaver et de TablePlus présentes sur cet ordinateur sont affichées.
+2. Pour importer depuis un fichier, cliquez sur **Choisir un fichier…** et sélectionnez `data-sources.json` de DBeaver, `Connections.plist` de TablePlus ou un fichier Docker Compose.
+3. Sélectionnez les connexions à importer, puis cliquez sur **Importer**.
+
+![Connexions de DBeaver et d’un fichier Docker Compose](import-connections)
+
+Les mots de passe de DBeaver et de Docker Compose sont également importés. Pour les connexions de TablePlus, vous devez saisir les mots de passe manuellement.
+
 ## Déconnecter
 where: Clic droit sur une source de données > Déconnecter
 key: explorer.disconnect

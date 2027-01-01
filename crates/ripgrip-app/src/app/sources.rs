@@ -3,6 +3,7 @@
 use gpui_kit::{App, Context, Window, component::WindowExt as _};
 use ripgrip_db::{
     DataSource, DbError, Result,
+    connections::Connection,
     portable::Portable,
     source_folders::{self, Line, Moved, folder_name, folder_path, parent},
 };
@@ -89,13 +90,38 @@ impl MainWindow {
     pub(super) fn add_sources(&mut self, sources: Vec<DataSource>, window: &mut Window, cx: &mut Context<Self>) {
         let folder = self.explorer.read(cx).current_folder(cx);
         match self.workspace.update(cx, |workspace, cx| workspace.paste(sources, &folder, cx)) {
-            Ok(ids) => {
-                let sources = counted(ids.len(), "data source");
-                self.explorer.update(cx, |explorer, cx| explorer.select_sources(&ids, window, cx));
-                self.say(Status { text: tr!("{sources} added", sources), is_error: false }, cx);
-            }
+            Ok(ids) => self.show_added(&ids, window, cx),
             Err(error) => self.show(Err(error), cx),
         }
+    }
+
+    fn show_added(&mut self, ids: &[Uuid], window: &mut Window, cx: &mut Context<Self>) {
+        let sources = counted(ids.len(), "data source");
+        self.explorer.update(cx, |explorer, cx| explorer.select_sources(ids, window, cx));
+        self.say(Status { text: tr!("{sources} added", sources), is_error: false }, cx);
+    }
+
+    /// Their own folders come into the one that is selected in the explorer.
+    pub(super) fn import_connections(
+        &mut self,
+        connections: Vec<Connection>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let level = self.explorer.read(cx).current_folder(cx);
+        let mut ids = Vec::new();
+        let imported = connections.into_iter().try_for_each(|Connection { source, credentials, .. }| {
+            let folder = folder_path(&format!("{level}/{}", source.folder));
+            self.workspace.update(cx, |workspace, cx| {
+                let added = workspace.paste(vec![source], &folder, cx)?;
+                ids.extend(&added);
+                let mut added = added.iter().filter_map(|id| workspace.source(*id));
+                added.try_for_each(|source| workspace.backend.set_passwords(source, &credentials))
+            })
+        });
+        self.show_added(&ids, window, cx);
+        // Without the keychain, all but the passwords is there.
+        self.show(imported, cx);
     }
 
     pub(super) fn arrange_sources(&mut self, change: impl FnOnce(&mut Vec<Line>), cx: &mut Context<Self>) {

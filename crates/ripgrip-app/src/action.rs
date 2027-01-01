@@ -38,6 +38,8 @@ pub enum Action {
     NewFilesSource,
     /// Looks for more in an AWS account: that of this data source, or one that the user names.
     FindInCloud(Option<Uuid>),
+    /// Takes over those of other tools.
+    ImportConnections,
     EditSource(Uuid),
     DuplicateSource(Uuid),
     RemoveSources(Vec<Uuid>),

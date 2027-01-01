@@ -7,7 +7,7 @@ use std::{
 };
 
 use gpui_kit::{Context, PathPromptOptions, Window};
-use ripgrip_db::{Charset, DbError, ErrorKind, Result, TextFormat, text_search::natural_key};
+use ripgrip_db::{Charset, DbError, ErrorKind, Result, Store, TextFormat, text_search::natural_key};
 
 use crate::{
     language::{self, tr},
@@ -118,6 +118,12 @@ pub fn choose_file<T: 'static>(
     let answer = cx.prompt_for_paths(options);
     let answer = async { Some(answer.await.ok()?.map(|paths| paths?.into_iter().next())) };
     go_on(answer, window, cx, then);
+}
+
+/// The folder of the user, in which other tools have their files.
+pub fn home(store: &Store) -> PathBuf {
+    // Those of the developer are none of the business of a test.
+    if cfg!(test) { store.root().join("home") } else { std::env::home_dir().unwrap_or_default() }
 }
 
 /// Asks for one or more files, and continues with them in the order of their names.

@@ -1496,6 +1496,16 @@
     "Find in AWS Account…": "In AWS-Konto suchen…",
     "Find More in This Account…": "Mehr in diesem Konto suchen…",
     "Find Data Sources in an AWS Account": "Datenquellen in einem AWS-Konto suchen",
+    "Import Connections": "Verbindungen importieren",
+    "Import Connections…": "Verbindungen importieren…",
+    "No connections found": "Keine Verbindungen gefunden",
+    "{connections} found": "{connections} gefunden",
+    "{count} connection": "{count} Verbindung | {count} Verbindungen",
+    "{database} is not supported": "{database} wird nicht unterstützt",
+    "The port is not published": "Der Port ist nicht veröffentlicht",
+    "The host is missing": "Der Host fehlt",
+    "Imported without the jump server": "Ohne den Jump-Server importiert",
+    "data-sources.json of DBeaver, Connections.plist of TablePlus, or a Docker Compose file. Passwords of TablePlus stay in its keychain.": "data-sources.json von DBeaver, Connections.plist von TablePlus oder eine Docker-Compose-Datei. Passwörter von TablePlus bleiben in dessen Schlüsselbund.",
     "Regions": "Regionen",
     "Region of the profile, or eu-west-1, us-east-1": "Region des Profils oder eu-west-1, us-east-1",
     "Choose a Profile": "Profil auswählen",
@@ -2564,6 +2574,8 @@
     "The update could not be downloaded: HTTP {status}": "Das Update konnte nicht heruntergeladen werden: HTTP {status}",
     "The downloaded update is damaged": "Das heruntergeladene Update ist beschädigt",
     "The update could not be unpacked: {error}": "Das Update konnte nicht entpackt werden: {error}",
-    "ripgrip could not be replaced: {error}": "ripgrip konnte nicht ersetzt werden: {error}"
+    "ripgrip could not be replaced: {error}": "ripgrip konnte nicht ersetzt werden: {error}",
+    "This is not a connection file of DBeaver, TablePlus or Docker Compose": "Dies ist keine Verbindungsdatei von DBeaver, TablePlus oder Docker Compose",
+    "The passwords of DBeaver cannot be read": "Die Passwörter von DBeaver können nicht gelesen werden"
   }
 }

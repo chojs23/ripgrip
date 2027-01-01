@@ -8,6 +8,7 @@
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`], [`compare_results`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 //! - [`cloud`]: finds the databases of an AWS account
+//! - [`connections`]: reads those of other tools
 //! - [`choices`]: what can stand in a column, to pick from
 //! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
@@ -45,6 +46,7 @@ pub mod compare_rows;
 mod compare_tables;
 pub mod complete;
 pub mod condition;
+pub mod connections;
 pub mod copy;
 pub mod copy_result;
 pub mod csv;

@@ -1496,6 +1496,16 @@
     "Find in AWS Account…": "AWSアカウント内を検索…",
     "Find More in This Account…": "このアカウントでさらに検索…",
     "Find Data Sources in an AWS Account": "AWSアカウントのデータソースを検索",
+    "Import Connections": "接続をインポート",
+    "Import Connections…": "接続をインポート…",
+    "No connections found": "接続が見つかりません",
+    "{connections} found": "{connections}が見つかりました",
+    "{count} connection": "{count}個の接続",
+    "{database} is not supported": "{database}には対応していません",
+    "The port is not published": "ポートが公開されていません",
+    "The host is missing": "ホストがありません",
+    "Imported without the jump server": "踏み台サーバーなしでインポートします",
+    "data-sources.json of DBeaver, Connections.plist of TablePlus, or a Docker Compose file. Passwords of TablePlus stay in its keychain.": "DBeaverのdata-sources.json、TablePlusのConnections.plist、またはDocker Composeファイル。TablePlusのパスワードはキーチェーンに残ります。",
     "Regions": "リージョン",
     "Region of the profile, or eu-west-1, us-east-1": "プロファイルのリージョン、またはeu-west-1, us-east-1",
     "Choose a Profile": "プロファイルを選択",
@@ -2564,6 +2574,8 @@
     "The update could not be downloaded: HTTP {status}": "アップデートをダウンロードできませんでした: HTTP {status}",
     "The downloaded update is damaged": "ダウンロードしたアップデートが破損しています",
     "The update could not be unpacked: {error}": "アップデートを展開できませんでした: {error}",
-    "ripgrip could not be replaced: {error}": "ripgrip を置き換えられませんでした: {error}"
+    "ripgrip could not be replaced: {error}": "ripgrip を置き換えられませんでした: {error}",
+    "This is not a connection file of DBeaver, TablePlus or Docker Compose": "DBeaver、TablePlus、Docker Composeの接続ファイルではありません",
+    "The passwords of DBeaver cannot be read": "DBeaverのパスワードを読み取れません"
   }
 }

@@ -102,6 +102,19 @@ where: + > 在 AWS 账户中查找
 
 密码和 SSH 服务器需要手动输入。
 
+## 导入其他工具的连接
+where: + > 导入连接
+
+可以导入 DBeaver 和 TablePlus 的连接，以及 Docker Compose 文件中的数据库。
+
+1. 单击 **+**，然后选择**导入连接…**。列表中会显示这台计算机上 DBeaver 和 TablePlus 的连接。
+2. 要从文件导入，请单击**选择文件…**，然后选择 DBeaver 的 `data-sources.json`、TablePlus 的 `Connections.plist` 或 Docker Compose 文件。
+3. 选择要导入的连接，然后单击**导入**。
+
+![来自 DBeaver 和 Docker Compose 文件的连接](import-connections)
+
+DBeaver 和 Docker Compose 的密码会一并导入。TablePlus 连接的密码需要手动输入。
+
 ## 断开连接
 where: 右键单击数据源 > 断开连接
 key: explorer.disconnect

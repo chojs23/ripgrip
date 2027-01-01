@@ -13,6 +13,7 @@ use ripgrip_db::{Credentials, Language, Look, Session, Settings, TabsPlace, Tunn
 use super::{language::names, *};
 use crate::{
     action::grouped,
+    connections_dialog::ConnectionsDialog,
     language,
     settings::{self, settings},
 };
@@ -726,6 +727,38 @@ scenes! {
         app.open_tree_item("orders");
         app.until_role(Role::Tab, "V2__orders.sql");
         app.picture("ddl-data-source", [0, 40, 961, 400]);
+    }
+
+    import_connections {
+        let folder = Driver::folder_with(&[("shop", DATA)]);
+        let project = folder.path().join("home/Library/DBeaverData/workspace6/General/.dbeaver");
+        let server = |kind: &str, name: &str, host: &str, port: &str, database: &str| {
+            serde_json::json!({
+                "provider": kind, "driver": kind, "name": name,
+                "configuration": {"host": host, "port": port, "database": database}
+            })
+        };
+        let connections = serde_json::json!({"connections": {
+            "1": server("postgresql", "orders", "db.example.com", "5432", "shop"),
+            "2": server("mysql", "blog", "blog.example.com", "3306", "blog"),
+            "3": server("sqlserver", "billing", "billing.example.com", "1433", "billing"),
+        }});
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("data-sources.json"), connections.to_string()).unwrap();
+        let compose = folder.path().join("compose.yaml");
+        let services = "name: store\nservices:\n  db:\n    image: postgres\n    ports: [5433:5432]\n  cache:\n    \
+            image: redis\n    ports: [6379:6379]\n";
+        std::fs::write(&compose, services).unwrap();
+        let mut app = Driver::start_in(folder, WIDTH, HEIGHT);
+        let main = app.main.clone();
+        let dialog = app.act(|window, cx| {
+            let workspace = main.read(cx).workspace.clone();
+            ConnectionsDialog::open(&workspace, |_, _, _| (), window, cx)
+        });
+        app.until_role(Role::CheckBox, "billing");
+        app.act(|_, cx| dialog.update(cx, |dialog, cx| dialog.read_file(&compose, cx)));
+        app.until_role(Role::CheckBox, "store-cache");
+        app.dialog("import-connections", FULL);
     }
 
     versions {

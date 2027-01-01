@@ -340,7 +340,7 @@ fn says_tls(engine: Engine, option: &str) -> bool {
 }
 
 /// `None` if the options say nothing about it.
-fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<TlsMode> {
+pub(crate) fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<TlsMode> {
     let option = |wanted: &str| {
         let found = options.iter().find(|(name, _)| name.eq_ignore_ascii_case(wanted));
         found.map(|(_, value)| value.to_ascii_lowercase())

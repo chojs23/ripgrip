@@ -1496,6 +1496,16 @@
     "Find in AWS Account…": "Rechercher dans un compte AWS…",
     "Find More in This Account…": "Rechercher d'autres bases dans ce compte…",
     "Find Data Sources in an AWS Account": "Rechercher des sources de données dans un compte AWS",
+    "Import Connections": "Importer des connexions",
+    "Import Connections…": "Importer des connexions…",
+    "No connections found": "Aucune connexion trouvée",
+    "{connections} found": "Trouvé : {connections}",
+    "{count} connection": "{count} connexion | {count} connexions",
+    "{database} is not supported": "{database} n'est pas pris en charge",
+    "The port is not published": "Le port n'est pas publié",
+    "The host is missing": "L'hôte est manquant",
+    "Imported without the jump server": "Importé sans le serveur de rebond",
+    "data-sources.json of DBeaver, Connections.plist of TablePlus, or a Docker Compose file. Passwords of TablePlus stay in its keychain.": "data-sources.json de DBeaver, Connections.plist de TablePlus ou un fichier Docker Compose. Les mots de passe de TablePlus restent dans son trousseau.",
     "Regions": "Régions",
     "Region of the profile, or eu-west-1, us-east-1": "Région du profil, ou eu-west-1, us-east-1",
     "Choose a Profile": "Choisir un profil",
@@ -2564,6 +2574,8 @@
     "The update could not be downloaded: HTTP {status}": "La mise à jour n’a pas pu être téléchargée : HTTP {status}",
     "The downloaded update is damaged": "La mise à jour téléchargée est endommagée",
     "The update could not be unpacked: {error}": "La mise à jour n’a pas pu être décompressée : {error}",
-    "ripgrip could not be replaced: {error}": "ripgrip n’a pas pu être remplacé : {error}"
+    "ripgrip could not be replaced: {error}": "ripgrip n’a pas pu être remplacé : {error}",
+    "This is not a connection file of DBeaver, TablePlus or Docker Compose": "Ce n'est pas un fichier de connexions de DBeaver, TablePlus ou Docker Compose",
+    "The passwords of DBeaver cannot be read": "Impossible de lire les mots de passe de DBeaver"
   }
 }
