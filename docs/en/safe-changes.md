@@ -27,7 +27,7 @@ Hover over **?** to see details and alternatives such as `CREATE INDEX CONCURREN
 
 ## Undo executed changes #undo
 menu: Run > Undo Executed Changes
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
 
 You can undo `UPDATE` and `DELETE` statements that have already been run. The previous rows are kept for 7 days. Select the statement in the list, check the rows and undo the change.
 

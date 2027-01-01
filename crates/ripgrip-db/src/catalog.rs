@@ -574,6 +574,8 @@ impl Scope<'_> {
             Engine::SqlServer => "(s.schema_id = 1 OR s.schema_id BETWEEN 5 AND 16383)".into(),
             // It has one more schema of its own.
             Engine::Cockroach => format!("{name} !~ '^pg_' AND {name} NOT IN ('information_schema', 'crdb_internal')"),
+            // `~` wants the whole text there.
+            Engine::DuckDb => format!("{name} NOT IN ('information_schema', 'pg_catalog')"),
             _ => format!("{name} !~ '^pg_' AND {name} <> 'information_schema'"),
         }
     }
@@ -638,6 +640,7 @@ impl CatalogQueries {
             Engine::Redshift => redshift::catalog(scope),
             Engine::Mysql => mysql(scope),
             Engine::Sqlite => sqlite(schemas),
+            Engine::DuckDb => duckdb(scope),
             Engine::SqlServer => mssql(scope),
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("their drivers read the catalog"),
         }
@@ -1183,6 +1186,79 @@ pub(crate) fn sqlite_columns(schema: &str, table: &str) -> String {
         "SELECT {schema}, {table}, name, type, \"notnull\", pk > 0, hidden > 1, dflt_value, NULL, 0, NULL, NULL, cid
          FROM pragma_table_xinfo({table}, {schema}) WHERE hidden <> 1 ORDER BY cid"
     )
+}
+
+fn duckdb(scope: &Scope<'_>) -> CatalogQueries {
+    // The schemas that come with DuckDB are in a database of their own, with views that count as temporary.
+    let is_here = |schema: &str, database: &str| {
+        format!("({database} = current_database() OR {database} = 'system' AND {schema} <> 'main')")
+    };
+    let of_tables = |alias: &str| {
+        let schema = format!("{alias}.schema_name");
+        let is_loaded =
+            format!("{} AND {}", is_here(&schema, &format!("{alias}.database_name")), scope.is_loaded(&schema));
+        (scope.of_tables(&is_loaded, &format!("{alias}.table_name")), is_loaded)
+    };
+    let (of_table, is_loaded) = of_tables("t");
+    let view = of_table.replace("t.table_name", "t.view_name");
+    let same_table = "t.database_oid = k.database_oid AND t.schema_oid = k.schema_oid AND t.table_oid = k.table_oid";
+    CatalogQueries {
+        schemas: scope.schemas(
+            &scope.own("s.schema_name"),
+            "s.schema_name",
+            &format!("(SELECT * FROM duckdb_schemas() o WHERE {}) s", is_here("o.schema_name", "o.database_name")),
+        ),
+        default_schema: "SELECT current_schema()".into(),
+        tables: format!(
+            "SELECT t.schema_name, t.table_name, 'table', t.comment FROM duckdb_tables() t
+             WHERE NOT t.temporary AND {of_table}
+             UNION ALL
+             SELECT t.schema_name, t.view_name, 'view', t.comment FROM duckdb_views() t
+             WHERE (t.internal OR NOT t.temporary) AND {view}
+             ORDER BY 1, 2"
+        ),
+        // It has an expression for what it computes, which is no default.
+        columns: format!(
+            "SELECT t.schema_name, t.table_name, t.column_name, t.data_type, (NOT t.is_nullable)::INT,
+                    EXISTS (SELECT 1 FROM duckdb_constraints() k WHERE k.constraint_type = 'PRIMARY KEY' AND {same_table}
+                            AND list_contains(k.constraint_column_names, t.column_name))::INT,
+                    t.is_generated::INT, CASE WHEN NOT t.is_generated THEN t.column_default END, t.comment, 0,
+                    NULL, NULL, NULL
+             FROM duckdb_columns() t WHERE {of_table} ORDER BY t.schema_name, t.table_name, t.column_index"
+        ),
+        // An index only has the SQL of its columns, where a name can have quotes.
+        indexes: format!(
+            "SELECT t.schema_name, t.table_name, t.constraint_name, 1, t.column, 1, 0, t.place
+             FROM (SELECT *, unnest(constraint_column_names) AS column,
+                          generate_subscripts(constraint_column_names, 1) AS place FROM duckdb_constraints()) t
+             WHERE t.constraint_type IN ('PRIMARY KEY', 'UNIQUE') AND {of_table}
+             UNION ALL
+             SELECT t.schema_name, t.table_name, t.index_name, t.is_unique::INT, k.column_name, 0, 0, t.place
+             FROM (SELECT *, unnest(expressions::VARCHAR[]) AS part,
+                          generate_subscripts(expressions::VARCHAR[], 1) AS place FROM duckdb_indexes()) t
+             LEFT JOIN duckdb_columns() k
+                    ON {same_table} AND t.part IN (k.column_name, '\"' || replace(k.column_name, '\"', '\"\"') || '\"')
+             WHERE {of_table}
+             ORDER BY 1, 2, 3, 8"
+        ),
+        foreign_keys: format!(
+            "SELECT t.schema_name, t.table_name, t.constraint_name, t.column, t.schema_name, t.referenced_table, t.target
+             FROM (SELECT *, unnest(constraint_column_names) AS column, unnest(referenced_column_names) AS target,
+                          generate_subscripts(constraint_column_names, 1) AS place FROM duckdb_constraints()) t
+             WHERE t.constraint_type = 'FOREIGN KEY' AND {of_table} ORDER BY 1, 2, t.constraint_index, t.place"
+        ),
+        // Variants of a macro can only go together.
+        routines: Some(format!(
+            "SELECT t.schema_name, t.function_name,
+                    array_to_string(list_transform(list_zip(any_value(t.parameters), any_value(t.parameter_types)),
+                                                   lambda x: concat_ws(' ', x[1], x[2])), ', '),
+                    0, (t.function_type = 'table_macro')::INT
+             FROM duckdb_functions() t
+             WHERE t.function_type IN ('macro', 'table_macro') AND NOT t.internal AND {is_loaded}
+             GROUP BY t.schema_name, t.function_name, t.function_type, t.function_oid ORDER BY 1, 2"
+        )),
+        databases: None,
+    }
 }
 
 fn sqlite(schemas: &[String]) -> CatalogQueries {

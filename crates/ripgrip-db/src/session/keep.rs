@@ -232,8 +232,10 @@ impl Session {
         };
         let is_undone = self.exec(&undo).await.is_ok();
         // It does not fail to undo a step of a transaction that is gone.
-        let is_open = self.engine != Engine::SqlServer
-            || self.number("SELECT XACT_STATE()").await.is_ok_and(|state| state == "1");
+        let is_open = match self.engine {
+            Engine::SqlServer => self.number("SELECT XACT_STATE()").await.is_ok_and(|state| state == "1"),
+            engine => engine.has_savepoints() || is_own,
+        };
         if is_undone && is_open {
             return Ok(Err(error));
         }

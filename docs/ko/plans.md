@@ -13,7 +13,7 @@ key: explain
 트리의 가장 안쪽 단계가 먼저 실행됩니다. 대부분의 데이터베이스에서는 단계별 비용과 행 수, 전체에서 차지하는 비율도 표시됩니다.
 
 ## 실행 계획 측정
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, DuckDB
 
 실제 행 수와 실행 시간을 확인하려면 실행 계획 버튼 옆의 화살표를 클릭하고 **실행해서 측정한 뒤 되돌리기**를 선택합니다.
 

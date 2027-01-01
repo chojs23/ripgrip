@@ -68,4 +68,4 @@ Sélectionnez les tables à inclure dans la liste. Les tables dont la coche est 
 
 Si vous ne souhaitez pas exporter des valeurs telles que des noms ou des adresses e-mail, sélectionnez les colonnes concernées sous **Anonymiser les valeurs**. Des valeurs fictives sont alors enregistrées à la place des valeurs réelles.
 
-: Cette fonction est disponible pour PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server et SQLite. Seules les lignes liées par des clés étrangères sont incluses.
+: Cette fonction est disponible pour PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite et DuckDB. Seules les lignes liées par des clés étrangères sont incluses.

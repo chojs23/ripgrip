@@ -35,6 +35,18 @@
         <string>s3db</string>
       </array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>DuckDB Database</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key><array><string>duckdb</string><string>ddb</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Parquet File</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key><array><string>parquet</string></array>
+    </dict>
   </array>
 </dict>
 </plist>

@@ -1882,7 +1882,11 @@
     "Every other row": "Une ligne sur deux",
     "Run Again and Show Changes": "Réexécuter et afficher les modifications",
     "Back to All Rows": "Revenir à toutes les lignes",
-    "No changes in {rows}": "Aucune modification dans {rows}"
+    "No changes in {rows}": "Aucune modification dans {rows}",
+    "Query Data Files": "Interroger des fichiers de données",
+    "Query Data Files…": "Interroger des fichiers de données…",
+    "Query with SQL": "Interroger avec SQL",
+    "In memory": "En mémoire"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

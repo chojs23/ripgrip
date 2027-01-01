@@ -39,7 +39,7 @@ key: sources
 4. 单击**测试连接**。
 5. 单击**确定**。
 
-SQLite 文件无需添加数据源即可打开。将文件拖到窗口中，或者用 ripgrip 打开该文件。
+SQLite 和 DuckDB 文件无需添加数据源即可打开。将文件拖到窗口中，或者用 ripgrip 打开该文件。
 
 : 有关 SSH、TLS 和其他连接选项的信息，请参阅[数据源](data-sources)。
 

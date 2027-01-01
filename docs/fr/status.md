@@ -12,7 +12,7 @@ Vous pouvez consulter l’activité et l’utilisation d’un serveur.
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, verrous, instructions les plus lourdes |
 | Redis | Mémoire, clients, commandes lentes |
 | MongoDB | Opérations en cours |
-| SQLite | Taille du fichier et réglages |
+| SQLite, DuckDB | Taille du fichier et réglages |
 | DynamoDB | Tables, index et capacité |
 
 L’état est actualisé toutes les 5 secondes. Pour désactiver l’actualisation automatique, cliquez sur le bouton en forme de chronomètre.

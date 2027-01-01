@@ -213,7 +213,7 @@ impl<'a> Caret<'a, '_> {
         let sources = &self.outline.queries[query].sources;
         let join = sources[source].join.as_ref();
         let is_open = join.is_some_and(|join| {
-            let is_cross = self.outline.is_any(join.head.start, &["CROSS", "NATURAL"]);
+            let is_cross = self.outline.is_any(join.head.start, &["CROSS", "NATURAL", "POSITIONAL"]);
             !is_cross && join.on.is_none() && join.using.is_none()
         });
         // What follows can be meant for this table already, such as its alias.
@@ -496,7 +496,10 @@ impl<'a> Caret<'a, '_> {
         let sees_aliases = match clause {
             Some(ClauseKind::Order) => true,
             Some(ClauseKind::Group) => self.engine != Engine::SqlServer,
-            Some(ClauseKind::Having) => matches!(self.engine, Engine::Mysql | Engine::Sqlite | Engine::Redshift),
+            Some(ClauseKind::Having) => {
+                matches!(self.engine, Engine::Mysql | Engine::Sqlite | Engine::Redshift | Engine::DuckDb)
+            }
+            Some(ClauseKind::Where) => self.engine == Engine::DuckDb,
             _ => false,
         };
         if sees_aliases {

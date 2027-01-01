@@ -301,6 +301,7 @@ impl Opening {
         let first = words.next()?;
         if first.is_any(&QUERY_STARTS)
             || first.is_any(&["(", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "EXPLAIN"])
+            || dialect == Dialect::DuckDb && first.is("FROM")
         {
             return Some(Opening::Query);
         }

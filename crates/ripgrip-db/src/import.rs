@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    ColumnInfo, Engine, Value,
+    ColumnInfo, Engine, Table, Value,
     copy::{Family, is_datetime, mssql_time},
     edit,
     records::{Layout, Record},
@@ -14,6 +14,14 @@ use crate::{
 /// faster, and servers limit their size.
 pub(crate) const BATCH_ROWS: usize = 500;
 pub(crate) const BATCH_BYTES: usize = 256 << 10;
+
+/// How many rows of a table one `INSERT` can have. DuckDB looks for the row that another one refers to before any of the
+/// statement is there.
+pub(crate) fn rows_together(engine: Engine, schema: &str, table: &Table) -> usize {
+    let refers_to_itself =
+        table.foreign_keys.iter().any(|key| (key.target_schema.as_str(), &key.target_table) == (schema, &table.name));
+    if engine == Engine::DuckDb && refers_to_itself { 1 } else { BATCH_ROWS }
+}
 
 #[derive(Debug, Clone)]
 pub struct Import {
@@ -44,6 +52,13 @@ impl Import {
         let columns = self.columns.iter().enumerate();
         let columns = columns.map(|(index, (column, _))| format!("c{index} {}", column.type_name));
         format!("DECLARE @trial TABLE ({}); INSERT INTO @trial VALUES ", columns.collect::<Vec<_>>().join(", "))
+    }
+
+    /// The same for DuckDB, where it is a table of this session.
+    pub(crate) fn create_trial(&self) -> String {
+        let columns = self.columns.iter().enumerate();
+        let columns = columns.map(|(index, (column, _))| format!("c{index} {}", column.type_name));
+        format!("CREATE OR REPLACE TEMP TABLE ripgrip_trial ({})", columns.collect::<Vec<_>>().join(", "))
     }
 
     pub(crate) fn table_name(&self, engine: Engine) -> String {

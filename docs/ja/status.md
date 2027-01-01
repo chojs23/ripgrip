@@ -12,7 +12,7 @@ where: データソースを右クリック > 状態を表示
 | PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server | セッション、ロック、最も遅いSQL文 |
 | Redis | メモリ、クライアント、遅いコマンド |
 | MongoDB | 実行中の操作 |
-| SQLite | ファイルサイズと設定 |
+| SQLite、DuckDB | ファイルサイズと設定 |
 | DynamoDB | テーブル、インデックス、キャパシティ |
 
 状態は5秒ごとに更新されます。自動更新をオフにするには、時計のボタンをクリックします。

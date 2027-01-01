@@ -431,12 +431,13 @@ const RESERVED_IN_MYSQL: &[&str] = &[
 
 /// Whether a name only works in quotes, because it means something else without them.
 ///
-/// SQL Server and Redshift have more keywords, see [`crate::tsql::needs_brackets`] and [`crate::redshift::needs_quotes`].
+/// Others have more keywords, see [`crate::tsql::needs_brackets`] and [`crate::redshift::needs_quotes`].
 pub fn needs_quotes(name: &str, dialect: Dialect) -> bool {
     let reserved = match dialect {
         Dialect::Postgres => RESERVED_IN_POSTGRES,
         Dialect::Mysql => RESERVED_IN_MYSQL,
         Dialect::Sqlite => &["RAISE"],
+        Dialect::DuckDb => return crate::duckdb::needs_quotes(name),
         _ => &[],
     };
     is_keyword(name) || reserved.iter().any(|word| word.eq_ignore_ascii_case(name))

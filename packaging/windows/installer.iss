@@ -57,6 +57,7 @@ Source: "{#Program}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}\licenses"
 Source: "..\..\THIRD_PARTY.md"; DestDir: "{app}\licenses"
 Source: "..\licenses.html"; DestDir: "{app}\licenses"
+Source: "..\DuckDB-LICENSE.txt"; DestDir: "{app}\licenses"
 Source: "..\..\crates\ripgrip-app\assets\fonts\*-LICENSE.txt"; DestDir: "{app}\licenses"
 Source: "..\..\crates\ripgrip-app\assets\logos\*-LICENSE.txt"; DestDir: "{app}\licenses"
 Source: "..\..\crates\ripgrip-app\assets\themes\*-LICENSE.txt"; DestDir: "{app}\licenses"
@@ -73,12 +74,19 @@ Root: HKA; Subkey: "Software\Classes\ripgrip.script"; ValueType: string; ValueDa
 Root: HKA; Subkey: "Software\Classes\ripgrip.script\shell\open\command"; ValueType: string; ValueData: """{app}\ripgrip.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\ripgrip.database"; ValueType: string; ValueData: "SQLite Database"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\ripgrip.database\shell\open\command"; ValueType: string; ValueData: """{app}\ripgrip.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\ripgrip.duckdb"; ValueType: string; ValueData: "DuckDB Database"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\ripgrip.duckdb\shell\open\command"; ValueType: string; ValueData: """{app}\ripgrip.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\ripgrip.parquet"; ValueType: string; ValueData: "Parquet File"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\ripgrip.parquet\shell\open\command"; ValueType: string; ValueData: """{app}\ripgrip.exe"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\.sql\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.script"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.db\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.db3\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.sqlite\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.sqlite3\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
 Root: HKA; Subkey: "Software\Classes\.s3db\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.duckdb\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.duckdb"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.ddb\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.duckdb"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.parquet\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.parquet"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\ripgrip.exe"; Description: "{cm:LaunchProgram,{#App}}"; Flags: nowait postinstall skipifsilent

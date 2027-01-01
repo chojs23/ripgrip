@@ -139,6 +139,11 @@ pub fn new_objects(engine: Engine, is_mariadb: bool, schema: &str) -> Vec<(&'sta
             format!("CREATE FUNCTION {function}(@value int) RETURNS int AS\nBEGIN\n  RETURN @value;\nEND\n"),
             format!("CREATE PROCEDURE {procedure} @value int AS\nBEGIN\n  SELECT @value;\nEND\n"),
         ]),
+        // It has no procedures. What it calls a macro is one expression or one query.
+        Engine::DuckDb => {
+            found.push(("Function", format!("CREATE FUNCTION {function}(value) AS value + 1;\n")));
+            None
+        }
         Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     };
     if let Some([function, procedure]) = routines {
@@ -180,6 +185,9 @@ pub fn trigger(engine: Engine, table: &DbObject) -> Option<String> {
         Engine::Sqlite => {
             let on = identifier(engine, &table.name);
             format!("CREATE TRIGGER {name} AFTER INSERT ON {on}\nBEGIN\n  SELECT 1;\nEND;\n")
+        }
+        Engine::DuckDb => {
+            format!("CREATE TRIGGER {short} AFTER INSERT ON {on}\nFOR EACH STATEMENT INSERT INTO log VALUES (now());\n")
         }
         Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => return None,
     })

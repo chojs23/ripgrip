@@ -126,6 +126,7 @@ fn is_hidden_column(engine: Engine, name: &str) -> bool {
         Engine::Postgres => &["ctid", "xmin", "xmax", "cmin", "cmax", "tableoid", "oid"],
         Engine::Cockroach => &["rowid", "tableoid", "crdb_internal_mvcc_timestamp", "crdb_internal_origin_timestamp"],
         Engine::Sqlite => &["rowid", "oid", "_rowid_", "rank"],
+        Engine::DuckDb => &["rowid"],
         Engine::SqlServer => &["$identity", "$rowguid"],
         _ => &[],
     };

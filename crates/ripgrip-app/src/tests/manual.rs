@@ -635,6 +635,29 @@ scenes! {
         app.picture("query-changes", PANES);
     }
 
+    data_files {
+        let folder = Driver::folder_with(&[("shop", DATA)]);
+        let store = Store::new(folder.path());
+        let startup = format!("SET file_search_path = '{}'", folder.path().display());
+        let duckdb = DataSource { name: "DuckDB".into(), startup, ..DataSource::new(Engine::DuckDb) };
+        store.save_sources(&[store.load_sources().unwrap().remove(0), duckdb]).unwrap();
+        let mut app = Driver::start_in(folder, WIDTH, HEIGHT);
+        app.open_tree_item("DuckDB");
+        app.until_role(Role::TreeItem, "main");
+        let place = app.folder.path().join("sales.parquet").display().to_string();
+        app.write(&format!(
+            "COPY (SELECT ['Seoul', 'Lyon', 'Osaka', 'Porto'][1 + n * n % 7 % 4] AS city,
+                (20 + n * 37 % 90 + 0.5)::DECIMAL(10, 2) AS total FROM range(4210) t(n)) TO '{place}'|"
+        ));
+        app.key("secondary-enter");
+        app.until("the file", |_| std::fs::exists(&place).unwrap().then_some(()));
+        app.key("secondary-a");
+        app.put("SELECT city, count(*) AS orders, sum(total) AS total\nFROM 'sales.parquet'\nGROUP BY city\nORDER BY total DESC;");
+        app.key("secondary-enter");
+        app.until_role(Role::ColumnHeader, "orders");
+        app.picture("data-files", PANES);
+    }
+
     diagram {
         let mut app = Driver::shop();
         app.choose_in_menu(Role::TreeItem, "main", "Show Diagram");

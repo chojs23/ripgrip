@@ -146,7 +146,7 @@ impl<H: Host> Readers<H> {
             return Ok(opened);
         }
         state.catalog = None;
-        let session = self.connect(DataSource { read_only: true, manual_commit: false, ..source.clone() }).await?;
+        let session = self.connect(source.to_read()).await?;
         let mut reader = Reader::new(session).map_err(|error| error.message)?;
         reader.on_behalf_of(asker);
         Ok(Opened { source: source.clone(), reader, used: Instant::now() })

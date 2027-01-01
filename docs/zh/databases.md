@@ -2,28 +2,34 @@
 
 对于所有支持的数据库，都可以查看和编辑数据、运行查询、创建图表以及导出数据。其他功能是否可用取决于数据库，如下表所示。有关 [MongoDB](mongodb)、[Redis](redis) 和 [DynamoDB](dynamodb) 的信息，请参阅相应的页面。
 
-| | PostgreSQL | CockroachDB | Redshift | MySQL、MariaDB | SQLite | SQL Server |
-| --- | --- | --- | --- | --- | --- | --- |
-| [撤销已执行的更改](safe-changes#undo) | 支持 | 支持 | | 支持 | 支持 | 支持 |
-| [测量查询](plans#measure) | 支持 | 支持 | | 支持 | | 支持 |
-| [调试器](debugger) | 支持 | | | | | |
-| [在对话框中修改表](schemas) | 支持 | 支持 | 部分支持 | 支持 | 支持 | 支持 |
-| [关系图](diagrams) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
-| [对比结构](compare#structure) | 支持 | 支持 | | 支持 | 支持 | 支持 |
-| [将 SQL 文件用作数据源](data-sources#sql-files) | 支持 | 支持 | 部分支持 | 支持 | 支持 | 支持 |
-| [转储](import-export#dumps) | 支持 | 支持 | | 支持 | 支持 | 支持 |
-| [测试数据](test-data) | 支持 | 支持 | | 支持 | 支持 | 支持 |
-| [在数据中查找](search#in-data) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
-| [数据库检查](check) | 支持 | 支持 | | 支持 | 支持 | 支持 |
-| [用户和权限](permissions) | 支持 | 支持 | | 支持 | | 支持 |
-| [锁](status#locks) | 支持 | 支持 | 支持 | 支持 | | 支持 |
-| [联合数据源](data-sources#joined) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
+| | PostgreSQL | CockroachDB | Redshift | MySQL、MariaDB | SQLite | DuckDB | SQL Server |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [撤销已执行的更改](safe-changes#undo) | 支持 | 支持 | | 支持 | 支持 | 支持 | 支持 |
+| [测量查询](plans#measure) | 支持 | 支持 | | 支持 | | 支持 | 支持 |
+| [调试器](debugger) | 支持 | | | | | | |
+| [在对话框中修改表](schemas) | 支持 | 支持 | 部分支持 | 支持 | 支持 | 支持 | 支持 |
+| [关系图](diagrams) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
+| [对比结构](compare#structure) | 支持 | 支持 | | 支持 | 支持 | 支持 | 支持 |
+| [将 SQL 文件用作数据源](data-sources#sql-files) | 支持 | 支持 | 部分支持 | 支持 | 支持 | 支持 | 支持 |
+| [转储](import-export#dumps) | 支持 | 支持 | | 支持 | 支持 | 支持 | 支持 |
+| [测试数据](test-data) | 支持 | 支持 | | 支持 | 支持 | 支持 | 支持 |
+| [在数据中查找](search#in-data) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
+| [数据库检查](check) | 支持 | 支持 | | 支持 | 支持 | | 支持 |
+| [用户和权限](permissions) | 支持 | 支持 | | 支持 | | | 支持 |
+| [锁](status#locks) | 支持 | 支持 | 支持 | 支持 | | | 支持 |
+| [联合数据源](data-sources#joined) | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 | 支持 |
 
 ## 测试过的版本
 
 ripgrip 已在以下版本上经过测试：PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6 和 11.8、SQL Server 2022、MongoDB 8、Redis 5 至 8，以及 DynamoDB Local。
 
 对 Redshift 的支持基于 Redshift 官方文档，尚未在实际集群上测试。
+
+## DuckDB
+
+ripgrip 已内置 DuckDB 2.0。选择一个文件，或者将**文件**留空，在内存中工作。关闭 ripgrip 后，内存中的表会被删除。
+
+: 在 ripgrip 中打开 DuckDB 文件期间，其他程序无法打开该文件。要与只读取该文件的程序共用，请在数据源的“选项”页面上选择**只读**。
 
 ## 身份验证
 

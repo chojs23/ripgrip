@@ -17,6 +17,15 @@ Si agrega una carpeta con archivos SQL, la carpeta se muestra en el panel **Arch
 
 Para ejecutar los archivos SQL de una carpeta siempre en el mismo origen de datos, haga clic con el botón derecho en la carpeta y seleccione **Origen de datos**. También puede elegir el origen de datos de un solo archivo.
 
+## Consultar archivos de datos
+menu: Archivo > Consultar archivos de datos
+
+Puede consultar archivos Parquet, CSV y JSON con SQL sin importarlos a una base de datos. Seleccione los archivos, o haga clic con el botón derecho en un archivo del panel **Archivos** y seleccione **Consultar con SQL**. Los archivos Parquet también se pueden arrastrar a la ventana.
+
+![Una consulta sobre un archivo Parquet](data-files)
+
+Los archivos se leen con [DuckDB](databases#duckdb). En la consulta, escriba la ruta de un archivo en lugar de una tabla. `*` representa cualquier parte del nombre, por ejemplo, `'/data/sales-*.parquet'`.
+
 ## Archivos CSV como tablas
 
 Puede editar un archivo CSV como si fuera una tabla. Abra el archivo y haga clic en **Editar como tabla**. Después de editar celdas o de agregar y eliminar filas, pulse {file.save} para guardar el archivo.

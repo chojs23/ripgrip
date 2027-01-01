@@ -480,9 +480,13 @@ pub fn quote(engine: Engine, name: &str) -> String {
     match engine {
         Engine::Mysql => format!("`{}`", name.replace('`', "``")),
         Engine::SqlServer => format!("[{}]", name.replace(']', "]]")),
-        Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
-            format!("\"{}\"", name.replace('"', "\"\""))
-        }
+        Engine::Postgres
+        | Engine::Cockroach
+        | Engine::Redshift
+        | Engine::Sqlite
+        | Engine::DuckDb
+        | Engine::Redis
+        | Engine::DynamoDb => format!("\"{}\"", name.replace('"', "\"\"")),
         Engine::MongoDb => Node::String(name.into()).to_shell(),
     }
 }

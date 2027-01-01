@@ -668,6 +668,25 @@ impl Family {
         if engine == Engine::Sqlite {
             return Self::of_sqlite(base, digits);
         }
+        if engine == Engine::DuckDb {
+            match base.trim() {
+                "integer" | "int" => return Family::Integer(4),
+                "utinyint" => return Family::Integer(2),
+                "usmallint" | "smallint" => return Family::Integer(if base.starts_with('u') { 4 } else { 2 }),
+                "uinteger" => return Family::Integer(8),
+                "ubigint" => return Family::Decimal(Some("20,0".into())),
+                // These have up to 39 digits, and no other database but PostgreSQL has room for that.
+                "hugeint" | "uhugeint" | "bignum" => return Family::Decimal(None),
+                // It says 18 and 3 itself.
+                "decimal" => return Family::Decimal(digits.or(Some("18,3".into()))),
+                // It is only a remark there, so longer texts can be in the column.
+                "varchar" => return Family::Text,
+                "timestamp_s" | "timestamp_ms" | "timestamp_ns" => return Family::Timestamp,
+                "time_ns" => return Family::Time,
+                "bit" => return Family::Text,
+                _ => {}
+            }
+        }
         if engine == Engine::SqlServer {
             match base.trim() {
                 "bit" => return Family::Bool,
@@ -834,6 +853,24 @@ impl Family {
                 Family::Moment => "datetimeoffset".into(),
                 Family::Uuid => "uniqueidentifier".into(),
             },
+            (Engine::DuckDb, family) => match family {
+                Family::Bool => "BOOLEAN".into(),
+                Family::Integer(2) => "SMALLINT".into(),
+                Family::Integer(4) => "INTEGER".into(),
+                Family::Integer(_) => "BIGINT".into(),
+                // Without digits, it would only keep three after the point.
+                Family::Decimal(digits) => format!("DECIMAL({})", mssql_digits(digits.as_deref())),
+                Family::Float => "FLOAT".into(),
+                Family::Double => "DOUBLE".into(),
+                Family::Char(_) | Family::Varchar(_) | Family::Text => "VARCHAR".into(),
+                Family::Bytes => "BLOB".into(),
+                Family::Date => "DATE".into(),
+                Family::Time => "TIME".into(),
+                Family::Timestamp => "TIMESTAMP".into(),
+                Family::Moment => "TIMESTAMP WITH TIME ZONE".into(),
+                Family::Json => "JSON".into(),
+                Family::Uuid => "UUID".into(),
+            },
             (Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, family) => match family {
                 Family::Bool => "BOOLEAN".into(),
                 Family::Integer(_) => "INTEGER".into(),
@@ -851,7 +888,7 @@ impl Family {
     }
 }
 
-/// SQL Server has room for 38 digits, and without an answer it keeps none after the point.
+/// SQL Server and DuckDB have room for 38 digits. Without an answer, the first keeps none after the point.
 fn mssql_digits(digits: Option<&str>) -> String {
     let mut parts = digits.unwrap_or("38,10").split(',').map(|part| part.trim().parse::<u32>().unwrap_or_default());
     let (all, after) = (parts.next().unwrap_or(38), parts.next().unwrap_or(0));

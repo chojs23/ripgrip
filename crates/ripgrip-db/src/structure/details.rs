@@ -23,7 +23,7 @@ pub struct Details {
     pub table: Table,
     /// The names of the parts whose definition says something that this cannot read. They can be kept or dropped.
     pub fixed: Vec<String>,
-    /// What SQLite keeps about the table.
+    /// What SQLite and DuckDB keep about the table.
     pub stored: Option<Object>,
 }
 
@@ -37,6 +37,10 @@ impl Session {
             Engine::Cockroach => self.cockroach_parts(schema, &table.name).await?,
             Engine::Mysql => self.mysql_parts(schema, &table.name).await?,
             Engine::SqlServer => self.mssql_parts(schema, &table.name).await?,
+            Engine::DuckDb => {
+                stored = self.duckdb_stored(schema, &mut table).await?;
+                self.duckdb_parts(schema, &table.name).await?
+            }
             Engine::Sqlite => {
                 let structure = self.structure(schema).await?;
                 stored = structure.objects.into_iter().find(|object| object.name == table.name);

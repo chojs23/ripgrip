@@ -2,28 +2,34 @@
 
 データの表示と編集、クエリの実行、グラフの作成、データのエクスポートは、対応しているすべてのデータベースで行えます。その他の機能は、次の表に示すように、データベースによって異なります。[MongoDB](mongodb)、[Redis](redis)、[DynamoDB](dynamodb)については、それぞれのページを参照してください。
 
-| | PostgreSQL | CockroachDB | Redshift | MySQL、MariaDB | SQLite | SQL Server |
-| --- | --- | --- | --- | --- | --- | --- |
-| [実行済みの変更の取り消し](safe-changes#undo) | ○ | ○ | | ○ | ○ | ○ |
-| [クエリの計測](plans#measure) | ○ | ○ | | ○ | | ○ |
-| [デバッガー](debugger) | ○ | | | | | |
-| [ダイアログでのテーブルの変更](schemas) | ○ | ○ | 一部 | ○ | ○ | ○ |
-| [ER図](diagrams) | ○ | ○ | ○ | ○ | ○ | ○ |
-| [構造の比較](compare#structure) | ○ | ○ | | ○ | ○ | ○ |
-| [SQLファイルのデータソース](data-sources#sql-files) | ○ | ○ | 一部 | ○ | ○ | ○ |
-| [ダンプ](import-export#dumps) | ○ | ○ | | ○ | ○ | ○ |
-| [テストデータ](test-data) | ○ | ○ | | ○ | ○ | ○ |
-| [テーブル内の値の検索](search#in-data) | ○ | ○ | ○ | ○ | ○ | ○ |
-| [データベースの診断](check) | ○ | ○ | | ○ | ○ | ○ |
-| [ユーザーと権限](permissions) | ○ | ○ | | ○ | | ○ |
-| [ロック](status#locks) | ○ | ○ | ○ | ○ | | ○ |
-| [複数のデータソースに対するクエリ](data-sources#joined) | ○ | ○ | ○ | ○ | ○ | ○ |
+| | PostgreSQL | CockroachDB | Redshift | MySQL、MariaDB | SQLite | DuckDB | SQL Server |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [実行済みの変更の取り消し](safe-changes#undo) | ○ | ○ | | ○ | ○ | ○ | ○ |
+| [クエリの計測](plans#measure) | ○ | ○ | | ○ | | ○ | ○ |
+| [デバッガー](debugger) | ○ | | | | | | |
+| [ダイアログでのテーブルの変更](schemas) | ○ | ○ | 一部 | ○ | ○ | ○ | ○ |
+| [ER図](diagrams) | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| [構造の比較](compare#structure) | ○ | ○ | | ○ | ○ | ○ | ○ |
+| [SQLファイルのデータソース](data-sources#sql-files) | ○ | ○ | 一部 | ○ | ○ | ○ | ○ |
+| [ダンプ](import-export#dumps) | ○ | ○ | | ○ | ○ | ○ | ○ |
+| [テストデータ](test-data) | ○ | ○ | | ○ | ○ | ○ | ○ |
+| [テーブル内の値の検索](search#in-data) | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+| [データベースの診断](check) | ○ | ○ | | ○ | ○ | | ○ |
+| [ユーザーと権限](permissions) | ○ | ○ | | ○ | | | ○ |
+| [ロック](status#locks) | ○ | ○ | ○ | ○ | | | ○ |
+| [複数のデータソースに対するクエリ](data-sources#joined) | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 
 ## 動作確認済みのバージョン
 
 PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6と11.8、SQL Server 2022、MongoDB 8、Redis 5～8、DynamoDB Localで動作を確認しています。
 
 Redshiftには、Redshiftのドキュメントに基づいて対応しています。実際のクラスターでの動作は、まだ確認していません。
+
+## DuckDB
+
+DuckDB 2.0はripgripに含まれています。ファイルを選択するか、**ファイル**を空にしてメモリ内で作業します。メモリ内のテーブルは、ripgripを終了すると削除されます。
+
+: DuckDBのファイルをripgripで開いている間は、ほかのプログラムで開くことができません。読み取りだけを行うプログラムと共有するには、データソースの「オプション」ページで**読み取り専用**を選択します。
 
 ## 認証方式
 

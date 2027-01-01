@@ -24,8 +24,12 @@ pub enum Redefined {
 /// Whether [`Session::redefine`] can change this. A new table or materialized view would have none of the old rows,
 /// and CockroachDB would be without a policy for a moment, in which everybody sees all rows.
 pub fn can_redefine(engine: Engine, kind: &ObjectKind) -> bool {
-    let has_text =
-        matches!(engine, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer | Engine::Sqlite);
+    let has_text = match engine {
+        Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer | Engine::Sqlite | Engine::DuckDb => {
+            true
+        }
+        Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => false,
+    };
     has_text
         && match kind {
             ObjectKind::Table(kind) => *kind == crate::TableKind::View,
@@ -164,6 +168,7 @@ impl Session {
             Engine::Cockroach => self.redefine_in_cockroach(object, &change).await?,
             Engine::Mysql => self.redefine_in_mysql(object, &change).await?,
             Engine::SqlServer => self.redefine_in_mssql(object, &change).await?,
+            Engine::DuckDb => self.redefine_in_duckdb(object, &change).await?,
             _ => self.redefine_in_sqlite(object, &change).await?,
         };
         Ok(Redefined::Done(warning))
@@ -469,6 +474,14 @@ impl Session {
             self.exec(&format!("SET {word} ON")).await?;
         }
         result.map(|()| None)
+    }
+
+    /// The comment goes with the old one, and a new one in its place does not take it over.
+    async fn redefine_in_duckdb(&mut self, object: &DbObject, change: &Change<'_>) -> Result<Option<String>> {
+        let old = Step { sql: self.dropped(object), part: 0..0 };
+        let steps: Vec<Step> = [old, change.defined(Some("CREATE"))].into_iter().chain(change.others()).collect();
+        self.run_whole(change, &steps, async |_| Ok(())).await?;
+        Ok(None)
     }
 
     async fn redefine_in_sqlite(&mut self, object: &DbObject, change: &Change<'_>) -> Result<Option<String>> {

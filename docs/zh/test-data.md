@@ -1,7 +1,7 @@
 # 测试数据
 
 where: 右键单击表 > 生成测试数据
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite、DuckDB
 
 此功能用于向表中添加自动生成的测试数据。生成的数据符合各列的类型和约束。
 

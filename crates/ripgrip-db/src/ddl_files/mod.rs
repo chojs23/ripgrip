@@ -137,7 +137,7 @@ pub async fn read(source: &DataSource) -> Result<Model> {
     let missing = source.files.iter().filter(|path| !path.exists());
     problems.extend(missing.map(|path| format!("{} does not exist", path.display())));
     let mut model = match source.engine {
-        Engine::Sqlite => sqlite(texts, &mut problems).await?,
+        engine @ (Engine::Sqlite | Engine::DuckDb) => in_memory(engine, texts, &mut problems).await?,
         engine => {
             let mut reader = Reader::new(engine, &source.first_schema());
             for (path, text) in texts {
@@ -151,53 +151,101 @@ pub async fn read(source: &DataSource) -> Result<Model> {
 }
 
 // ----------------------------------------------------------------------------
-// SQLite
+// SQLite and DuckDB
 // ----------------------------------------------------------------------------
 
-/// Only what creates something runs. A file can also hold rows, or open another database.
-async fn sqlite(texts: Vec<(PathBuf, String)>, problems: &mut Vec<String>) -> Result<Model> {
-    let engine = Engine::Sqlite;
-    let mut session = Session::temporary()?;
-    let mut model = Model::default();
-    let mut spots: Vec<(String, Spot)> = Vec::new();
+/// A statement in one of the files.
+struct Written {
+    spot: Spot,
+    sql: String,
+    /// For the list of problems.
+    place: String,
+    error: Option<String>,
+}
+
+/// Both work inside of the app, so an empty database can tell what the files create. Only what creates something runs.
+/// A file can also hold rows, or open another database.
+async fn in_memory(engine: Engine, texts: Vec<(PathBuf, String)>, problems: &mut Vec<String>) -> Result<Model> {
+    let mut session = Session::for_files(engine)?;
+    let mut all = Vec::new();
     for (file, text) in texts {
+        let name = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         for statement in split(&text, engine.dialect()) {
-            let sql = &text[statement.range.clone()];
-            let mut words = Words::new(engine, sql);
-            if !["CREATE", "ALTER TABLE", "DROP"].iter().any(|start| words.is_at(0, start)) {
-                continue;
-            }
-            if let Err(error) = session.exec(sql).await {
-                let name = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let sql = text[statement.range.clone()].to_owned();
+            let words = Words::new(engine, &sql);
+            if ["CREATE", "ALTER", "COMMENT ON", "DROP"].iter().any(|start| words.is_at(0, start)) {
                 let line = text[..statement.range.start].matches('\n').count() + 1;
-                problems.push(format!("{name}:{line}: {}", error.message));
-                continue;
-            }
-            // The table that an index or a trigger belongs to stands behind `ON`.
-            words.take_until(&["TABLE", "VIEW", "INDEX", "TRIGGER"]);
-            if words.take("INDEX") || words.take("TRIGGER") {
-                words.take_until(&["ON"]);
-            }
-            words.at += 1;
-            words.skip(&["TABLE", "VIEW", "IF NOT EXISTS", "IF EXISTS"]);
-            if words.is_at(words.at.saturating_sub(1), "IF") {
-                words.at -= 1;
-                words.skip(&["IF NOT EXISTS", "IF EXISTS"]);
-            }
-            if let Some((_, name)) = words.path() {
-                spots.push((name.to_lowercase(), Spot { file: file.clone(), range: statement.range }));
+                let spot = Spot { file: file.clone(), range: statement.range };
+                all.push(Written { spot, sql, place: format!("{name}:{line}"), error: None });
             }
         }
     }
-    let structure = session.structure("main").await?;
-    model.catalog = session.introspect().await?;
-    model.catalog.databases.clear();
-    for object in &structure.objects {
-        let own = spots.iter().filter(|(name, _)| *name == object.name.to_lowercase());
-        model.keep("main", object, own.map(|(_, spot)| spot.clone()).collect());
+    // The file of a table can come before that of its type, or of another table that it refers to.
+    let mut left: Vec<usize> = (0..all.len()).collect();
+    loop {
+        let mut failed = Vec::new();
+        for index in left.iter().copied() {
+            let Written { sql, error, .. } = &mut all[index];
+            *error = session.exec(sql).await.err().map(|error| error.message);
+            // Later, this would drop what has come in the place of the old one.
+            if error.is_some() && !Words::new(engine, sql).is_at(0, "DROP") {
+                failed.push(index);
+            }
+        }
+        let is_stuck = failed.len() == left.len();
+        left = failed;
+        if left.is_empty() || is_stuck {
+            break;
+        }
     }
-    model.structures = vec![Structure { is_written: true, ..structure }];
+
+    let mut spots: Vec<(String, String, Spot)> = Vec::new();
+    for Written { spot, sql, place, error } in all {
+        match error {
+            Some(error) => problems.push(format!("{place}: {error}")),
+            None => spots.extend(about(engine, &sql).map(|(schema, name)| (schema, name, spot))),
+        }
+    }
+    let mut model = Model { catalog: session.introspect().await?, ..Model::default() };
+    model.catalog.databases.clear();
+    for schema in model.catalog.schemas.iter().map(|schema| schema.name.clone()).collect::<Vec<_>>() {
+        let structure = session.structure(&schema).await?;
+        for object in &structure.objects {
+            let is_it = |(of, name, _): &&(String, String, Spot)| {
+                *of == schema.to_lowercase() && *name == object.name.to_lowercase()
+            };
+            model.keep(&schema, object, spots.iter().filter(is_it).map(|(.., spot)| spot.clone()).collect());
+        }
+        model.structures.push(Structure { is_written: true, ..structure });
+    }
     Ok(model)
+}
+
+/// The schema and the name of what a statement creates or changes, in lower case. For a part of a table it is the table.
+fn about(engine: Engine, sql: &str) -> Option<(String, String)> {
+    let mut words = Words::new(engine, sql);
+    let is_column = words.is_at(0, "COMMENT ON COLUMN");
+    if is_column {
+        words.at = 3;
+    } else {
+        words.take_until(&["TABLE", "VIEW", "INDEX", "TRIGGER", "SEQUENCE", "TYPE", "FUNCTION", "MACRO"]);
+        let is_part = words.is_at(words.at, "INDEX") || words.is_at(words.at, "TRIGGER");
+        // `MACRO TABLE` is one that returns rows.
+        if !words.take("MACRO TABLE") {
+            words.at += 1;
+        }
+        words.skip(&["IF NOT EXISTS", "IF EXISTS"]);
+        if is_part {
+            words.take_until(&["ON"]);
+            words.at += 1;
+        }
+    }
+    let mut path = words.table()?.0;
+    if is_column {
+        path.pop();
+    }
+    let name = path.pop()?.to_lowercase();
+    Some((path.pop().map_or_else(|| "main".to_owned(), |schema| schema.to_lowercase()), name))
 }
 
 // ----------------------------------------------------------------------------

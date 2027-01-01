@@ -142,8 +142,7 @@ impl Connection {
 
     async fn connect(&mut self, source: &DataSource) -> Result<Session> {
         let name = source.title();
-        let source = DataSource { read_only: true, ..source.clone() };
-        self.reach.connect(source).await.map_err(|error| match error.missing_secret() {
+        self.reach.connect(source.to_read()).await.map_err(|error| match error.missing_secret() {
             // The app would ask for the password of this data source, which has none.
             Some(_) => DbError::query(format!("{name} needs a password. Connect to it in the explorer first.")),
             None => about(&name, error),

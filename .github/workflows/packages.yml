@@ -46,7 +46,7 @@ jobs:
       - name: Check the licences of the libraries
         run: |
           packaging/licenses.sh
-          git diff --exit-code --stat packaging/licenses.html
+          git diff --exit-code --stat packaging
 
   linux:
     name: Linux

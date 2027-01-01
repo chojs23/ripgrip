@@ -14,7 +14,7 @@ use crate::{
     dump::Modes,
     edit::{RowKey, literal, literal_of, overriding, qualified, quote},
     error::Result,
-    import::{BATCH_BYTES, BATCH_ROWS},
+    import::{BATCH_BYTES, rows_together},
     structure::name_inside,
     unfinished::Unfinished,
 };
@@ -93,6 +93,7 @@ fn settings_to_run(engine: Engine) -> &'static [&'static str] {
         Engine::Cockroach => &["BEGIN", "SET LOCAL client_encoding = 'UTF8'"],
         Engine::Mysql => &["SET NAMES utf8mb4", "SET time_zone = '+00:00'", "START TRANSACTION"],
         Engine::Sqlite => &["BEGIN", "PRAGMA defer_foreign_keys = ON"],
+        Engine::DuckDb => &["BEGIN"],
         // The language of a login can swap day and month.
         Engine::SqlServer => &["SET XACT_ABORT ON", "SET DATEFORMAT ymd", "BEGIN TRANSACTION"],
         Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
@@ -138,12 +139,15 @@ impl Writer<'_> {
             // `INSERT IGNORE` would also hide other errors, such as a missing row that this one refers to.
             Engine::Mysql => format!("\nON DUPLICATE KEY UPDATE {first} = {name}.{first}"),
             Engine::SqlServer => String::new(),
+            // It refuses this where nothing can be in conflict.
+            Engine::DuckDb if !has_key && !info.indexes.iter().any(|index| index.unique) => String::new(),
             _ => "\nON CONFLICT DO NOTHING".to_owned(),
         };
 
         if is_numbered {
             writeln!(out, "SET IDENTITY_INSERT {name} ON\nGO\n")?;
         }
+        let most = rows_together(engine, &related.tables[table].schema, info);
         let (mut batch, mut size) = (0, 0);
         for &(_, row) in rows {
             let values = self.values((table, row));
@@ -160,7 +164,7 @@ impl Writer<'_> {
                 write!(out, "{}({texts})", if batch == 0 { format!("{head}\n") } else { ",\n".into() })?;
             }
             batch += 1;
-            if batch == BATCH_ROWS || size >= BATCH_BYTES {
+            if batch == most || size >= BATCH_BYTES {
                 writeln!(out, "{tail}{}", self.end())?;
                 (batch, size) = (0, 0);
             }
@@ -223,9 +227,9 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// PostgreSQL would give new rows the numbers of these ones. The others see the numbers for themselves.
+    /// These would give new rows the numbers of the ones here. The others see the numbers for themselves.
     fn move_counters(&self, included: &[Vec<bool>], out: &mut impl Write) -> Result<()> {
-        if !matches!(self.engine(), Engine::Postgres | Engine::Cockroach) {
+        if !matches!(self.engine(), Engine::Postgres | Engine::Cockroach | Engine::DuckDb) {
             return Ok(());
         }
         let tables = self.related.tables.iter().enumerate().filter(|(table, _)| included[*table].contains(&true));
@@ -241,6 +245,12 @@ impl Writer<'_> {
                 let usual = format!("{}_{}_seq", found.info.name, column.name);
                 let is_shared = column.default.as_ref().is_some_and(|default| !default.contains(&usual));
                 let (table, name) = (&self.names[table], identifier(self.engine(), &column.name));
+                if self.engine() == Engine::DuckDb {
+                    let next = column.default.as_deref().unwrap_or_default();
+                    let sequence = next.trim_start_matches("nextval(").trim_end_matches(')');
+                    writeln!(out, "SELECT setval({sequence}, GREATEST(max({name}), {next})) FROM {table};")?;
+                    continue;
+                }
                 if is_shared && self.engine() == Engine::Postgres {
                     // The sequence belongs to no column, and can be in another schema where the file is run.
                     let columns = "SELECT attrelid, attnum FROM pg_attribute";

@@ -131,6 +131,56 @@ fn postgres_step(node: &Map<String, Json>, depth: usize, steps: &mut Vec<Step>) 
 }
 
 // ----------------------------------------------------------------------------
+// DuckDB: one JSON document, and another one with what was measured
+// ----------------------------------------------------------------------------
+
+pub(crate) fn duckdb(text: String, is_analyzed: bool) -> Result<Plan> {
+    let parsed: Json = serde_json::from_str(&text).map_err(|e| DbError::query(format!("Unknown plan format: {e}")))?;
+    let roots = if is_analyzed { &parsed["operator"] } else { &parsed };
+    let mut steps = Vec::new();
+    for root in roots.as_array().into_iter().flatten() {
+        duckdb_step(root, 0, &mut steps);
+    }
+    Ok(Plan { steps, text })
+}
+
+/// Returns the milliseconds of the step with those below it. DuckDB only counts its own.
+fn duckdb_step(node: &Json, depth: usize, steps: &mut Vec<Step>) -> f64 {
+    let name = node["name"].as_str().or_else(|| node["type"].as_str()).unwrap_or("?").trim();
+    let children = node["children"].as_array().into_iter().flatten();
+    // These only collect what the plan itself has done.
+    if matches!(name, "RESULT_COLLECTOR" | "EXECUTE" | "EXPLAIN_ANALYZE" | "QUERY_ROOT") {
+        return children.map(|child| duckdb_step(child, depth, steps)).sum();
+    }
+    let facts = node["extra_info"].as_object();
+    let fact = |key: &str| match facts?.get(key)? {
+        Json::String(text) => Some(text.clone()),
+        Json::Array(parts) => Some(parts.iter().filter_map(Json::as_str).collect::<Vec<_>>().join(", ")),
+        _ => None,
+    };
+    let mut details: Vec<String> = fact("Table").map(|table| format!("on {table}")).into_iter().collect();
+    for key in
+        ["Function", "Join Type", "Conditions", "Filters", "Expression", "Groups", "Aggregates", "Order By", "Top"]
+    {
+        details.extend(fact(key).filter(|text| !text.is_empty()).map(|text| format!("{key}: {text}")));
+    }
+    let place = steps.len();
+    steps.push(Step {
+        depth,
+        operation: name.to_owned(),
+        details: details.join("  "),
+        rows: fact("Estimated Cardinality").and_then(|rows| rows.parse().ok()),
+        cost: None,
+        actual: None,
+    });
+    let below: f64 = children.map(|child| duckdb_step(child, depth + 1, steps)).sum();
+    let milliseconds = below + node["timing"].as_f64().unwrap_or_default() * 1000.;
+    steps[place].actual =
+        node["timing"].as_f64().map(|_| Actual { rows: node["intermediate_rows"].as_f64(), loops: None, milliseconds });
+    milliseconds
+}
+
+// ----------------------------------------------------------------------------
 // CockroachDB: a drawing of a tree, with facts below the name of each step
 // ----------------------------------------------------------------------------
 

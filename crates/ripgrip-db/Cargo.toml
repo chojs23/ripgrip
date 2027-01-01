@@ -27,6 +27,7 @@ calamine.workspace = true
 cbc.workspace = true
 cross-krb5.workspace = true
 directories.workspace = true
+duckdb.workspace = true
 encoding_rs.workspace = true
 encoding_rs_io.workspace = true
 futures-util.workspace = true

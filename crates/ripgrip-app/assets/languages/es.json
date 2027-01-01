@@ -1882,7 +1882,11 @@
     "Every other row": "Filas alternas",
     "Run Again and Show Changes": "Volver a ejecutar y mostrar cambios",
     "Back to All Rows": "Volver a todas las filas",
-    "No changes in {rows}": "Sin cambios en {rows}"
+    "No changes in {rows}": "Sin cambios en {rows}",
+    "Query Data Files": "Consultar archivos de datos",
+    "Query Data Files…": "Consultar archivos de datos…",
+    "Query with SQL": "Consultar con SQL",
+    "In memory": "En memoria"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

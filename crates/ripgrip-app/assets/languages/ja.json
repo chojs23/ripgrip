@@ -1882,7 +1882,11 @@
     "Every other row": "1 行おきの背景",
     "Run Again and Show Changes": "再実行して変更を表示",
     "Back to All Rows": "すべての行に戻る",
-    "No changes in {rows}": "{rows}、変更なし"
+    "No changes in {rows}": "{rows}、変更なし",
+    "Query Data Files": "データファイルをクエリ",
+    "Query Data Files…": "データファイルをクエリ…",
+    "Query with SQL": "SQLでクエリ",
+    "In memory": "メモリ内"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

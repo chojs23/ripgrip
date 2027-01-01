@@ -1,5 +1,6 @@
 mod changing;
 mod checkup;
+mod duckdb;
 mod dynamodb;
 mod files;
 mod items;
@@ -150,6 +151,7 @@ enum Driver {
     Postgres(Box<postgres::Connection>),
     Mysql(Box<mysql::Connection>),
     Sqlite(sqlite::Connection),
+    DuckDb(Box<duckdb::Connection>),
     Joined(Box<joined::Connection>),
     Redis(Box<redis::Connection>),
     DynamoDb(Box<dynamodb::Connection>),
@@ -165,6 +167,7 @@ pub enum Canceller {
     Postgres(Box<postgres::Canceller>),
     Mysql(Box<mysql::Canceller>),
     Sqlite(sqlite::Canceller),
+    DuckDb(duckdb::Canceller),
     Joined(joined::Canceller),
     Redis(redis::Canceller),
     DynamoDb(dynamodb::Canceller),
@@ -182,6 +185,10 @@ impl Canceller {
             Canceller::Joined(canceller) => canceller.cancel().await,
             Canceller::MongoDb(canceller) => canceller.cancel().await,
             Canceller::Sqlite(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+            Canceller::DuckDb(canceller) => {
                 canceller.cancel();
                 Ok(())
             }
@@ -210,6 +217,7 @@ impl Canceller {
             Canceller::SqlServer(canceller) => canceller.give_up(),
             Canceller::Joined(canceller) => canceller.give_up(),
             Canceller::Sqlite(_)
+            | Canceller::DuckDb(_)
             | Canceller::Redis(_)
             | Canceller::DynamoDb(_)
             | Canceller::MongoDb(_)
@@ -283,6 +291,7 @@ impl Session {
             }
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
+            Engine::DuckDb => duckdb::Connection::open(source).map(Box::new).map(Driver::DuckDb),
             Engine::Redis => redis::Connection::open(source, password, ways).await.map(Box::new).map(Driver::Redis),
             Engine::DynamoDb => {
                 dynamodb::Connection::open(source, password, proxy).await.map(Box::new).map(Driver::DynamoDb)
@@ -325,6 +334,17 @@ impl Session {
     pub(crate) fn temporary() -> Result<Self> {
         let nameless = DataSource { database: String::new(), ..DataSource::new(Engine::Sqlite) };
         Ok(Self::over(Driver::Sqlite(sqlite::Connection::open(&nameless)?), &nameless))
+    }
+
+    /// Where the SQL files of somebody can create what is in them.
+    pub(crate) fn for_files(engine: Engine) -> Result<Self> {
+        match engine {
+            Engine::DuckDb => {
+                let nameless = DataSource { database: String::new(), ..DataSource::new(engine) };
+                Ok(Self::over(Driver::DuckDb(Box::new(duckdb::Connection::apart()?)), &nameless))
+            }
+            _ => Self::temporary(),
+        }
     }
 
     fn over(driver: Driver, source: &DataSource) -> Self {
@@ -372,6 +392,11 @@ impl Session {
                 format!("SET TIME ZONE INTERVAL {text} HOUR TO MINUTE")
             }
             engine if engine.is_postgres_like() => format!("SET TIME ZONE {text}"),
+            // It only has names, and those of a difference count the other way round.
+            Engine::DuckDb => match zone.strip_suffix(":00").unwrap_or(zone).parse::<i8>() {
+                Ok(hours) => format!("SET TimeZone = 'Etc/GMT{:+}'", -hours),
+                Err(_) => format!("SET TimeZone = {text}"),
+            },
             _ => format!("SET SESSION time_zone = {text}"),
         };
         self.exec(&sql).await.map_err(|error| match error.kind {
@@ -415,6 +440,7 @@ impl Session {
             Driver::Postgres(c) => Canceller::Postgres(Box::new(c.canceller())),
             Driver::Mysql(c) => Canceller::Mysql(Box::new(c.canceller())),
             Driver::Sqlite(c) => Canceller::Sqlite(c.canceller()),
+            Driver::DuckDb(c) => Canceller::DuckDb(c.canceller()),
             Driver::Joined(c) => Canceller::Joined(c.canceller()),
             Driver::Redis(c) => Canceller::Redis(c.canceller()),
             Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
@@ -462,7 +488,9 @@ impl Session {
             Driver::SqlServer(c) => c.ping().await,
             Driver::MongoDb(c) => c.ping().await,
             // There is no connection that could be lost.
-            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => Ok(()),
+            Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => {
+                Ok(())
+            }
         }
     }
 
@@ -494,7 +522,7 @@ impl Session {
             Driver::Joined(c) => c.take_notices(),
             Driver::SqlServer(c) => c.take_notices(),
             Driver::MongoDb(c) => c.take_notices(),
-            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::Files(_) => Vec::new(),
+            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::Files(_) => Vec::new(),
         }
     }
 
@@ -587,10 +615,11 @@ impl Session {
         Ok(())
     }
 
-    /// Whether PostgreSQL only waits for the end of the transaction because of an error in it.
+    /// Whether the server only waits for the end of the transaction because of an error in it.
     async fn is_broken(&mut self) -> bool {
         match &self.driver {
             Driver::Postgres(connection) if self.in_transaction => connection.is_broken().await,
+            Driver::DuckDb(connection) if self.in_transaction => connection.is_broken(),
             _ => false,
         }
     }
@@ -598,7 +627,10 @@ impl Session {
     /// Whether a refused `COMMIT` has ended the transaction. PostgreSQL then undoes it, for example because of a
     /// deferred foreign key, but not if the mistake is in the command itself.
     async fn has_ended_by_error(&mut self) -> bool {
-        self.engine.is_postgres_like() && !self.is_broken().await
+        match self.engine {
+            Engine::DuckDb => !self.in_transaction,
+            engine => engine.is_postgres_like() && !self.is_broken().await,
+        }
     }
 
     /// In manual mode the first statement opens the transaction.
@@ -672,6 +704,7 @@ impl Session {
         }
         let sql = match self.engine {
             engine if engine.is_postgres_like() => "SELECT current_schema()",
+            Engine::DuckDb => "SELECT current_schema()",
             Engine::Mysql => "SELECT DATABASE()",
             _ => return Ok(None),
         };
@@ -1049,8 +1082,8 @@ impl Session {
         {
             return self.execute_without_keys(rest).await;
         }
-        // Such a statement of PostgreSQL cannot be in a transaction.
-        if change::commits_each(self.engine, statements) && self.engine == Engine::Postgres {
+        // These statements cannot be in one transaction.
+        if change::commits_each(self.engine, statements) && matches!(self.engine, Engine::Postgres | Engine::DuckDb) {
             return self.run_each(statements, false).await;
         }
         self.run_together(statements, false).await
@@ -1133,7 +1166,8 @@ impl Session {
 
     /// Undoes a [step](Self::step) because of an error, and returns what the user has to know.
     pub(crate) async fn undo_step(&mut self, undo: &str, error: DbError) -> DbError {
-        let is_part = !undo.ends_with("ROLLBACK");
+        let undoes_all = undo == UNDO_ALL;
+        let is_part = !undoes_all && !undo.ends_with("ROLLBACK");
         // The first error explains the problem. A failing rollback after it only
         // means that the transaction is gone, or the connection with it.
         let is_undone = self.exec(undo).await.is_ok();
@@ -1146,11 +1180,13 @@ impl Session {
             let message = "The table has no transactions, so the rows before that have stayed.";
             return DbError::new(ErrorKind::Partial, format!("{}\n{message}", error.message));
         }
-        if self.engine != Engine::Redshift || !self.in_transaction {
+        if !undoes_all {
             return error;
         }
         self.in_transaction = false;
-        let message = "Amazon Redshift cannot undo a part of a transaction, so all of it was rolled back.";
+        self.transaction_over(true);
+        let name = self.engine.label();
+        let message = format!("{name} cannot undo a part of a transaction, so all of it was rolled back.");
         DbError { message: format!("{}\n{message}", error.message), ..error }
     }
 
@@ -1250,8 +1286,15 @@ impl Session {
             return Err(DbError { message: format!("{} and after: {}", place(0), error.message), ..error });
         }
         // A value that does not fit its type makes SQL Server undo everything, maybe also the table.
-        let is_undone = self.engine == Engine::SqlServer && !self.in_transaction;
-        let head = if is_undone { import.head_of_trial() } else { head.to_owned() };
+        let head = match self.engine {
+            Engine::SqlServer if !self.in_transaction => import.head_of_trial(),
+            // Only now, as it takes nothing more in a transaction with an error.
+            Engine::DuckDb => {
+                self.exec(&import.create_trial()).await?;
+                "INSERT INTO temp.ripgrip_trial VALUES ".to_owned()
+            }
+            _ => head.to_owned(),
+        };
         for (index, row) in rows.iter().enumerate() {
             if let Err(error) = self.exec(&format!("{head}{row}")).await {
                 return Err(DbError {
@@ -1319,7 +1362,7 @@ impl Session {
     }
 
     /// The commands that start, keep and undo a step. In an open transaction the step is
-    /// only a part of it, except in Redshift. Use [`Self::undo_step`] to undo it.
+    /// only a part of it, except in Redshift and DuckDB. Use [`Self::undo_step`] to undo it.
     pub(crate) async fn step(&mut self) -> Result<[String; 3]> {
         let [begin, accept, undo] = self.step_of_user();
         Ok(match self.reading().await? {
@@ -1376,7 +1419,7 @@ impl Session {
                 let undo = format!("IF XACT_STATE() = 1 ROLLBACK TRANSACTION {name}");
                 [format!("SAVE TRANSACTION {name}"), String::new(), undo]
             }
-            Engine::Redshift => [String::new(), String::new(), "ROLLBACK".to_owned()],
+            engine if !engine.has_savepoints() => [String::new(), String::new(), UNDO_ALL.to_owned()],
             _ => ["SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT"].map(|word| format!("{word} {name}")),
         }
     }
@@ -1391,6 +1434,14 @@ impl Session {
         }
         if self.engine == Engine::Redshift {
             // It never runs the statement, and there would be no way to protect an open transaction.
+            return self.read_plan(sql, analyze).await;
+        }
+        if self.engine == Engine::DuckDb && self.in_transaction {
+            if analyze && statement_kind(sql, self.engine.dialect()) != StatementKind::Query {
+                let message = "This would run the statement, and DuckDB cannot undo it in an open transaction. \
+                               End the transaction first.";
+                return Err(DbError::query(message));
+            }
             return self.read_plan(sql, analyze).await;
         }
         // Also without `analyze`: in Postgres, a mistake in the SQL would otherwise
@@ -1430,6 +1481,8 @@ impl Session {
             (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
             (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
+            (Engine::DuckDb, false) => "EXPLAIN (FORMAT JSON) ",
+            (Engine::DuckDb, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
             (
                 Engine::Cockroach
                 | Engine::Redshift
@@ -1451,6 +1504,8 @@ impl Session {
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
+            // The first column only says which plan it is.
+            Engine::DuckDb => plan::duckdb(rows.first().map(|row| text(row, 1)).unwrap_or_default(), analyze),
             Engine::Cockroach
             | Engine::Redshift
             | Engine::SqlServer
@@ -1682,6 +1737,11 @@ impl Session {
                 self.in_transaction = c.in_transaction();
                 finish
             }
+            Driver::DuckDb(c) => {
+                let finish = c.fetch(sql, of_user, window, sink);
+                self.in_transaction = c.in_transaction();
+                finish
+            }
             Driver::Joined(c) => c.fetch(sql, window, sink).await,
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
@@ -1753,6 +1813,9 @@ impl Sink for Counting<'_> {
 }
 
 /// PostgreSQL does not call it an error when a `COMMIT` comes too late.
+/// How to undo a step where there are no savepoints.
+const UNDO_ALL: &str = "ROLLBACK TRANSACTION";
+
 const UNDONE: &str = "There was an error in the transaction, so the server has undone it instead";
 
 /// Whether a statement for SQL Server starts or ends a transaction by itself.

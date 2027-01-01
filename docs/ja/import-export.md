@@ -68,4 +68,4 @@ where: 行を右クリック > 関連する行も含めてエクスポート
 
 名前やメールアドレスなどの値をエクスポートしたくない場合は、**値をマスク**で列を選択します。実際の値の代わりに、架空の値が保存されます。
 
-: この機能は、PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLiteで使用できます。含まれるのは、外部キーで関連付けられた行だけです。
+: この機能は、PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite、DuckDBで使用できます。含まれるのは、外部キーで関連付けられた行だけです。

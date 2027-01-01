@@ -27,7 +27,7 @@ menu: ripgrip > 设置
 
 ## 撤销已执行的更改
 menu: 运行 > 撤销已执行的更改
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite、DuckDB
 
 可以撤销已经运行的 `UPDATE` 和 `DELETE` 语句。更改前的行会保留 7 天。在列表中选择语句，检查其中的行，然后撤销更改。
 

@@ -74,6 +74,7 @@ fn source(row: &Dictionary) -> std::result::Result<(DataSource, Credentials), Re
         "mysql" => (Engine::Mysql, MYSQL_TLS),
         "mariadb" => (Engine::Mysql, MARIADB_TLS),
         "sqlite" => (Engine::Sqlite, OTHER_TLS),
+        "duckdb" => (Engine::DuckDb, OTHER_TLS),
         "mongo" | "mongodb" => (Engine::MongoDb, MONGO_TLS),
         "redis" => (Engine::Redis, REDIS_TLS),
         name if name.contains("sqlserver") => (Engine::SqlServer, OTHER_TLS),

@@ -11,6 +11,7 @@ mod brackets;
 mod comment;
 mod context;
 mod definition;
+pub mod duckdb;
 mod expression;
 mod folds;
 mod format;
@@ -71,6 +72,8 @@ pub enum Dialect {
     Redshift,
     Mysql,
     Sqlite,
+    /// Close to PostgreSQL, with lists, records and shorter ways to write a query.
+    DuckDb,
     /// One command per line, and no SQL.
     Redis,
     /// The SQL of DynamoDB, see [`partiql`].
@@ -168,6 +171,10 @@ pub fn statement_kind(sql: &str, dialect: Dialect) -> StatementKind {
         .map(|t| sql[t.range()].to_ascii_uppercase());
     match words.next().as_deref() {
         Some("SELECT" | "VALUES" | "TABLE") => StatementKind::Query,
+        // `FROM orders` is a whole query there, and these can stand in parentheses like one.
+        Some("FROM" | "PIVOT" | "UNPIVOT" | "SUMMARIZE" | "DESCRIBE") if dialect == Dialect::DuckDb => {
+            StatementKind::Query
+        }
         // A CTE can wrap a write: `WITH x AS (DELETE ... RETURNING *) SELECT ...`.
         Some("WITH") => {
             if words.any(|w| matches!(w.as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE")) {

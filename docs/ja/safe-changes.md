@@ -27,7 +27,7 @@ menu: ripgrip > 設定
 
 ## 実行済みの変更の取り消し
 menu: 実行 > 実行済みの変更を元に戻す
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite、DuckDB
 
 すでに実行した`UPDATE`文と`DELETE`文の変更を元に戻すことができます。変更前の行は7日間保存されます。一覧からSQL文を選択し、行を確認してから、変更を元に戻します。
 

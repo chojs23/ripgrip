@@ -13,7 +13,7 @@ key: explain
 ツリーの最も深い階層にあるステップから順に実行されます。ほとんどのデータベースでは、各ステップのコスト、行数、全体に占める割合も表示されます。
 
 ## クエリの計測
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、DuckDB
 
 実際の行数と時間を確認するには、実行計画のボタンの横にある矢印をクリックし、**実行・計測して元に戻す**を選択します。
 

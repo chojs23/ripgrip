@@ -27,7 +27,7 @@ Placez le pointeur sur **?** pour afficher des détails et des solutions de remp
 
 ## Annuler des modifications exécutées
 menu: Exécuter > Annuler les modifications exécutées
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
 
 Vous pouvez annuler des instructions `UPDATE` et `DELETE` déjà exécutées. Les anciennes lignes sont conservées pendant 7 jours. Sélectionnez l’instruction dans la liste, vérifiez les lignes et annulez la modification.
 

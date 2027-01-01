@@ -129,6 +129,13 @@ OUTER APPLY sys.dm_exec_sql_text(COALESCE(r.sql_handle, c.most_recent_sql_handle
 WHERE s.is_user_process = 1 AND s.session_id <> @@SPID
 ORDER BY CASE WHEN r.session_id IS NULL THEN 1 ELSE 0 END, s.open_transaction_count DESC, seconds DESC";
 
+const DUCKDB_FACTS: &str = "\
+SELECT ltrim(version(), 'v'), size.total_blocks * size.block_size, size.free_blocks * size.block_size,
+       (SELECT count(*) FROM duckdb_tables() WHERE database_name = current_database()),
+       (SELECT sum(memory_usage_bytes)::BIGINT FROM duckdb_memory()),
+       current_setting('memory_limit'), current_setting('threads')
+FROM pragma_database_size() size WHERE size.database_name = current_database()";
+
 const SQLITE_FACTS: &str = "\
 SELECT sqlite_version(), page_count * page_size, freelist_count * page_size, journal_mode, encoding,
        (SELECT count(*) FROM sqlite_master WHERE type = 'table')
@@ -148,6 +155,7 @@ impl Session {
             Driver::Mysql(_) => self.first_row("SELECT version()").await?.text(0),
             Driver::Files(_) => return Ok("SQL files".into()),
             Driver::Sqlite(_) | Driver::Joined(_) => self.first_row("SELECT sqlite_version()").await?.text(0),
+            Driver::DuckDb(_) => self.first_row("SELECT ltrim(version(), 'v')").await?.text(0),
             Driver::SqlServer(_) => {
                 self.first_row("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(100))").await?.text(0)
             }
@@ -175,6 +183,7 @@ impl Session {
             Engine::Redshift => self.redshift_status().await,
             Engine::Mysql => self.mysql_status().await,
             Engine::Sqlite => self.sqlite_status().await,
+            Engine::DuckDb => self.duckdb_status().await,
             Engine::SqlServer => self.mssql_status().await,
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                 Err(DbError::query(format!("{} does not tell how it is doing", self.engine.label())))
@@ -224,7 +233,9 @@ impl Session {
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
             Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
-            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => ResultSet::default(),
+            Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => {
+                ResultSet::default()
+            }
         };
         let session = |row: &Vec<Value>| ListedSession::read(self.engine, &list.columns, |column| &row[column]);
         Ok(list.rows.iter().filter_map(session).collect())
@@ -526,6 +537,20 @@ impl Session {
     }
 
     /// There is no server, so this is about the file.
+    async fn duckdb_status(&mut self) -> Result<ServerStatus> {
+        let row = self.first_row(DUCKDB_FACTS).await?;
+        let facts = vec![
+            fact("DuckDB Version", Measure::Text(row.text(0))),
+            fact("Database Size", Measure::Bytes(row.number(1))),
+            fact("Unused Space", Measure::Bytes(row.number(2))),
+            fact("Tables", Measure::Count(row.number(3))),
+            fact("Memory", Measure::Bytes(row.number(4))),
+            fact("Memory Limit", Measure::Text(row.text(5))),
+            fact("Threads", Measure::Count(row.number(6))),
+        ];
+        Ok(ServerStatus { facts, lists: Vec::new() })
+    }
+
     async fn sqlite_status(&mut self) -> Result<ServerStatus> {
         let row = self.first_row(SQLITE_FACTS).await?;
         let facts = vec![

@@ -89,6 +89,8 @@ pub struct Item {
     pub value: Span,
     pub alias: Option<usize>,
     pub is_star: bool,
+    /// What changes the columns of a star in DuckDB, as in `* EXCLUDE (id)`.
+    pub changes: Span,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -421,6 +423,8 @@ impl<'a> Outline<'a> {
         // `REPLACE(` is a function.
         is_word
             && (self.is_any(first, &["SELECT", "WITH", "INSERT", "UPDATE", "DELETE"])
+                // `FROM orders` is a whole query, and `SELECT` can come after it.
+                || self.dialect == Dialect::DuckDb && self.is(first, "FROM")
                 || self.is(first, "REPLACE") && self.is(first + 1, "INTO")
                 || self.is(first, "VALUES") && self.is(first + 1, "("))
     }
@@ -674,7 +678,8 @@ impl<'a> Outline<'a> {
             return None;
         }
         let first = |word: &str| index == start && is(word);
-        if first("SELECT") {
+        let is_late = self.dialect == Dialect::DuckDb && self.is(start, "FROM") && current == Some(From);
+        if first("SELECT") || is_late && is("SELECT") {
             let mut length = 1;
             let of_mysql: &[&str] = match self.dialect {
                 Dialect::Mysql => &[
@@ -743,7 +748,7 @@ impl<'a> Outline<'a> {
             }
             () if is("HAVING") => Some((Having, 1)),
             // The same for the results of window functions.
-            () if self.dialect == Dialect::Redshift && is("QUALIFY") => Some((Having, 1)),
+            () if matches!(self.dialect, Dialect::Redshift | Dialect::DuckDb) && is("QUALIFY") => Some((Having, 1)),
             () if is("WINDOW") => Some((Window, 1)),
             () if is("ORDER") => Some((Order, 1 + usize::from(self.is(index + 1, "BY")))),
             () if is("LIMIT") || is("FETCH") || is("OFFSET") => Some((Limit, 1)),
@@ -796,7 +801,15 @@ impl<'a> Outline<'a> {
             {
                 self.roles[part.start] = Role::ItemAlias(query, self.queries[query].items.len());
                 let (value, alias) = (part.start + 2..part.end, Some(part.start));
-                self.queries[query].items.push(Item { value, alias, is_star: false });
+                self.queries[query].items.push(Item { value, alias, is_star: false, changes: 0..0 });
+                self.read_groups(part, query);
+                continue;
+            }
+            if self.dialect == Dialect::DuckDb
+                && let Some(star) = self.changed_star(&part)
+            {
+                let (value, changes) = (part.start..star + 1, star + 1..part.end);
+                self.queries[query].items.push(Item { value, alias: None, is_star: true, changes });
                 self.read_groups(part, query);
                 continue;
             }
@@ -807,9 +820,16 @@ impl<'a> Outline<'a> {
             if let Some(alias) = alias {
                 self.roles[alias] = Role::ItemAlias(query, self.queries[query].items.len());
             }
-            self.queries[query].items.push(Item { value, alias, is_star });
+            self.queries[query].items.push(Item { value, alias, is_star, changes: 0..0 });
             self.read_groups(part, query);
         }
+    }
+
+    /// The `*` in `* EXCLUDE (id)` or `orders.* REPLACE (upper(name) AS name)`.
+    fn changed_star(&self, part: &Span) -> Option<usize> {
+        let star = part.start + if self.is(part.start + 1, ".") { 2 } else { 0 };
+        let is_changed = self.is_any(star + 1, &["EXCLUDE", "REPLACE", "RENAME"]);
+        (star + 1 < part.end && self.is(star, "*") && is_changed).then_some(star)
     }
 
     /// Whether the last word of a column is its name. `AS` can be missing.
@@ -894,6 +914,11 @@ impl<'a> Outline<'a> {
         let is_way =
             |i: usize| i > index && self.is_any(i, &["HASH", "LOOP", "MERGE", "REMOTE"]) && self.is(i + 1, "JOIN");
         join += usize::from(self.dialect == Dialect::TSql && is_way(join));
+        // `ASOF JOIN` takes the nearest row, and `SEMI` and `ANTI` only ask whether there is one.
+        let is_kind = |i: &usize| self.is_any(*i, &["ANTI", "ASOF", "POSITIONAL", "SEMI"]);
+        if self.dialect == Dialect::DuckDb {
+            join = (join..).find(|i| !is_kind(i) && !is_word(i))?;
+        }
         let is_join = self.is(join, "JOIN") || self.dialect == Dialect::TSql && self.is(join, "APPLY");
         is_join.then_some(index..join + 1)
     }
@@ -967,6 +992,10 @@ impl<'a> Outline<'a> {
                     schemas.iter().for_each(|schema| self.roles[*schema] = Role::Schema);
                     Origin::Table(names)
                 }
+            } else if self.dialect == Dialect::DuckDb && self.tokens[index].kind == TokenKind::String {
+                // `FROM 'sales.parquet'`
+                index += 1;
+                Origin::Function
             } else if self.dialect == Dialect::TSql && self.tokens[index].kind == TokenKind::Param {
                 // A variable with rows
                 index += 1;
@@ -978,7 +1007,7 @@ impl<'a> Outline<'a> {
             let mut source =
                 Source { span: start..index.min(span.end), origin, alias: None, columns: Vec::new(), join };
             index = self.read_alias(index, span.end, &mut source, query);
-            while self.dialect == Dialect::TSql && self.is_any(index, &["PIVOT", "UNPIVOT"]) {
+            while matches!(self.dialect, Dialect::TSql | Dialect::DuckDb) && self.is_any(index, &["PIVOT", "UNPIVOT"]) {
                 // It makes new columns of the values, and nothing sees the name from before.
                 if let Some(alias) = source.alias {
                     self.roles[alias] = Role::Hidden;

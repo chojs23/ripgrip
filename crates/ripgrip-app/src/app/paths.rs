@@ -12,31 +12,41 @@ use gpui_kit::{
     http_client::Url, prelude::*,
 };
 use ripgrip_db::{
-    Asked, Caller, Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent, Target, Wish,
+    Asked, Caller, Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent, Target, Value, Wish,
+    edit::literal,
 };
 use ripgrip_sql::Dialect;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
+    action::Action,
     app::{
         MainWindow, Opened,
         bookmarks::Bookmarks,
-        commands::{AttachFolder, CopyPath, ShowFiles, ShowInFileManager},
+        commands::{AttachFolder, CopyPath, QueryFiles, Run, ShowFiles, ShowInFileManager},
         tab::Tab,
         windows::Windows,
     },
     clips,
     console::ConsoleTab,
     explorer::Spot,
-    files::{choose_folder, is_file_name},
+    files::{choose_files, choose_folder, is_file_name},
     language::tr,
     line_dialog::ask_for_text,
     merge_dialog::MergeDialog,
     theme::palette,
 };
 
-/// What the file of an SQLite database is usually called.
-const DATABASES: [&str; 5] = ["db", "db3", "sqlite", "sqlite3", "s3db"];
+/// What the file of a database is usually called.
+const DATABASES: [(&str, Engine); 7] = [
+    ("db", Engine::Sqlite),
+    ("db3", Engine::Sqlite),
+    ("sqlite", Engine::Sqlite),
+    ("sqlite3", Engine::Sqlite),
+    ("s3db", Engine::Sqlite),
+    ("duckdb", Engine::DuckDb),
+    ("ddb", Engine::DuckDb),
+];
 
 /// macOS tells the app about files to open as `file://` URLs. It takes Korean letters apart in there, and
 /// only the name on the disk is the one that the rest of the app knows.
@@ -90,14 +100,22 @@ impl Waiting {
     }
 }
 
-/// Some programs give their databases another name, or none at all.
-fn is_database(path: &Path) -> bool {
-    let extension = path.extension().map(|extension| extension.to_string_lossy().to_lowercase());
-    let starts_like_one = || {
-        let mut start = [0; 16];
-        File::open(path).and_then(|mut file| file.read_exact(&mut start)).is_ok() && start == *b"SQLite format 3\0"
-    };
-    extension.is_some_and(|extension| DATABASES.contains(&&*extension)) || starts_like_one()
+/// The kind of database that a file is, if it is one. Some programs give theirs another name, or none at all.
+fn database_in(path: &Path) -> Option<Engine> {
+    let mut start = [0; 16];
+    let has_start = File::open(path).and_then(|mut file| file.read_exact(&mut start)).is_ok();
+    match &start {
+        b"SQLite format 3\0" if has_start => return Some(Engine::Sqlite),
+        [_, _, _, _, _, _, _, _, b'D', b'U', b'C', b'K', ..] if has_start => return Some(Engine::DuckDb),
+        _ => {}
+    }
+    // A new one can still be empty.
+    let extension = path.extension()?.to_string_lossy().to_lowercase();
+    DATABASES.iter().find(|(name, _)| *name == extension).map(|(_, engine)| *engine)
+}
+
+pub fn is_parquet(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("parquet"))
 }
 
 impl MainWindow {
@@ -170,9 +188,9 @@ impl MainWindow {
         for path in paths {
             if path.is_dir() {
                 self.attach_folder(path.clone(), cx);
-            } else if is_database(path) {
+            } else if let Some(engine) = database_in(path) {
                 let database = path.display().to_string();
-                let source = DataSource { database, ..DataSource::new(Engine::Sqlite) };
+                let source = DataSource { database, ..DataSource::new(engine) };
                 let mut known = self.workspace.read(cx).sources().iter();
                 let known = known.find(|known| known.is_same_database(&source)).cloned();
                 if let Some(known) = known {
@@ -193,6 +211,33 @@ impl MainWindow {
     fn go_to_new_source(&self, source: &DataSource, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let dialog = self.sources_dialog.upgrade();
         dialog.is_some_and(|dialog| dialog.update(cx, |dialog, cx| dialog.go_to_file(source, window, cx)))
+    }
+
+    /// Reads files like tables. DuckDB can do that without a database of its own, so that one in memory does, which is
+    /// made with the first file.
+    pub fn query_files(&mut self, files: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let in_memory = |source: &&DataSource| source.engine == Engine::DuckDb && source.database.is_empty();
+        let known = self.workspace.read(cx).sources().iter().find(in_memory).map(|source| source.id);
+        let source = known.map_or_else(
+            || {
+                let new = DataSource { name: "DuckDB".into(), ..DataSource::new(Engine::DuckDb) };
+                self.workspace.update(cx, |workspace, cx| workspace.paste(vec![new], "", cx)).map(|ids| ids[0])
+            },
+            Ok,
+        );
+        match source {
+            Ok(source) => {
+                let name = |file: &PathBuf| literal(Engine::DuckDb, &Value::Text(file.display().to_string()));
+                let queries: Vec<_> = files.iter().map(|file| format!("SELECT * FROM {};\n", name(file))).collect();
+                self.handle(&Action::NewQuery { source, sql: queries.join("\n") }, window, cx);
+                self.on_run(&Run, window, cx);
+            }
+            Err(error) => self.show(Err(error), cx),
+        }
+    }
+
+    pub(super) fn on_query_files(&mut self, _: &QueryFiles, window: &mut Window, cx: &mut Context<Self>) {
+        choose_files(window, cx, |app, files, window, cx| app.query_files(&files, window, cx));
     }
 
     fn attach_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {

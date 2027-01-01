@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, mongo, partiql, redis, redshift, tsql, words};
+use crate::{Dialect, duckdb, mongo, partiql, redis, redshift, tsql, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
@@ -78,6 +78,7 @@ impl Lexer<'_> {
         // PostgreSQL has given this up since the version that Redshift comes from.
         let has_escapes = mysql || self.dialect == Dialect::Redshift;
         let tsql = self.dialect == Dialect::TSql;
+        let is_duckdb = self.dialect == Dialect::DuckDb;
 
         match byte {
             b if b.is_ascii_whitespace() => (Whitespace, self.scan(pos, |c| c.is_ascii_whitespace())),
@@ -91,9 +92,9 @@ impl Lexer<'_> {
             b'\'' => (String, self.quoted(pos, b'\'', has_escapes)),
             b'"' if mysql => (String, self.quoted(pos, b'"', true)),
             b'"' => (QuotedIdent, self.quoted(pos, b'"', false)),
-            b'`' if !postgres && !tsql => (QuotedIdent, self.quoted(pos, b'`', false)),
+            b'`' if !postgres && !tsql && !is_duckdb => (QuotedIdent, self.quoted(pos, b'`', false)),
             b'[' if tsql || self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
-            b'e' | b'E' if postgres && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
+            b'e' | b'E' if (postgres || is_duckdb) && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
             // `U&'\0061'` in PostgreSQL
             b'u' | b'U' if postgres && peek == b'&' && self.bytes.get(pos + 2) == Some(&b'\'') => {
                 (String, self.quoted(pos + 2, b'\'', false))
@@ -108,8 +109,10 @@ impl Lexer<'_> {
             b'$' if tsql && (peek.is_ascii_digit() || peek == b'.') => (Number, self.number(pos + 1)),
             b'$' if tsql => (Ident, self.scan(pos, is_word_byte)),
             b'x' | b'X' | b'b' | b'B' if peek == b'\'' && !tsql => (String, self.quoted(pos + 1, b'\'', false)),
-            b'$' if postgres => match self.dollar_quoted(pos) {
+            b'$' if postgres || is_duckdb => match self.dollar_quoted(pos) {
                 Some(end) => (String, end),
+                // DuckDB also has `$name`.
+                None if is_duckdb => (Param, self.scan(pos + 1, is_word_byte)),
                 None => (Param, self.scan(pos + 1, |c| c.is_ascii_digit())),
             },
 
@@ -137,8 +140,8 @@ impl Lexer<'_> {
             b'@' if mysql && is_word_byte(peek) && (pos == 0 || self.bytes[pos - 1] != b'@') => {
                 (Param, self.scan(pos + 1, |b| b == b'.' || is_word_byte(b)))
             }
-            // PartiQL has it between the names and values of a map, as in `{'a':true}`.
-            b':' | b'@' if is_word_byte(peek) && self.dialect != Dialect::PartiQl => {
+            // PartiQL and DuckDB have it between the names and values of a map, as in `{'a':true}`.
+            b':' | b'@' if is_word_byte(peek) && self.dialect != Dialect::PartiQl && !is_duckdb => {
                 (Param, self.scan(pos + 1, is_word_byte))
             }
 
@@ -149,6 +152,7 @@ impl Lexer<'_> {
                     Dialect::PartiQl => partiql::KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(word)),
                     Dialect::TSql => tsql::is_keyword(word),
                     Dialect::Redshift => redshift::is_keyword(word),
+                    Dialect::DuckDb => duckdb::is_keyword(word),
                     _ => words::is_keyword(word),
                 };
                 (if keyword { Keyword } else { Ident }, end)
@@ -171,12 +175,16 @@ impl Lexer<'_> {
     }
 
     fn block_comment(&self, start: usize) -> usize {
-        // Block comments nest in Postgres and SQL Server, the others end at the first `*/`.
+        // Block comments nest in Postgres, SQL Server and DuckDB, the others end at the first `*/`.
         let mut depth = 0;
         let mut pos = start;
         while pos < self.bytes.len() {
             match &self.bytes[pos..self.bytes.len().min(pos + 2)] {
-                b"/*" if depth == 0 || self.dialect.is_postgres_like() || self.dialect == Dialect::TSql => {
+                b"/*"
+                    if depth == 0
+                        || self.dialect.is_postgres_like()
+                        || matches!(self.dialect, Dialect::TSql | Dialect::DuckDb) =>
+                {
                     depth += 1;
                     pos += 2;
                 }
@@ -238,7 +246,7 @@ impl Lexer<'_> {
             return self.scan(start + 2, |b| b.is_ascii_digit() || b == b'_');
         }
         // `1_000`
-        let has_groups = matches!(self.dialect, Dialect::Postgres | Dialect::Sqlite);
+        let has_groups = matches!(self.dialect, Dialect::Postgres | Dialect::Sqlite | Dialect::DuckDb);
         let mut end = self.scan(start, |b| b.is_ascii_digit() || b == b'.' || b == b'_' && has_groups);
         if matches!(self.bytes.get(end), Some(b'e' | b'E')) {
             let sign = usize::from(matches!(self.bytes.get(end + 1), Some(b'+' | b'-')));

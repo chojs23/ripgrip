@@ -217,6 +217,7 @@ fn is_shared(engine: Engine, part: &Part) -> bool {
     match engine {
         Engine::Postgres => matches!(part.kind, PartKind::Key | PartKind::Index),
         Engine::Sqlite => part.place == Place::Apart,
+        Engine::DuckDb => part.kind == PartKind::Index,
         Engine::Mysql => matches!(part.kind, PartKind::ForeignKey | PartKind::Check | PartKind::Trigger),
         Engine::SqlServer => part.kind != PartKind::Index,
         _ => false,

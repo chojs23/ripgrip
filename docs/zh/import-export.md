@@ -68,4 +68,4 @@ where: 右键单击行 > 连同关联的行导出
 
 如果不想导出姓名或电子邮箱地址等值，请在**数据脱敏**中选择相应的列。这样，文件中保存的是虚构的值，而不是真实的值。
 
-: 此功能适用于 PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server 和 SQLite。只包含通过外键关联的行。
+: 此功能适用于 PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite 和 DuckDB。只包含通过外键关联的行。

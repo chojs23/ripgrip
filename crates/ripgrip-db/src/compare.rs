@@ -305,7 +305,7 @@ impl Comparison {
         while !left.is_empty() {
             let free = left.iter().position(|table| !left.iter().any(|other| refers(other, table)));
             let table = left.remove(free.unwrap_or(0));
-            if free.is_none() && site.engine != Engine::Sqlite {
+            if free.is_none() && !site.engine.replaces_tables() {
                 for other in left.iter().filter(|other| refers(other, table)) {
                     let keys = self.target.schema.tables.iter().filter(|known| known.name == other.name);
                     let keys = keys.flat_map(|known| &known.foreign_keys).filter(|key| key.target_table == table.name);
@@ -483,6 +483,10 @@ impl Pair<'_> {
                     steps.no_statement(engine, &wanted.name);
                 }
             }
+            Kind::Sequence | Kind::Type if engine == Engine::DuckDb => {
+                steps.detail(Change::Alter, None, "definition");
+                steps.no_statement(engine, &wanted.name);
+            }
             Kind::Sequence => {
                 steps.detail(Change::Alter, None, "options");
                 steps.build.push(wanted.sql.replacen("CREATE", "ALTER", 1));
@@ -543,7 +547,7 @@ impl Pair<'_> {
         let inside = |part: &&Part| is_key(part) && part.place != Place::Apart;
         for part in self.wanted.parts.iter().filter(inside) {
             let stays = |now: &Part| self.same(&part.sql, &now.sql) && !self.uses(now, &moved);
-            if !self.find(part, self.now).is_some_and(stays) && engine != Engine::Sqlite {
+            if !self.find(part, self.now).is_some_and(stays) && !engine.replaces_tables() {
                 // In CockroachDB, both have to be one step.
                 let old = self.now.parts(PartKind::Key).find(|old| is_primary(old) && is_primary(part));
                 let old = old.filter(|_| engine == Engine::Cockroach);
@@ -552,7 +556,7 @@ impl Pair<'_> {
             }
         }
         self.compare_options(steps, &mut clauses);
-        let is_replaced = engine == Engine::Sqlite && self.needs_new_table();
+        let is_replaced = engine.replaces_tables() && self.needs_new_table();
         if is_replaced {
             clauses.clear();
             self.replace_table(steps);
@@ -576,10 +580,11 @@ impl Pair<'_> {
         Some((&wanted.columns[find(wanted)?], &now.columns[find(now)?]))
     }
 
-    /// Whether SQLite has no statement for a change of the table. A virtual table has to stay as it is.
+    /// Whether there is no statement for a change of the table. A virtual table of SQLite has to stay as it is.
     fn needs_new_table(&self) -> bool {
         let Some((wanted, now)) = self.tables() else { return false };
-        if rebuild::is_virtual(&self.wanted.sql) || rebuild::is_virtual(&self.now.sql) {
+        let is_duckdb = self.site.engine == Engine::DuckDb;
+        if !is_duckdb && (rebuild::is_virtual(&self.wanted.sql) || rebuild::is_virtual(&self.now.sql)) {
             return false;
         }
         let differs = |part: &Part, other: &Object| match self.find(part, other) {
@@ -591,11 +596,15 @@ impl Pair<'_> {
         };
         let has = |table: &Table, name: &str| table.columns.iter().any(|column| column.name == name);
         let added = wanted.columns.iter().filter(|column| !has(now, &column.name));
+        // DuckDB drops no column of a table with an index, also if it is not in it.
+        let has_index = is_duckdb && now.indexes.iter().any(|index| !index.constraint);
+        let can_be_added = if is_duckdb { rebuild::duckdb::can_be_added } else { rebuild::can_be_added };
         let keys = now.foreign_keys.iter().map(|key| &key.columns);
         let keys = keys.chain(now.indexes.iter().filter(|index| index.constraint).map(|index| &index.columns));
         changes(self.wanted, self.now)
             || changes(self.now, self.wanted)
-            || added.into_iter().any(|column| !rebuild::can_be_added(column))
+            || added.into_iter().any(|column| !can_be_added(column))
+            || has_index && now.columns.iter().any(|column| !has(wanted, &column.name))
             || keys.flatten().any(|column| !has(wanted, column))
     }
 
@@ -604,6 +613,13 @@ impl Pair<'_> {
         let is_computed = |name: &str| wanted.columns.iter().any(|column| column.name == name && column.generated);
         let is_kept = |name: &&str| wanted.columns.iter().any(|column| column.name == *name) && !is_computed(name);
         let copied: Vec<&str> = now.columns.iter().map(|column| column.name.as_str()).filter(is_kept).collect();
+        if self.site.engine == Engine::DuckDb {
+            let name = self.site.name(&now.name);
+            let copied: Vec<(&str, &str)> = copied.into_iter().map(|name| (name, name)).collect();
+            let table = (name.as_str(), name.as_str());
+            steps.build.extend(rebuild::duckdb::replace_table(table, &self.wanted.sql, &now.columns, &copied));
+            return;
+        }
         let schema = &self.schemas.1.name;
         steps.build.extend(rebuild::replace_table(schema, &now.name, &self.wanted.sql, &now.columns, &copied));
         steps.replaces_table = true;
@@ -618,8 +634,8 @@ impl Pair<'_> {
         let engine = self.site.engine;
         let is_key = |part: &&Part| {
             let kind = matches!(part.kind, PartKind::Key | PartKind::Check | PartKind::Index);
-            // SQLite has no statement for a foreign key either.
-            (kind || part.kind == PartKind::ForeignKey && engine == Engine::Sqlite) && part.place != Place::Apart
+            // These have no statement for a foreign key either.
+            (kind || part.kind == PartKind::ForeignKey && engine.replaces_tables()) && part.place != Place::Apart
         };
         for part in self.now.parts.iter().filter(is_key) {
             if self.stays(steps, part, moved) {
@@ -630,7 +646,7 @@ impl Pair<'_> {
             }
             let name = identifier(engine, part.known_as());
             clauses.extend(match (engine, part.kind) {
-                (Engine::Sqlite, _) => None,
+                (Engine::Sqlite | Engine::DuckDb, _) => None,
                 (Engine::Mysql, PartKind::Key) => Some("DROP PRIMARY KEY".into()),
                 (Engine::Cockroach, _) if is_primary(part) => {
                     if !self.wanted.parts(PartKind::Key).any(is_primary) {
@@ -692,7 +708,7 @@ impl Pair<'_> {
         }
         let columns: Vec<&Part> = self.wanted.parts(PartKind::Column).collect();
         let place = |index: usize| match (index.checked_sub(1), engine) {
-            (_, Engine::Postgres | Engine::Cockroach | Engine::Sqlite) => String::new(),
+            (_, Engine::Postgres | Engine::Cockroach | Engine::Sqlite | Engine::DuckDb) => String::new(),
             (None, _) => " FIRST".into(),
             (Some(_), _) if index == columns.len() - 1 => String::new(),
             (Some(before), _) => format!(" AFTER {}", identifier(engine, &columns[before].name)),
@@ -719,7 +735,7 @@ impl Pair<'_> {
             }
             match engine {
                 // This gets a new table.
-                Engine::Sqlite => {}
+                Engine::Sqlite | Engine::DuckDb => {}
                 Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                     unreachable!("their schemas cannot be compared")
                 }
@@ -787,7 +803,7 @@ impl Pair<'_> {
             return;
         }
         steps.detail(Change::Alter, Some(PartKind::Options), format!("options {now} → {wanted}"));
-        if self.site.engine == Engine::Sqlite && self.needs_new_table() {
+        if self.site.engine.replaces_tables() && self.needs_new_table() {
             return;
         }
         if self.site.engine != Engine::Mysql {
@@ -831,7 +847,9 @@ impl Pair<'_> {
                 // It can stand for a constraint, which only goes this way.
                 PartKind::Index if engine == Engine::Cockroach => format!("DROP INDEX {object}@{name} CASCADE"),
                 PartKind::Index => format!("DROP INDEX {name}"),
-                PartKind::Trigger if engine.is_postgres_like() => format!("DROP TRIGGER {name} ON {object}"),
+                PartKind::Trigger if engine.is_postgres_like() || engine == Engine::DuckDb => {
+                    format!("DROP TRIGGER {name} ON {object}")
+                }
                 PartKind::Trigger => format!("DROP TRIGGER {}", site.name(&part.name)),
                 PartKind::Comment if engine == Engine::SqlServer => {
                     let column = (!part.name.is_empty()).then_some(part.name.as_str());

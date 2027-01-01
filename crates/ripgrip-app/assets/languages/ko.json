@@ -1882,7 +1882,11 @@
     "Every other row": "한 행씩 번갈아 나오는 배경",
     "Run Again and Show Changes": "다시 실행해 바뀐 행 보기",
     "Back to All Rows": "모든 행으로 돌아가기",
-    "No changes in {rows}": "{rows}, 바뀐 내용 없음"
+    "No changes in {rows}": "{rows}, 바뀐 내용 없음",
+    "Query Data Files": "데이터 파일 조회",
+    "Query Data Files…": "데이터 파일 조회…",
+    "Query with SQL": "SQL로 조회",
+    "In memory": "메모리"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

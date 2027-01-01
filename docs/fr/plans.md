@@ -13,7 +13,7 @@ Le plan de l’instruction sous le curseur s’affiche sous forme d’arborescen
 Les étapes les plus profondes de l’arborescence sont exécutées en premier. Pour la plupart des bases de données, le coût, le nombre de lignes et la part du total sont également indiqués pour chaque étape.
 
 ## Mesurer une requête
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, DuckDB
 
 Pour connaître le nombre réel de lignes et les durées réelles, cliquez sur la flèche à côté du bouton du plan et sélectionnez **Exécuter et mesurer, puis annuler**.
 

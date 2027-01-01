@@ -2,28 +2,34 @@
 
 Avec toutes les bases de données prises en charge, vous pouvez consulter et modifier des données, exécuter des requêtes, créer des graphiques et exporter des données. Les autres fonctions dépendent de la base de données, comme l’indique le tableau suivant. [MongoDB](mongodb), [Redis](redis) et [DynamoDB](dynamodb) sont décrits sur des pages distinctes.
 
-| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | SQL Server |
-| --- | --- | --- | --- | --- | --- | --- |
-| [Annulation des modifications exécutées](safe-changes#undo) | oui | oui | | oui | oui | oui |
-| [Plans mesurés](plans#measure) | oui | oui | | oui | | oui |
-| [Débogueur](debugger) | oui | | | | | |
-| [Modification des tables dans une boîte de dialogue](schemas) | oui | oui | partiellement | oui | oui | oui |
-| [Diagrammes](diagrams) | oui | oui | oui | oui | oui | oui |
-| [Comparaison de la structure](compare#structure) | oui | oui | | oui | oui | oui |
-| [Fichiers SQL comme source de données](data-sources#sql-files) | oui | oui | en partie | oui | oui | oui |
-| [Dumps](import-export#dumps) | oui | oui | | oui | oui | oui |
-| [Données de test](test-data) | oui | oui | | oui | oui | oui |
-| [Recherche dans les données](search#in-data) | oui | oui | oui | oui | oui | oui |
-| [Vérification de la base de données](check) | oui | oui | | oui | oui | oui |
-| [Utilisateurs et droits](permissions) | oui | oui | | oui | | oui |
-| [Verrous](status#locks) | oui | oui | oui | oui | | oui |
-| [Sources jointes](data-sources#joined) | oui | oui | oui | oui | oui | oui |
+| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | DuckDB | SQL Server |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [Annulation des modifications exécutées](safe-changes#undo) | oui | oui | | oui | oui | oui | oui |
+| [Plans mesurés](plans#measure) | oui | oui | | oui | | oui | oui |
+| [Débogueur](debugger) | oui | | | | | | |
+| [Modification des tables dans une boîte de dialogue](schemas) | oui | oui | partiellement | oui | oui | oui | oui |
+| [Diagrammes](diagrams) | oui | oui | oui | oui | oui | oui | oui |
+| [Comparaison de la structure](compare#structure) | oui | oui | | oui | oui | oui | oui |
+| [Fichiers SQL comme source de données](data-sources#sql-files) | oui | oui | en partie | oui | oui | oui | oui |
+| [Dumps](import-export#dumps) | oui | oui | | oui | oui | oui | oui |
+| [Données de test](test-data) | oui | oui | | oui | oui | oui | oui |
+| [Recherche dans les données](search#in-data) | oui | oui | oui | oui | oui | oui | oui |
+| [Vérification de la base de données](check) | oui | oui | | oui | oui | | oui |
+| [Utilisateurs et droits](permissions) | oui | oui | | oui | | | oui |
+| [Verrous](status#locks) | oui | oui | oui | oui | | | oui |
+| [Sources jointes](data-sources#joined) | oui | oui | oui | oui | oui | oui | oui |
 
 ## Versions testées
 
 ripgrip est testé avec PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 et 11.8, SQL Server 2022, MongoDB 8, Redis 5 à 8 et DynamoDB Local.
 
 La prise en charge de Redshift s’appuie sur la documentation de Redshift. Elle n’a pas encore été testée avec un cluster réel.
+
+## DuckDB
+
+DuckDB 2.0 est inclus dans ripgrip. Sélectionnez un fichier, ou laissez **Fichier** vide pour travailler en mémoire. Les tables en mémoire sont supprimées à la fermeture de ripgrip.
+
+: Tant qu’un fichier DuckDB est ouvert dans ripgrip, les autres programmes ne peuvent pas l’ouvrir. Pour partager le fichier avec des programmes qui le lisent seulement, sélectionnez **Lecture seule** sur la page Options de la source de données.
 
 ## Authentification
 

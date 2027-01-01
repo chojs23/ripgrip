@@ -102,6 +102,10 @@ impl Session {
                     Ok(()) => return Ok(sql),
                     Err(error) => error,
                 },
+                Driver::DuckDb(connection) => match connection.refuse_files(sql) {
+                    Ok(()) => return Ok(sql),
+                    Err(error) => error,
+                },
                 _ => return Ok(sql),
             },
             Err(reason) => DbError::query(reason),
@@ -115,6 +119,7 @@ impl Session {
     async fn without_writing<T>(&mut self, work: impl AsyncFnOnce(&mut Session) -> Result<T>) -> Result<T> {
         let (begin, undo) = match self.engine {
             Engine::Postgres | Engine::Cockroach | Engine::Redshift => ("BEGIN READ ONLY", "ROLLBACK"),
+            Engine::DuckDb => ("BEGIN TRANSACTION READ ONLY", "ROLLBACK"),
             Engine::Mysql => ("START TRANSACTION READ ONLY", "ROLLBACK"),
             // The file is only open for reading.
             Engine::Sqlite => ("BEGIN", "ROLLBACK"),
@@ -194,8 +199,9 @@ pub(super) fn only_reading(text: &str, engine: Engine) -> std::result::Result<&s
         |index: usize| tokens.get(index).map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default();
     let first = (0..).map(word).find(|word| word != "(").unwrap_or_default();
     let reads = match &*first {
-        "DESC" | "DESCRIBE" => engine == Engine::Mysql,
-        "SHOW" => engine == Engine::Mysql || engine.is_postgres_like(),
+        "DESC" | "DESCRIBE" => matches!(engine, Engine::Mysql | Engine::DuckDb),
+        "SHOW" => matches!(engine, Engine::Mysql | Engine::DuckDb) || engine.is_postgres_like(),
+        "FROM" | "PIVOT" | "SUMMARIZE" | "UNPIVOT" => engine == Engine::DuckDb,
         // The kind alone is not enough. It passes over words that it does not know, as in `KILL (SELECT 1)`.
         "SELECT" | "TABLE" | "VALUES" | "WITH" => statement_kind(sql, dialect) == StatementKind::Query,
         _ => !engine.is_relational() && statement_kind(sql, dialect) == StatementKind::Query,
@@ -269,6 +275,7 @@ fn does_more(name: &str, engine: Engine) -> bool {
             let others = ["nextval", "setval", "sys_eval", "sys_exec", "sys_set"];
             locks.contains(&name) || others.contains(&name)
         }
+        Engine::DuckDb => matches!(name, "nextval" | "setval" | "checkpoint" | "force_checkpoint"),
         _ => false,
     }
 }

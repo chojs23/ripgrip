@@ -99,7 +99,7 @@ impl ListedSession {
             Engine::SqlServer => ("id", "query", text("state").is_some_and(|state| state != "sleeping")),
             Engine::Redshift => ("pid", "query", text("state").as_deref() == Some("active")),
             Engine::MongoDb => ("id", "query", text("state").as_deref() == Some("active")),
-            Engine::Sqlite | Engine::DynamoDb => return None,
+            Engine::Sqlite | Engine::DuckDb | Engine::DynamoDb => return None,
         };
         let user = text("user");
         if engine == Engine::Mysql && matches!(user.as_deref(), Some("system user" | "event_scheduler")) {

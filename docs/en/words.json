@@ -20,7 +20,7 @@
     "Reference"
   ],
   "descriptions": {
-    "index": "How to use ripgrip, an open source database client for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, MongoDB, Redis, DynamoDB, CockroachDB and Redshift on macOS, Windows and Linux.",
+    "index": "How to use ripgrip, an open source database client for PostgreSQL, MySQL, MariaDB, SQLite, DuckDB, SQL Server, MongoDB, Redis, DynamoDB, CockroachDB and Redshift on macOS, Windows and Linux.",
     "start": "Install ripgrip on macOS, Windows or Linux, connect to a database, open a table and run a query.",
     "settings": "Language, themes, fonts, keyboard shortcuts, date and number formats, proxy and updates in ripgrip.",
     "glossary": "Terms used in ripgrip and in databases, such as DDL, foreign key, lock, query plan and transaction.",

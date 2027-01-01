@@ -13,7 +13,7 @@ key: explain
 树中最内层的步骤最先执行。对于大多数数据库，还会显示每个步骤的成本、行数以及在总量中的占比。
 
 ## 测量查询
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、DuckDB
 
 要查看实际的行数和用时，请单击执行计划按钮旁边的箭头，然后选择**运行并测量，然后撤销**。
 

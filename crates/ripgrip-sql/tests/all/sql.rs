@@ -1012,3 +1012,15 @@ fn reads_on_after_queries_that_are_nested_very_deep() {
     assert_eq!(queries(&nested(50)), Some(51));
     assert_eq!(queries(&nested(3_000)), None);
 }
+
+#[test]
+fn lays_out_queries_of_duckdb() {
+    let sql = "from sales s asof left join prices p on s.at >= p.at select s.tags[1:2], {'a': [1,2]} as kept \
+               qualify row_number() over (order by s.id) = 1";
+    let formatted = format(sql, 0..0, Dialect::DuckDb, Style::default()).unwrap().text;
+    assert_eq!(
+        formatted,
+        "FROM sales s\n    ASOF LEFT JOIN prices p ON s.at >= p.at\nSELECT s.tags[1:2], {'a': [1, 2]} AS kept\n\
+         QUALIFY row_number() OVER (ORDER BY s.id) = 1"
+    );
+}

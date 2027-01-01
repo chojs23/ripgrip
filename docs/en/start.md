@@ -39,7 +39,7 @@ To connect to a database, add its connection details as a data source.
 4. Click **Test Connection**.
 5. Click **OK**.
 
-You can open SQLite files without adding a data source. Drag the file onto the window, or open it with ripgrip.
+You can open SQLite and DuckDB files without adding a data source. Drag the file onto the window, or open it with ripgrip.
 
 : For SSH, TLS and other connection options, see [Data sources](data-sources).
 

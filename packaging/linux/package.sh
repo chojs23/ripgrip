@@ -25,8 +25,8 @@ install -D -m 755 "$target/release/ripgrip" "$app/usr/bin/ripgrip"
 install -D -m 644 packaging/linux/ripgrip.desktop -t "$app/usr/share/applications"
 install -D -m 644 packaging/linux/ripgrip.svg -t "$app/usr/share/icons/hicolor/scalable/apps"
 install -D -m 644 packaging/linux/ripgrip.png -t "$app/usr/share/icons/hicolor/256x256/apps"
-install -D -m 644 LICENSE THIRD_PARTY.md packaging/licenses.html crates/ripgrip-app/assets/*/*-LICENSE.txt \
-  -t "$app/usr/share/doc/ripgrip"
+install -D -m 644 LICENSE THIRD_PARTY.md packaging/licenses.html packaging/DuckDB-LICENSE.txt \
+  crates/ripgrip-app/assets/*/*-LICENSE.txt -t "$app/usr/share/doc/ripgrip"
 
 # ------------------------------------------------------------------------------
 # .deb
@@ -55,7 +55,7 @@ Description: Client for SQL and NoSQL databases
  and exports data.
  .
  Works with PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite,
- SQL Server, MongoDB, Redis and DynamoDB.
+ DuckDB, SQL Server, MongoDB, Redis and DynamoDB.
 CONTROL
 deb=$packages/ripgrip-linux-$machine.deb
 dpkg-deb --root-owner-group --build "$work/deb" "$deb"

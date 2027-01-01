@@ -12,7 +12,7 @@ where: 데이터 소스 우클릭 > 상태 보기
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | 세션, 잠금, 가장 느린 SQL 문 |
 | Redis | 메모리, 클라이언트, 느린 명령 |
 | MongoDB | 실행 중인 작업 |
-| SQLite | 파일 크기와 설정 |
+| SQLite, DuckDB | 파일 크기와 설정 |
 | DynamoDB | 테이블, 인덱스, 용량 |
 
 상태는 5초마다 새로고침됩니다. 자동 새로고침을 끄려면 시계 버튼을 클릭합니다.

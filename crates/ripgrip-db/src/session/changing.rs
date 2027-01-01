@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use ripgrip_sql::{
     Effect, StatementKind, TYPES, Token, TokenKind, functions,
     outline::{Outline, Role},
-    redis_command, split, statement_kind, tokenize, tsql,
+    redis_command, split, statement_kind, tokenize, tsql, unquote,
 };
 
 use super::{mongodb, reader::only_reading};
@@ -67,8 +67,12 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         "XA ROLLBACK",
         "XA START",
     ];
+    // A read-only transaction only looks after the tables, and not after other files.
+    const DUCKDB: &[&str] =
+        &["ATTACH", "CALL", "CHECKPOINT", "EXPORT", "FORCE", "IMPORT", "INSTALL", "PRAGMA FORCE_CHECKPOINT", "VACUUM"];
     let refused = match engine {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => POSTGRES,
+        Engine::DuckDb => DUCKDB,
         Engine::Mysql => MYSQL,
         _ => return None,
     };
@@ -82,6 +86,7 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         let what = match refused.iter().find(|refused| starts_with(refused)) {
             Some(refused) => refused,
             None if engine == Engine::Mysql && words.set_for_everybody(start) => "SET GLOBAL",
+            None if engine == Engine::DuckDb && words.is(start, &["COPY"]) => "COPY",
             None => return None,
         };
         Some(DbError {
@@ -129,7 +134,7 @@ fn changes(sql: &str, engine: Engine) -> bool {
                 |index| words.is(index, &["RECEIVE", "TABLOCKX", "UPDLOCK", "XLOCK"]) || words.is_next_value(index);
             tsql::change(sql).is_some() || (0..words.tokens.len()).any(more)
         }
-        Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Mysql | Engine::Sqlite => {
+        Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Mysql | Engine::Sqlite | Engine::DuckDb => {
             let open = uncovered(sql, engine);
             let words = Words::new(&open, engine);
             if words.is(0, &["EXPLAIN", "DESCRIBE", "DESC"]) {
@@ -211,6 +216,7 @@ impl<'a> Words<'a> {
             "RESET" => is_postgres_like && !self.is(1, &["CLUSTER"]),
             "CLOSE" | "DISCARD" | "FETCH" | "LISTEN" | "MOVE" | "UNLISTEN" => is_postgres_like,
             "ATTACH" | "DETACH" => self.engine == Engine::Sqlite,
+            "PRAGMA" if self.engine == Engine::DuckDb => !self.is(2, &["="]) && !self.is(1, &["FORCE_CHECKPOINT"]),
             "PRAGMA" => self.engine == Engine::Sqlite && !self.pragma_changes(),
             _ => false,
         }
@@ -248,7 +254,7 @@ impl<'a> Words<'a> {
     /// With `ANALYZE`, a statement runs to be explained. SQLite never does that.
     fn explained_changes(&self) -> bool {
         const STARTS: &[&str] = &[
-            "CREATE", "DELETE", "EXECUTE", "INSERT", "MERGE", "REPLACE", "SELECT", "TABLE", "UPDATE", "UPSERT",
+            "CREATE", "DELETE", "EXECUTE", "FROM", "INSERT", "MERGE", "REPLACE", "SELECT", "TABLE", "UPDATE", "UPSERT",
             "VALUES", "WITH",
         ];
         let start = (1..self.tokens.len()).find(|index| self.is(*index, STARTS)).unwrap_or(self.tokens.len());
@@ -274,6 +280,14 @@ fn calls_unknown(sql: &str, engine: Engine) -> bool {
     // There are no routines in SQLite, and its functions change nothing.
     if engine == Engine::Sqlite {
         return false;
+    }
+    // A macro of DuckDB is only a query. What changes something is a function of its own.
+    if engine == Engine::DuckDb {
+        let does_more = |token: &Token| {
+            let name = unquote(&sql[token.range()]).to_ascii_lowercase();
+            matches!(&*name, "nextval" | "setval" | "checkpoint" | "force_checkpoint")
+        };
+        return tokenize(sql, engine.dialect()).iter().any(does_more);
     }
     let (all, dialect) = (0..sql.len(), engine.dialect());
     let outline = Outline::new(sql, all.clone(), dialect).or_else(|| Outline::of_expression(sql, all, dialect));

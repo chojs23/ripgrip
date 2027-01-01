@@ -15,12 +15,13 @@ of the app contains it, together with this file.
 | [GPUI and GPUI Kit](https://github.com/longbridge/gpui-kit) | Window, text, editor and table controls | Apache-2.0 |
 | [Natural Earth](https://www.naturalearthdata.com) | Coasts, borders and cities of the map view, in `world.bin` | Public domain |
 | [SQLite](https://sqlite.org), through `libsqlite3-sys` | Reading and writing SQLite files | Public domain |
+| [DuckDB](https://duckdb.org), through `libduckdb-sys` | Reading and writing DuckDB files, and reading Parquet, CSV and JSON files with SQL | MIT, with libraries under other licences, [text](packaging/DuckDB-LICENSE.txt) |
 | [Rust standard library](https://github.com/rust-lang/rust) | Part of every Rust program | MIT or Apache-2.0 |
 | [AppImage runtime](https://github.com/AppImage/type2-runtime) | Starts the AppImage. Only in that package | MIT, with parts under other licences |
 | System libraries of Ubuntu, such as OpenSSL and libxkbcommon | Only in the AppImage | Texts in its folder `usr/share/doc` |
 
-The names and logos of PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite, Redis, Amazon DynamoDB,
-Microsoft SQL Server and MongoDB are trademarks of their owners. They only say which database a data source is.
+The names and logos of PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite, DuckDB, Redis, Amazon
+DynamoDB, Microsoft SQL Server and MongoDB are trademarks of their owners. They only say which database a data source is.
 None of the owners has a part in this app or recommends it.
 
 Until December 2026, `theme.rs` had colour values from

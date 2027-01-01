@@ -400,7 +400,7 @@ impl<'a> Names<'a> {
                 _ => return Found::Several(query, found.into_iter().map(|(source, _)| source).collect()),
             }
             let sees_aliases = match self.engine {
-                Engine::Sqlite => true,
+                Engine::Sqlite | Engine::DuckDb => true,
                 Engine::SqlServer => clause == Some(ClauseKind::Order),
                 // A column of the result can use those before it.
                 Engine::Redshift => clause != Some(ClauseKind::Where),
@@ -620,9 +620,15 @@ impl<'a> Names<'a> {
             let outline = self.outline;
             let own = &outline.queries[query];
             let mut fields = Vec::new();
+            // `FROM orders` of DuckDB shows everything.
+            if own.items.is_empty() && outline.is(own.span.start, "FROM") {
+                let all = self.star(query, own.span.start..own.span.start + 1)?;
+                return Some(Rc::new(all.into_iter().map(|(.., field)| field).collect()));
+            }
             for item in &own.items {
                 if item.is_star {
-                    fields.extend(self.star(query, item.value.clone())?.into_iter().map(|(.., field)| field));
+                    let all = self.star(query, item.value.clone())?.into_iter().map(|(.., field)| field).collect();
+                    fields.extend(self.changed(all, item.changes.clone())?);
                     continue;
                 }
                 let name = outline.item_name(item);
@@ -645,6 +651,32 @@ impl<'a> Names<'a> {
         })
     }
 
+    /// What `EXCLUDE (id)`, `REPLACE (upper(name) AS name)` and `RENAME (id AS number)` leave of these columns.
+    fn changed(&self, mut fields: Vec<Field<'a>>, changes: ripgrip_sql::outline::Span) -> Option<Vec<Field<'a>>> {
+        let (outline, mut index) = (self.outline, changes.start);
+        while index < changes.end {
+            let (word, open) = (index, outline.is(index + 1, "("));
+            let end = if open { outline.close(index + 1) } else { index + 2 };
+            let parts = outline.list(if open { index + 2..end } else { index + 1..end });
+            for part in parts {
+                let last = outline.name(part.end.checked_sub(1)?);
+                if outline.is(word, "EXCLUDE") {
+                    fields.retain(|field| !field.is(&last));
+                } else if outline.is(word, "REPLACE") {
+                    let field = fields.iter_mut().find(|field| field.is(&last))?;
+                    (field.thing, field.info) = (None, None);
+                } else if outline.is(word, "RENAME") {
+                    let old = outline.name(part.end.checked_sub(3)?);
+                    fields.iter_mut().find(|field| field.is(&old))?.name = Some(last);
+                } else {
+                    return None;
+                }
+            }
+            index = end + usize::from(open);
+        }
+        Some(fields)
+    }
+
     /// The columns that `*` or `t.*` stands for, each with its query and source.
     pub fn star(&self, query: usize, value: ripgrip_sql::outline::Span) -> Option<Vec<(usize, usize, Field<'a>)>> {
         let outline = self.outline;
@@ -655,6 +687,10 @@ impl<'a> Names<'a> {
         let mut all: Vec<(usize, usize, Field<'a>)> = Vec::new();
         for (source, own) in outline.queries[query].sources.iter().enumerate() {
             let join = own.join.as_ref();
+            // Such a join only asks whether there is a row.
+            if join.is_some_and(|join| join.head.clone().any(|index| outline.is_any(index, &["ANTI", "SEMI"]))) {
+                continue;
+            }
             // `USING` leaves only one of the columns.
             let merges = |field: &Field| {
                 let using = join.and_then(|join| join.using.as_ref());

@@ -205,7 +205,7 @@ impl Session {
             Engine::Sqlite => {
                 Questions { indexes: sqlite_indexes(catalog), uses: None, bytes: None, tables: None, since: None }
             }
-            Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+            Engine::DuckDb | Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                 return Err(DbError::query(format!("{} has nothing to check", self.engine.label())));
             }
         };

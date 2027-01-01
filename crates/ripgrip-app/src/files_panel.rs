@@ -23,6 +23,7 @@ use gpui_kit::{
     uniform_list,
 };
 use ripgrip_db::{Ended, Panel, Target, csv_table::is_csv};
+use ripgrip_sql::duckdb;
 
 use crate::{
     action::Action,
@@ -48,6 +49,8 @@ enum Key {
     Open,
     /// As a table instead of a text, or the other way around.
     OpenOther,
+    /// As a table in a query.
+    Query,
     NewFile,
     NewFolder,
     Find,
@@ -270,6 +273,7 @@ impl FilesPanel {
             Key::Open if line.open.is_some() => self.toggle(&path, cx),
             Key::Open => cx.emit(Action::OpenFile(path)),
             Key::OpenOther => cx.emit(Action::EditFile { as_table: !is_csv(&path), path }),
+            Key::Query => cx.emit(Action::QueryFiles(vec![path])),
             Key::Find => cx.emit(Action::FindInFolder(path)),
             Key::Compare => cx.emit(Action::CompareFile(path)),
             Key::Versions => cx.emit(Action::ShowVersions(path)),
@@ -462,6 +466,9 @@ impl FilesPanel {
                     None => menu
                         .item(item(tr!("Open"), Key::Open))
                         .item(item(other, Key::OpenOther))
+                        .when(duckdb::reads_file(&file_name(&line.path)), |menu| {
+                            menu.item(item(tr!("Query with SQL"), Key::Query))
+                        })
                         .item(item(tr!("Compare With…"), Key::Compare))
                         .item(item(tr!("Earlier Versions…"), Key::Versions)),
                 };

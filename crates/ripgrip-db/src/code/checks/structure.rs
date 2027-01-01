@@ -154,7 +154,7 @@ impl Found<'_> {
             indexes.iter().filter(uses).find(|index| !is_named(before, &index.name) && !is_named(own, &index.name));
         let Some(index) = index else { return };
         let message = match engine {
-            Engine::Sqlite | Engine::SqlServer => {
+            Engine::Sqlite | Engine::DuckDb | Engine::SqlServer => {
                 format!("{} cannot drop this column, as the index {} uses it.", engine.label(), index.name)
             }
             _ => format!("This also changes the index {}.", index.name),

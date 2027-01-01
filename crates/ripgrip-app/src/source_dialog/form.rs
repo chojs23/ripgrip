@@ -382,6 +382,8 @@ impl SourceForm {
             Engine::DynamoDb => return true,
             _ if source.joins => return true,
             _ if source.is_written() => source.files_text(),
+            // Without a file, its tables are in memory.
+            Engine::DuckDb => return true,
             engine if engine.is_file() => source.database,
             _ => source.host,
         };
@@ -1151,6 +1153,7 @@ fn startup_hint(engine: Engine) -> &'static str {
         Engine::Redshift => "SET query_group TO reports",
         Engine::Mysql => "SET ROLE ALL",
         Engine::SqlServer => "SET LOCK_TIMEOUT 5000",
+        Engine::DuckDb => "SET memory_limit = '4GB'",
         _ => "PRAGMA foreign_keys = ON",
     }
 }
@@ -1165,6 +1168,7 @@ fn database_hint(engine: Engine) -> &'static str {
         Engine::DynamoDb => tr!("Region of the profile"),
         Engine::SqlServer => tr!("Default of the user"),
         Engine::MongoDb => tr!("All databases"),
+        Engine::DuckDb => tr!("In memory"),
         _ => "",
     }
 }

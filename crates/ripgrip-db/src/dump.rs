@@ -17,7 +17,7 @@ use crate::{
     complete::identifier,
     edit::{literal, literal_of, overriding},
     floats::{Floats, exactly},
-    import::{BATCH_BYTES, BATCH_ROWS},
+    import::{BATCH_BYTES, BATCH_ROWS, rows_together},
     structure::{Kind, Object, PartKind, Structure, name_inside, needs},
     unfinished::Unfinished,
 };
@@ -100,6 +100,7 @@ impl Session {
             progress,
             engine,
             head: String::new(),
+            most: BATCH_ROWS,
             batch: 0,
             size: 0,
             count: 0,
@@ -122,6 +123,7 @@ impl Session {
                 let only = if engine == Engine::Postgres { "ONLY " } else { "" };
                 rows.floats = Floats::of(engine, table.columns.iter().filter(|column| !column.generated));
                 rows.head = format!("INSERT INTO {name} ({columns}){} VALUES", overriding(engine));
+                rows.most = rows_together(engine, &dump.schema, table);
                 let is_numbered = engine == Engine::SqlServer && table.columns.iter().any(|column| column.identity);
                 if is_numbered {
                     writeln!(rows.out, "SET IDENTITY_INSERT {name} ON\nGO\n")?;
@@ -230,6 +232,8 @@ pub(crate) fn settings_to_read(engine: Engine) -> &'static [&'static str] {
             "START TRANSACTION WITH CONSISTENT SNAPSHOT",
         ],
         Engine::Sqlite => &["BEGIN"],
+        // All times with a zone become those of Greenwich.
+        Engine::DuckDb => &["SET TimeZone = 'UTC'", "BEGIN TRANSACTION READ ONLY"],
         Engine::SqlServer => &[
             // Not every database keeps old versions of its rows. Then others have to wait.
             "IF (SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()) = 1
@@ -257,6 +261,7 @@ fn settings_to_run(engine: Engine) -> &'static [&'static str] {
         Engine::Mysql => &["SET NAMES utf8mb4", "SET time_zone = '+00:00'", "SET foreign_key_checks = 0"],
         // Inside of a transaction, this setting would do nothing.
         Engine::Sqlite => &["PRAGMA foreign_keys = OFF", "BEGIN"],
+        Engine::DuckDb => &["BEGIN"],
         // The language of a login can swap day and month.
         Engine::SqlServer => &["SET XACT_ABORT ON", "SET DATEFORMAT ymd", "BEGIN TRANSACTION"],
         Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
@@ -380,6 +385,8 @@ struct Rows<W, P> {
     engine: Engine,
     /// The statement up to the first row.
     head: String,
+    /// How many rows go into one statement.
+    most: usize,
     /// The rows and bytes in the statement so far.
     batch: usize,
     size: usize,
@@ -419,7 +426,7 @@ impl<W: Write + Send, P: FnMut(usize) -> bool + Send> Sink for Rows<W, P> {
         self.batch += 1;
         self.count += 1;
         self.size += values.len();
-        if self.batch == BATCH_ROWS || self.size >= BATCH_BYTES {
+        if self.batch == self.most || self.size >= BATCH_BYTES {
             self.end_statement()?;
         }
         Ok(Flow::Continue)

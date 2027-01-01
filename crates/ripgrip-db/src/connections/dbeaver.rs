@@ -186,6 +186,7 @@ fn engine(provider: &str, driver: &str) -> Option<Engine> {
     Some(match provider {
         _ if has("cockroach") => Engine::Cockroach,
         _ if has("redshift") => Engine::Redshift,
+        _ if has("duckdb") => Engine::DuckDb,
         "postgresql" => Engine::Postgres,
         "mysql" | "mariadb" => Engine::Mysql,
         "sqlite" if !has("libsql") => Engine::Sqlite,

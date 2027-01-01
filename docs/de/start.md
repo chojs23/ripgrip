@@ -39,7 +39,7 @@ Um eine Verbindung zu einer Datenbank herzustellen, legen Sie die Verbindungsdat
 4. Klicken Sie auf **Verbindung testen**.
 5. Klicken Sie auf **OK**.
 
-SQLite-Dateien können Sie auch ohne Datenquelle öffnen. Ziehen Sie die Datei dazu in das Fenster oder öffnen Sie sie mit ripgrip.
+SQLite- und DuckDB-Dateien können Sie auch ohne Datenquelle öffnen. Ziehen Sie die Datei dazu in das Fenster oder öffnen Sie sie mit ripgrip.
 
 : Informationen zu SSH, TLS und weiteren Verbindungsoptionen finden Sie unter [Datenquellen](data-sources).
 

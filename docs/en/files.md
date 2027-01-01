@@ -17,6 +17,15 @@ If you attach a folder with SQL files, it is displayed in the **Files** panel. Y
 
 To always run the SQL files of a folder on the same data source, right-click the folder and select **Data Source**. You can also select a data source for a single file.
 
+## Query data files #data-files
+menu: File > Query Data Files
+
+You can query Parquet, CSV and JSON files with SQL, without importing them into a database. Select the files, or right-click a file in the **Files** panel and select **Query with SQL**. You can also drag a Parquet file onto the window.
+
+![A query over a Parquet file](data-files)
+
+The files are read with [DuckDB](databases#duckdb). In the query, enter the path of a file in place of a table. `*` stands for any part of a name, for example `'/data/sales-*.parquet'`.
+
 ## CSV files as tables #csv
 
 You can edit a CSV file as a table. Open the file and click **Edit as Table**. After you have edited cells or added and deleted rows, press {file.save} to save the file.

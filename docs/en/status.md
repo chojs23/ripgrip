@@ -12,7 +12,7 @@ You can view the activity and usage of a server.
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, locks, slowest statements |
 | Redis | Memory, clients, slow commands |
 | MongoDB | Running operations |
-| SQLite | File size and settings |
+| SQLite, DuckDB | File size and settings |
 | DynamoDB | Tables, indexes and capacity |
 
 The status is refreshed every 5 seconds. To turn off the automatic refresh, click the clock button.

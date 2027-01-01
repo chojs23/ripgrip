@@ -50,6 +50,7 @@ impl OtherKind {
             Engine::Mysql => &[Check, Trigger, Event],
             Engine::SqlServer => &[Check, Trigger, Sequence, Type, Synonym],
             Engine::Sqlite => &[Trigger],
+            Engine::DuckDb => &[Check, Trigger, Sequence, Type],
             Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
         }
     }
@@ -140,6 +141,7 @@ pub(crate) fn queries(scope: &Scope<'_>, schemas: &[String], is_mariadb: bool) -
         Engine::Mysql => mysql(scope, is_mariadb),
         Engine::SqlServer => mssql(scope),
         Engine::Sqlite => schemas.iter().map(|schema| sqlite(schema)).collect(),
+        Engine::DuckDb => duckdb(scope),
         Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Vec::new(),
     }
 }
@@ -303,6 +305,29 @@ fn mssql(scope: &Scope<'_>) -> Vec<String> {
     ]
 }
 
+fn duckdb(scope: &Scope<'_>) -> Vec<String> {
+    let is_loaded = format!("database_name = current_database() AND {}", scope.is_loaded("schema_name"));
+    let of_table = scope.of_tables(&is_loaded, "table_name");
+    vec![
+        format!(
+            "SELECT schema_name, 'CONSTRAINT', constraint_name, table_name, constraint_text, 0
+             FROM duckdb_constraints() WHERE constraint_type = 'CHECK' AND {of_table}"
+        ),
+        format!(
+            "SELECT schema_name, 'TRIGGER', trigger_name, table_name, action_timing || ' ' || event_manipulation, 0
+             FROM duckdb_triggers() WHERE {of_table}"
+        ),
+        format!(
+            "SELECT schema_name, 'SEQUENCE', sequence_name, '', '', 0
+             FROM duckdb_sequences() WHERE NOT temporary AND {is_loaded}"
+        ),
+        format!(
+            "SELECT schema_name, 'TYPE', type_name, '', logical_type, 0
+             FROM duckdb_types() WHERE NOT internal AND {is_loaded}"
+        ),
+    ]
+}
+
 fn sqlite(schema: &str) -> String {
     format!(
         "SELECT {}, 'TRIGGER', name, tbl_name, NULL, 0 FROM {} WHERE type = 'trigger'",
@@ -335,6 +360,7 @@ impl Session {
                 );
                 Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
             }
+            Engine::DuckDb => self.duckdb_other(object, kind, table).await,
             Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Ok(Vec::new()),
         }
     }
@@ -534,7 +560,9 @@ pub(crate) fn drop(engine: Engine, object: &DbObject, kind: OtherKind, table: &s
     match kind {
         OtherKind::Check => format!("ALTER TABLE {table} DROP CONSTRAINT {name}"),
         OtherKind::Extension => format!("DROP EXTENSION {name}"),
-        kind if kind.belongs_to_table() && engine.is_postgres_like() => format!("DROP {word} {name} ON {table}"),
+        kind if kind.belongs_to_table() && (engine.is_postgres_like() || engine == Engine::DuckDb) => {
+            format!("DROP {word} {name} ON {table}")
+        }
         _ => format!("DROP {word} {own}"),
     }
 }

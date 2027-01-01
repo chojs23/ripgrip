@@ -24,7 +24,7 @@ use crate::{
 
 const HELP: &str = "\
 ripgrip [--line NUMBER] [--wait] [FILE]...
-    Opens files, folders and SQLite databases.
+    Opens files, folders, and databases of SQLite and DuckDB.
       --line NUMBER   Go to this line
       --wait          End when the files are closed
 
@@ -42,7 +42,7 @@ ripgrip inspect [--engine ENGINE] [--json] FILE...
 ripgrip format [--engine ENGINE] FILE...
     Formats SQL files with the code style of the settings. For -, reads from the standard input and writes to the
     standard output.
-      --engine ENGINE  postgres (default), mysql, sqlserver, sqlite, cockroach or redshift
+      --engine ENGINE  postgres (default), mysql, sqlserver, sqlite, duckdb, cockroach or redshift
 
 ripgrip sources
     Lists the data sources as JSON.
@@ -275,7 +275,7 @@ fn sources(mut arguments: impl Iterator<Item = OsString>) -> Result<Call, String
     Ok(Call::Change(change))
 }
 
-/// The file of an SQLite database can be given from the working folder on.
+/// The file of a database can be given from the working folder on.
 fn from_here(url: String) -> Result<String, String> {
     let mut source = DataSource::new(Engine::Sqlite);
     match source.read_url(&url) {
@@ -291,7 +291,7 @@ fn from_here(url: String) -> Result<String, String> {
 fn engine(name: &str) -> Result<Engine, String> {
     let name = serde::de::value::StrDeserializer::<serde::de::value::Error>::new(name);
     let engine = Engine::deserialize(name).ok().filter(|engine| engine.dialect().is_sql());
-    engine.ok_or_else(|| "The engine is postgres, mysql, sqlserver, sqlite, cockroach or redshift".into())
+    engine.ok_or_else(|| "The engine is postgres, mysql, sqlserver, sqlite, duckdb, cockroach or redshift".into())
 }
 
 // ----------------------------------------------------------------------------

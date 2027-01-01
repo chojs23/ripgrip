@@ -132,6 +132,28 @@ async fn joins_tables_of_three_kinds_of_databases() {
     prepare(&crm, &[format!("DROP DATABASE {unique}")]).await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn joins_a_data_file_with_a_table() {
+    let directory = tempfile::tempdir().unwrap();
+    let (shop, sales) =
+        (file(&directory, "shop"), DataSource { name: "sales".into(), ..DataSource::new(Engine::DuckDb) });
+    let customers =
+        ["CREATE TABLE customers (id INTEGER, name TEXT)", "INSERT INTO customers VALUES (1, 'Ada'), (2, 'Bo')"];
+    prepare(&shop, &customers.map(String::from)).await;
+    let csv = directory.path().join("orders.csv");
+    std::fs::write(&csv, "customer,day,total\n1,2026-12-01,12.5\n2,2026-12-02,8\n1,2026-12-03,3\n").unwrap();
+    // A table in memory is there as long as a session is.
+    let mut open = Known(Vec::new()).connect(sales.clone()).await.unwrap();
+    open.query(&format!("CREATE VIEW orders AS FROM '{}'", csv.display()), Window::ALL).await.unwrap();
+
+    let known = vec![shop, sales, DataSource::joining("all")];
+    let mut session = Session::join(Arc::new(Known(known))).unwrap();
+    let sql = "SELECT c.name, o.total FROM shop.customers c JOIN sales.orders o ON o.customer = c.id
+               WHERE o.day >= '2026-12-02' AND o.total < 10 ORDER BY 1";
+    assert_eq!(rows(&mut session, sql, Window::ALL).await, [["Ada", "3.0"], ["Bo", "8.0"]]);
+    assert_eq!(session.take_notices(), ["shop.customers: 2 rows read", "sales.orders: 2 rows read"]);
+}
+
 /// Completion and the checks see the tables of all data sources under the names that a query uses.
 #[tokio::test(flavor = "multi_thread")]
 async fn names_all_tables_after_their_data_source() {

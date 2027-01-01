@@ -134,6 +134,10 @@ fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog
     if let Some(info) = known {
         return convert(from, to, info, false, false).type_name;
     }
+    // What it tells is always the type of a column too, such as that of a list.
+    if from == Engine::DuckDb && to == from {
+        return column.type_name.clone();
+    }
     // MySQL leaves out what its types need, such as the length of a text. PostgreSQL does not need it.
     // In Redshift, though, it has only 256 bytes then.
     if from.is_postgres_like() && to.is_postgres_like() && (from == to || to != Engine::Redshift) {

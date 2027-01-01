@@ -12,7 +12,7 @@ where: 右键单击数据源 > 查看状态
 | PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server | 会话、锁、最慢的语句 |
 | Redis | 内存、客户端、慢命令 |
 | MongoDB | 正在运行的操作 |
-| SQLite | 文件大小和设置 |
+| SQLite、DuckDB | 文件大小和设置 |
 | DynamoDB | 表、索引和容量 |
 
 状态每 5 秒刷新一次。要关闭自动刷新，请单击时钟按钮。

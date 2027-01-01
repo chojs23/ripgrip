@@ -135,7 +135,7 @@ impl ConnectionsDialog {
                 is_known: here.iter().any(|other| is_same(other, source)),
                 about: vec![(126., connection.origin.clone()), (120., source.engine.label().to_owned())],
                 place: match (source.engine, source.database.as_str()) {
-                    (Engine::Sqlite, file) => file.to_owned(),
+                    (Engine::Sqlite | Engine::DuckDb, file) => file.to_owned(),
                     (Engine::DynamoDb, _) => source.host.clone(),
                     (_, "") => source.address(),
                     (_, database) => format!("{}/{database}", source.address()),

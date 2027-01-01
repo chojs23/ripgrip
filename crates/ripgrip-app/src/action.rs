@@ -117,6 +117,8 @@ pub enum Action {
     OpenAgain(SavedTab),
     OpenBookmark(Bookmark),
     OpenFile(PathBuf),
+    /// Opens a console that reads data files, such as those of Parquet, like tables.
+    QueryFiles(Vec<PathBuf>),
     /// Shows a file with separated values as a table, or as the text that it is.
     EditFile {
         path: PathBuf,

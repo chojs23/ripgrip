@@ -56,6 +56,7 @@ impl Session {
             (Engine::Redshift, _) => self.redshift_object(object).await?,
             (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,
             (Engine::Sqlite, _) => self.sqlite_table(object).await?,
+            (Engine::DuckDb, kind) => self.duckdb_object(object, kind).await?,
             (Engine::SqlServer, kind) => self.mssql_object(object, kind).await?,
             (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return Err(not_relational(self.engine())),
         };

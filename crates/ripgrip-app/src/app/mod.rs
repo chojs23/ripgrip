@@ -70,6 +70,7 @@ pub use commands::{
     RestartToUpdate, Save, ShowProblems,
 };
 pub use find_in_files::Subject;
+use paths::is_parquet;
 pub use paths::{files_in_urls, grant_wishes};
 pub use windows::Windows;
 
@@ -727,6 +728,7 @@ impl MainWindow {
                 }
             }
             Action::OpenFile(path) => self.open_file(path.clone(), window, cx),
+            Action::QueryFiles(paths) => self.query_files(paths, window, cx),
             Action::EditFile { path, as_table } => self.edit_file(path, *as_table, window, cx),
             Action::FindInFolder(folder) => {
                 self.find_in_files(Some(Within::Folder(folder.clone())), false, None, window, cx);
@@ -1705,6 +1707,9 @@ impl MainWindow {
 
     /// Opens a file as the text or the table that it is, unless there is a tab for it already.
     pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if is_parquet(&path) {
+            return self.query_files(&[path], window, cx);
+        }
         let is_table = is_csv(&path);
         let Some(source) = self.source_of_files(cx) else { return };
         let ways = [is_table, !is_table].map(|as_table| SavedTab::new(&source, file_content(&path, as_table)));
@@ -2347,6 +2352,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_unsplit_all))
             .on_action(cx.listener(Self::on_change_window))
             .on_action(cx.listener(Self::on_open_file))
+            .on_action(cx.listener(Self::on_query_files))
             .on_action(cx.listener(Self::on_save))
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))

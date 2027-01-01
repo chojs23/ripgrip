@@ -12,7 +12,7 @@ Im Serverstatus sehen Sie die Aktivität und die Auslastung eines Servers.
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sitzungen, Sperren, langsamste Anweisungen |
 | Redis | Speicher, Clients, langsame Befehle |
 | MongoDB | Laufende Operationen |
-| SQLite | Dateigröße und Einstellungen |
+| SQLite, DuckDB | Dateigröße und Einstellungen |
 | DynamoDB | Tabellen, Indizes und Kapazität |
 
 Der Status wird alle 5 Sekunden aktualisiert. Um die automatische Aktualisierung auszuschalten, klicken Sie auf das Uhrsymbol.

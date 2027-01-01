@@ -68,4 +68,4 @@ Seleccione en la lista las tablas que desea incluir. Las tablas con una marca de
 
 Si no desea exportar valores como nombres o direcciones de correo electrónico, seleccione las columnas en **Enmascarar valores**. En ese caso, se guardan valores ficticios en lugar de los reales.
 
-: Esta función está disponible para PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server y SQLite. Solo se incluyen las filas vinculadas mediante claves foráneas.
+: Esta función está disponible para PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite y DuckDB. Solo se incluyen las filas vinculadas mediante claves foráneas.

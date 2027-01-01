@@ -130,7 +130,9 @@ impl Session {
             Engine::Cockroach => self.rows(COCKROACH).await?,
             Engine::Redshift => self.rows(REDSHIFT).await?,
             Engine::SqlServer => self.rows(MSSQL).await?,
-            Engine::Mysql | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Vec::new(),
+            Engine::Mysql | Engine::Sqlite | Engine::DuckDb | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+                Vec::new()
+            }
         };
         Ok(queue(sessions, &pairs))
     }

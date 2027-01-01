@@ -17,6 +17,15 @@ Si vous attachez un dossier contenant des fichiers SQL, il s’affiche dans le p
 
 Pour toujours exécuter les fichiers SQL d’un dossier sur la même source de données, cliquez avec le bouton droit sur le dossier et sélectionnez **Source de données**. Vous pouvez aussi choisir la source de données d’un seul fichier.
 
+## Interroger des fichiers de données
+menu: Fichier > Interroger des fichiers de données
+
+Vous pouvez interroger des fichiers Parquet, CSV et JSON avec SQL, sans les importer dans une base de données. Sélectionnez les fichiers, ou cliquez avec le bouton droit sur un fichier du panneau **Fichiers** et sélectionnez **Interroger avec SQL**. Vous pouvez aussi faire glisser un fichier Parquet sur la fenêtre.
+
+![Une requête sur un fichier Parquet](data-files)
+
+Les fichiers sont lus avec [DuckDB](databases#duckdb). Dans la requête, saisissez le chemin d’un fichier à la place d’une table. `*` remplace n’importe quelle partie du nom, par exemple `'/data/sales-*.parquet'`.
+
 ## Fichiers CSV sous forme de tableau
 
 Vous pouvez modifier un fichier CSV sous forme de tableau. Ouvrez le fichier et cliquez sur **Modifier comme tableau**. Après avoir modifié des cellules ou ajouté et supprimé des lignes, appuyez sur {file.save} pour enregistrer le fichier.

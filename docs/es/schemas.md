@@ -10,7 +10,7 @@ Puede modificar la estructura de una tabla sin escribir SQL. Realice los cambios
 
 Para crear una tabla, haga clic con el botón derecho en un esquema y seleccione **Nueva tabla…**.
 
-SQLite no permite modificar directamente algunas partes de una tabla existente. En ese caso, ripgrip crea una tabla nueva con los cambios, copia los datos y reemplaza la tabla anterior por la nueva.
+SQLite y DuckDB no permiten modificar directamente algunas partes de una tabla existente. En ese caso, ripgrip crea una tabla nueva con los cambios, copia los datos y reemplaza la tabla anterior por la nueva.
 
 ## Renombrar, vaciar y eliminar
 key: explorer.rename explorer.drop

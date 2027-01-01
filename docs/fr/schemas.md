@@ -10,7 +10,7 @@ Vous pouvez modifier la structure d’une table sans écrire de SQL. Effectuez v
 
 Pour créer une table, faites un clic droit sur un schéma et sélectionnez **Nouvelle table…**.
 
-SQLite ne permet pas de modifier directement certains éléments d’une table existante. Dans ce cas, ripgrip crée une nouvelle table avec les modifications, y copie les données et remplace l’ancienne table.
+SQLite et DuckDB ne permettent pas de modifier directement certains éléments d’une table existante. Dans ce cas, ripgrip crée une nouvelle table avec les modifications, y copie les données et remplace l’ancienne table.
 
 ## Renommer, vider et supprimer des objets
 key: explorer.rename explorer.drop

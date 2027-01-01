@@ -29,6 +29,7 @@ impl Session {
                 // The numbers of another database are in that database.
                 Engine::SqlServer if table.0.len() > 2 => Some(TableSize::default()),
                 Engine::Sqlite => self.sqlite_size(table).await?,
+                Engine::DuckDb => self.duckdb_size(table).await?,
                 _ => {
                     let row = self.rows(&self.size_query(table)).await?.into_iter().next().map(Row);
                     row.map(|row| TableSize { rows: known(&row, 0), bytes: known(&row, 1) })
@@ -131,6 +132,30 @@ impl Session {
         let path = format!("{}.{}", quote(Engine::Sqlite, &schema), quote(Engine::Sqlite, name));
         let has_rows = self.has_rows(&path).await?;
         Ok(Some(TableSize { rows: (!has_rows).then_some(0), bytes: None }))
+    }
+
+    /// DuckDB counts the rows as they come and go, but those that are gone only some time later.
+    async fn duckdb_size(&mut self, table: &TableName) -> Result<Option<TableSize>> {
+        let text = |text: &str| literal(Engine::DuckDb, &Value::Text(text.to_lowercase()));
+        // Those of another database are in another catalog.
+        if table.0.len() > 2 {
+            return Ok(Some(TableSize::default()));
+        }
+        let (schema, name) = parts(table);
+        let place = schema.map(|schema| format!(" AND lower(schema_name) = {}", text(schema))).unwrap_or_default();
+        let found = format!(
+            "SELECT schema_name, table_name, estimated_size, temporary::INT FROM duckdb_tables()
+             WHERE database_name IN (current_database(), 'temp') AND lower(table_name) = {}{place}
+             ORDER BY NOT temporary, schema_name <> current_schema(), schema_name <> 'main'",
+            text(name)
+        );
+        let Some(row) = self.rows(&found).await?.into_iter().next().map(Row) else { return Ok(None) };
+        if known(&row, 3) == Some(1) {
+            return Ok(None);
+        }
+        let path = format!("{}.{}", quote(Engine::DuckDb, &row.text(0)), quote(Engine::DuckDb, &row.text(1)));
+        let rows = if self.has_rows(&path).await? { known(&row, 2) } else { Some(0) };
+        Ok(Some(TableSize { rows, bytes: None }))
     }
 
     /// True as well for a table that this user may not read.

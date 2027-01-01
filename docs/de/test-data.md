@@ -1,7 +1,7 @@
 # Testdaten
 
 where: Rechtsklick auf eine Tabelle > Testdaten erzeugen
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
 
 Sie können automatisch erzeugte Testdaten zu einer Tabelle hinzufügen. Die Daten entsprechen den Typen und Constraints der Spalten.
 

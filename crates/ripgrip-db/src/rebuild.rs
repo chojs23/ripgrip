@@ -18,6 +18,8 @@ use crate::{
     structure::{Object, PartKind, read_check, same_sql, words},
 };
 
+pub(crate) mod duckdb;
+
 const ENGINE: Engine = Engine::Sqlite;
 const DIALECT: Dialect = Dialect::Sqlite;
 
@@ -102,8 +104,25 @@ pub(crate) fn can_be_added(info: &ColumnInfo) -> bool {
 }
 
 impl Design {
-    /// Whether SQLite can only get there with a new table.
-    pub fn needs_rebuild(&self, old: &Table) -> bool {
+    /// Whether the database can only get there with a new table.
+    pub fn needs_rebuild(&self, engine: Engine, old: &Table) -> bool {
+        match engine {
+            Engine::Sqlite => self.sqlite_needs_table(old),
+            Engine::DuckDb => self.duckdb_needs_table(old),
+            _ => false,
+        }
+    }
+
+    /// The statements that turn `old` into this with a new table, or what is in the way. `stored` is
+    /// what the database keeps about the old one.
+    pub fn rebuild(&self, engine: Engine, old: &Table, stored: &Object) -> Result<Vec<String>, String> {
+        match engine {
+            Engine::DuckDb => self.duckdb_rebuild(old, stored),
+            _ => self.sqlite_rebuild(old, stored),
+        }
+    }
+
+    fn sqlite_needs_table(&self, old: &Table) -> bool {
         let before = Self::of(&self.schema, old);
         let is_key = |column: &DesignedColumn| column.info.primary_key;
         let key = |design: &Self| -> Vec<Option<String>> {
@@ -129,12 +148,9 @@ impl Design {
             })
     }
 
-    /// The statements that turn `old` into this with a new table, or what is in the way. `stored` is
-    /// what SQLite keeps about the old one.
-    ///
     /// The new table still has the old names and columns. Renaming and dropping them is then left to
     /// SQLite, as this also changes the views and triggers that use them.
-    pub fn rebuild(&self, old: &Table, stored: &Object) -> Result<Vec<String>, String> {
+    fn sqlite_rebuild(&self, old: &Table, stored: &Object) -> Result<Vec<String>, String> {
         self.check(ENGINE)?;
         let before = Self::of(&self.schema, old);
         let origin = |name: &str| self.columns.iter().find(|column| column.origin.as_deref() == Some(name));

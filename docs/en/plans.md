@@ -13,7 +13,7 @@ The plan of the statement at the caret is displayed as a tree. The query itself 
 The innermost steps of the tree run first. For most databases, the cost, the number of rows and the share of the total are also displayed for each step.
 
 ## Measure a query #measure
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, DuckDB
 
 To see the actual number of rows and the actual times, click the arrow beside the plan button and select **Run and Measure, Then Undo**.
 

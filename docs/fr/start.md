@@ -39,7 +39,7 @@ Pour vous connecter à une base de données, enregistrez ses informations de con
 4. Cliquez sur **Tester la connexion**.
 5. Cliquez sur **OK**.
 
-Vous pouvez ouvrir un fichier SQLite sans ajouter de source de données. Faites glisser le fichier sur la fenêtre, ou ouvrez-le avec ripgrip.
+Vous pouvez ouvrir un fichier SQLite ou DuckDB sans ajouter de source de données. Faites glisser le fichier sur la fenêtre, ou ouvrez-le avec ripgrip.
 
 : Pour en savoir plus sur SSH, TLS et les autres options de connexion, consultez la page [Sources de données](data-sources).
 

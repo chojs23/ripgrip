@@ -18,8 +18,8 @@ use crate::{
 /// Takes over the SQL of the other one for all that means the same in both. What is left really differs.
 pub(crate) fn adopt(written: &mut Structure, server: &Structure) {
     let engine = written.engine;
-    // It keeps the text of each statement, and the files went through SQLite as well.
-    if engine == Engine::Sqlite {
+    // Both lay out the text in their own way, and the files went through the same program.
+    if matches!(engine, Engine::Sqlite | Engine::DuckDb) {
         return;
     }
     for object in &mut written.objects {

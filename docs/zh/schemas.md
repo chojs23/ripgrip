@@ -10,7 +10,7 @@ key: explorer.modify
 
 要创建表，请右键单击 Schema，然后选择**新建表**。
 
-SQLite 无法直接更改现有表的某些部分。在这种情况下，ripgrip 会按更改后的结构创建一张新表并复制数据，然后用新表替换旧表。
+SQLite 和 DuckDB 无法直接更改现有表的某些部分。在这种情况下，ripgrip 会按更改后的结构创建一张新表并复制数据，然后用新表替换旧表。
 
 ## 重命名、清空和删除
 key: explorer.rename explorer.drop

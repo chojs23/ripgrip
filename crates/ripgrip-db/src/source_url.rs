@@ -68,11 +68,12 @@ impl DataSource {
                 let login = self.mssql.login.url_option().map(|(name, value)| option(name, value)).unwrap_or_default();
                 format!("sqlserver://{host}:{}{database}{user}{login}", self.port)
             }
-            Engine::Sqlite if self.database.is_empty() => String::new(),
-            Engine::Sqlite => {
+            Engine::Sqlite | Engine::DuckDb if self.database.is_empty() => String::new(),
+            Engine::Sqlite | Engine::DuckDb => {
                 let path = encode(&self.database.replace('\\', "/"), "/:");
                 let root = if path.starts_with('/') { "//" } else { "" };
-                format!("sqlite:{root}{path}")
+                let scheme = if self.engine == Engine::DuckDb { "duckdb" } else { "sqlite" };
+                format!("{scheme}:{root}{path}")
             }
             Engine::DynamoDb => String::new(),
         }
@@ -97,6 +98,7 @@ impl DataSource {
             "redshift" => Engine::Redshift,
             "mysql" | "mariadb" => Engine::Mysql,
             "sqlite" | "sqlite3" => Engine::Sqlite,
+            "duckdb" => Engine::DuckDb,
             "redis" | "rediss" => Engine::Redis,
             "sqlserver" | "mssql" => Engine::SqlServer,
             "mongodb" => Engine::MongoDb,
@@ -118,7 +120,7 @@ impl DataSource {
             read.tls = TlsMode::VerifyFull;
         }
         let extras = match engine {
-            Engine::Sqlite => {
+            Engine::Sqlite | Engine::DuckDb => {
                 read.database = file(rest);
                 (read.host, read.user, read.port) = (String::new(), String::new(), engine.default_port());
                 UrlExtras::default()

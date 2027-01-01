@@ -170,9 +170,12 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
         "ON" if is(1, &["DUPLICATE"]) => plain(2),
         "FOR" if is(1, &["UPDATE", "SHARE", "NO", "KEY"]) => plain(1),
         "WHEN" if is(1, &["MATCHED"]) || is(1, &["NOT"]) && is(2, &["MATCHED"]) => Some((ClauseKind::When, 1)),
-        "JOIN" | "NATURAL" | "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" => {
-            let words = (0..4).take_while(|&n| is(n, &["NATURAL", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "OUTER"]));
-            let words = words.count();
+        "JOIN" | "NATURAL" | "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "ANTI" | "ASOF" | "POSITIONAL"
+        | "SEMI" => {
+            let sides = ["NATURAL", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "OUTER"];
+            // The ways of DuckDB. In the other languages these are no keywords.
+            let kinds = ["ANTI", "ASOF", "POSITIONAL", "SEMI"];
+            let words = (0..4).take_while(|&n| is(n, &sides) || is(n, &kinds)).count();
             is(words, &["JOIN"]).then_some((ClauseKind::Join, words + 1))
         }
         _ => None,

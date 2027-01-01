@@ -13,7 +13,7 @@ El plan de la sentencia en la que se encuentra el cursor se muestra en forma de 
 Los pasos más internos del árbol se ejecutan primero. En la mayoría de las bases de datos también se muestran el costo, el número de filas y el porcentaje del total de cada paso.
 
 ## Medir una consulta
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, DuckDB
 
 Para ver el número real de filas y los tiempos reales, haga clic en la flecha situada junto al botón del plan y seleccione **Ejecutar, medir y deshacer**.
 

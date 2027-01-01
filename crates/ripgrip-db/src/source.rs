@@ -20,6 +20,8 @@ pub enum Engine {
     Redshift,
     Mysql,
     Sqlite,
+    /// A file as well, but made for counting over many rows. It also reads Parquet, CSV and JSON.
+    DuckDb,
     /// Has keys in place of tables, and no SQL.
     Redis,
     /// Has tables, but only their keys have fixed columns. It knows a small part of SQL.
@@ -31,11 +33,12 @@ pub enum Engine {
 }
 
 impl Engine {
-    pub const ALL: [Engine; 9] = [
+    pub const ALL: [Engine; 10] = [
         Engine::Postgres,
         Engine::Mysql,
         Engine::SqlServer,
         Engine::Sqlite,
+        Engine::DuckDb,
         Engine::Cockroach,
         Engine::Redshift,
         Engine::MongoDb,
@@ -50,6 +53,7 @@ impl Engine {
             Engine::Redshift => "Amazon Redshift",
             Engine::Mysql => "MySQL / MariaDB",
             Engine::Sqlite => "SQLite",
+            Engine::DuckDb => "DuckDB",
             Engine::Redis => "Redis",
             Engine::DynamoDb => "DynamoDB",
             Engine::SqlServer => "SQL Server",
@@ -63,7 +67,7 @@ impl Engine {
             Engine::Cockroach => 26257,
             Engine::Redshift => 5439,
             Engine::Mysql => 3306,
-            Engine::Sqlite | Engine::DynamoDb => 0,
+            Engine::Sqlite | Engine::DuckDb | Engine::DynamoDb => 0,
             Engine::Redis => 6379,
             Engine::SqlServer => 1433,
             Engine::MongoDb => 27017,
@@ -76,6 +80,7 @@ impl Engine {
             Engine::Redshift => Dialect::Redshift,
             Engine::Mysql => Dialect::Mysql,
             Engine::Sqlite => Dialect::Sqlite,
+            Engine::DuckDb => Dialect::DuckDb,
             Engine::Redis => Dialect::Redis,
             Engine::DynamoDb => Dialect::PartiQl,
             Engine::SqlServer => Dialect::TSql,
@@ -105,7 +110,7 @@ impl Engine {
 
     /// Whether `UNIQUE` is something else than a unique index.
     pub fn has_unique_constraints(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Sqlite | Engine::SqlServer)
+        matches!(self, Engine::Postgres | Engine::Sqlite | Engine::SqlServer | Engine::DuckDb)
     }
 
     pub fn has_checks(self) -> bool {
@@ -124,6 +129,7 @@ impl Engine {
             Engine::Postgres | Engine::Cockroach | Engine::Sqlite => ALL,
             Engine::Mysql => &[OnChange::NoAction, OnChange::Restrict, OnChange::Cascade, OnChange::SetNull],
             Engine::SqlServer => &[OnChange::NoAction, OnChange::Cascade, OnChange::SetNull, OnChange::SetDefault],
+            Engine::DuckDb => &[OnChange::NoAction],
             Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
         }
     }
@@ -150,16 +156,16 @@ impl Engine {
     }
 
     pub fn has_partial_indexes(self) -> bool {
-        self.is_relational() && !matches!(self, Engine::Mysql | Engine::Redshift)
+        self.is_relational() && !matches!(self, Engine::Mysql | Engine::Redshift | Engine::DuckDb)
     }
 
     pub fn has_index_comments(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql)
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::DuckDb)
     }
 
     /// Whether a session can choose the schema that names without one mean.
     pub fn enters_schemas(self) -> bool {
-        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::MongoDb)
+        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::MongoDb | Engine::DuckDb)
     }
 
     pub fn has_tables(self) -> bool {
@@ -178,9 +184,10 @@ impl Engine {
         self.is_relational() && self != Engine::Redshift
     }
 
-    /// Whether a [checkup](crate::Session::checkup) can find something.
+    /// Whether a [checkup](crate::Session::checkup) can find something. DuckDB reads whole columns, so an index rarely
+    /// helps it.
     pub fn can_check_up(self) -> bool {
-        self.is_relational() && self.has_indexes()
+        self.is_relational() && self.has_indexes() && self != Engine::DuckDb
     }
 
     /// Whether its tables can be sorted and counted by the server.
@@ -190,14 +197,14 @@ impl Engine {
 
     /// Whether a plan can hold measured times.
     pub fn can_analyze(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer)
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer | Engine::DuckDb)
     }
 
     /// What the server puts into a column of a new row by itself, so that an `INSERT` without a list of
     /// columns has no value for it.
     pub(crate) fn leaves_out(self, column: &ColumnInfo) -> bool {
         match self {
-            Engine::Sqlite => column.generated,
+            Engine::Sqlite | Engine::DuckDb => column.generated,
             // A `rowversion` wants the word `DEFAULT`.
             Engine::SqlServer => {
                 column.identity || column.generated && !column.type_name.eq_ignore_ascii_case("rowversion")
@@ -218,14 +225,29 @@ impl Engine {
         matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer)
     }
 
-    /// SQLite is a file: it has no host, user or password.
+    /// Whether a column can number the rows by itself. In SQLite, each whole number that is the key does.
+    pub fn has_identity_columns(self) -> bool {
+        self.is_relational() && !matches!(self, Engine::Sqlite | Engine::DuckDb)
+    }
+
+    /// Whether a part of a transaction can be undone on its own.
+    pub(crate) fn has_savepoints(self) -> bool {
+        !matches!(self, Engine::Redshift | Engine::DuckDb)
+    }
+
+    /// Whether most changes of a table need a new one that takes the rows, as there is no statement for them.
+    pub fn replaces_tables(self) -> bool {
+        matches!(self, Engine::Sqlite | Engine::DuckDb)
+    }
+
+    /// Whether the database is a file, without a host, user or password.
     pub fn is_file(self) -> bool {
-        self == Engine::Sqlite
+        matches!(self, Engine::Sqlite | Engine::DuckDb)
     }
 
     /// Whether sessions hold a connection to a server. DynamoDB answers each request by itself.
     pub fn stays_connected(self) -> bool {
-        !matches!(self, Engine::Sqlite | Engine::DynamoDb)
+        !matches!(self, Engine::Sqlite | Engine::DuckDb | Engine::DynamoDb)
     }
 
     /// Whether a server on this computer can be reached through a file, without the network.
@@ -240,11 +262,11 @@ impl Engine {
 
     /// Whether the times that a session shows depend on its time zone.
     pub fn has_time_zones(self) -> bool {
-        self.is_postgres_like() || self == Engine::Mysql
+        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::DuckDb)
     }
 
-    /// What a session can ask for. Amazon Redshift has one setting for the whole database, and SQLite only knows the
-    /// strictest one.
+    /// What a session can ask for. Amazon Redshift has one setting for the whole database, and SQLite and DuckDB only
+    /// know one.
     pub fn isolations(self) -> &'static [Isolation] {
         use Isolation::*;
         match self {
@@ -253,7 +275,9 @@ impl Engine {
             Engine::Cockroach => &[ReadCommitted, Serializable],
             Engine::Mysql => &[ReadUncommitted, ReadCommitted, RepeatableRead, Serializable],
             Engine::SqlServer => &[ReadUncommitted, ReadCommitted, RepeatableRead, Snapshot, Serializable],
-            Engine::Sqlite | Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
+            Engine::Sqlite | Engine::DuckDb | Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+                &[]
+            }
         }
     }
 
@@ -373,7 +397,7 @@ pub struct DataSource {
     /// that the tools of AWS know.
     #[serde(default)]
     pub aws_profile: String,
-    /// Database name, the file path for SQLite, the number of a Redis database, or the region of
+    /// Database name, the file path for SQLite and DuckDB, the number of a Redis database, or the region of
     /// DynamoDB.
     #[serde(default)]
     pub database: String,
@@ -385,6 +409,9 @@ pub struct DataSource {
     pub ssh: Option<Ssh>,
     #[serde(default)]
     pub read_only: bool,
+    /// Only this copy is read-only, and the user may write at the same time. See [`Self::to_read`].
+    #[serde(skip)]
+    pub is_lent: bool,
     /// Whether the user wants to agree to each change. [`Self::asks_first`] tells whether that matters.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asks_before_changes: bool,
@@ -508,6 +535,7 @@ impl DataSource {
             tls_files: TlsFiles::default(),
             ssh: None,
             read_only: false,
+            is_lent: false,
             asks_before_changes: false,
             joins: false,
             files: Vec::new(),
@@ -528,6 +556,11 @@ impl DataSource {
     /// Brings all others together. To the user, it speaks the SQL of SQLite.
     pub fn joining(name: &str) -> Self {
         Self { name: name.to_owned(), joins: true, read_only: true, ..Self::new(Engine::Sqlite) }
+    }
+
+    /// For somebody who must not change anything, such as an AI tool.
+    pub fn to_read(&self) -> Self {
+        Self { read_only: true, is_lent: !self.read_only, manual_commit: false, ..self.clone() }
     }
 
     /// What SQL files create, without a database. Nobody knows the files yet.
@@ -557,7 +590,7 @@ impl DataSource {
     pub fn first_schema(&self) -> String {
         match self.engine {
             _ if !self.database.is_empty() && !self.engine.is_file() => self.database.clone(),
-            Engine::Sqlite => "main".into(),
+            Engine::Sqlite | Engine::DuckDb => "main".into(),
             Engine::SqlServer => "dbo".into(),
             Engine::Mysql => "default".into(),
             _ => "public".into(),

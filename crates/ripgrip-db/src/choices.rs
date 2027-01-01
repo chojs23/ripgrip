@@ -58,10 +58,11 @@ pub enum ChoicesFrom {
 impl ChoicesFrom {
     pub fn of_type(target: &EditTarget, shown: &Column, info: &ColumnInfo) -> Option<Self> {
         let EditTarget { engine, schema, table } = target.clone();
-        if shown.kind == ValueKind::Enum {
+        if shown.kind == ValueKind::Enum && engine != Engine::DuckDb {
             return Some(Self::Labels { schema, table, column: info.name.clone() });
         }
-        if engine == Engine::Mysql && info.type_name.to_ascii_lowercase().starts_with("enum(") {
+        if matches!(engine, Engine::Mysql | Engine::DuckDb) && info.type_name.to_ascii_lowercase().starts_with("enum(")
+        {
             let labels = labels_in(engine, &info.type_name).into_iter();
             return Some(Self::Type(labels.map(|label| Choice::new(label, "")).collect()));
         }

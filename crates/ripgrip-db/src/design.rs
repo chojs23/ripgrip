@@ -41,7 +41,7 @@ pub fn key_type(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => "integer",
         Engine::Mysql | Engine::SqlServer => "int",
-        Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
+        Engine::Sqlite | Engine::DuckDb | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
     }
 }
 
@@ -144,7 +144,7 @@ impl Design {
             statements.push(self.create_index(engine, &self.name, index));
             statements.extend(self.comment_on_index(engine, &self.name, index).filter(|_| has_comment(index)));
         }
-        if engine.is_postgres_like() {
+        if has_comment_statements(engine) {
             let comments = infos.iter().filter_map(|info| Some((info, info.comment.as_deref()?)));
             let table_comment = Some(self.comment.as_str()).filter(|comment| !comment.is_empty());
             statements.extend(table_comment.map(|comment| comment_on_table(&table, comment)));
@@ -164,7 +164,7 @@ impl Design {
         DbObject { schema: self.schema.clone(), name: old.name.clone(), kind: ObjectKind::Table(TableKind::Table) }
     }
 
-    /// The statements that turn `old` into this, or what is in the way. For some changes of SQLite, see
+    /// The statements that turn `old` into this, or what is in the way. For some changes of SQLite and DuckDB, see
     /// [`Self::needs_rebuild`].
     pub fn alter(&self, engine: Engine, old: &Table) -> Result<Vec<String>, String> {
         self.check(engine)?;
@@ -172,8 +172,8 @@ impl Design {
         if *self == before {
             return Err("Nothing has changed yet".into());
         }
-        if engine == Engine::Sqlite && self.needs_rebuild(old) {
-            return Err("SQLite needs a new table for this".into());
+        if self.needs_rebuild(engine, old) {
+            return Err(format!("{} needs a new table for this", engine.label()));
         }
         let object = self.object(old);
         let table = path(engine, &self.schema, &old.name);
@@ -283,7 +283,7 @@ impl Design {
         }
         if self.comment != before.comment {
             statements.extend(match engine {
-                Engine::Postgres | Engine::Cockroach | Engine::Redshift => {
+                Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::DuckDb => {
                     Some(comment_on_table(&table, &self.comment))
                 }
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
@@ -394,7 +394,7 @@ impl Design {
                 _ if renamed => renames.push(format!("ALTER TABLE {table} RENAME COLUMN {old_name} TO {name}")),
                 _ => {}
             }
-            if engine.is_postgres_like() {
+            if has_comment_statements(engine) {
                 if engine != Engine::Redshift {
                     clauses.extend(postgres_changes(before, &keep_attributes(before, info)));
                 }
@@ -412,13 +412,13 @@ impl Design {
         let mut statements = resizes;
         statements.append(&mut renames);
         statements.extend(alter_table(engine, table, &clauses));
-        if engine.is_postgres_like() || engine == Engine::SqlServer {
+        if has_comment_statements(engine) || engine == Engine::SqlServer {
             statements.extend(comments);
         }
         Ok(statements)
     }
 
-    fn has_new_key(&self, old: &Table) -> bool {
+    pub(crate) fn has_new_key(&self, old: &Table) -> bool {
         let origins = self.columns.iter().filter(|column| column.info.primary_key).map(|c| c.origin.as_deref());
         !origins.eq(primary_key(&old.columns).into_iter().map(Some))
     }
@@ -523,7 +523,7 @@ impl Design {
     fn comment_on_index(&self, engine: Engine, table: &str, index: &Index) -> Option<String> {
         let name = self.index_name(table, index);
         let index_path = match engine {
-            Engine::Postgres => path(engine, &self.schema, &name),
+            Engine::Postgres | Engine::DuckDb => path(engine, &self.schema, &name),
             Engine::Cockroach => format!("{}@{}", path(engine, &self.schema, table), identifier(engine, &name)),
             _ => return None,
         };
@@ -564,9 +564,18 @@ fn spaced(sql: &str) -> String {
     if sql.is_empty() { String::new() } else { format!(" {sql}") }
 }
 
-/// `CONSTRAINT name `, or nothing without a name.
+/// Those with `COMMENT ON`.
+fn has_comment_statements(engine: Engine) -> bool {
+    engine.is_postgres_like() || engine == Engine::DuckDb
+}
+
+/// `CONSTRAINT name `, or nothing without a name. DuckDB forgets the name and makes one up.
 fn constraint(engine: Engine, name: &str) -> String {
-    if name.is_empty() { String::new() } else { format!("CONSTRAINT {} ", identifier(engine, name)) }
+    if name.is_empty() || engine == Engine::DuckDb {
+        String::new()
+    } else {
+        format!("CONSTRAINT {} ", identifier(engine, name))
+    }
 }
 
 /// Whether the method comes after `USING`. Others are part of what is created, as in `CREATE FULLTEXT INDEX`.
@@ -609,7 +618,7 @@ pub(crate) fn alter_table(engine: Engine, table: &str, clauses: &[String]) -> Ve
     match (engine, clauses) {
         (_, []) => Vec::new(),
         // These take one change per statement. CockroachDB takes several, but not every change can be among them.
-        (Engine::Sqlite | Engine::SqlServer | Engine::Cockroach | Engine::Redshift, clauses) => {
+        (Engine::Sqlite | Engine::DuckDb | Engine::SqlServer | Engine::Cockroach | Engine::Redshift, clauses) => {
             clauses.iter().map(|clause| format!("ALTER TABLE {table} {clause}")).collect()
         }
         (_, [clause]) => vec![format!("ALTER TABLE {table} {clause}")],

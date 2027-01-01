@@ -136,6 +136,46 @@ fn files_from_the_file_manager_open_in_the_window() {
 }
 
 #[test]
+fn data_files_and_databases_of_duckdb_open() {
+    let mut app = Driver::open();
+    app.until_role(Role::TreeItem, "shop");
+    let folder = app.folder.path().canonicalize().unwrap();
+    let [sales, people, shop] = ["sales '26.csv", "people.parquet", "crm.duckdb"].map(|name| folder.join(name));
+    std::fs::write(&sales, "region,amount\nSeoul,120\nBusan,80\n").unwrap();
+    app.act({
+        let (main, sales) = (app.main.clone(), sales.clone());
+        move |window, cx| main.update(cx, |main, cx| main.query_files(&[sales], window, cx))
+    });
+    app.until_role(Role::Cell, "Busan");
+    app.until_role(Role::TreeItem, "DuckDB");
+    app.screenshot("data file");
+
+    app.key("secondary-a");
+    app.paste(&format!(
+        "COPY (SELECT 'Ada' AS name, ['a', 'b'] AS tags) TO '{}'; ATTACH '{}' AS crm; \
+         CREATE TABLE crm.visits (id INTEGER); DETACH crm;",
+        people.display(),
+        shop.display()
+    ));
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until("the files", |_| (people.exists() && shop.exists()).then_some(()));
+    app.open_path(&people);
+    app.until_role(Role::Cell, "[a, b]");
+
+    app.act({
+        let (main, shop) = (app.main.clone(), shop.clone());
+        move |window, cx| main.update(cx, |main, cx| main.open_paths(&[shop], window, cx))
+    });
+    app.until_label("crm.duckdb");
+    app.screenshot("duckdb form");
+    app.click("OK");
+    app.open_tree_item("crm.duckdb");
+    app.until_role(Role::TreeItem, "visits");
+    app.screenshot("duckdb tree");
+}
+
+#[test]
 fn a_text_is_found_and_replaced_in_all_consoles_and_files() {
     let mut app = Driver::open_editor("SELECT total FROM orders;\n-- the total of all|");
     let folder = app.folder.path().join("reports");

@@ -170,7 +170,7 @@ impl TableForm {
         let design = match &old {
             Some(table) => Design::of(&schema, table),
             None => {
-                let identity = engine != Engine::Sqlite;
+                let identity = engine.has_identity_columns();
                 let (name, type_name) = ("id".into(), key_type(engine).into());
                 let info = ColumnInfo { name, type_name, primary_key: true, identity, ..ColumnInfo::default() };
                 Design { columns: vec![DesignedColumn { origin: None, info }], ..Design::default() }
@@ -304,7 +304,7 @@ impl TableForm {
 
     /// Whether SQLite needs a new table for this.
     fn is_rebuilt(&self, design: &Design) -> bool {
-        self.engine == Engine::Sqlite && self.old.as_ref().is_some_and(|old| design.needs_rebuild(old))
+        self.old.as_ref().is_some_and(|old| design.needs_rebuild(self.engine, old))
     }
 
     fn design(&self, cx: &App) -> Design {
@@ -358,9 +358,8 @@ impl TableForm {
                 Checkbox::new((name, id)).accessibility_label(label).checked(on).disabled(!free).on_change(toggle),
             )
         };
-        let is_sqlite = self.engine == Engine::Sqlite;
         // Everywhere else, a key is never NULL.
-        let set_key: fn(&mut ColumnInfo, bool) = match is_sqlite {
+        let set_key: fn(&mut ColumnInfo, bool) = match self.engine == Engine::Sqlite {
             true => |info, on| info.primary_key = on,
             false => |info, on| (info.primary_key, info.not_null) = (on, info.not_null || on),
         };
@@ -378,7 +377,9 @@ impl TableForm {
             )
             .child(check(tr!("Not Null"), row.info.not_null, |info, on| info.not_null = on))
             .child(check(tr!("Primary Key"), row.info.primary_key, set_key))
-            .when(!is_sqlite, |line| line.child(check(tr!("Auto"), row.info.identity, |info, on| info.identity = on)))
+            .when(self.engine.has_identity_columns(), |line| {
+                line.child(check(tr!("Auto"), row.info.identity, |info, on| info.identity = on))
+            })
             .child(row.default.view(tr!("Default {number}", number), free))
             .when(has_comments, |line| {
                 line.child(row.comment.view(tr!("Comment {number}", number), !row.info.generated))
@@ -389,7 +390,7 @@ impl TableForm {
     fn headings(&self, cx: &App) -> Div {
         let heading = |text: &'static str| div().flex_1().min_w_0().child(text);
         let narrow = |text: &'static str| div().w(CHECK_WIDTH).flex_none().text_center().child(text);
-        let is_sqlite = self.engine == Engine::Sqlite;
+        let (has_numbers, has_comments) = (self.engine.has_identity_columns(), self.engine != Engine::Sqlite);
         h_flex()
             .gap(dp(6.))
             .px(dp(3.))
@@ -399,9 +400,9 @@ impl TableForm {
             .child(heading(tr!("Type")))
             .child(narrow(tr!("Not null")))
             .child(narrow(tr!("Key")))
-            .when(!is_sqlite, |line| line.child(narrow(tr!("Auto"))))
+            .when(has_numbers, |line| line.child(narrow(tr!("Auto"))))
             .child(heading(tr!("Default (SQL)")))
-            .when(!is_sqlite, |line| line.child(heading(tr!("Comment"))))
+            .when(has_comments, |line| line.child(heading(tr!("Comment"))))
             .child(div().w(REMOVE_WIDTH).flex_none())
     }
 }
@@ -497,6 +498,21 @@ fn common_types(engine: Engine) -> Vec<SharedString> {
             "blob",
         ],
         Engine::Sqlite => &["INTEGER", "TEXT", "REAL", "NUMERIC", "BLOB"],
+        Engine::DuckDb => &[
+            "INTEGER",
+            "BIGINT",
+            "VARCHAR",
+            "BOOLEAN",
+            "DECIMAL(10,2)",
+            "DOUBLE",
+            "DATE",
+            "TIMESTAMP",
+            "TIMESTAMP WITH TIME ZONE",
+            "UUID",
+            "JSON",
+            "VARCHAR[]",
+            "BLOB",
+        ],
         Engine::SqlServer => &[
             "int",
             "bigint",
@@ -523,7 +539,11 @@ impl ChangeForm for TableForm {
             Some(old) if self.is_rebuilt(&design) => {
                 self.loaded.clone()?;
                 let stored = self.stored.as_ref();
-                design.rebuild(old, stored.ok_or_else(|| tr!("{name} does not exist any more", name = old.name))?)
+                design.rebuild(
+                    self.engine,
+                    old,
+                    stored.ok_or_else(|| tr!("{name} does not exist any more", name = old.name))?,
+                )
             }
             Some(old) => design.alter(self.engine, old),
             None => design.create(self.engine),

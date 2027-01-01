@@ -106,6 +106,7 @@ actions!(
         ShowSqlLog,
         Reload,
         OpenFile,
+        QueryFiles,
         Save,
         SaveAs,
         Quit,
@@ -156,6 +157,7 @@ pub fn commands() -> Vec<Command> {
     let mut commands = vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
+        Command::new(area, "file.query", "Query Data Files", None, QueryFiles),
         Command::new(area, "file.attach", "Attach Folder", None, AttachFolder),
         Command::new(area, "file.copy-path", "Copy Path", "secondary-shift-c", CopyPath),
         Command::new(area, "file.show", "Show in File Manager", None, ShowInFileManager),
@@ -266,6 +268,7 @@ pub fn menus() -> Vec<Menu> {
     let mut file = vec![
         MenuItem::action(tr!("New Query Console"), NewConsole),
         MenuItem::action(tr!("Open SQL File…"), OpenFile),
+        MenuItem::action(tr!("Query Data Files…"), QueryFiles),
         MenuItem::action(tr!("Attach Folder…"), AttachFolder),
         MenuItem::action(tr!("Recent Tabs and Files…"), ShowRecent),
         MenuItem::separator(),

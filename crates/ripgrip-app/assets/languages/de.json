@@ -1882,7 +1882,11 @@
     "Every other row": "Jede zweite Zeile",
     "Run Again and Show Changes": "Erneut ausführen und Änderungen anzeigen",
     "Back to All Rows": "Zurück zu allen Zeilen",
-    "No changes in {rows}": "Keine Änderungen in {rows}"
+    "No changes in {rows}": "Keine Änderungen in {rows}",
+    "Query Data Files": "Datendateien abfragen",
+    "Query Data Files…": "Datendateien abfragen…",
+    "Query with SQL": "Mit SQL abfragen",
+    "In memory": "Im Arbeitsspeicher"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

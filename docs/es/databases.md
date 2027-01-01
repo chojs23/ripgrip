@@ -2,28 +2,34 @@
 
 Con todas las bases de datos compatibles puede ver y editar datos, ejecutar consultas, crear gráficos y exportar datos. Las demás funciones dependen de la base de datos, como se muestra en la siguiente tabla. Para [MongoDB](mongodb), [Redis](redis) y [DynamoDB](dynamodb), consulte las páginas correspondientes.
 
-| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | SQL Server |
-| --- | --- | --- | --- | --- | --- | --- |
-| [Deshacer cambios ejecutados](safe-changes#undo) | sí | sí | | sí | sí | sí |
-| [Planes medidos](plans#measure) | sí | sí | | sí | | sí |
-| [Depurador](debugger) | sí | | | | | |
-| [Modificar tablas en un cuadro de diálogo](schemas) | sí | sí | en parte | sí | sí | sí |
-| [Diagramas](diagrams) | sí | sí | sí | sí | sí | sí |
-| [Comparar estructuras](compare#structure) | sí | sí | | sí | sí | sí |
-| [Archivos SQL como origen de datos](data-sources#sql-files) | sí | sí | en parte | sí | sí | sí |
-| [Volcados](import-export#dumps) | sí | sí | | sí | sí | sí |
-| [Datos de prueba](test-data) | sí | sí | | sí | sí | sí |
-| [Buscar en los datos](search#in-data) | sí | sí | sí | sí | sí | sí |
-| [Revisión de la base de datos](check) | sí | sí | | sí | sí | sí |
-| [Usuarios y permisos](permissions) | sí | sí | | sí | | sí |
-| [Bloqueos](status#locks) | sí | sí | sí | sí | | sí |
-| [Orígenes de datos combinados](data-sources#joined) | sí | sí | sí | sí | sí | sí |
+| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | DuckDB | SQL Server |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [Deshacer cambios ejecutados](safe-changes#undo) | sí | sí | | sí | sí | sí | sí |
+| [Planes medidos](plans#measure) | sí | sí | | sí | | sí | sí |
+| [Depurador](debugger) | sí | | | | | | |
+| [Modificar tablas en un cuadro de diálogo](schemas) | sí | sí | en parte | sí | sí | sí | sí |
+| [Diagramas](diagrams) | sí | sí | sí | sí | sí | sí | sí |
+| [Comparar estructuras](compare#structure) | sí | sí | | sí | sí | sí | sí |
+| [Archivos SQL como origen de datos](data-sources#sql-files) | sí | sí | en parte | sí | sí | sí | sí |
+| [Volcados](import-export#dumps) | sí | sí | | sí | sí | sí | sí |
+| [Datos de prueba](test-data) | sí | sí | | sí | sí | sí | sí |
+| [Buscar en los datos](search#in-data) | sí | sí | sí | sí | sí | sí | sí |
+| [Revisión de la base de datos](check) | sí | sí | | sí | sí | | sí |
+| [Usuarios y permisos](permissions) | sí | sí | | sí | | | sí |
+| [Bloqueos](status#locks) | sí | sí | sí | sí | | | sí |
+| [Orígenes de datos combinados](data-sources#joined) | sí | sí | sí | sí | sí | sí | sí |
 
 ## Versiones probadas
 
 ripgrip se prueba con PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 y 11.8, SQL Server 2022, MongoDB 8, Redis 5 a 8 y DynamoDB Local.
 
 La compatibilidad con Redshift se basa en la documentación de Redshift. Todavía no se ha probado con un clúster real.
+
+## DuckDB
+
+DuckDB 2.0 está incluido en ripgrip. Seleccione un archivo, o deje **Archivo** vacío para trabajar en memoria. Las tablas en memoria se eliminan al cerrar ripgrip.
+
+: Mientras un archivo de DuckDB está abierto en ripgrip, otros programas no pueden abrirlo. Para compartir el archivo con programas que solo lo leen, seleccione **Solo lectura** en la página Opciones del origen de datos.
 
 ## Autenticación
 

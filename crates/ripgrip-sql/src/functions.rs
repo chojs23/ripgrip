@@ -51,6 +51,7 @@ pub fn functions(dialect: Dialect) -> impl Iterator<Item = &'static Function> {
         Dialect::Redshift => REDSHIFT,
         Dialect::Mysql => MYSQL,
         Dialect::Sqlite => SQLITE,
+        Dialect::DuckDb => crate::duckdb::FUNCTIONS,
         Dialect::TSql => TSQL,
         Dialect::Redis | Dialect::PartiQl | Dialect::Mongo => &[],
     };
@@ -59,7 +60,7 @@ pub fn functions(dialect: Dialect) -> impl Iterator<Item = &'static Function> {
     common.iter().filter(is_there).chain(own)
 }
 
-const fn f(name: &'static str, arguments: &'static str) -> Function {
+pub(crate) const fn f(name: &'static str, arguments: &'static str) -> Function {
     Function { name, arguments }
 }
 

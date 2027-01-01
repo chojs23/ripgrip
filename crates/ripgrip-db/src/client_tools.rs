@@ -45,6 +45,7 @@ impl Tool {
             | Engine::Redshift
             | Engine::SqlServer
             | Engine::Sqlite
+            | Engine::DuckDb
             | Engine::Redis
             | Engine::DynamoDb
             | Engine::MongoDb => None,
@@ -61,6 +62,7 @@ impl Tool {
             | Engine::Redshift
             | Engine::SqlServer
             | Engine::Sqlite
+            | Engine::DuckDb
             | Engine::Redis
             | Engine::DynamoDb
             | Engine::MongoDb => None,

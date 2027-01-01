@@ -17,6 +17,15 @@ Wenn Sie einen Ordner mit SQL-Dateien hinzufügen, wird er im Panel **Dateien** 
 
 Um die SQL-Dateien eines Ordners immer auf derselben Datenquelle auszuführen, klicken Sie mit der rechten Maustaste auf den Ordner und wählen Sie **Datenquelle**. Sie können die Datenquelle auch für einzelne Dateien festlegen.
 
+## Datendateien abfragen
+menu: Datei > Datendateien abfragen
+
+Sie können Parquet-, CSV- und JSON-Dateien mit SQL abfragen, ohne sie in eine Datenbank zu importieren. Wählen Sie die Dateien aus, oder klicken Sie im Panel **Dateien** mit der rechten Maustaste auf eine Datei und wählen Sie **Mit SQL abfragen**. Parquet-Dateien können Sie auch in das Fenster ziehen.
+
+![Eine Abfrage über eine Parquet-Datei](data-files)
+
+Die Dateien werden mit [DuckDB](databases#duckdb) gelesen. Geben Sie in der Abfrage anstelle einer Tabelle den Pfad einer Datei ein. `*` steht für einen beliebigen Teil des Namens, zum Beispiel `'/data/sales-*.parquet'`.
+
 ## CSV-Dateien als Tabelle bearbeiten
 
 Sie können eine CSV-Datei als Tabelle bearbeiten. Öffnen Sie die Datei und klicken Sie auf **Als Tabelle bearbeiten**. Nachdem Sie Zellen bearbeitet oder Zeilen hinzugefügt und gelöscht haben, speichern Sie die Datei mit {file.save}.

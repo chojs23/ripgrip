@@ -39,7 +39,7 @@ Para conectarse a una base de datos, agregue sus datos de conexión como origen 
 4. Haga clic en **Probar conexión**.
 5. Haga clic en **Aceptar**.
 
-Los archivos SQLite se pueden abrir sin agregar un origen de datos. Para ello, arrastre el archivo a la ventana o ábralo con ripgrip.
+Los archivos de SQLite y DuckDB se pueden abrir sin agregar un origen de datos. Para ello, arrastre el archivo a la ventana o ábralo con ripgrip.
 
 : Para obtener información sobre SSH, TLS y otras opciones de conexión, consulte [Orígenes de datos](data-sources).
 

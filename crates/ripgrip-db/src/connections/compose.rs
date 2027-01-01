@@ -103,7 +103,7 @@ fn source(engine: Engine, service: &Service) -> std::result::Result<(DataSource,
             (source.user, password) = ("local".into(), Some("local".into()));
             source.database = "us-east-1".into();
         }
-        Engine::Sqlite => {}
+        Engine::Sqlite | Engine::DuckDb => {}
     }
     Ok((source, Credentials { password, ssh: None }))
 }

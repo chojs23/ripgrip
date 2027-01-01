@@ -5,6 +5,7 @@
 
 mod cockroach;
 mod details;
+mod duckdb;
 mod mssql;
 mod mysql;
 mod postgres;
@@ -14,15 +15,17 @@ use std::collections::{HashMap, HashSet};
 
 pub use details::Details;
 pub(crate) use details::{read_check, read_foreign_key, read_index, read_unique};
+pub(crate) use duckdb::on_table;
 pub(crate) use mysql::{mysql_checks, without_counter, without_definer, without_versions};
 
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
 use crate::{
-    DbError, Engine, Result, Schema, Session,
+    DbError, Engine, Result, Schema, Session, Value,
     catalog::{Wanted, text},
     change::path,
     complete::identifier,
+    edit::literal,
     session::not_relational,
 };
 
@@ -189,6 +192,8 @@ pub fn enter(engine: Engine, schema: &str) -> Option<String> {
     let name = identifier(engine, schema);
     match engine {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => Some(format!("SET search_path = {name}")),
+        // `USE shop` could also mean another database.
+        Engine::DuckDb => Some(format!("SET schema = {}", literal(engine, &Value::Text(schema.to_owned())))),
         Engine::Mysql => Some(format!("USE {name}")),
         Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     }
@@ -223,6 +228,7 @@ impl Session {
             Engine::Cockroach => self.cockroach_structure(&mut structure).await?,
             Engine::Mysql => self.mysql_structure(&mut structure).await?,
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
+            Engine::DuckDb => self.duckdb_structure(&mut structure).await?,
             Engine::SqlServer => self.mssql_structure(&mut structure).await?,
             engine @ (Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb) => {
                 return Err(not_relational(engine));

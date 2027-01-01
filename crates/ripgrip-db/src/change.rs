@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use ripgrip_sql::tsql;
 
 use crate::{
-    Catalog, DbObject, Engine, ObjectKind, RoutineKind, TableKind, Value,
+    Catalog, DbObject, Engine, ObjectKind, OtherKind, RoutineKind, TableKind, Value,
     complete::identifier,
     document::Node,
     edit::{collection_path, literal, quote},
@@ -119,6 +119,9 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
         (_, Item::Object(DbObject { kind: ObjectKind::Routine { .. }, .. })) => return None,
         (Engine::Mysql, Item::Object(object)) => {
             format!("RENAME TABLE {} TO {}", signature(engine, object), path(engine, &object.schema, name))
+        }
+        (Engine::DuckDb, Item::Object(object)) => {
+            format!("ALTER {} {} RENAME TO {to}", keyword(engine, &object.kind), signature(engine, object))
         }
         (Engine::Sqlite, Item::Object(object)) => match object.kind {
             ObjectKind::Table(kind) if kind.is_view() => return None,
@@ -269,7 +272,12 @@ pub fn can_empty_others(engine: Engine) -> bool {
 /// Whether each of these counts at once, so that an error leaves the ones before it.
 pub fn commits_each(engine: Engine, statements: &[String]) -> bool {
     let is_alone = |sql: &String| engine == Engine::Postgres && sql.starts_with("CREATE INDEX CONCURRENTLY ");
-    engine.commits_changes_of_structure() || statements.iter().any(is_alone)
+    // A foreign key of DuckDB still sees the rows that were deleted in the same transaction.
+    let empties =
+        |sql: &String| engine == Engine::DuckDb && sql.starts_with("DELETE FROM ") && !sql.contains(" WHERE ");
+    engine.commits_changes_of_structure()
+        || statements.iter().any(is_alone)
+        || statements.len() > 1 && statements.iter().all(empties)
 }
 
 /// `None` if the engine has no statement for this.
@@ -280,6 +288,11 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     let sql = match item {
         Item::Schema(_) if engine == Engine::Sqlite => return None,
         Item::Schema(name) => format!("DROP SCHEMA {}", identifier(engine, name)),
+        Item::Object(DbObject { kind: ObjectKind::Other { kind: OtherKind::Check, .. }, .. })
+            if engine == Engine::DuckDb =>
+        {
+            return None;
+        }
         Item::Object(object @ DbObject { kind: ObjectKind::Other { kind, table }, .. }) => {
             others::drop(engine, object, *kind, table)
         }
@@ -291,7 +304,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
                 (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
                 (Engine::Redshift, PartKind::Index) => return None,
                 (_, PartKind::Column) => format!("{alter} COLUMN {quoted}"),
-                (Engine::Sqlite, PartKind::Constraint | PartKind::ForeignKey) => return None,
+                (Engine::Sqlite | Engine::DuckDb, PartKind::Constraint | PartKind::ForeignKey) => return None,
                 // Two tables can have indexes with the same name. A constraint is an index with the promise that
                 // its values are unique, and only goes with `CASCADE`.
                 (Engine::Cockroach, PartKind::Index | PartKind::Constraint) => {
@@ -300,7 +313,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
                 (Engine::Mysql, PartKind::Index) => format!("{alter} INDEX {quoted}"),
                 (Engine::Mysql, PartKind::Constraint) => format!("{alter} PRIMARY KEY"),
                 (Engine::Mysql, PartKind::ForeignKey) => format!("{alter} FOREIGN KEY {quoted}"),
-                (Engine::Postgres | Engine::Sqlite, PartKind::Index) => {
+                (Engine::Postgres | Engine::Sqlite | Engine::DuckDb, PartKind::Index) => {
                     format!("DROP INDEX {}", path(engine, &table.schema, name))
                 }
                 (
@@ -442,7 +455,8 @@ pub fn truncate(engine: Engine, tables: &[DbObject], catalog: Option<&Catalog>, 
         let path = signature(engine, &table);
         match engine {
             Engine::MongoDb => format!("{}.deleteMany({{}})", collection_path(&table.schema, &table.name)),
-            Engine::Sqlite => format!("DELETE FROM {path}"),
+            // `TRUNCATE` of DuckDB also stops at a table that others refer to.
+            Engine::Sqlite | Engine::DuckDb => format!("DELETE FROM {path}"),
             Engine::Mysql | Engine::SqlServer if is_deleted(&table) => format!("DELETE FROM {path}"),
             _ => format!("TRUNCATE TABLE {path}"),
         }
