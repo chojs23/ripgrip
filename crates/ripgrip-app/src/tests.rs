@@ -249,7 +249,9 @@ impl Driver {
         size: gpui_kit::Size<Pixels>,
     ) -> Self {
         let store = Store::new(folder.path());
-        let renderer = gpui_kit::platform::current_headless_renderer;
+        // Without a GPU, as at GitHub, the processor would have to draw each frame, and only a picture shows them.
+        let has_pictures = std::env::var_os("RIPGRIP_SCREENSHOTS").is_some();
+        let renderer = move || if has_pictures { gpui_kit::platform::current_headless_renderer() } else { Ok(None) };
         let mut cx = HeadlessAppContext::with_platform(text_system(), Arc::new(AllAssets), renderer);
         // Database work runs on threads that the test clock does not know.
         cx.allow_parking();
