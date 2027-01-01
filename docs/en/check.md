@@ -1,7 +1,7 @@
 # Database check
 
 where: Right-click a data source or database > Check Database
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite
 
 You can find common problems with indexes and keys, and create the SQL to fix them.
 

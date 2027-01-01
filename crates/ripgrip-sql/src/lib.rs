@@ -25,6 +25,7 @@ mod live;
 mod meaning;
 pub mod mongo;
 mod named;
+pub mod oracle;
 pub mod outline;
 mod parameters;
 pub mod partiql;
@@ -77,6 +78,8 @@ pub enum Dialect {
     DuckDb,
     /// The SQL of ClickHouse, see [`clickhouse`].
     ClickHouse,
+    /// The SQL and PL/SQL of Oracle, see [`oracle`].
+    Oracle,
     /// One command per line, and no SQL.
     Redis,
     /// The SQL of DynamoDB, see [`partiql`].
@@ -204,8 +207,13 @@ pub fn unquote(ident: &str) -> String {
     }
 }
 
-/// The name that a server finds behind this. PostgreSQL reads one without quotes in small letters.
+/// The name that a server finds behind this. PostgreSQL reads one without quotes in small letters, and Oracle in
+/// capitals.
 pub fn name_of(ident: &str, dialect: Dialect) -> String {
-    let is_folded = dialect.is_postgres_like() && !ident.starts_with('"');
-    if is_folded { ident.to_ascii_lowercase() } else { unquote(ident) }
+    let is_folded = !ident.starts_with('"');
+    match dialect {
+        _ if dialect.is_postgres_like() && is_folded => ident.to_ascii_lowercase(),
+        Dialect::Oracle if is_folded => ident.to_uppercase(),
+        _ => unquote(ident),
+    }
 }

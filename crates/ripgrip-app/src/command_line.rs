@@ -43,7 +43,7 @@ ripgrip format [--engine ENGINE] FILE...
     Formats SQL files with the code style of the settings. For -, reads from the standard input and writes to the
     standard output.
       --engine ENGINE  postgres (default), mysql, sqlserver, sqlite, duckdb, clickhouse,
-                      cockroach or redshift
+                      oracle, cockroach or redshift
 
 ripgrip sources
     Lists the data sources as JSON.
@@ -293,7 +293,7 @@ fn engine(name: &str) -> Result<Engine, String> {
     let name = serde::de::value::StrDeserializer::<serde::de::value::Error>::new(name);
     let engine = Engine::deserialize(name).ok().filter(|engine| engine.dialect().is_sql());
     engine.ok_or_else(|| {
-        "The engine is postgres, mysql, sqlserver, sqlite, duckdb, clickhouse, cockroach or redshift".into()
+        "The engine is postgres, mysql, sqlserver, sqlite, duckdb, clickhouse, oracle, cockroach or redshift".into()
     })
 }
 

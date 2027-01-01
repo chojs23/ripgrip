@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Session, status::Row};
+use super::{Session, oracle, status::Row};
 use crate::{
     Catalog, DbError, Engine, ErrorKind, Result, Value,
     checkup::{Checkup, Facts, IndexFacts, IndexName, check},
@@ -201,6 +201,13 @@ impl Session {
                 bytes: Some(MSSQL_BYTES),
                 tables: Some(MSSQL_TABLES),
                 since: Some(MSSQL_SINCE),
+            },
+            Engine::Oracle => Questions {
+                indexes: oracle::indexes(),
+                uses: None,
+                bytes: Some(oracle::INDEX_BYTES),
+                tables: Some(oracle::TABLE_ROWS),
+                since: None,
             },
             Engine::Sqlite => {
                 Questions { indexes: sqlite_indexes(catalog), uses: None, bytes: None, tables: None, since: None }

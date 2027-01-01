@@ -27,7 +27,7 @@ Bewegen Sie den Mauszeiger auf **?**, um Details und Alternativen wie `CREATE IN
 
 ## Ausgeführte Änderungen zurücknehmen
 menu: Ausführen > Ausgeführte Änderungen zurücknehmen
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite, DuckDB
 
 Sie können `UPDATE`- und `DELETE`-Anweisungen zurücknehmen, die bereits ausgeführt wurden. Die vorherigen Zeilen werden 7 Tage lang aufbewahrt. Wählen Sie die Anweisung in der Liste aus, prüfen Sie die Zeilen und nehmen Sie die Änderung zurück.
 

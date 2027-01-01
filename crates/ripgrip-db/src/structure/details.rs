@@ -37,6 +37,7 @@ impl Session {
             Engine::Cockroach => self.cockroach_parts(schema, &table.name).await?,
             Engine::Mysql => self.mysql_parts(schema, &table.name).await?,
             Engine::SqlServer => self.mssql_parts(schema, &table.name).await?,
+            Engine::Oracle => self.oracle_parts(schema, &table.name, true).await?,
             Engine::DuckDb => {
                 stored = self.duckdb_stored(schema, &mut table).await?;
                 self.duckdb_parts(schema, &table.name).await?

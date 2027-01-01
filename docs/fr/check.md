@@ -1,7 +1,7 @@
 # Vérification de la base de données
 
 where: Clic droit sur une source ou une base de données > Vérifier la base
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite
 
 Vous pouvez rechercher les problèmes courants liés aux index et aux clés, et créer le SQL qui permet de les corriger.
 

@@ -9,7 +9,7 @@ You can view the activity and usage of a server.
 
 | Database | Contents |
 | --- | --- |
-| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, locks, slowest statements |
+| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server, Oracle | Sessions, locks, slowest statements |
 | Redis | Memory, clients, slow commands |
 | ClickHouse | Running queries, mutations, slowest statements |
 | MongoDB | Running operations |

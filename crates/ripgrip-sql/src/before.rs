@@ -21,6 +21,7 @@ const RESTLESS: &[&str] = &[
     "crypt_gen_random",
     "dblink",
     "dblink_exec",
+    "dbms_random",
     "gen_random_bytes",
     "gen_random_uuid",
     "get_lock",
@@ -39,6 +40,7 @@ const RESTLESS: &[&str] = &[
     "set_config",
     "setval",
     "sleep",
+    "sys_guid",
     "unique_rowid",
     "uuid",
     "uuid_generate_v1",
@@ -132,14 +134,15 @@ impl RowsBefore {
         if !self.end.is_empty() {
             sql += &format!("\n{}", self.end);
         }
-        if !self.has_limit && !is_mssql {
+        // Oracle does not lock the rows of a query that has one.
+        if !self.has_limit && !is_mssql && self.dialect != Dialect::Oracle {
             sql += &format!("\nLIMIT {most}");
         }
         match self.dialect {
             // An `UPDATE` does not hold up others that only refer to the row either.
             Dialect::Postgres if !self.deletes => sql += &format!("\nFOR NO KEY UPDATE OF {label}"),
             Dialect::Postgres => sql += &format!("\nFOR UPDATE OF {label}"),
-            Dialect::Mysql => sql += "\nFOR UPDATE",
+            Dialect::Mysql | Dialect::Oracle => sql += "\nFOR UPDATE",
             // SQL Server has it next to the table, and SQLite locks the whole file.
             _ => {}
         }
@@ -212,7 +215,7 @@ impl Reader<'_> {
         }
         let used = [Some(0..start), condition.clone(), Some(end.clone())];
         let used: Vec<Span> = used.into_iter().flatten().chain(tables.iter().cloned()).collect();
-        let functions = self.functions(&used)?;
+        let functions = self.functions(&used, dialect)?;
 
         let is_only = head.into_iter().any(|index| outline.is(index, "ONLY"));
         let tables: Vec<String> = tables.iter().map(|span| self.with_lock(span, &target, dialect)).collect();
@@ -306,12 +309,15 @@ impl Reader<'_> {
         format!("{before} WITH (UPDLOCK) {after}").trim_end().to_owned()
     }
 
-    fn functions(&self, used: &[Span]) -> Result<BTreeSet<String>, &'static str> {
+    fn functions(&self, used: &[Span], dialect: Dialect) -> Result<BTreeSet<String>, &'static str> {
         let outline = self.outline;
         if used.iter().cloned().flatten().any(|index| outline.is(index, ":=")) {
             return Err("it sets a variable while it looks for the rows");
         }
-        let calls = used.iter().cloned().flatten().filter(|index| outline.is(index + 1, "("));
+        // In Oracle, a call needs no parentheses, so any name can be one.
+        let is_called =
+            |index: &usize| outline.is(index + 1, "(") || dialect == Dialect::Oracle && outline.is_name(*index);
+        let calls = used.iter().cloned().flatten().filter(is_called);
         let functions: BTreeSet<String> = calls.map(|index| outline.name(index).to_lowercase()).collect();
         match functions.iter().any(|name| RESTLESS.contains(&name.as_str()) || name.starts_with("pg_advisory")) {
             true => Err("it calls a function that gives another answer each time"),
@@ -379,8 +385,11 @@ mod tests {
                 "SELECT TOP (9) orders.* FROM orders WITH (UPDLOCK) WHERE id = 3",
             ),
         ];
+        let oracle =
+            [("UPDATE orders o SET total = 0 WHERE id = 7", "SELECT o.* FROM orders o WHERE id = 7 FOR UPDATE")];
         let all = [
-            (Dialect::Postgres, &postgres[..]),
+            (Dialect::Oracle, &oracle[..]),
+            (Dialect::Postgres, &postgres),
             (Dialect::Mysql, &mysql),
             (Dialect::Sqlite, &sqlite),
             (Dialect::TSql, &mssql),

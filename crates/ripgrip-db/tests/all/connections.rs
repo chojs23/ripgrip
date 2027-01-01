@@ -83,7 +83,14 @@ fn connections_of_dbeaver_come_with_their_passwords_and_folders() {
             },
             "oracle-4": {
                 "provider": "oracle", "driver": "oracle_thin", "name": "payroll",
-                "configuration": {"host": "old", "port": "1521", "url": "jdbc:oracle:thin:@old:1521/xe"}
+                "configuration": {
+                    "host": "old", "port": "1522", "database": "XE", "url": "jdbc:oracle:thin:@old:1522:XE", "user": "sys",
+                    "provider-properties": {"@dbeaver-sid-service@": "SID", "@dbeaver-internal-logon@": "SYSDBA"}
+                }
+            },
+            "db2-5": {
+                "provider": "db2", "driver": "db2", "name": "archive",
+                "configuration": {"host": "old", "port": "50000", "url": "jdbc:db2://old:50000/archive"}
             }
         }
     }"#;
@@ -107,9 +114,11 @@ fn connections_of_dbeaver_come_with_their_passwords_and_folders() {
     assert_eq!(blog.credentials.ssh.as_deref(), Some("door"));
     let notes = take(&mut found, "notes");
     assert_eq!((notes.source.engine, notes.source.database.as_str()), (Engine::Sqlite, "/data/notes.db"));
+    let payroll = take(&mut found, "payroll").source;
+    assert_eq!((payroll.engine, place(&payroll)), (Engine::Oracle, "sys as sysdba@old:1522/XE".into()));
     assert!(found.connections.is_empty());
-    let unknown = Reason::Unknown("oracle".into());
-    assert_eq!(reasons(&found), [("orders", &Reason::JumpServer), ("payroll", &unknown)]);
+    let unknown = Reason::Unknown("db2".into());
+    assert_eq!(reasons(&found), [("orders", &Reason::JumpServer), ("archive", &unknown)]);
 }
 
 /// Writes a list as TablePlus does.
@@ -222,7 +231,7 @@ services:
 async fn the_databases_of_a_compose_file_take_the_logins_from_it() {
     let found = read_file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../compose.yaml")).unwrap();
     let engines: HashSet<_> = found.connections.iter().map(|connection| connection.source.engine.label()).collect();
-    assert_eq!(engines.len(), 8, "{engines:?}");
+    assert_eq!(engines.len(), 9, "{engines:?}");
     // The password of its Redis is in the middle of a script.
     let others = found.connections.iter().filter(|connection| connection.source.engine != Engine::Redis);
     for Connection { source, credentials, .. } in others {

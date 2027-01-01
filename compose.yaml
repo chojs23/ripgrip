@@ -130,6 +130,14 @@ services:
     healthcheck:
       <<: *until-ready
       test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-U", "sa", "-P", "Ripgrip-12345", "-Q", "SELECT 1"]
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    environment:
+      ORACLE_PASSWORD: ripgrip
+    ports: ["127.0.0.1:51521:1521"]
+    healthcheck:
+      <<: *until-ready
+      test: ["CMD", "healthcheck.sh"]
   mongo:
     image: mongo:8
     # Transactions only exist where several servers can belong together, also if there is just one. Those

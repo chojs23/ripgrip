@@ -44,6 +44,26 @@ const OPTIONS: [&str; 32] = [
     "ENCODE",
 ];
 
+const OPTIONS_OF_ORACLE: [&str; 17] = [
+    "CONSTRAINT",
+    "NOT NULL",
+    "NULL",
+    "DEFAULT",
+    "PRIMARY KEY",
+    "UNIQUE",
+    "CHECK",
+    "REFERENCES",
+    "GENERATED",
+    "COLLATE",
+    "AS",
+    "INVISIBLE",
+    "VISIBLE",
+    "ENABLE",
+    "DISABLE",
+    "ENCRYPT",
+    "SORT",
+];
+
 const OPTIONS_OF_CLICKHOUSE: [&str; 15] = [
     "NOT",
     "NULL",
@@ -85,7 +105,11 @@ pub(super) struct Constraint {
 }
 
 pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
-    let options: &[&str] = if engine == Engine::ClickHouse { &OPTIONS_OF_CLICKHOUSE } else { &OPTIONS };
+    let options: &[&str] = match engine {
+        Engine::ClickHouse => &OPTIONS_OF_CLICKHOUSE,
+        Engine::Oracle => &OPTIONS_OF_ORACLE,
+        _ => &OPTIONS,
+    };
     let mut words = Words::new(engine, sql);
     let name = words.name()?;
     let quoted = words.text(0..1).to_owned();
@@ -158,11 +182,11 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
             column.says_null = true;
         } else if words.take("DEFAULT") {
             let from = words.at;
+            // For Oracle, this is a part of the default.
+            words.skip(&["ON NULL FOR INSERT ONLY", "ON NULL FOR INSERT AND UPDATE", "ON NULL"]);
             // The first word can be `NULL`, and more of them can only follow behind an operator.
-            words.at += 1;
-            if words.word(from) == "(" {
-                words.at = from;
-                words.take_group();
+            if words.take_group().is_none() {
+                words.at += 1;
             }
             words.take_until(options);
             let default = words.text(from..words.at);
@@ -175,12 +199,15 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
             words.take("AS");
             if words.take("IDENTITY") {
                 info.identity = true;
-                words.take_group();
+                // The server does not put the options into parentheses.
+                if words.take_group().is_none() && engine == Engine::Oracle {
+                    words.take_until(options);
+                }
             } else {
                 computed(&mut words, info, &mut column.is_stored);
             }
-        } else if words.take("EPHEMERAL") {
-            // It only takes part in an `INSERT`, and nobody can read it.
+        } else if words.take("EPHEMERAL") || engine == Engine::Oracle && words.take("INVISIBLE") {
+            // ClickHouse only takes it in an `INSERT`, and nobody can read it. Oracle does not show it.
             return None;
         } else if engine == Engine::ClickHouse && (words.take("MATERIALIZED") || words.take("ALIAS")) {
             words.at += 1;
@@ -199,7 +226,10 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
         } else {
             words.at += 1;
             words.take_until(options);
-            attributes.push(words.text(start..words.at).to_owned());
+            // The catalog of Oracle does not have them.
+            if engine != Engine::Oracle {
+                attributes.push(words.text(start..words.at).to_owned());
+            }
         }
         pieces.push(words.text(start..words.at).to_owned());
     }

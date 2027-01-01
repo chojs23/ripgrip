@@ -875,7 +875,15 @@ impl TableData {
             match key(row) {
                 Some(key) if row.deleted => deletes.push(RowChange::Delete { key }),
                 Some(key) => updates.push(RowChange::Update { key, set: cells(row)? }),
-                None => inserts.push(RowChange::Insert { values: cells(row)?, sets_identity: sets_identity(row) }),
+                None => {
+                    let mut values = cells(row)?;
+                    if values.is_empty() && target.engine == Engine::Oracle {
+                        // There, an empty row has to name a column.
+                        let first = self.info.iter().flatten().next();
+                        values.extend(first.map(|info| (info.name.clone(), NewValue::Default(None))));
+                    }
+                    inserts.push(RowChange::Insert { values, sets_identity: sets_identity(row) });
+                }
             }
         }
         Ok(deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect())

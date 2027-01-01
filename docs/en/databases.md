@@ -2,26 +2,26 @@
 
 You can view and edit data, run queries, create charts and export data with all supported databases. Other features depend on the database, as shown in the following table. For [MongoDB](mongodb), [Redis](redis) and [DynamoDB](dynamodb), see their own pages.
 
-| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | DuckDB | ClickHouse | SQL Server |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Undo executed changes](safe-changes#undo) | yes | yes | | yes | yes | yes | | yes |
-| [Measured plans](plans#measure) | yes | yes | | yes | | yes | | yes |
-| [Debugger](debugger) | yes | | | | | | | |
-| [Modify tables in a dialog](schemas) | yes | yes | partly | yes | yes | yes | partly | yes |
-| [Diagrams](diagrams) | yes | yes | yes | yes | yes | yes | yes | yes |
-| [Compare structure](compare#structure) | yes | yes | | yes | yes | yes | | yes |
-| [SQL files as a data source](data-sources#sql-files) | yes | yes | partly | yes | yes | yes | yes | yes |
-| [Dumps](import-export#dumps) | yes | yes | | yes | yes | yes | | yes |
-| [Test data](test-data) | yes | yes | | yes | yes | yes | yes | yes |
-| [Find in Data](search#in-data) | yes | yes | yes | yes | yes | yes | yes | yes |
-| [Database check](check) | yes | yes | | yes | yes | | | yes |
-| [Users and permissions](permissions) | yes | yes | | yes | | | | yes |
-| [Locks](status#locks) | yes | yes | yes | yes | | | | yes |
-| [Joined data sources](data-sources#joined) | yes | yes | yes | yes | yes | yes | yes | yes |
+| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | DuckDB | ClickHouse | SQL Server | Oracle |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Undo executed changes](safe-changes#undo) | yes | yes | | yes | yes | yes | | yes | yes |
+| [Measured plans](plans#measure) | yes | yes | | yes | | yes | | yes | |
+| [Debugger](debugger) | yes | | | | | | | | |
+| [Modify tables in a dialog](schemas) | yes | yes | partly | yes | yes | yes | partly | yes | yes |
+| [Diagrams](diagrams) | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| [Compare structure](compare#structure) | yes | yes | | yes | yes | yes | | yes | yes |
+| [SQL files as a data source](data-sources#sql-files) | yes | yes | partly | yes | yes | yes | yes | yes | yes |
+| [Dumps](import-export#dumps) | yes | yes | | yes | yes | yes | | yes | yes |
+| [Test data](test-data) | yes | yes | | yes | yes | yes | yes | yes | yes |
+| [Find in Data](search#in-data) | yes | yes | yes | yes | yes | yes | yes | yes | yes |
+| [Database check](check) | yes | yes | | yes | yes | | | yes | yes |
+| [Users and permissions](permissions) | yes | yes | | yes | | | | yes | |
+| [Locks](status#locks) | yes | yes | yes | yes | | | | yes | yes |
+| [Joined data sources](data-sources#joined) | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 
 ## Tested versions #versions
 
-ripgrip is tested with PostgreSQL 17, CockroachDB 25.4, ClickHouse 24.8 to 26.12, MySQL 8.4, MariaDB 10.6 and 11.8, SQL Server 2022, MongoDB 8, Redis 5 to 8 and DynamoDB Local.
+ripgrip is tested with PostgreSQL 17, CockroachDB 25.4, ClickHouse 24.8 to 26.12, MySQL 8.4, MariaDB 10.6 and 11.8, SQL Server 2022, Oracle 21c and 26ai, MongoDB 8, Redis 5 to 8 and DynamoDB Local.
 
 Support for Redshift is based on the Redshift documentation. It has not been tested with a real cluster yet.
 
@@ -38,6 +38,18 @@ ripgrip connects to ClickHouse over HTTP, on port 8123, or on port 8443 with TLS
 You can edit rows in the tab of a table. ClickHouse has no transactions, so changes are saved one by one. Columns of the sorting key cannot be changed, and neither can rows that exist more than once.
 
 : ClickHouse versions before 26.3 display stored times in the time zone of the server, even if you select another **Time zone** in the options.
+
+## Oracle #oracle
+
+ripgrip connects to Oracle 12 or later, without the Oracle client. The included driver from Oracle is still a beta version.
+
+Enter the service name or the SID in **Service**. To log in as an administrator, enter a user such as `sys as sysdba`.
+
+Oracle commits the transaction with each change to the structure, so you cannot roll back such changes.
+
+To view the [server status](status), the user needs the permission `SELECT ANY DICTIONARY` or the role `SELECT_CATALOG_ROLE`.
+
+: On servers before version 23, a query can call a function that changes data, even if the data source is **Read-only**.
 
 ## Authentication #sign-in
 

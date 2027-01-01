@@ -157,7 +157,7 @@ impl Writer<'_, '_> {
         let Role::Table(query, position) = outline.role(self.index) else { return None };
         let own = &outline.queries[query];
         let source = &own.sources[position];
-        let is_dual = self.engine == Engine::Mysql && outline.is(self.index, "DUAL");
+        let is_dual = matches!(self.engine, Engine::Mysql | Engine::Oracle) && outline.is(self.index, "DUAL");
         if source.alias.is_some() || own.target == Some(position) || is_dual {
             return None;
         }
@@ -267,9 +267,11 @@ impl Writer<'_, '_> {
             let is_number = is_key || column.to_ascii_lowercase().ends_with("_id");
             // The user knows better, and gets to each of them with the Tab key.
             let type_name = match self.engine {
+                Engine::Oracle if is_number => "number",
                 _ if is_number => "integer",
                 Engine::Mysql => "varchar(255)",
                 Engine::SqlServer => "nvarchar(255)",
+                Engine::Oracle => "varchar2(255)",
                 _ => "text",
             };
             stops.push(start + text.len()..start + text.len() + type_name.len());
@@ -352,5 +354,7 @@ fn words(table: &str) -> Vec<String> {
 
 /// Whether nothing else has the name, and it is no word of the language.
 fn is_free(engine: Engine, name: &str, taken: &[String]) -> bool {
-    identifier(engine, name) == name && !taken.iter().any(|taken| taken.eq_ignore_ascii_case(name))
+    // The names of Oracle become capitals by themselves.
+    let name = if engine == Engine::Oracle { &name.to_ascii_uppercase() } else { name };
+    identifier(engine, name) == *name && !taken.iter().any(|taken| taken.eq_ignore_ascii_case(name))
 }

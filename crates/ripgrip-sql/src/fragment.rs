@@ -119,6 +119,9 @@ fn fragments(text: &str, tokens: &[Token], dialect: Dialect) -> Vec<(usize, Frag
                 true => {}
                 false => strings.extend(joined(first, words.len(), is, is_string)),
             },
+            Dialect::Oracle if is(at, "EXECUTE") && is(first, "IMMEDIATE") => {
+                strings.extend(joined(first + 1, words.len(), is, is_string));
+            }
             Dialect::TSql if is(at, "sp_executesql") => {
                 let named = if is(first + 1, "=") { first + 2 } else { first };
                 strings.extend(is_string(named).then_some(named));

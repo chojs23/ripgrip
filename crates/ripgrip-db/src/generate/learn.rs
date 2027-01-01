@@ -10,6 +10,7 @@ use crate::{
     choices::{first, labels_in},
     copy::Family,
     edit::{qualified, quote},
+    oracle,
 };
 
 /// So many rows show what the values of a table look like.
@@ -73,11 +74,13 @@ impl Session {
         let read = table.columns.iter().enumerate().filter_map(|(index, info)| {
             let column = quote(engine, &info.name);
             match Family::of(engine, &info.type_name) {
+                _ if engine == Engine::Oracle && !oracle::can_be_compared(&info.type_name) => None,
                 Family::Bytes | Family::Json => None,
                 Family::Text | Family::Varchar(_) | Family::Char(_) if is_text(engine, &info.type_name) => {
                     // It has no functions for a text with a collation.
                     let cast = if engine == Engine::Cockroach { "::text" } else { "" };
-                    Some((index, format!("SUBSTRING({column}{cast}, 1, {})", MOST_LETTERS + 1)))
+                    let function = if engine == Engine::Oracle { "SUBSTR" } else { "SUBSTRING" };
+                    Some((index, format!("{function}({column}{cast}, 1, {})", MOST_LETTERS + 1)))
                 }
                 Family::Text | Family::Varchar(_) | Family::Char(_) => None,
                 _ => Some((index, column)),

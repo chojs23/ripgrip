@@ -20,7 +20,7 @@
     "Nachschlagen"
   ],
   "descriptions": {
-    "index": "Anleitung für ripgrip, einen Open-Source-Datenbank-Client für PostgreSQL, MySQL, MariaDB, SQLite, DuckDB, ClickHouse, SQL Server, MongoDB, Redis, DynamoDB, CockroachDB und Redshift unter macOS, Windows und Linux.",
+    "index": "Anleitung für ripgrip, einen Open-Source-Datenbank-Client für PostgreSQL, MySQL, MariaDB, SQLite, DuckDB, ClickHouse, SQL Server, Oracle, MongoDB, Redis, DynamoDB, CockroachDB und Redshift unter macOS, Windows und Linux.",
     "start": "ripgrip unter macOS, Windows oder Linux installieren, eine Verbindung zu einer Datenbank herstellen, eine Tabelle öffnen und eine Abfrage ausführen.",
     "settings": "Sprache, Designs, Schriften, Tastenkürzel, Datums- und Zahlenformate, Proxy und Updates in ripgrip.",
     "glossary": "Begriffe aus ripgrip und Datenbanken, zum Beispiel DDL, Fremdschlüssel, Sperre, Ausführungsplan und Transaktion.",

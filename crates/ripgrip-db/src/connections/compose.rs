@@ -43,6 +43,8 @@ fn engine(image: &str) -> Option<Engine> {
         "clickhouse" | "clickhouse-server" => Engine::ClickHouse,
         "server" if image.contains("mssql/") => Engine::SqlServer,
         "azure-sql-edge" => Engine::SqlServer,
+        "oracle-free" | "oracle-xe" => Engine::Oracle,
+        "free" | "express" | "enterprise" if image.contains("oracle.com/database/") => Engine::Oracle,
         _ => return None,
     })
 }
@@ -93,6 +95,22 @@ fn source(engine: Engine, service: &Service) -> std::result::Result<(DataSource,
         Engine::SqlServer => {
             source.user = "sa".into();
             password = setting(&["MSSQL_SA_PASSWORD", "SA_PASSWORD"]);
+        }
+        Engine::Oracle => {
+            // The images of Oracle itself only know the user `system`.
+            source.user = setting(&["APP_USER"]).unwrap_or("system".into());
+            password = match source.user.as_str() {
+                "system" => setting(&["ORACLE_PASSWORD", "ORACLE_PWD"]),
+                _ => setting(&["APP_USER_PASSWORD"]),
+            };
+            let usual = if service.text("image").contains("-free") || service.text("image").contains("/free") {
+                "FREEPDB1"
+            } else if service.text("image").contains("enterprise") {
+                "ORCLPDB1"
+            } else {
+                "XEPDB1"
+            };
+            source.database = setting(&["ORACLE_DATABASE", "ORACLE_PDB"]).unwrap_or(usual.into());
         }
         Engine::Redis => {
             password = service.option("--requirepass").or_else(|| setting(&["REDIS_PASSWORD", "VALKEY_PASSWORD"]));

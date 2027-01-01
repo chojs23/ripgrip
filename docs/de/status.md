@@ -9,7 +9,7 @@ Im Serverstatus sehen Sie die Aktivität und die Auslastung eines Servers.
 
 | Datenbank | Inhalt |
 | --- | --- |
-| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sitzungen, Sperren, langsamste Anweisungen |
+| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server, Oracle | Sitzungen, Sperren, langsamste Anweisungen |
 | Redis | Speicher, Clients, langsame Befehle |
 | ClickHouse | Laufende Abfragen, Mutationen, langsamste Anweisungen |
 | MongoDB | Laufende Operationen |

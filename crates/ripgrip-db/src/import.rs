@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::{
     ColumnInfo, Engine, Table, Value,
     copy::{Family, is_datetime, mssql_time},
-    edit,
+    edit, oracle,
     records::{Layout, Record},
     value::unhex,
 };
@@ -20,7 +20,12 @@ pub(crate) const BATCH_BYTES: usize = 256 << 10;
 pub(crate) fn rows_together(engine: Engine, schema: &str, table: &Table) -> usize {
     let refers_to_itself =
         table.foreign_keys.iter().any(|key| (key.target_schema.as_str(), &key.target_table) == (schema, &table.name));
-    if engine == Engine::DuckDb && refers_to_itself { 1 } else { BATCH_ROWS }
+    match engine {
+        // Before version 23, a statement takes one row.
+        Engine::Oracle => 1,
+        Engine::DuckDb if refers_to_itself => 1,
+        _ => BATCH_ROWS,
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -104,7 +109,7 @@ pub(crate) fn sequences(table: &str, columns: &[&str]) -> String {
 /// Columns that hold yes or no as a number.
 pub(crate) fn is_flag(engine: Engine, type_name: &str) -> bool {
     let name = type_name.to_ascii_lowercase();
-    !engine.is_postgres_like() && (name.starts_with("bool") || name == "tinyint(1)" || name == "bit(1)")
+    !engine.is_postgres_like() && (name.starts_with("bool") || matches!(&*name, "tinyint(1)" | "bit(1)" | "number(1)"))
 }
 
 /// The database turns text into the type of the column. It only needs help where files
@@ -114,6 +119,7 @@ pub(crate) fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
     let shapes: &[&str] = match engine {
         Engine::Mysql => &["point", "line", "polygon", "vector", "bit", "geom"],
         Engine::SqlServer => &["geometry", "geography", "hierarchyid"],
+        Engine::Oracle => &["raw"],
         _ => &[],
     };
     let binary = ["blob", "binary", "bytea", "varbyte", "image"];
@@ -136,6 +142,9 @@ pub(crate) fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
         "false" if is_flag => "0".into(),
         _ if engine == Engine::SqlServer && Family::of(engine, &type_name).is_time() => {
             edit::literal(engine, &Value::Text(mssql_time(text, is_datetime(&type_name))))
+        }
+        _ if engine == Engine::Oracle => {
+            edit::literal_of(engine, &column.type_name, &Value::Text(oracle::time(&column.type_name, text)))
         }
         _ if engine == Engine::Redshift => {
             edit::literal(engine, &edit::super_value(&type_name, Value::Text(text.to_owned())))

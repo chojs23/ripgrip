@@ -29,6 +29,7 @@ pub fn can_redefine(engine: Engine, kind: &ObjectKind) -> bool {
         | Engine::Cockroach
         | Engine::Mysql
         | Engine::SqlServer
+        | Engine::Oracle
         | Engine::Sqlite
         | Engine::DuckDb
         | Engine::ClickHouse => true,
@@ -174,6 +175,12 @@ impl Session {
             Engine::SqlServer => self.redefine_in_mssql(object, &change).await?,
             Engine::DuckDb => self.redefine_in_duckdb(object, &change).await?,
             Engine::ClickHouse => {
+                self.run_steps(&change, &change.replaced()).await?;
+                None
+            }
+            Engine::Oracle => {
+                // A trigger names its table as from inside of the schema.
+                self.exec(&enter(engine, &object.schema).unwrap_or_default()).await?;
                 self.run_steps(&change, &change.replaced()).await?;
                 None
             }

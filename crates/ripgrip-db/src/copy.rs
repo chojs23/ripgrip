@@ -212,9 +212,7 @@ impl Session {
         let can_leave_parts = comes_first || self.engine() == Engine::Mysql;
         match result {
             // The error can also be of the server that the rows come from. Then all of this was undone.
-            Err(error)
-                if can_leave_parts && error.kind == ErrorKind::Connection && self.exec("SELECT 1").await.is_err() =>
-            {
+            Err(error) if can_leave_parts && error.kind == ErrorKind::Connection && self.ping().await.is_err() => {
                 Err(DbError::new(ErrorKind::Partial, format!("{}\n{LOST}", error.message)))
             }
             result => result,
@@ -309,7 +307,7 @@ impl Session {
             format!("({})", used.collect::<Vec<_>>().join(", "))
         };
         let rows: Vec<String> = rows.iter().map(&mut row).collect();
-        self.exec(&format!("{head} VALUES {}", rows.join(", "))).await?;
+        self.add_rows(&format!("{head} VALUES "), &rows).await?;
         Ok(rounded)
     }
 
@@ -739,6 +737,9 @@ impl Family {
         if engine == Engine::ClickHouse {
             return Self::of_clickhouse(&name);
         }
+        if engine == Engine::Oracle {
+            return Self::of_oracle(&name, length, digits);
+        }
         if engine == Engine::SqlServer {
             match base.trim() {
                 "bit" => return Family::Bool,
@@ -826,6 +827,38 @@ impl Family {
             "time" | "time64" => Family::Time,
             "json" | "object" => Family::Json,
             "uuid" => Family::Uuid,
+            _ => Family::Text,
+        }
+    }
+
+    /// Most numbers have one type there, and a day always has a time.
+    fn of_oracle(name: &str, length: Option<u32>, digits: Option<String>) -> Self {
+        let length = length.or_else(|| name.split(['(', ' ']).nth(1)?.parse().ok());
+        match name.split('(').next().unwrap_or_default().trim_end() {
+            "boolean" => Family::Bool,
+            // Without digits, or with an open number of them, it takes what the others would cut.
+            "number" => match digits.as_deref().map(|digits| digits.split_once(',').unwrap_or((digits, "0"))) {
+                Some(("*", "0")) => Family::Decimal(Some("38,0".into())),
+                None | Some(("*", _)) => Family::Decimal(None),
+                Some((all, after)) => match all.parse::<u8>() {
+                    Ok(1..=4) if after == "0" => Family::Integer(2),
+                    Ok(5..=9) if after == "0" => Family::Integer(4),
+                    Ok(10..=18) if after == "0" => Family::Integer(8),
+                    // As in `NUMBER(2,4)`, where all digits come after two zeros.
+                    Ok(all) => Family::Decimal(Some(format!("{},{after}", all.max(after.parse().unwrap_or(0))))),
+                    Err(_) => Family::Decimal(None),
+                },
+            },
+            "float" => Family::Decimal(None),
+            "binary_float" => Family::Float,
+            "binary_double" => Family::Double,
+            "char" | "nchar" => Family::Char(length.unwrap_or(1)),
+            "varchar2" | "nvarchar2" => length.map_or(Family::Text, Family::Varchar),
+            "raw" | "blob" | "long raw" => Family::Bytes,
+            "date" => Family::Timestamp,
+            "timestamp" if name.ends_with("time zone") => Family::Moment,
+            "timestamp" => Family::Timestamp,
+            "json" => Family::Json,
             _ => Family::Text,
         }
     }
@@ -932,6 +965,34 @@ impl Family {
                 Family::Moment => "datetimeoffset".into(),
                 Family::Uuid => "uniqueidentifier".into(),
             },
+            (Engine::Oracle, family) => match family {
+                // Only version 23 has a type for it.
+                Family::Bool => "NUMBER(1)".into(),
+                Family::Integer(2) => "NUMBER(5)".into(),
+                Family::Integer(4) => "NUMBER(10)".into(),
+                Family::Integer(_) => "NUMBER(19)".into(),
+                Family::Decimal(digits) => {
+                    let digits = digits.as_deref().filter(|digits| is_at_most(digits, 38));
+                    digits.map_or("NUMBER".into(), |digits| format!("NUMBER({digits})"))
+                }
+                Family::Float => "BINARY_FLOAT".into(),
+                Family::Double => "BINARY_DOUBLE".into(),
+                // These 4000 are bytes, whatever the length says.
+                Family::Char(length) if *length <= 500 => format!("CHAR({length} CHAR)"),
+                Family::Char(length) | Family::Varchar(length) if (1..=1000).contains(length) => {
+                    format!("VARCHAR2({length} CHAR)")
+                }
+                Family::Char(_) | Family::Varchar(_) | Family::Text if is_indexed => "VARCHAR2(1000 CHAR)".into(),
+                Family::Char(_) | Family::Varchar(_) | Family::Text | Family::Json => "CLOB".into(),
+                Family::Bytes if is_indexed => "RAW(2000)".into(),
+                Family::Bytes => "BLOB".into(),
+                Family::Date => "DATE".into(),
+                // It has no time without a day.
+                Family::Time => "VARCHAR2(20)".into(),
+                Family::Timestamp => "TIMESTAMP(6)".into(),
+                Family::Moment => "TIMESTAMP(6) WITH TIME ZONE".into(),
+                Family::Uuid => "VARCHAR2(36)".into(),
+            },
             (Engine::DuckDb, family) => match family {
                 Family::Bool => "BOOLEAN".into(),
                 Family::Integer(2) => "SMALLINT".into(),
@@ -1017,7 +1078,8 @@ pub(crate) fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: 
         }
     }
     (new.default_name, new.default_is_named) = (None, false);
-    if new.default.as_ref().is_some_and(|sql| sql.starts_with("nextval(")) {
+    let is_sequence = |sql: &String| sql.starts_with("nextval(") || from == Engine::Oracle && sql.ends_with(".nextval");
+    if new.default.as_ref().is_some_and(is_sequence) {
         (new.identity, new.default) = (true, None);
     }
     if from == to {
@@ -1026,7 +1088,17 @@ pub(crate) fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: 
     let family = Family::of(from, &info.type_name);
     // SQLite numbers such a column by itself.
     let is_row_id = from == Engine::Sqlite && is_only_key && info.type_name.eq_ignore_ascii_case("integer");
-    new.identity = (new.identity || is_row_id) && matches!(family, Family::Integer(_));
+    let is_whole = |family: &Family| match family {
+        Family::Integer(_) => true,
+        // `NUMBER` is the usual type of a key there.
+        Family::Decimal(digits) => {
+            from == Engine::Oracle && digits.as_ref().is_none_or(|digits| digits.ends_with(",0"))
+        }
+        _ => false,
+    };
+    let numbers = new.identity || is_row_id;
+    new.identity = numbers && is_whole(&family);
+    let family = if new.identity && !matches!(family, Family::Integer(_)) { Family::Integer(8) } else { family };
     if to == Engine::Mysql {
         new.identity &= is_only_key;
     }
@@ -1056,6 +1128,7 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
         Engine::SqlServer => matches!(first.as_str(), "getdate" | "sysdatetime" | "sysdatetimeoffset"),
         Engine::Redshift => matches!(first.as_str(), "getdate" | "sysdate" | "now"),
         Engine::ClickHouse => matches!(first.as_str(), "now" | "now64"),
+        Engine::Oracle => matches!(first.as_str(), "sysdate" | "systimestamp" | "localtimestamp"),
         _ => first == "now",
     };
     if is_now || first == "current_timestamp" {

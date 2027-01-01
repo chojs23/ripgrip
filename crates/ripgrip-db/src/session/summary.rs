@@ -3,8 +3,8 @@
 use super::Session;
 use crate::{
     Collector, DbError, Engine, Result, ResultSet, Value, ValueKind, Window,
-    edit::{collection_path, push_clauses, qualified, quote},
-    shell,
+    edit::{collection_path, first_rows, push_clauses, qualified, quote},
+    oracle, shell,
     summary::{Details, MOST_ROWS, MOST_VALUES, Steps, Subject, Summary, is_text, short_average},
     value::is_plain_number,
 };
@@ -19,6 +19,9 @@ impl Session {
     /// Reads the column up to three times, but nothing else of the table.
     pub async fn summarize(&mut self, subject: &Subject) -> Result<Summary> {
         if !self.engine.can_sort() {
+            return Err(DbError::query(format!("{} cannot do this", self.engine.label())));
+        }
+        if self.engine == Engine::Oracle && !oracle::can_be_compared(&subject.column.type_name) {
             return Err(DbError::query(format!("{} cannot do this", self.engine.label())));
         }
         let questions = Questions { engine: self.engine, subject };
@@ -97,6 +100,7 @@ impl Questions<'_> {
             _ if has_types && !is_text(column) => None,
             Engine::Mysql => Some("CHAR_LENGTH(v)"),
             Engine::SqlServer => Some("LEN(v)"),
+            Engine::Oracle if self.is_cut() => Some("l"),
             _ => Some("LENGTH(v)"),
         };
         let count = self.count();
@@ -158,15 +162,18 @@ impl Questions<'_> {
         let count = self.count();
         match self.engine {
             Engine::SqlServer => format!("SELECT TOP {MOST_VALUES} v, {count}(*) AS n\n{rest}"),
-            _ => format!("SELECT v, {count}(*) AS n\n{rest} LIMIT {MOST_VALUES}"),
+            _ => format!("SELECT v, {count}(*) AS n\n{rest} {}", first_rows(self.engine, MOST_VALUES)),
         }
     }
 
     /// How many rows there are for each position. Those without any are not in there.
     fn spread(&self, steps: &Steps) -> String {
         // The labels are in the time of the values, not in that of Greenwich.
-        let is_zoned = self.engine == Engine::SqlServer && self.subject.column.type_name.starts_with("datetimeoffset");
-        let value = if is_zoned { "CAST(v AS datetime2)" } else { "v" };
+        let value = match (self.engine, self.subject.column.type_name.as_str()) {
+            (Engine::SqlServer, name) if name.starts_with("datetimeoffset") => "CAST(v AS datetime2)",
+            (Engine::Oracle, name) if name.ends_with("TIME ZONE") => "CAST(v AS TIMESTAMP)",
+            _ => "v",
+        };
         if self.engine == Engine::MongoDb {
             return self.stages(&format!(
                 "{{$match: {{$expr: {{$gt: [\"$v\", null]}}}}}}, {{$group: {{_id: {}, n: {{$sum: 1}}}}}}",
@@ -191,13 +198,23 @@ impl Questions<'_> {
         let Subject { schema, table, filter, reads_all, .. } = self.subject;
         let is_top = self.engine == Engine::SqlServer && !reads_all;
         let top = if is_top { format!("TOP {MOST_ROWS} ") } else { String::new() };
-        let mut sql = format!("SELECT {top}{} AS v FROM {}", self.value(), qualified(self.engine, schema, table));
+        let length = match self.is_cut() {
+            true => format!(", LENGTH({}) AS l", quote(self.engine, &self.subject.column.name)),
+            false => String::new(),
+        };
+        let table = qualified(self.engine, schema, table);
+        let mut sql = format!("SELECT {top}{} AS v{length} FROM {table}", self.value());
         push_clauses(&mut sql, filter, "");
         if !is_top && !reads_all {
-            sql += &format!("\nLIMIT {MOST_ROWS}");
+            sql += &format!("\n{}", first_rows(self.engine, MOST_ROWS as usize));
         }
         // The filter can end with a comment.
         sql + "\n"
+    }
+
+    /// Oracle does not compare long texts. Nearly all that differ do so at their start.
+    fn is_cut(&self) -> bool {
+        self.engine == Engine::Oracle && matches!(self.subject.column.type_name.as_str(), "CLOB" | "NCLOB")
     }
 
     /// The column as something that can be compared.
@@ -212,6 +229,16 @@ impl Questions<'_> {
             // A text with a collation has no functions there.
             Engine::Cockroach if column.kind == ValueKind::Text => as_type("text"),
             Engine::Mysql if is_loose => as_type("char"),
+            Engine::Oracle => {
+                // A text takes 4,000 bytes there.
+                let start = |sql: &str| format!("DBMS_LOB.SUBSTR({sql}, 1000, 1)");
+                match column.type_name.as_str() {
+                    "BLOB" => format!("RAWTOHEX({})", start(&name)),
+                    "CLOB" | "NCLOB" => start(&name),
+                    "JSON" | "XMLTYPE" => start(&oracle::shown_text(&name, &column.type_name)),
+                    _ => name,
+                }
+            }
             Engine::SqlServer => match (column.kind, column.type_name.as_str()) {
                 (_, "uniqueidentifier" | "sql_variant") => name,
                 (ValueKind::Binary, _) => as_type("varbinary(max)"),

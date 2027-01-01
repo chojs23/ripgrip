@@ -1,7 +1,7 @@
 # 数据库检查
 
 where: 右键单击数据源或数据库 > 检查数据库
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、Oracle、SQLite
 
 数据库检查用于查找索引和键的常见问题，并生成修复这些问题的 SQL。
 

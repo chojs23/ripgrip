@@ -53,6 +53,7 @@ pub fn functions(dialect: Dialect) -> impl Iterator<Item = &'static Function> {
         Dialect::Sqlite => SQLITE,
         Dialect::DuckDb => crate::duckdb::FUNCTIONS,
         Dialect::ClickHouse => crate::clickhouse::FUNCTIONS,
+        Dialect::Oracle => crate::oracle::FUNCTIONS,
         Dialect::TSql => TSQL,
         Dialect::Redis | Dialect::PartiQl | Dialect::Mongo => &[],
     };

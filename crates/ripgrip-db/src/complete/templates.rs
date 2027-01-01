@@ -70,6 +70,8 @@ pub(super) fn for_statement(own: &[Template], engine: Engine, case: Case) -> imp
         let text = match (engine, *name) {
             // It takes the number of a column for a value that is the same in each row.
             (Engine::SqlServer, "selg") => "SELECT ${}, count(*) FROM ${} GROUP BY ${} ORDER BY 2 DESC",
+            (Engine::Oracle, "selg") => "SELECT ${}, count(*) FROM ${} GROUP BY ${} ORDER BY 2 DESC",
+            (Engine::Oracle, "col") => "ALTER TABLE ${} ADD ${} ${varchar2(255)}",
             (Engine::SqlServer, "col") => "ALTER TABLE ${} ADD ${} ${nvarchar(255)}",
             _ => text,
         };

@@ -9,6 +9,7 @@ use crate::{
     change::path,
     complete::identifier,
     edit::{literal, qualified, quote},
+    oracle,
     structure::{Kind, PartKind, Structure},
 };
 
@@ -24,7 +25,7 @@ pub enum OtherKind {
     Synonym,
     Event,
     Extension,
-    /// Several routines of MariaDB under one name.
+    /// Several routines of MariaDB or Oracle under one name.
     Package,
 }
 
@@ -49,6 +50,7 @@ impl OtherKind {
             Engine::Mysql if is_mariadb => &[Check, Trigger, Sequence, Event, Package],
             Engine::Mysql => &[Check, Trigger, Event],
             Engine::SqlServer => &[Check, Trigger, Sequence, Type, Synonym],
+            Engine::Oracle => &[Check, Trigger, Sequence, Type, Synonym, Package],
             Engine::Sqlite => &[Trigger],
             Engine::DuckDb => &[Check, Trigger, Sequence, Type],
             Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
@@ -140,6 +142,7 @@ pub(crate) fn queries(scope: &Scope<'_>, schemas: &[String], is_mariadb: bool) -
         Engine::Postgres | Engine::Cockroach => postgres(scope),
         Engine::Mysql => mysql(scope, is_mariadb),
         Engine::SqlServer => mssql(scope),
+        Engine::Oracle => oracle::others(scope),
         Engine::Sqlite => schemas.iter().map(|schema| sqlite(schema)).collect(),
         Engine::DuckDb => duckdb(scope),
         Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Vec::new(),
@@ -352,6 +355,7 @@ impl Session {
             Engine::Postgres | Engine::Cockroach => self.postgres_other(object, kind, table).await,
             Engine::Mysql => self.mysql_other(object, kind, table).await,
             Engine::SqlServer => self.mssql_other(object, kind, table).await,
+            Engine::Oracle => self.oracle_other(object, kind, table).await,
             Engine::Sqlite => {
                 let sql = format!(
                     "SELECT sql FROM {} WHERE type = 'trigger' AND name = {}",
@@ -591,6 +595,8 @@ pub(crate) fn rename(engine: Engine, object: &DbObject, kind: OtherKind, table: 
         }
         // Its text would keep the old name.
         (Engine::SqlServer, OtherKind::Trigger) => return None,
+        (Engine::Oracle, OtherKind::Check) => format!("ALTER TABLE {table} RENAME CONSTRAINT {old} TO {to}"),
+        (Engine::Oracle, OtherKind::Trigger) => format!("ALTER TRIGGER {own} RENAME TO {to}"),
         (Engine::SqlServer, kind) => {
             let what = if kind == OtherKind::Type { "USERDATATYPE" } else { "OBJECT" };
             let old = format!("{}.{}", quote(engine, &object.schema), quote(engine, &object.name));

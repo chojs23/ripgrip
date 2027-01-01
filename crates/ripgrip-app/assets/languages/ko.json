@@ -1886,7 +1886,8 @@
     "Query Data Files": "데이터 파일 조회",
     "Query Data Files…": "데이터 파일 조회…",
     "Query with SQL": "SQL로 조회",
-    "In memory": "메모리"
+    "In memory": "메모리",
+    "Service": "서비스"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2150,7 +2151,7 @@
     "Log in with: {command}": "로그인 방법: {command}",
     "The AWS profile gives no credentials: {reason}": "AWS 프로필에서 인증 정보를 얻지 못했습니다: {reason}",
     "The import was stopped": "가져오기를 중단했습니다",
-    "New rows may get numbers that are taken: {error}": "새 행에 이미 쓰인 번호가 붙을 수 있습니다: {error}",
+    "New rows may get numbers that are taken: {reason}": "새 행에 이미 쓰인 번호가 붙을 수 있습니다: {reason}",
     "MySQL cannot measure this statement. Explain it without running it.": "MySQL에서는 이 SQL 문을 측정할 수 없습니다. 실행하지 않는 실행 계획을 쓰세요.",
     "The server does not say who it is": "서버가 자신의 정보를 알려 주지 않습니다",
     "No login after {seconds} s": "{seconds}초 안에 로그인하지 못했습니다",
@@ -2591,6 +2592,19 @@
     "Mutations": "뮤테이션",
     "The server cannot stop this query": "서버가 이 쿼리를 중단할 수 없습니다",
     "The user name or the password has a control character": "사용자 이름이나 비밀번호에 제어 문자가 있습니다",
-    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "이 버전의 ClickHouse에서는 시간대가 다르면 시각을 복사할 수 없습니다. 26.4 이상이 필요합니다"
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "이 버전의 ClickHouse에서는 시간대가 다르면 시각을 복사할 수 없습니다. 26.4 이상이 필요합니다",
+    "Edition": "에디션",
+    "Oracle needs a name for this column. Give it one with AS.": "Oracle에서는 이 컬럼에 이름이 필요합니다. AS로 이름을 붙이세요.",
+    "The server needs a user and a password": "서버에 사용자와 비밀번호가 필요합니다",
+    "The server has no service {name}": "서버에 {name} 서비스가 없습니다",
+    "The server does not answer like Oracle": "Oracle 서버의 응답이 아닙니다",
+    "The server has refused the connection: {error}": "서버가 연결을 거부했습니다: {error}",
+    "The driver of Oracle has failed": "Oracle 드라이버에서 오류가 발생했습니다",
+    "This version of Oracle can only stop whole sessions": "이 버전의 Oracle에서는 세션 전체만 중단할 수 있습니다",
+    "This list needs the right SELECT ANY DICTIONARY or the role SELECT_CATALOG_ROLE": "이 목록을 보려면 SELECT ANY DICTIONARY 권한이나 SELECT_CATALOG_ROLE 롤이 필요합니다",
+    "changing the next number would commit the transaction": "다음 번호를 바꾸면 트랜잭션이 커밋됩니다",
+    "{kind} {name} was saved, but it has errors:": "{kind} {name}을(를) 저장했지만 오류가 있습니다:",
+    "{engine} cannot do this": "{engine}에서는 지원하지 않습니다",
+    "Oracle only numbers new columns, so {name} stays as it is": "Oracle에서는 새 컬럼에만 자동 번호를 붙일 수 있어서 {name}은 바꿀 수 없습니다"
   }
 }

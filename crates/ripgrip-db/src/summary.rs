@@ -272,6 +272,7 @@ impl Steps {
             }
             // What it makes of a date depends on the language of the user, unless there is a time as well.
             (Engine::SqlServer, Unit::Moment(_)) => time::whole_label(at, 'T'),
+            (Engine::Oracle, Unit::Moment(_)) => return format!("TIMESTAMP '{}'", time::whole_label(at, ' ')),
             // There, dates are texts, and compared as such.
             (Engine::Sqlite, Unit::Moment(separator)) => self.label(at).replace(' ', &separator.to_string()),
             _ => self.label(at),

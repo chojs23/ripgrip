@@ -688,7 +688,7 @@ fn connections_of_other_tools_become_data_sources() {
     let file = serde_json::json!({"connections": {
         "1": server("orders", "work/shop", "db.internal"),
         "2": server("billing", "", "billing.internal"),
-        "3": {"provider": "oracle", "driver": "oracle_thin", "name": "payroll", "configuration": {}},
+        "3": {"provider": "db2", "driver": "db2", "name": "payroll", "configuration": {}},
     }});
     std::fs::write(project.join("data-sources.json"), file.to_string()).unwrap();
 
@@ -697,7 +697,7 @@ fn connections_of_other_tools_become_data_sources() {
     app.click("New Data Source");
     app.click("Import Connections…");
     app.until_label("2 connections found");
-    app.until_label("payroll: oracle is not supported");
+    app.until_label("payroll: db2 is not supported");
     app.click_role(Role::CheckBox, "orders");
     app.screenshot("connections");
     app.click("Import");

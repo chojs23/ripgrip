@@ -53,6 +53,7 @@ impl<'a> Words<'a> {
             TokenKind::QuotedIdent => unquote(text),
             // Many names are also words of some statement. `#` starts a temporary table of SQL Server.
             TokenKind::Ident | TokenKind::Keyword if self.engine.is_postgres_like() => text.to_lowercase(),
+            TokenKind::Ident | TokenKind::Keyword if self.engine == Engine::Oracle => text.to_uppercase(),
             TokenKind::Ident | TokenKind::Keyword => text.to_owned(),
             _ => return None,
         };

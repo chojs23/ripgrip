@@ -12,6 +12,8 @@ pub(crate) mod mongodb;
 mod mssql;
 mod mysql;
 mod once;
+pub(crate) mod oracle;
+mod origins;
 mod outdated;
 pub(crate) mod patience;
 mod postgres;
@@ -59,7 +61,7 @@ use crate::{
     key_folders::Folder,
     key_memory::KeyMemory,
     keys::{Browse, KeyFacts, KeyKind},
-    others, plan,
+    oracle as oracle_catalog, others, plan,
     proxy::ProxyLogin,
     rebuild,
     records::Records,
@@ -158,6 +160,7 @@ enum Driver {
     Redis(Box<redis::Connection>),
     DynamoDb(Box<dynamodb::Connection>),
     SqlServer(Box<mssql::Connection>),
+    Oracle(Box<oracle::Connection>),
     MongoDb(Box<mongodb::Connection>),
     /// No database, but what these files create.
     Files(Box<DataSource>),
@@ -175,6 +178,7 @@ pub enum Canceller {
     Redis(redis::Canceller),
     DynamoDb(dynamodb::Canceller),
     SqlServer(mssql::Canceller),
+    Oracle(oracle::Canceller),
     MongoDb(mongodb::Canceller),
     /// There is nothing to stop.
     Files,
@@ -208,6 +212,10 @@ impl Canceller {
                 canceller.cancel();
                 Ok(())
             }
+            Canceller::Oracle(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
             Canceller::Files => Ok(()),
         }
     }
@@ -219,6 +227,7 @@ impl Canceller {
             Canceller::Postgres(canceller) => canceller.give_up.now(),
             Canceller::Mysql(canceller) => canceller.give_up(),
             Canceller::SqlServer(canceller) => canceller.give_up(),
+            Canceller::Oracle(canceller) => canceller.give_up(),
             Canceller::Joined(canceller) => canceller.give_up(),
             Canceller::ClickHouse(canceller) => canceller.give_up(),
             Canceller::Sqlite(_)
@@ -283,7 +292,9 @@ impl Session {
         // Microsoft can be behind it, also if the server is not.
         let any_proxy = proxy;
         let proxy = proxy.filter(|login| login.proxy.is_for(source));
-        let tunnel = match source.engine.has_several_hosts() {
+        // A listener of Oracle can lead to another server, and those with several hosts always do.
+        let finds_others = source.engine.has_several_hosts() || source.engine == Engine::Oracle;
+        let tunnel = match finds_others {
             // Each server gets its own once it is known.
             true => None,
             false => tunnels.way_to(source, credentials, proxy).await?,
@@ -307,6 +318,7 @@ impl Session {
             Engine::SqlServer => {
                 mssql::Connection::open(source, password, port, any_proxy).await.map(Box::new).map(Driver::SqlServer)
             }
+            Engine::Oracle => oracle::Connection::open(source, password, ways).await.map(Box::new).map(Driver::Oracle),
             Engine::MongoDb => {
                 mongodb::Connection::open(source, password, ways, any_proxy).await.map(Box::new).map(Driver::MongoDb)
             }
@@ -408,6 +420,7 @@ impl Session {
                 Ok(hours) => format!("SET TimeZone = 'Etc/GMT{:+}'", -hours),
                 Err(_) => format!("SET TimeZone = {text}"),
             },
+            Engine::Oracle => format!("ALTER SESSION SET TIME_ZONE = {text}"),
             _ => format!("SET SESSION time_zone = {text}"),
         };
         self.exec(&sql).await.map_err(|error| match error.kind {
@@ -457,6 +470,7 @@ impl Session {
             Driver::Redis(c) => Canceller::Redis(c.canceller()),
             Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
             Driver::SqlServer(c) => Canceller::SqlServer(c.canceller()),
+            Driver::Oracle(c) => Canceller::Oracle(c.canceller()),
             Driver::MongoDb(c) => Canceller::MongoDb(c.canceller()),
             Driver::Files(_) => Canceller::Files,
         }
@@ -499,6 +513,7 @@ impl Session {
             Driver::Mysql(c) => c.ping().await,
             Driver::Redis(c) => c.ping().await,
             Driver::SqlServer(c) => c.ping().await,
+            Driver::Oracle(c) => c.ping().await,
             Driver::MongoDb(c) => c.ping().await,
             Driver::ClickHouse(c) => c.ping().await,
             // There is no connection that could be lost.
@@ -535,6 +550,7 @@ impl Session {
             Driver::DynamoDb(c) => c.take_notices(),
             Driver::Joined(c) => c.take_notices(),
             Driver::SqlServer(c) => c.take_notices(),
+            Driver::Oracle(c) => c.take_notices(),
             Driver::MongoDb(c) => c.take_notices(),
             Driver::Mysql(_) | Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::ClickHouse(_) | Driver::Files(_) => {
                 Vec::new()
@@ -595,6 +611,9 @@ impl Session {
             }
             Engine::SqlServer => {
                 format!("SET TRANSACTION ISOLATION LEVEL {}", level.as_deref().unwrap_or("READ COMMITTED"))
+            }
+            Engine::Oracle => {
+                format!("ALTER SESSION SET ISOLATION_LEVEL = {}", level.as_deref().unwrap_or("READ COMMITTED"))
             }
             _ => return Ok(()),
         };
@@ -723,6 +742,7 @@ impl Session {
             Engine::DuckDb => "SELECT current_schema()",
             Engine::ClickHouse => "SELECT currentDatabase()",
             Engine::Mysql => "SELECT DATABASE()",
+            Engine::Oracle => "SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM DUAL",
             _ => return Ok(None),
         };
         let rows = self.quiet_rows(sql).await?;
@@ -875,12 +895,13 @@ impl Session {
         let tokens = tokenize(sql, self.engine.dialect());
         let last = tokens.iter().rfind(|token| !token.is_trivia() && &sql[token.range()] != ";")?;
         let count = edit::count_all(self.engine);
-        Some(format!("SELECT {count} FROM ({}) AS ripgrip_rows", &sql[..last.end]))
+        let named = if self.engine == Engine::Oracle { "" } else { "AS " };
+        Some(format!("SELECT {count} FROM ({}) {named}ripgrip_rows", &sql[..last.end]))
     }
 
     /// Whether an open transaction goes on after a statement that has failed.
     fn counts_after_error(&self) -> bool {
-        matches!(self.engine, Engine::Mysql | Engine::SqlServer | Engine::ClickHouse)
+        matches!(self.engine, Engine::Mysql | Engine::SqlServer | Engine::Oracle | Engine::ClickHouse)
     }
 
     /// Like [`Self::query`], but stops a statement that takes longer than this.
@@ -1083,7 +1104,7 @@ impl Session {
 
     /// Runs statements that change the structure: either all of them, or none.
     ///
-    /// MySQL and CockroachDB commit each of these by itself, so there the ones before an error stay.
+    /// MySQL, CockroachDB and Oracle commit each of these by itself, so there the ones before an error stay.
     /// Neither do Redis, MongoDB and ClickHouse undo anything.
     pub async fn execute(&mut self, statements: &[String]) -> Result<()> {
         if let Driver::Redis(connection) = &mut self.driver {
@@ -1092,6 +1113,14 @@ impl Session {
         if self.engine == Engine::Cockroach {
             let result = self.run_each(statements, false).await;
             return result.and(self.follow_transaction().await);
+        }
+        if self.engine == Engine::Oracle {
+            let was_open = self.in_transaction;
+            let result = self.run_each(statements, false).await;
+            if was_open && !self.in_transaction {
+                self.transaction_over(false);
+            }
+            return result;
         }
         if self.engine == Engine::Redshift {
             return self.execute_in_redshift(statements).await;
@@ -1300,7 +1329,7 @@ impl Session {
     ) -> Result<()> {
         let [begin, accept, undo] = self.savepoint("ripgrip_batch");
         self.exec(&begin).await?;
-        let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await else {
+        let Err(error) = self.add_rows(head, rows).await else {
             return self.exec(&accept).await;
         };
         if error.kind != ErrorKind::Query {
@@ -1337,13 +1366,35 @@ impl Session {
         Err(error)
     }
 
-    /// Makes PostgreSQL go on behind the numbers that came from the file. The other
+    /// Adds several rows. `head` is the `INSERT` up to the first row.
+    pub(crate) async fn add_rows(&mut self, head: &str, rows: &[String]) -> Result<()> {
+        if self.engine != Engine::Oracle {
+            return self.exec(&format!("{head}{}", rows.join(", "))).await;
+        }
+        // Older versions only take one row at a time, and newer ones want the same kind of value in each row. In a
+        // block, they need not wait for each other. Only large values cannot be sent with one.
+        for same in rows.chunk_by(|one, other| !has_large_value(one) && !has_large_value(other)) {
+            match same {
+                [row] => self.exec(&format!("{head}{row}")).await?,
+                rows => {
+                    let rows: String = rows.iter().map(|row| format!("{head}{row};\n")).collect();
+                    self.exec(&format!("BEGIN\n{rows}END;")).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes PostgreSQL and Oracle go on behind the numbers that came from the file. The other
     /// databases do this by themselves.
     ///
     /// The rows are worth keeping if this fails, for example because the user may not
     /// change the sequence. Then it returns the reason.
     pub(crate) async fn pass_numbers(&mut self, table: &str, columns: &[&str]) -> Result<Option<String>> {
         self.take_numbers(table, columns, false).await?;
+        if self.engine == Engine::Oracle {
+            return self.pass_identities(table, columns).await;
+        }
         // Redshift has no sequences, and takes care of its numbers itself.
         if !self.engine.is_postgres_like() || self.engine == Engine::Redshift {
             return Ok(None);
@@ -1451,6 +1502,7 @@ impl Session {
                 let undo = format!("IF XACT_STATE() = 1 ROLLBACK TRANSACTION {name}");
                 [format!("SAVE TRANSACTION {name}"), String::new(), undo]
             }
+            Engine::Oracle => [format!("SAVEPOINT {name}"), String::new(), format!("ROLLBACK TO SAVEPOINT {name}")],
             engine if !engine.has_savepoints() => [String::new(), String::new(), UNDO_ALL.to_owned()],
             _ => ["SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT"].map(|word| format!("{word} {name}")),
         }
@@ -1464,7 +1516,7 @@ impl Session {
         if matches!(self.driver, Driver::Joined(_)) {
             return Err(DbError::query("There are no plans for queries over several data sources"));
         }
-        if matches!(self.engine, Engine::Redshift | Engine::ClickHouse) {
+        if matches!(self.engine, Engine::Redshift | Engine::ClickHouse | Engine::Oracle) {
             // It never runs the statement, and there would be no way to protect an open transaction.
             return self.read_plan(sql, analyze).await;
         }
@@ -1497,6 +1549,9 @@ impl Session {
         if self.engine == Engine::SqlServer {
             return self.read_mssql_plan(sql, analyze).await;
         }
+        if self.engine == Engine::Oracle {
+            return self.read_oracle_plan(sql).await;
+        }
         if self.engine == Engine::Cockroach {
             let command = if analyze { "EXPLAIN ANALYZE " } else { "EXPLAIN " };
             let lines = self.rows(&format!("{command}{sql}")).await.map_err(|error| behind(command, error))?;
@@ -1520,6 +1575,7 @@ impl Session {
                 Engine::Cockroach
                 | Engine::Redshift
                 | Engine::SqlServer
+                | Engine::Oracle
                 | Engine::Redis
                 | Engine::DynamoDb
                 | Engine::MongoDb,
@@ -1543,6 +1599,7 @@ impl Session {
             Engine::Cockroach
             | Engine::Redshift
             | Engine::SqlServer
+            | Engine::Oracle
             | Engine::Redis
             | Engine::DynamoDb
             | Engine::MongoDb => Err(not_relational(self.engine)),
@@ -1564,6 +1621,14 @@ impl Session {
         let run = self.fetch(sql, Window::ALL, &mut last, false).await;
         let off = self.exec(&format!("SET {setting} OFF")).await;
         run.and_then(|_| off.and_then(|()| plan::mssql(text(&last.0, 0))))
+    }
+
+    /// The server writes its plan into a table that each session has for itself.
+    async fn read_oracle_plan(&mut self, sql: &str) -> Result<Plan> {
+        let command = "EXPLAIN PLAN SET STATEMENT_ID = 'ripgrip' FOR ";
+        self.exec(&format!("{command}{sql}")).await.map_err(|error| behind(command, error))?;
+        let steps = self.rows(plan::ORACLE).await?;
+        Ok(plan::oracle(&steps, &self.rows(plan::ORACLE_TEXT).await?))
     }
 
     async fn read_plan_table(&mut self, sql: &str) -> Result<Plan> {
@@ -1661,6 +1726,11 @@ impl Session {
             }
             columns => columns?,
         };
+        let mut columns = columns;
+        if self.engine == Engine::Oracle {
+            oracle_catalog::complete_columns(&mut columns);
+            self.complete_vectors(&mut columns, [0, 1, 2, 3]).await?;
+        }
         assembler.columns(&columns);
         if self.engine == Engine::Redshift {
             self.add_redshift_extras(&mut assembler).await?;
@@ -1680,7 +1750,11 @@ impl Session {
             assembler.spell_targets();
         }
         if let Some(routines) = queries.routines.as_ref().filter(|_| wanted.tables.is_none()) {
-            assembler.routines(&self.rows(routines).await?);
+            let rows = self.rows(routines).await?;
+            match self.engine {
+                Engine::Oracle => assembler.routines(&oracle_catalog::routines(&rows)),
+                _ => assembler.routines(&rows),
+            }
         }
         for query in others::queries(&scope, &names, is_mariadb) {
             // The tree is still good without them.
@@ -1802,6 +1876,11 @@ impl Session {
                 self.in_transaction = c.in_transaction();
                 finish
             }
+            Driver::Oracle(c) => {
+                let finish = c.fetch(sql, of_user, window, sink).await;
+                self.in_transaction = c.in_transaction();
+                finish
+            }
         };
         self.tell_notices();
         if let Some(log) = &self.log {
@@ -1877,14 +1956,24 @@ fn controls_transaction(sql: &str) -> bool {
     }
 }
 
-/// Some settings of SQLite do nothing inside of a transaction, so they do not open one.
+/// Some settings of SQLite do nothing inside of a transaction, so they do not open one. Those of Oracle are about the
+/// whole session.
 fn is_setting(sql: &str, engine: Engine) -> bool {
-    engine == Engine::Sqlite && first_word(sql, engine) == "PRAGMA"
+    match engine {
+        Engine::Sqlite => first_word(sql, engine) == "PRAGMA",
+        Engine::Oracle => oracle::is_about_session(sql),
+        _ => false,
+    }
 }
 
 /// The place of an error in the statement of the user, which the server has got behind this command.
 fn behind(command: &str, error: DbError) -> DbError {
     DbError { position: error.position.and_then(|position| position.checked_sub(command.len())), ..error }
+}
+
+/// Whether a row for Oracle has a value that is written in pieces, or as many digits.
+fn has_large_value(row: &str) -> bool {
+    row.contains("TO_CLOB('") || row.len() > 4_000 && row.contains("HEXTORAW('")
 }
 
 fn first_word(sql: &str, engine: Engine) -> String {
@@ -1938,12 +2027,16 @@ fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
         .collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match words.as_slice() {
+        // There it starts a block.
+        ["BEGIN", ..] if engine == Engine::Oracle => None,
+        ["SET", "TRANSACTION", ..] if engine == Engine::Oracle => Some(true),
         ["BEGIN", ..] | ["START", "TRANSACTION", ..] => Some(true),
         ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] if begins_next(sql, engine) => Some(true),
         // It belongs to no session any more.
         ["PREPARE", "TRANSACTION", ..] if engine.is_postgres_like() => Some(false),
         // Rolling back to a savepoint keeps the transaction open.
         ["ROLLBACK", "TO", ..] | ["ROLLBACK", _, "TO"] => Some(true),
+        ["END" | "ABORT", ..] if engine == Engine::Oracle => None,
         ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] => Some(false),
         // There it commits what is open, and itself.
         ["TRUNCATE", ..] if engine == Engine::Redshift => Some(false),

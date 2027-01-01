@@ -12,7 +12,7 @@ use std::{collections::HashSet, ops::Range};
 
 use ripgrip_sql::{
     CompletionContext, Expected, Fragment, Function, KEYWORDS, REDIS_COMMANDS, TokenKind, completion_context,
-    fragment_at, functions, needs_quotes, partiql, redshift, statement_at, tokenize, tsql, unquote,
+    fragment_at, functions, needs_quotes, oracle, partiql, redshift, statement_at, tokenize, tsql, unquote,
 };
 
 pub use templates::Template;
@@ -316,7 +316,12 @@ fn by_context(
             found.extend(keywords(engine, case));
         }
         Expected::Statement => {
-            found.extend(words(if engine == Engine::SqlServer { MSSQL_STATEMENTS } else { STATEMENTS }, case));
+            let starts = match engine {
+                Engine::SqlServer => MSSQL_STATEMENTS,
+                Engine::Oracle => ORACLE_STATEMENTS,
+                _ => STATEMENTS,
+            };
+            found.extend(words(starts, case));
             found.extend(templates::own(own));
             found.extend(keywords(engine, case));
             found.extend(templates::for_statement(own, engine, case));
@@ -350,6 +355,29 @@ const STATEMENTS: &[&str] = &[
     "COMMIT",
     "ROLLBACK",
     "TRUNCATE",
+];
+
+/// `BEGIN` starts a block there.
+const ORACLE_STATEMENTS: &[&str] = &[
+    "SELECT",
+    "INSERT INTO",
+    "UPDATE",
+    "DELETE FROM",
+    "WITH",
+    "MERGE INTO",
+    "CALL",
+    "BEGIN",
+    "DECLARE",
+    "CREATE TABLE",
+    "CREATE INDEX",
+    "CREATE VIEW",
+    "CREATE OR REPLACE PROCEDURE",
+    "CREATE OR REPLACE FUNCTION",
+    "ALTER TABLE",
+    "DROP TABLE",
+    "TRUNCATE TABLE",
+    "COMMIT",
+    "ROLLBACK",
 ];
 
 const MSSQL_STATEMENTS: &[&str] = &[
@@ -507,7 +535,7 @@ fn from_catalog(
                 _ => catalog.databases.iter().collect(),
             };
             // PostgreSQL has databases too, but no `USE`.
-            let has_use = !matches!(engine, Engine::Postgres | Engine::Sqlite);
+            let has_use = !matches!(engine, Engine::Postgres | Engine::Sqlite | Engine::Oracle);
             found.extend(
                 names.into_iter().filter(|_| has_use).map(|name| named(engine, name, CandidateKind::Schema, "")),
             );
@@ -659,6 +687,11 @@ fn keywords(engine: Engine, case: Case) -> Vec<Candidate> {
     match engine {
         Engine::SqlServer => words(&tsql::keywords().collect::<Vec<_>>(), case).collect(),
         Engine::Redshift => words(KEYWORDS, case).chain(words(redshift::KEYWORDS, case)).collect(),
+        Engine::Oracle => {
+            let is_known = |word: &&str| !matches!(*word, "LIMIT" | "ILIKE" | "USE");
+            let common = KEYWORDS.iter().copied().filter(is_known).collect::<Vec<_>>();
+            words(&common, case).chain(words(oracle::KEYWORDS, case)).collect()
+        }
         _ => words(KEYWORDS, case).collect(),
     }
 }

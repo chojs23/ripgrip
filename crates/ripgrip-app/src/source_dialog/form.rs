@@ -684,13 +684,14 @@ JOIN crm.customers c ON c.id = o.customer_id";
                     MssqlLogin::Browser => (tr!("Client ID"), tr!("Password")),
                     _ => (tr!("User"), tr!("Password")),
                 };
+                let database = if self.source.engine == Engine::Oracle { tr!("Service") } else { tr!("Database") };
                 let has_password = if is_aws { has_key } else { self.source.takes_password() };
                 rows.child(row(tr!("Host"), with_port(host, port)))
                     .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
                     .when(is_aws && !has_key, |rows| rows.child(input(tr!("AWS profile"), &fields.aws_profile)))
                     .when(login.has_user(), |rows| rows.child(input(user, &fields.user)))
                     .when(has_password, |rows| rows.child(input(password, &fields.password)).child(save))
-                    .child(input(tr!("Database"), &fields.database))
+                    .child(input(database, &fields.database))
                     .children(self.url_row(cx))
             }
         };
@@ -1155,6 +1156,7 @@ fn startup_hint(engine: Engine) -> &'static str {
         Engine::SqlServer => "SET LOCK_TIMEOUT 5000",
         Engine::DuckDb => "SET memory_limit = '4GB'",
         Engine::ClickHouse => "SET max_execution_time = 60",
+        Engine::Oracle => "ALTER SESSION SET CURRENT_SCHEMA = shop",
         _ => "PRAGMA foreign_keys = ON",
     }
 }
@@ -1170,6 +1172,7 @@ fn database_hint(engine: Engine) -> &'static str {
         Engine::SqlServer => tr!("Default of the user"),
         Engine::MongoDb => tr!("All databases"),
         Engine::DuckDb => tr!("In memory"),
+        Engine::Oracle => "ORCLPDB1",
         _ => "",
     }
 }

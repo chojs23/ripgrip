@@ -54,7 +54,7 @@ impl Checker<'_, '_> {
             };
             let fixes = found.map(change).collect();
             let message = match self.engine {
-                engine if engine.is_postgres_like() || engine == Engine::ClickHouse => {
+                engine if engine.is_postgres_like() || matches!(engine, Engine::ClickHouse | Engine::Oracle) => {
                     "This join needs a condition: ON or USING.".to_owned()
                 }
                 Engine::SqlServer => "This join needs a condition with ON.".to_owned(),

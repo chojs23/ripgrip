@@ -12,7 +12,7 @@ use crate::{
     ddl_files::adopt,
     design::{alter_table, mssql_changes, postgres_changes},
     edit::literal,
-    rebuild,
+    oracle, rebuild,
     structure::{Kind, Object, Part, PartKind, Place, Structure, enter, name_inside, names, needs, same_sql, words},
 };
 
@@ -483,6 +483,14 @@ impl Pair<'_> {
                     steps.no_statement(engine, &wanted.name);
                 }
             }
+            Kind::Sequence if engine == Engine::Oracle => {
+                steps.detail(Change::Alter, None, "options");
+                steps.build.push(wanted.sql.replacen("CREATE", "ALTER", 1));
+            }
+            Kind::Type if engine == Engine::Oracle => {
+                steps.detail(Change::Alter, None, "definition");
+                steps.no_statement(engine, &wanted.name);
+            }
             Kind::Sequence | Kind::Type if engine == Engine::DuckDb => {
                 steps.detail(Change::Alter, None, "definition");
                 steps.no_statement(engine, &wanted.name);
@@ -708,7 +716,9 @@ impl Pair<'_> {
         }
         let columns: Vec<&Part> = self.wanted.parts(PartKind::Column).collect();
         let place = |index: usize| match (index.checked_sub(1), engine) {
-            (_, Engine::Postgres | Engine::Cockroach | Engine::Sqlite | Engine::DuckDb) => String::new(),
+            (_, Engine::Postgres | Engine::Cockroach | Engine::Oracle | Engine::Sqlite | Engine::DuckDb) => {
+                String::new()
+            }
             (None, _) => " FIRST".into(),
             (Some(_), _) if index == columns.len() - 1 => String::new(),
             (Some(before), _) => format!(" AFTER {}", identifier(engine, &columns[before].name)),
@@ -723,7 +733,8 @@ impl Pair<'_> {
                     if is_computed(&part.name) { &mut last } else { &mut *clauses }.push(format!("ADD {}", part.sql));
                     continue;
                 }
-                clauses.push(format!("ADD COLUMN {}{}", part.sql, place(index)));
+                let word = if engine == Engine::Oracle { "" } else { "COLUMN " };
+                clauses.push(format!("ADD {word}{}{}", part.sql, place(index)));
                 continue;
             };
             let is_same = self.same(&part.sql, &now.sql);
@@ -750,6 +761,18 @@ impl Pair<'_> {
                     let changes = mssql_changes(before, wanted);
                     // Only a new column can be numbered, for example.
                     if before.identity != wanted.identity || changes.is_empty() {
+                        steps.no_statement(engine, &part.name);
+                    } else {
+                        clauses.extend(changes);
+                    }
+                }
+                Engine::Oracle => {
+                    steps.retyped.insert(self.now.name.clone());
+                    let Some((wanted, before)) = self.infos(&part.name) else { continue };
+                    let changes = oracle::changes(before, wanted);
+                    // Only a new column can be numbered or computed.
+                    if changes.is_empty() || wanted.identity && !before.identity || wanted.generated != before.generated
+                    {
                         steps.no_statement(engine, &part.name);
                     } else {
                         clauses.extend(changes);

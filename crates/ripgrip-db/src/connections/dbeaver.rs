@@ -118,6 +118,10 @@ impl Reader<'_> {
         let of_login = |key: &str| some(text(&login[key])).or_else(|| some(text(&configuration[key])));
         source.user = of_login("user").unwrap_or(source.user);
         credentials.password = of_login("password").or(credentials.password);
+        let role = text(&configuration["provider-properties"]["@dbeaver-internal-logon@"]);
+        if source.engine == Engine::Oracle && !role.is_empty() && !role.eq_ignore_ascii_case("normal") {
+            source.user += &format!(" as {}", role.to_lowercase());
+        }
         self.read_tls(&mut source);
 
         let (tunnel, login) = self.handler("ssh_tunnel");
@@ -188,6 +192,7 @@ fn engine(provider: &str, driver: &str) -> Option<Engine> {
         _ if has("redshift") => Engine::Redshift,
         _ if has("duckdb") => Engine::DuckDb,
         _ if has("clickhouse") => Engine::ClickHouse,
+        "oracle" => Engine::Oracle,
         "postgresql" => Engine::Postgres,
         "mysql" | "mariadb" => Engine::Mysql,
         "sqlite" if !has("libsql") => Engine::Sqlite,

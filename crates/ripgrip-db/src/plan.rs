@@ -799,6 +799,43 @@ pub(crate) fn sqlite(rows: &[Vec<Value>]) -> Plan {
     plan
 }
 
+/// The steps of the plan that Oracle has explained last, for [`oracle`].
+pub(crate) const ORACLE: &str = "SELECT depth, operation, options, object_name, object_alias, cardinality, cost,
+       access_predicates, filter_predicates
+FROM plan_table WHERE plan_id = (SELECT MAX(plan_id) FROM plan_table WHERE statement_id = 'ripgrip') ORDER BY id";
+
+/// The same plan as the text that everybody there knows.
+pub(crate) const ORACLE_TEXT: &str =
+    "SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE', 'ripgrip', 'TYPICAL'))";
+
+pub(crate) fn oracle(rows: &[Vec<Value>], lines: &[Vec<Value>]) -> Plan {
+    let text = |row: &[Value], column: usize| row.get(column).and_then(Value::display).unwrap_or_default();
+    let steps = rows.iter().map(|row| {
+        let (name, alias) = (text(row, 3), text(row, 4));
+        // The alias is as in `"O"@"SEL$1"`.
+        let alias = alias.split('@').next().unwrap_or_default().trim_matches('"').to_owned();
+        let mut details = match alias.is_empty() || alias == name {
+            true => name,
+            false => format!("{name} {alias}"),
+        };
+        for (word, column) in [("access", 7), ("filter", 8)] {
+            let condition = text(row, column);
+            if !condition.is_empty() {
+                details += &format!("  {word}: {condition}");
+            }
+        }
+        Step {
+            depth: text(row, 0).parse().unwrap_or_default(),
+            operation: format!("{} {}", text(row, 1), text(row, 2)).trim().to_owned(),
+            details: details.trim().to_owned(),
+            rows: text(row, 5).parse().ok(),
+            cost: text(row, 6).parse().ok(),
+            actual: None,
+        }
+    });
+    Plan { steps: steps.collect(), text: lines.iter().map(|row| text(row, 0) + "\n").collect() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

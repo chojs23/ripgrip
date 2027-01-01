@@ -2,7 +2,7 @@
 
 use ripgrip_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 
-use super::controls_transaction;
+use super::{controls_transaction, oracle};
 use crate::Engine;
 
 /// Statements that start with one of these leave the session as it is, besides those that read or
@@ -60,6 +60,9 @@ pub fn leaves_traces(sql: &str, engine: Engine) -> bool {
     let has_hash = engine == Engine::SqlServer && sql.contains('#');
     let first = words.first().map(|(_, word)| &**word).unwrap_or_default();
     let is_harmless = match kind {
+        StatementKind::Other if engine == Engine::Oracle && (first == "BEGIN" || oracle::is_about_session(sql)) => {
+            false
+        }
         StatementKind::Query | StatementKind::Write => true,
         // There it can also be the start of a block with anything in it.
         StatementKind::Other if engine == Engine::SqlServer && first == "BEGIN" => controls_transaction(sql),

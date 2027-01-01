@@ -1,7 +1,7 @@
 # データベースの診断
 
 where: データソースまたはデータベースを右クリック > データベースを診断
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、Oracle、SQLite
 
 インデックスとキーに関するよくある問題を検出し、修正するためのSQLを作成できます。
 

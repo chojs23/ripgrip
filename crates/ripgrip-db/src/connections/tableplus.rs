@@ -76,6 +76,7 @@ fn source(row: &Dictionary) -> std::result::Result<(DataSource, Credentials), Re
         "sqlite" => (Engine::Sqlite, OTHER_TLS),
         "duckdb" => (Engine::DuckDb, OTHER_TLS),
         "clickhouse" => (Engine::ClickHouse, OTHER_TLS),
+        "oracle" => (Engine::Oracle, OTHER_TLS),
         "mongo" | "mongodb" => (Engine::MongoDb, MONGO_TLS),
         "redis" => (Engine::Redis, REDIS_TLS),
         name if name.contains("sqlserver") => (Engine::SqlServer, OTHER_TLS),

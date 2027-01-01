@@ -68,4 +68,4 @@ Select the tables to include from the list. Tables with a pale check mark cannot
 
 If you do not want to export values such as names or email addresses, select the columns in **Mask Values**. Made-up values are then saved instead of the real ones.
 
-: This feature is available for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite and DuckDB. Only rows that are linked by foreign keys are included.
+: This feature is available for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite and DuckDB. Only rows that are linked by foreign keys are included.

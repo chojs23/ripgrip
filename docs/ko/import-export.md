@@ -68,4 +68,4 @@ where: 행 우클릭 > 연결된 행까지 내보내기
 
 이름이나 이메일 같은 값을 그대로 내보내지 않으려면 **값 가리기**에서 해당 컬럼을 선택합니다. 실제 값 대신 임의로 만든 값이 저장됩니다.
 
-: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB에서 사용할 수 있습니다. 외래 키로 연결된 행만 포함됩니다.
+: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite, DuckDB에서 사용할 수 있습니다. 외래 키로 연결된 행만 포함됩니다.

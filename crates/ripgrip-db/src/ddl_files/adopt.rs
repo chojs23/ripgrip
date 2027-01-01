@@ -39,7 +39,10 @@ pub(crate) fn adopt(written: &mut Structure, server: &Structure) {
                     .map(|table| table.columns.iter().map(|info| info.name.clone()).collect::<Vec<_>>());
                 let (mine, theirs) = (view(engine, &object.sql), view(engine, &other.sql));
                 // CockroachDB always writes the names of the columns, even if they are those of the query.
-                let is_told = mine.0 == theirs.0 || mine.0.is_empty() && columns.as_ref() == Some(&theirs.0);
+                // Oracle does so for a view, and never for a materialized one.
+                let is_told = mine.0 == theirs.0
+                    || mine.0.is_empty() && columns.as_ref() == Some(&theirs.0)
+                    || theirs.0.is_empty() && other.kind == Kind::MaterializedView;
                 object.kind == other.kind && is_told && same_query(engine, mine.1, theirs.1)
             }
             Kind::Function | Kind::Procedure => {
@@ -69,7 +72,13 @@ fn view(engine: Engine, sql: &str) -> (Vec<String>, &str) {
         let names = words.tokens.iter().filter(|token| token.kind != ripgrip_sql::TokenKind::Punct);
         names.map(|token| ripgrip_sql::name_of(&group[token.range()], engine.dialect())).collect()
     });
-    (columns.unwrap_or_default(), words.rest())
+    let query = words.rest();
+    // Oracle forgets the name.
+    let is_name = |at: &usize| {
+        ["WITH CHECK OPTION CONSTRAINT", "WITH READ ONLY CONSTRAINT"].iter().any(|end| words.is_at(*at, end))
+    };
+    let end = (words.at..words.tokens.len()).find(is_name).filter(|_| engine == Engine::Oracle);
+    (columns.unwrap_or_default(), end.map_or(query, |at| words.text(words.at..at + 3)))
 }
 
 /// MySQL writes the character set behind each text type of a routine, if nobody else has.
@@ -124,7 +133,8 @@ fn adopt_columns(engine: Engine, object: &mut Object, other: &Object, written: &
 
 fn same_column(engine: Engine, mine: &Column, theirs: &Column, known: &ColumnInfo) -> bool {
     let not_null = theirs.info.not_null || known.not_null || known.primary_key;
-    let always = |column: &Column| engine.is_postgres_like() && column.info.identity && column.is_always;
+    let is_told = engine.is_postgres_like() || engine == Engine::Oracle;
+    let always = |column: &Column| is_told && column.info.identity && column.is_always;
     (mine.info.type_name == theirs.info.type_name || mine.info.generated)
         && mine.info.not_null == not_null
         && mine.info.identity == theirs.info.identity
@@ -261,6 +271,9 @@ fn same_part(engine: Engine, mine: &Part, theirs: &Part, schema: &str) -> bool {
                 for word in words {
                     let follows = plain.last().is_some_and(|last| last == "execute");
                     plain.push(if follows && word == "procedure" { "function".into() } else { word });
+                }
+                if plain.get(1..3).is_some_and(|words| words == ["or", "replace"]) {
+                    plain.drain(1..3);
                 }
                 plain
             };
@@ -479,6 +492,14 @@ pub(super) fn sequence(engine: Engine, sql: &str) -> [String; 7] {
         "integer" | "int" => ("-2147483648", "2147483647"),
         _ => ("-9223372036854775808", "9223372036854775807"),
     };
+    if engine == Engine::Oracle {
+        // Where it started is gone, as the server only knows how far it has come.
+        let (lowest, highest) = (format!("-{}", "9".repeat(27)), "9".repeat(28));
+        let least = or(least, if is_down { &lowest } else { "1" });
+        let most = or(most, if is_down { "-1" } else { &highest });
+        let cache = if words.has("NOCACHE") { "0".into() } else { or(cache, "20") };
+        return [String::new(), step, least, most, String::new(), cache, cycle];
+    }
     let from_one = engine != Engine::SqlServer;
     let least = or(least, if from_one && !is_down { "1" } else { lowest });
     let most = or(most, if from_one && is_down { "-1" } else { highest });

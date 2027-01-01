@@ -563,7 +563,7 @@ impl<'a> Outline<'a> {
         }
         let mut sides = Vec::new();
         for index in self.top_level(start..span.end).collect::<Vec<_>>() {
-            let is_minus = self.dialect == Dialect::Redshift && self.is(index, "MINUS");
+            let is_minus = matches!(self.dialect, Dialect::Redshift | Dialect::Oracle) && self.is(index, "MINUS");
             // `SELECT * EXCEPT (id) FROM orders` leaves out a column.
             if self.dialect == Dialect::ClickHouse && self.is(index, "EXCEPT") {
                 let next = index + 1 + usize::from(self.is_any(index + 1, &["ALL", "DISTINCT"]));
@@ -606,7 +606,7 @@ impl<'a> Outline<'a> {
     fn read_ctes(&mut self, span: Span, parent: Option<usize>) -> usize {
         let has_word = self.is(span.start + 1, "RECURSIVE");
         // SQL Server and SQLite need no word for it.
-        let is_recursive = has_word || matches!(self.dialect, Dialect::TSql | Dialect::Sqlite);
+        let is_recursive = has_word || matches!(self.dialect, Dialect::TSql | Dialect::Sqlite | Dialect::Oracle);
         // Each can use those after it as well.
         let sees_all = self.dialect == Dialect::Sqlite || has_word && self.dialect == Dialect::Postgres;
         let mut index = span.start + 1 + usize::from(has_word);
@@ -685,7 +685,7 @@ impl<'a> Outline<'a> {
     /// recursive query of PostgreSQL. Returns the new columns, and where the rest goes on.
     fn read_search(&mut self, mut index: usize, end: usize) -> (Vec<usize>, usize) {
         let mut added = Vec::new();
-        while self.dialect == Dialect::Postgres && self.is_any(index, &["SEARCH", "CYCLE"]) {
+        while matches!(self.dialect, Dialect::Postgres | Dialect::Oracle) && self.is_any(index, &["SEARCH", "CYCLE"]) {
             let last = if self.is(index, "SEARCH") { "SET" } else { "USING" };
             let Some(stop) = (index..end).find(|i| self.is(*i, last)) else { break };
             let words = (index..stop + 1).filter(|i| self.is_any(*i, &["SET", "USING"]));
@@ -888,7 +888,7 @@ impl<'a> Outline<'a> {
             // `UPDATE OR IGNORE` in SQLite
             return Some((Target, if self.is(index + 1, "OR") { 3 } else { length }));
         }
-        if first("DELETE") && self.dialect == Dialect::TSql {
+        if first("DELETE") && matches!(self.dialect, Dialect::TSql | Dialect::Oracle) {
             let name = if self.is(index + 1, "TOP") { self.top_end(index + 1) } else { index + 1 };
             return Some((Target, name + usize::from(self.is(name, "FROM")) - index));
         }
@@ -907,6 +907,11 @@ impl<'a> Outline<'a> {
             }
             () if is("USING") && self.is(start, "DELETE") && current == Some(Target) => Some((From, 1)),
             () if is("WHERE") || is_clickhouse && is("PREWHERE") => Some((Where, 1)),
+            // The rows of a tree in Oracle.
+            () if self.dialect == Dialect::Oracle && is("START") && self.is(index + 1, "WITH") => Some((Where, 2)),
+            () if self.dialect == Dialect::Oracle && is("CONNECT") && self.is(index + 1, "BY") => {
+                Some((Where, 2 + usize::from(self.is(index + 2, "NOCYCLE"))))
+            }
             // `WITHIN GROUP (ORDER BY …)` belongs to a function.
             () if is("GROUP") && !self.is(index.saturating_sub(1), "WITHIN") => {
                 Some((Group, 1 + usize::from(self.is(index + 1, "BY"))))
@@ -1093,7 +1098,8 @@ impl<'a> Outline<'a> {
             _ => &[],
         };
         join = (join..).find(|i| !self.is_any(*i, kinds) && !is_word(i))?;
-        let is_join = self.is(join, "JOIN") || self.dialect == Dialect::TSql && self.is(join, "APPLY");
+        let has_apply = matches!(self.dialect, Dialect::TSql | Dialect::Oracle);
+        let is_join = self.is(join, "JOIN") || has_apply && self.is(join, "APPLY");
         is_join.then_some(index..join + 1)
     }
 
@@ -1144,6 +1150,12 @@ impl<'a> Outline<'a> {
                 }
                 let inner = if close > start + 1 { self.read_query(start + 1..close, Some(query)) } else { None };
                 Origin::Query(inner)
+            } else if self.dialect == Dialect::Oracle && self.is(index, "TABLE") && self.is(index + 1, "(") {
+                // The rows of a list, as in `TABLE(dbms_xplan.display)`.
+                let close = self.close(index + 1).min(span.end);
+                self.read_groups(index + 1..close, query);
+                index = close + 1;
+                Origin::Function
             } else if self.is_name(index) {
                 let mut names = vec![index];
                 index += 1;
@@ -1190,7 +1202,9 @@ impl<'a> Outline<'a> {
             let mut source =
                 Source { span: start..index.min(span.end), origin, alias: None, columns: Vec::new(), join };
             index = self.read_alias(index, span.end, &mut source, query);
-            while matches!(self.dialect, Dialect::TSql | Dialect::DuckDb) && self.is_any(index, &["PIVOT", "UNPIVOT"]) {
+            while matches!(self.dialect, Dialect::TSql | Dialect::DuckDb | Dialect::Oracle)
+                && self.is_any(index, &["PIVOT", "UNPIVOT"])
+            {
                 // It makes new columns of the values, and nothing sees the name from before.
                 if let Some(alias) = source.alias {
                     self.roles[alias] = Role::Hidden;

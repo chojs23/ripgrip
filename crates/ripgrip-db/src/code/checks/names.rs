@@ -1,7 +1,7 @@
 //! Names that do not exist, or that could mean several things.
 
 use ripgrip_sql::{
-    Edit, TYPES, TokenKind,
+    Edit, TYPES, TokenKind, oracle,
     outline::{ClauseKind, Origin, Role, Source},
 };
 
@@ -134,6 +134,7 @@ fn is_hidden_column(engine: Engine, name: &str) -> bool {
         Engine::SqlServer => &["$identity", "$rowguid"],
         // Such as `_part` and `_file`.
         Engine::ClickHouse => return name.starts_with('_'),
+        Engine::Oracle => oracle::PSEUDO_COLUMNS,
         _ => &[],
     };
     hidden.iter().any(|hidden| name.eq_ignore_ascii_case(hidden))
@@ -184,13 +185,13 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// PostgreSQL turns names without quotes into lower case, and then does not find these. ClickHouse looks at the
-    /// case of each letter.
+    /// PostgreSQL turns names without quotes into lower case, and then does not find these. Oracle does the same
+    /// with capitals. ClickHouse looks at the case of each letter.
     fn spelling(&mut self, token: usize, name: &str, what: &str) {
         let typed = self.outline.str(token);
         let is_plain = self.outline.tokens[token].kind == TokenKind::Ident;
         let is_right = match self.engine {
-            Engine::ClickHouse => self.outline.name(token) == name,
+            Engine::ClickHouse | Engine::Oracle => self.outline.name(token) == name,
             engine if engine.is_postgres_like() => {
                 typed.to_lowercase() == name || !is_plain && self.outline.name(token) == name
             }
@@ -200,7 +201,7 @@ impl Checker<'_, '_> {
             return;
         }
         let quoted = match self.engine {
-            Engine::ClickHouse => identifier(self.engine, name),
+            Engine::ClickHouse | Engine::Oracle => identifier(self.engine, name),
             _ => quote(self.engine, name),
         };
         let fixes = vec![Change::new(format!("Change to {quoted}"), self.replace(&(token..token + 1), &*quoted))];
@@ -358,15 +359,16 @@ impl Checker<'_, '_> {
             let is_value = matches!(kind(before), Some(TokenKind::Number | TokenKind::String | TokenKind::Param));
             let words =
                 ["::", ")", "AS", "COLLATE", "OVER", "USING", "IS", "INTERVAL", "NULLS", "WITH", "CONSTRAINT", "SET"];
-            // `NEXT VALUE FOR a_sequence`
-            let is_sequence = outline.is(before, "FOR") && before > 0 && outline.is(before - 1, "VALUE");
+            // `NEXT VALUE FOR a_sequence`, and `a_sequence.NEXTVAL`
+            let is_sequence = outline.is(before, "FOR") && before > 0 && outline.is(before - 1, "VALUE")
+                || self.engine == Engine::Oracle && is_qualified && outline.is_any(index, &["NEXTVAL", "CURRVAL"]);
             if is_value || is_sequence || is_used_name(before) || outline.is_any(before, &words) {
                 return false;
             }
             if outline.is(before, "(") && before > 0 {
                 let is_unit = outline.is(index + 1, "FROM") && outline.is_name(before - 1)
                     || outline.is(index + 1, ",") && outline.is_any(before - 1, OF_DATES)
-                    || outline.is(before - 1, "RAISE");
+                    || outline.is_any(before - 1, &["RAISE", "XMLELEMENT"]);
                 if is_unit || outline.is_any(before - 1, &["OVER", "INDEX", "KEY", "PARTITION"]) {
                     return false;
                 }

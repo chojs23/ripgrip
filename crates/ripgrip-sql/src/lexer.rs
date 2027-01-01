@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, clickhouse, duckdb, mongo, partiql, redis, redshift, tsql, words};
+use crate::{Dialect, clickhouse, duckdb, mongo, oracle, partiql, redis, redshift, tsql, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
@@ -80,6 +80,7 @@ impl Lexer<'_> {
         let has_escapes = mysql || is_clickhouse || self.dialect == Dialect::Redshift;
         let tsql = self.dialect == Dialect::TSql;
         let is_duckdb = self.dialect == Dialect::DuckDb;
+        let is_oracle = self.dialect == Dialect::Oracle;
 
         match byte {
             b if b.is_ascii_whitespace() => (Whitespace, self.scan(pos, |c| c.is_ascii_whitespace())),
@@ -93,15 +94,23 @@ impl Lexer<'_> {
             b'\'' => (String, self.quoted(pos, b'\'', has_escapes)),
             b'"' if mysql => (String, self.quoted(pos, b'"', true)),
             b'"' => (QuotedIdent, self.quoted(pos, b'"', is_clickhouse)),
-            b'`' if !postgres && !tsql && !is_duckdb => (QuotedIdent, self.quoted(pos, b'`', is_clickhouse)),
+            b'`' if !postgres && !tsql && !is_duckdb && !is_oracle => {
+                (QuotedIdent, self.quoted(pos, b'`', is_clickhouse))
+            }
             b'[' if tsql || self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
             b'e' | b'E' if (postgres || is_duckdb) && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
             // `U&'\0061'` in PostgreSQL
             b'u' | b'U' if postgres && peek == b'&' && self.bytes.get(pos + 2) == Some(&b'\'') => {
                 (String, self.quoted(pos + 2, b'\'', false))
             }
+            b'q' | b'Q' if is_oracle && self.own_quotes(pos).is_some() => {
+                (String, self.own_quotes(pos).unwrap_or(pos + 1))
+            }
+            b'n' | b'N' if is_oracle && self.own_quotes(pos + 1).is_some() => {
+                (String, self.own_quotes(pos + 1).unwrap_or(pos + 1))
+            }
             // Without the N, letters that the code page does not have get lost.
-            b'n' | b'N' if tsql && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', false)),
+            b'n' | b'N' if (tsql || is_oracle) && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', false)),
             // `#name` is a table for this session, and `##name` one for all.
             b'#' if tsql => (Ident, self.scan(pos, |b| b == b'#' || is_word_byte(b))),
             // `@@rowcount` comes from the server.
@@ -109,7 +118,9 @@ impl Lexer<'_> {
             // `$action` in a `MERGE`, and `$1.50` as an amount of money.
             b'$' if tsql && (peek.is_ascii_digit() || peek == b'.') => (Number, self.number(pos + 1)),
             b'$' if tsql => (Ident, self.scan(pos, is_word_byte)),
-            b'x' | b'X' | b'b' | b'B' if peek == b'\'' && !tsql => (String, self.quoted(pos + 1, b'\'', false)),
+            b'x' | b'X' | b'b' | b'B' if peek == b'\'' && !tsql && !is_oracle => {
+                (String, self.quoted(pos + 1, b'\'', false))
+            }
             b'$' if is_clickhouse => match self.dollar_quoted(pos) {
                 Some(end) => (String, end),
                 None => (Ident, self.scan(pos, is_word_byte)),
@@ -149,19 +160,23 @@ impl Lexer<'_> {
             b'@' if mysql && is_word_byte(peek) && (pos == 0 || self.bytes[pos - 1] != b'@') => {
                 (Param, self.scan(pos + 1, |b| b == b'.' || is_word_byte(b)))
             }
+            // `sales@remote` is a table of another database.
+            b'@' if is_oracle => (Operator, pos + 1),
             // These have it between the names and values of a map, as in `{'a':true}`.
             b':' | b'@' if is_word_byte(peek) && self.dialect != Dialect::PartiQl && !is_duckdb && !is_clickhouse => {
                 (Param, self.scan(pos + 1, is_word_byte))
             }
 
             b if is_word_byte(b) => {
-                let end = self.scan(pos, is_word_byte);
+                // `SERIAL#` is a name there.
+                let end = self.scan(pos, |b| is_word_byte(b) || is_oracle && b == b'#');
                 let word = &self.text[pos..end];
                 let keyword = match self.dialect {
                     Dialect::PartiQl => partiql::KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(word)),
                     Dialect::TSql => tsql::is_keyword(word),
                     Dialect::Redshift => redshift::is_keyword(word),
                     Dialect::DuckDb => duckdb::is_keyword(word),
+                    Dialect::Oracle => oracle::is_keyword(word),
                     Dialect::ClickHouse => clickhouse::is_keyword(word, self.bytes.get(end) == Some(&b'(')),
                     _ => words::is_keyword(word),
                 };
@@ -228,6 +243,24 @@ impl Lexer<'_> {
             }
         }
         self.text.len()
+    }
+
+    /// The end of `q'[it's]'`, a string of Oracle that chooses its quotes.
+    fn own_quotes(&self, start: usize) -> Option<usize> {
+        if !matches!(self.bytes.get(start), Some(b'q' | b'Q')) || self.bytes.get(start + 1) != Some(&b'\'') {
+            return None;
+        }
+        let open = self.text.get(start + 2..)?.chars().next().filter(|c| !c.is_whitespace())?;
+        let close = match open {
+            '[' => ']',
+            '{' => '}',
+            '(' => ')',
+            '<' => '>',
+            other => other,
+        };
+        let body = start + 2 + open.len_utf8();
+        let end = self.text[body..].find(&format!("{close}'"));
+        Some(end.map_or(self.text.len(), |n| body + n + close.len_utf8() + 1))
     }
 
     /// `$$ ... $$` and `$tag$ ... $tag$`. Returns `None` for `$1`.

@@ -1886,7 +1886,8 @@
     "Query Data Files": "データファイルをクエリ",
     "Query Data Files…": "データファイルをクエリ…",
     "Query with SQL": "SQLでクエリ",
-    "In memory": "メモリ内"
+    "In memory": "メモリ内",
+    "Service": "サービス"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2150,7 +2151,7 @@
     "Log in with: {command}": "ログイン方法: {command}",
     "The AWS profile gives no credentials: {reason}": "AWSプロファイルから認証情報を取得できません: {reason}",
     "The import was stopped": "インポートを中止しました",
-    "New rows may get numbers that are taken: {error}": "新しい行に使用済みの番号が付く可能性があります: {error}",
+    "New rows may get numbers that are taken: {reason}": "新しい行に使用済みの番号が付く可能性があります: {reason}",
     "MySQL cannot measure this statement. Explain it without running it.": "MySQLではこの文を計測できません。実行せずに実行計画を表示してください。",
     "The server does not say who it is": "サーバーが自身の情報を返しません",
     "No login after {seconds} s": "{seconds}秒以内にログインできませんでした",
@@ -2591,6 +2592,19 @@
     "Mutations": "ミューテーション",
     "The server cannot stop this query": "サーバーはこのクエリを停止できません",
     "The user name or the password has a control character": "ユーザー名またはパスワードに制御文字が含まれています",
-    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "このバージョンのClickHouseでは、タイムゾーンが異なると時刻をコピーできません。26.4以降が必要です"
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "このバージョンのClickHouseでは、タイムゾーンが異なると時刻をコピーできません。26.4以降が必要です",
+    "Edition": "エディション",
+    "Oracle needs a name for this column. Give it one with AS.": "Oracleではこの列に名前が必要です。ASで名前を付けてください。",
+    "The server needs a user and a password": "サーバーにはユーザーとパスワードが必要です",
+    "The server has no service {name}": "サーバーにサービス「{name}」がありません",
+    "The server does not answer like Oracle": "Oracleサーバーの応答ではありません",
+    "The server has refused the connection: {error}": "サーバーが接続を拒否しました: {error}",
+    "The driver of Oracle has failed": "Oracleのドライバーでエラーが発生しました",
+    "This version of Oracle can only stop whole sessions": "このバージョンのOracleでは、セッション全体のみ停止できます",
+    "This list needs the right SELECT ANY DICTIONARY or the role SELECT_CATALOG_ROLE": "この一覧にはSELECT ANY DICTIONARY権限またはSELECT_CATALOG_ROLEロールが必要です",
+    "changing the next number would commit the transaction": "次の番号を変更するとトランザクションがコミットされます",
+    "{kind} {name} was saved, but it has errors:": "{kind} {name}を保存しましたが、エラーがあります:",
+    "{engine} cannot do this": "{engine}ではサポートされていません",
+    "Oracle only numbers new columns, so {name} stays as it is": "Oracleで自動採番を設定できるのは新しい列だけのため、{name}は変更できません"
   }
 }

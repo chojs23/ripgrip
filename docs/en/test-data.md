@@ -1,7 +1,7 @@
 # Test data
 
 where: Right-click a table > Generate Test Data
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB, ClickHouse
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite, DuckDB, ClickHouse
 
 You can add generated test data to a table. The data matches the types and constraints of the columns.
 

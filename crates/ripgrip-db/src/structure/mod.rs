@@ -8,6 +8,7 @@ mod details;
 mod duckdb;
 mod mssql;
 mod mysql;
+mod oracle;
 mod postgres;
 mod sqlite;
 
@@ -17,6 +18,7 @@ pub use details::Details;
 pub(crate) use details::{read_check, read_foreign_key, read_index, read_unique};
 pub(crate) use duckdb::on_table;
 pub(crate) use mysql::{mysql_checks, without_counter, without_definer, without_versions};
+pub(crate) use oracle::as_script as oracle_script;
 
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
@@ -195,6 +197,7 @@ pub fn enter(engine: Engine, schema: &str) -> Option<String> {
         // `USE shop` could also mean another database.
         Engine::DuckDb => Some(format!("SET schema = {}", literal(engine, &Value::Text(schema.to_owned())))),
         Engine::Mysql | Engine::ClickHouse => Some(format!("USE {name}")),
+        Engine::Oracle => Some(format!("ALTER SESSION SET CURRENT_SCHEMA = {name}")),
         Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     }
 }
@@ -206,6 +209,7 @@ impl Session {
         let sql = match self.engine() {
             Engine::Postgres => postgres::states(schema, table),
             Engine::SqlServer => mssql::states(schema, table),
+            Engine::Oracle => oracle::states(schema, table),
             _ => return Ok(Vec::new()),
         };
         Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
@@ -230,6 +234,7 @@ impl Session {
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
             Engine::DuckDb => self.duckdb_structure(&mut structure).await?,
             Engine::SqlServer => self.mssql_structure(&mut structure).await?,
+            Engine::Oracle => self.oracle_structure(&mut structure).await?,
             engine @ (Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb) => {
                 return Err(not_relational(engine));
             }

@@ -15,6 +15,7 @@ mod engines;
 mod find;
 mod joined;
 mod mongodb;
+mod oracle;
 mod patience;
 mod proxy;
 mod redis;

@@ -17,7 +17,7 @@ fn source(engine: Engine) -> DataSource {
         Engine::MongoDb => ("mongo", "root"),
         Engine::ClickHouse => ("clickhouse", "ripgrip"),
         Engine::DynamoDb => ("http://dynamodb:8000", "proxytest"),
-        Engine::Cockroach | Engine::DuckDb | Engine::Redshift | Engine::Sqlite | Engine::SqlServer => {
+        Engine::Cockroach | Engine::DuckDb | Engine::Oracle | Engine::Redshift | Engine::Sqlite | Engine::SqlServer => {
             unreachable!("is not among them")
         }
     };

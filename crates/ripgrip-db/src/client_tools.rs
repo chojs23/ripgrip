@@ -44,6 +44,7 @@ impl Tool {
             Engine::Cockroach
             | Engine::Redshift
             | Engine::SqlServer
+            | Engine::Oracle
             | Engine::Sqlite
             | Engine::DuckDb
             | Engine::ClickHouse
@@ -62,6 +63,7 @@ impl Tool {
             Engine::Cockroach
             | Engine::Redshift
             | Engine::SqlServer
+            | Engine::Oracle
             | Engine::Sqlite
             | Engine::DuckDb
             | Engine::ClickHouse

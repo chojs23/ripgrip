@@ -85,7 +85,7 @@ impl Session {
             self.exec(&enter).await?;
         }
         let mut reader = Reader::open(path, self.engine().dialect())?;
-        let mut errors = Vec::new();
+        let (mut errors, mut flaws) = (Vec::new(), Vec::new());
         let mut is_undone = false;
         let result = loop {
             let (line, sql) = match reader.next() {
@@ -100,6 +100,12 @@ impl Session {
                     is_undone = was_open && self.has_undone_all(&sql, &error);
                     let line = line + error.position.map_or(0, |position| line_breaks(&sql[..position]));
                     let error = DbError { message: format!("Line {line}: {}", error.message), position: None, ..error };
+                    // Oracle keeps a procedure that has errors. It may only need something that follows in the file.
+                    if error.kind == ErrorKind::Partial {
+                        *count += 1;
+                        flaws.push(error.message);
+                        continue;
+                    }
                     if !script.keep_going || error.kind != ErrorKind::Query {
                         break Err(error);
                     }
@@ -125,6 +131,7 @@ impl Session {
                     warnings.push(format!("{} statements failed.", errors.len()));
                     warnings.extend(errors.into_iter().take(SHOWN_ERRORS));
                 }
+                warnings.extend(flaws.into_iter().take(SHOWN_ERRORS));
                 Ok(warnings)
             }
             Err(error) => {

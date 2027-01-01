@@ -21,8 +21,8 @@ of the app contains it, together with this file.
 | System libraries of Ubuntu, such as OpenSSL and libxkbcommon | Only in the AppImage | Texts in its folder `usr/share/doc` |
 
 The names and logos of PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite, DuckDB, ClickHouse,
-Redis, Amazon DynamoDB, Microsoft SQL Server and MongoDB are trademarks of their owners. They only say which database a
-data source is.
+Redis, Amazon DynamoDB, Microsoft SQL Server, MongoDB and Oracle are trademarks of their owners. They only say which
+database a data source is.
 None of the owners has a part in this app or recommends it.
 
 Until December 2026, `theme.rs` had colour values from

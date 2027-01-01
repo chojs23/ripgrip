@@ -333,7 +333,9 @@ impl<W: Write> Text<W> {
                     write!(self.out, ",\n({values})")?;
                 }
                 self.batch = (self.batch.0 + 1, self.batch.1 + values.len());
-                if self.batch.0 == BATCH_ROWS || self.batch.1 >= BATCH_BYTES {
+                // Before version 23, Oracle takes one row at a time.
+                let most = if self.engine == Engine::Oracle { 1 } else { BATCH_ROWS };
+                if self.batch.0 == most || self.batch.1 >= BATCH_BYTES {
                     self.end_statement()?;
                 }
             }

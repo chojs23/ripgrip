@@ -12,7 +12,7 @@ use ripgrip_sql::{
     routine::{Routine, VariableKind},
 };
 
-use crate::{Catalog, ColumnInfo, Engine, Schema, Table};
+use crate::{Catalog, ColumnInfo, Engine, OtherKind, Schema, Table};
 
 /// What a name stands for. Two names with the same one mean the same.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,14 +160,27 @@ impl<'a> Names<'a> {
         let is_loaded = |schema: &String| !catalog.left_out.contains(schema) && !catalog.hidden.contains(schema);
         let is_known = schema.map_or(catalog.default_schema.as_ref().is_none_or(is_loaded), has_tables)
             && !catalog.schemas.is_empty();
-        let is_of_server =
-            ["pg_", "pragma_", "sqlite_", "#"].iter().any(|start| name.starts_with(start)) || name == "dual";
+        let is_of_server = match self.engine {
+            // Everybody finds these without a schema, such as `user_tables` and `v$session`.
+            Engine::Oracle => {
+                name.contains('$')
+                    || ["user_", "all_", "dba_", "cdb_", "nls_", "session_"].iter().any(|start| name.starts_with(start))
+                    || ["dual", "dictionary", "dict", "dict_columns", "cat", "tab", "cols", "plan_table"]
+                        .contains(&name.as_str())
+            }
+            _ => ["pg_", "pragma_", "sqlite_", "#"].iter().any(|start| name.starts_with(start)) || name == "dual",
+        };
+        let is_synonym = || {
+            let others = catalog.schemas.iter().flat_map(|schema| &schema.others);
+            others.filter(|other| other.kind == OtherKind::Synonym).any(|other| other.name.eq_ignore_ascii_case(&name))
+        };
         is_known
             && !self.is_elsewhere(source)
             && !is_of_server
             && !self.is_changed(&name)
             && self.cte(source).is_none()
             && self.table(source).is_none()
+            && !is_synonym()
     }
 
     /// Whether it is in another database of SQL Server, as `shop.dbo.orders` can be.
@@ -434,7 +447,7 @@ impl<'a> Names<'a> {
 
     /// What `address.city` means if `address` is a column: a part of its value, or a column with this whole name.
     fn part_of_column(&self, index: usize) -> Option<Found<'a>> {
-        if !matches!(self.engine, Engine::DuckDb | Engine::ClickHouse) {
+        if !matches!(self.engine, Engine::DuckDb | Engine::ClickHouse | Engine::Oracle) {
             return None;
         }
         let whole = format!("{}.{}", self.outline.name(index - 2), self.outline.name(index));

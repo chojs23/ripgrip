@@ -1,7 +1,7 @@
 # テストデータ
 
 where: テーブルを右クリック > テストデータを生成
-for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite、DuckDB、ClickHouse
+for: PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、Oracle、SQLite、DuckDB、ClickHouse
 
 テーブルに、自動生成したテストデータを追加できます。データは、列の型と制約に合わせて生成されます。
 

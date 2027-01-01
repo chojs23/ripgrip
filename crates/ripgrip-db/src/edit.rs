@@ -10,6 +10,7 @@ use crate::{
     compare_rows::Reading,
     copy::Family,
     document::{Node, is_json_document, json_problem},
+    oracle,
     rounding::written_out,
     session::clickhouse::map_literal,
     shell,
@@ -191,16 +192,23 @@ impl RowKey {
     }
 
     pub(crate) fn condition(&self, engine: Engine) -> String {
-        // What ClickHouse keeps to add it up later cannot be compared.
-        let is_state =
-            |column: &&KeyColumn| engine == Engine::ClickHouse && column.type_name.starts_with("AggregateFunction(");
+        let can_be_compared = |column: &&KeyColumn| match engine {
+            // This is kept to be added up later.
+            Engine::ClickHouse => !column.type_name.starts_with("AggregateFunction("),
+            Engine::Oracle => oracle::can_be_compared(&column.type_name),
+            _ => true,
+        };
         let conditions: Vec<String> = self
             .columns
             .iter()
-            .filter(|column| !is_state(column))
+            .filter(can_be_compared)
             .map(|KeyColumn { name, type_name, value }| {
                 let is_loose = self.whole_row && matches!(engine, Engine::Postgres | Engine::Cockroach);
                 match (value, engine) {
+                    // The cell shows an empty one in the same way.
+                    (Value::Null, Engine::Oracle) if matches!(type_name.as_str(), "BLOB" | "CLOB" | "NCLOB") => {
+                        format!("NVL(DBMS_LOB.GETLENGTH({}), 0) = 0", quote(engine, name))
+                    }
                     (Value::Null, _) => format!("{} IS NULL", quote(engine, name)),
                     // Not every type becomes a text there. But a text without a type becomes whatever it is
                     // compared with, and a number would have to be exactly the same.
@@ -219,6 +227,14 @@ impl RowKey {
             })
             .collect();
         conditions.join(" AND ")
+    }
+}
+
+/// The end of a query for its first rows. SQL Server has a word at the start instead.
+pub(crate) fn first_rows(engine: Engine, count: usize) -> String {
+    match engine {
+        Engine::Oracle => format!("FETCH FIRST {count} ROWS ONLY"),
+        _ => format!("LIMIT {count}"),
     }
 }
 
@@ -520,6 +536,7 @@ pub fn quote(engine: Engine, name: &str) -> String {
         Engine::Postgres
         | Engine::Cockroach
         | Engine::Redshift
+        | Engine::Oracle
         | Engine::Sqlite
         | Engine::DuckDb
         | Engine::Redis
@@ -562,7 +579,9 @@ pub fn literal(engine: Engine, value: &Value) -> String {
         // It reads any other number as a `Float64`, which would change the digits of a longer one. As a text, the
         // number becomes what the column has.
         Value::Number(text) if engine == Engine::ClickHouse && !is_short_whole(text) => text_literal(engine, value),
+        Value::Number(text) if engine == Engine::Oracle && oracle::is_beyond_numbers(text) => format!("{text}d"),
         Value::Number(text) if crate::value::is_plain_number(text) => text.clone(),
+        Value::Number(text) if engine == Engine::Oracle => oracle::odd_number(text),
         // SQLite has no name for infinity, but reads a number that is too large as one.
         Value::Number(text) if engine == Engine::Sqlite && text == "inf" => "9e999".into(),
         Value::Number(text) if engine == Engine::Sqlite && text == "-inf" => "-9e999".into(),
@@ -571,6 +590,7 @@ pub fn literal(engine: Engine, value: &Value) -> String {
             format!("CAST(X'{}' AS TEXT)", hex(text.as_bytes()))
         }
         Value::Bytes(bytes) if engine == Engine::SqlServer => format!("0x{}", hex(bytes)),
+        Value::Bytes(bytes) if engine == Engine::Oracle => format!("HEXTORAW('{}')", hex(bytes)),
         Value::Bytes(bytes) if engine == Engine::Redshift => format!("TO_VARBYTE('{}', 'hex')", hex(bytes)),
         Value::Document(_) if engine == Engine::Redshift => format!("JSON_PARSE({})", text_literal(engine, value)),
         // What is no map goes to the server as it is, which then says so.
@@ -598,6 +618,11 @@ pub(crate) fn literal_of(engine: Engine, type_name: &str, value: &Value) -> Stri
     {
         return text;
     }
+    if engine == Engine::Oracle
+        && let Some(sql) = oracle::typed_literal(type_name, value)
+    {
+        return sql;
+    }
     let literal = literal(engine, value);
     match (engine, type_name) {
         (Engine::SqlServer, VARIANT) => format!("CAST({literal} AS sql_variant)"),
@@ -614,6 +639,9 @@ fn has_seconds(value: &Value) -> bool {
 }
 
 fn text_literal(engine: Engine, value: &Value) -> String {
+    if let (Engine::Oracle, Value::Number(text) | Value::Text(text) | Value::Document(text)) = (engine, value) {
+        return oracle::text_literal(text);
+    }
     let text = match value {
         Value::Null => return "NULL".into(),
         Value::Number(text) | Value::Text(text) | Value::Document(text) => text.replace('\'', "''"),
@@ -655,6 +683,7 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
         (Engine::Mysql, "json") => (name, format!("CAST({} AS JSON)", text())),
         (Engine::Redshift, "super") => (format!("JSON_SERIALIZE({name})"), literal(engine, value)),
         (Engine::Redshift, "geometry") => (format!("ST_AsHexEWKB({name})"), literal(engine, value)),
+        (Engine::Oracle, _) => oracle::sides(&name, type_name, value),
         (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
         // No number is equal to `nan`, not even itself. And not every server compares the others with a text.
         (Engine::ClickHouse, base) if is_equality && (is_nested(base) || is_nan(value)) => {

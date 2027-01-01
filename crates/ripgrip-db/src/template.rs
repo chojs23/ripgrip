@@ -7,6 +7,7 @@ use crate::{
     change::path,
     complete::{identifier, object_name},
     edit::{collection_path, literal},
+    oracle,
 };
 
 /// The parts between commas, except for commas in parentheses and in quoted names.
@@ -27,6 +28,9 @@ pub fn split_list(text: &str) -> Vec<&str> {
 pub fn call(engine: Engine, catalog: Option<&Catalog>, object: &DbObject) -> Option<String> {
     let ObjectKind::Routine { kind, arguments } = &object.kind else { return None };
     let routine = path(engine, &object.schema, &object.name);
+    if engine == Engine::Oracle && *kind == RoutineKind::Procedure {
+        return Some(oracle::call(&routine, arguments));
+    }
     let (mut before, mut values, mut after) = (String::new(), Vec::new(), Vec::new());
     for (index, argument) in split_list(arguments).into_iter().enumerate() {
         let modes = ["IN ", "OUT ", "INOUT ", "VARIADIC "];
@@ -73,6 +77,8 @@ pub fn call(engine: Engine, catalog: Option<&Catalog>, object: &DbObject) -> Opt
         // This also shows the columns of a function that returns rows.
         (RoutineKind::Function, Engine::Postgres | Engine::Cockroach) => format!("SELECT * FROM {routine}({values})"),
         (RoutineKind::Function, _) if is_table => format!("SELECT * FROM {routine}({values})"),
+        // Before version 23, a query always needs a table.
+        (RoutineKind::Function, Engine::Oracle) => format!("SELECT {routine}({values}) FROM DUAL"),
         (RoutineKind::Function, _) => format!("SELECT {routine}({values})"),
     };
     let after = if after.is_empty() { String::new() } else { format!("\nSELECT {};", after.join(", ")) };
@@ -139,6 +145,10 @@ pub fn new_objects(engine: Engine, is_mariadb: bool, schema: &str) -> Vec<(&'sta
             format!("CREATE FUNCTION {function}(@value int) RETURNS int AS\nBEGIN\n  RETURN @value;\nEND\n"),
             format!("CREATE PROCEDURE {procedure} @value int AS\nBEGIN\n  SELECT @value;\nEND\n"),
         ]),
+        Engine::Oracle => Some([
+            format!("CREATE FUNCTION {function}(value NUMBER) RETURN NUMBER IS\nBEGIN\n  RETURN value;\nEND;\n/\n"),
+            format!("CREATE PROCEDURE {procedure}(value NUMBER) IS\nBEGIN\n  DBMS_OUTPUT.PUT_LINE(value);\nEND;\n/\n"),
+        ]),
         // It has no procedures. What it calls a macro is one expression or one query.
         Engine::DuckDb => {
             found.push(("Function", format!("CREATE FUNCTION {function}(value) AS value + 1;\n")));
@@ -157,10 +167,17 @@ pub fn new_objects(engine: Engine, is_mariadb: bool, schema: &str) -> Vec<(&'sta
     }
     if OtherKind::of(engine, is_mariadb).contains(&OtherKind::Package) {
         let package = name("new_package");
-        let sql = format!(
-            "CREATE PACKAGE {package}\n  FUNCTION one(value INT) RETURNS INT;\nEND;\n\n\
+        let sql = match engine {
+            Engine::Oracle => format!(
+                "CREATE PACKAGE {package} IS\n  FUNCTION one(value NUMBER) RETURN NUMBER;\nEND;\n/\n\n\
+                 CREATE PACKAGE BODY {package} IS\n  FUNCTION one(value NUMBER) RETURN NUMBER IS\n  BEGIN\n    \
+                 RETURN value;\n  END;\nEND;\n/\n"
+            ),
+            _ => format!(
+                "CREATE PACKAGE {package}\n  FUNCTION one(value INT) RETURNS INT;\nEND;\n\n\
              CREATE PACKAGE BODY {package}\n  FUNCTION one(value INT) RETURNS INT\n  BEGIN\n    RETURN value;\n  END;\nEND;\n"
-        );
+            ),
+        };
         found.push(("Package", sql));
     }
     if engine == Engine::Mysql {
@@ -183,6 +200,9 @@ pub fn trigger(engine: Engine, table: &DbObject) -> Option<String> {
         Engine::SqlServer => {
             format!("CREATE TRIGGER {name} ON {on} AFTER INSERT AS\nBEGIN\n  SET NOCOUNT ON;\nEND\n")
         }
+        Engine::Oracle => {
+            format!("CREATE TRIGGER {name} BEFORE INSERT ON {on}\nFOR EACH ROW\nBEGIN\n  NULL;\nEND;\n/\n")
+        }
         Engine::Sqlite => {
             let on = identifier(engine, &table.name);
             format!("CREATE TRIGGER {name} AFTER INSERT ON {on}\nBEGIN\n  SELECT 1;\nEND;\n")
@@ -196,7 +216,12 @@ pub fn trigger(engine: Engine, table: &DbObject) -> Option<String> {
 
 /// SQLite has no statement for this: a schema is a file there.
 pub fn schema(engine: Engine, name: &str) -> Option<String> {
-    let what = if engine == Engine::ClickHouse { "DATABASE" } else { "SCHEMA" };
+    let what = match engine {
+        Engine::ClickHouse => "DATABASE",
+        // Without a password, nobody can log in as this one.
+        Engine::Oracle => return Some(format!("CREATE USER {} NO AUTHENTICATION", identifier(engine, name))),
+        _ => "SCHEMA",
+    };
     (engine != Engine::Sqlite).then(|| format!("CREATE {what} {}", identifier(engine, name)))
 }
 
@@ -265,6 +290,10 @@ pub fn statement(
                     let given: Vec<&ColumnInfo> = table.columns.iter().filter(is_given).collect();
                     match given.is_empty() {
                         true if engine == Engine::Mysql => format!("INSERT INTO {name} () VALUES ();\n"),
+                        true if engine == Engine::Oracle => {
+                            let first = table.columns.first().map(named).unwrap_or_default();
+                            format!("INSERT INTO {name} ({first})\nVALUES (DEFAULT);\n")
+                        }
                         true => format!("INSERT INTO {name} DEFAULT VALUES;\n"),
                         false => format!(
                             "INSERT INTO {name} ({})\nVALUES ({});\n",

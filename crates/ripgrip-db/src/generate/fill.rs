@@ -38,7 +38,7 @@ impl Session {
                     session.avoid_clashes(model, &name, &mut maker, &mut rows).await?;
                 }
                 let rows: Vec<_> = rows.iter().map(|row| model.sql(&written, row)).collect();
-                session.exec(&format!("{head}{}", rows.join(", "))).await?;
+                session.add_rows(&head, &rows).await?;
                 count += batch;
                 if !progress(count) {
                     return Err(DbError::new(ErrorKind::Cancelled, "Stopped"));

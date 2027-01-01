@@ -12,6 +12,7 @@ use crate::{
     complete::identifier,
     copy::Family,
     edit::{literal, quote},
+    oracle,
     rebuild::default_value,
 };
 
@@ -43,6 +44,7 @@ pub fn key_type(engine: Engine) -> &'static str {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => "integer",
         Engine::Mysql | Engine::SqlServer => "int",
         Engine::ClickHouse => "UInt64",
+        Engine::Oracle => "NUMBER",
         Engine::Sqlite | Engine::DuckDb | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
     }
 }
@@ -158,8 +160,8 @@ impl Design {
         if has_comment_statements(engine) {
             let comments = infos.iter().filter_map(|info| Some((info, info.comment.as_deref()?)));
             let table_comment = Some(self.comment.as_str()).filter(|comment| !comment.is_empty());
-            statements.extend(table_comment.map(|comment| comment_on_table(&table, comment)));
-            statements.extend(comments.map(|(info, comment)| comment_on_column(&table, &info.name, comment)));
+            statements.extend(table_comment.map(|comment| comment_on_table(engine, &table, comment)));
+            statements.extend(comments.map(|(info, comment)| comment_on_column(engine, &table, &info.name, comment)));
         }
         if engine == Engine::SqlServer {
             let comment = |column, text: &str| mssql_comment(&self.schema, ("TABLE", &self.name), column, "", text);
@@ -294,8 +296,8 @@ impl Design {
         }
         if self.comment != before.comment {
             statements.extend(match engine {
-                Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::DuckDb => {
-                    Some(comment_on_table(&table, &self.comment))
+                Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Oracle | Engine::DuckDb => {
+                    Some(comment_on_table(engine, &table, &self.comment))
                 }
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
                 Engine::ClickHouse => {
@@ -336,7 +338,7 @@ impl Design {
                     return Err("CockroachDB only gives up a primary key for another one".into());
                 }
                 (Engine::Cockroach, Some(index)) => old_name = Some(identifier(engine, &index.name)),
-                (Engine::Postgres | Engine::Redshift | Engine::SqlServer, Some(index)) => {
+                (Engine::Postgres | Engine::Redshift | Engine::SqlServer | Engine::Oracle, Some(index)) => {
                     clauses.push(format!("DROP CONSTRAINT {}", identifier(engine, &index.name)));
                 }
                 _ => clauses.push("DROP PRIMARY KEY".into()),
@@ -357,13 +359,13 @@ impl Design {
             let info = &ColumnInfo { not_null: info.not_null || needs_value, ..info.clone() };
             let name = identifier(engine, &info.name);
             let Some(before) = origin.as_deref().and_then(find) else {
-                let column = if engine == Engine::SqlServer { "" } else { "COLUMN " };
+                let column = if matches!(engine, Engine::SqlServer | Engine::Oracle) { "" } else { "COLUMN " };
                 clauses.push(format!("ADD {column}{}", definition(engine, info)));
                 comments.extend(info.comment.as_ref().and_then(|comment| match engine {
                     Engine::SqlServer => {
                         mssql_comment(&self.schema, ("TABLE", &old.name), Some(&info.name), "", comment)
                     }
-                    _ => Some(comment_on_column(table, &info.name, comment)),
+                    _ => Some(comment_on_column(engine, table, &info.name, comment)),
                 }));
                 continue;
             };
@@ -390,6 +392,9 @@ impl Design {
                     });
                 }
                 Engine::Mysql if renamed => clauses.push(format!("RENAME COLUMN {old_name} TO {name}")),
+                Engine::Oracle if info.identity && !before.identity => {
+                    return Err(format!("Oracle only numbers new columns, so {} stays as it is", before.name));
+                }
                 Engine::SqlServer if before.identity != info.identity => {
                     return Err(format!("SQL Server only numbers new columns, so {} stays as it is", before.name));
                 }
@@ -417,11 +422,13 @@ impl Design {
                 clauses.extend(clickhouse::changes(before, info));
             }
             if has_comment_statements(engine) {
-                if engine != Engine::Redshift {
-                    clauses.extend(postgres_changes(before, &keep_attributes(before, info)));
-                }
+                clauses.extend(match engine {
+                    Engine::Redshift => Vec::new(),
+                    Engine::Oracle => oracle::changes(before, info),
+                    _ => postgres_changes(before, &keep_attributes(before, info)),
+                });
                 if comment(before) != comment(info) {
-                    comments.push(comment_on_column(table, &info.name, &comment(info)));
+                    comments.push(comment_on_column(engine, table, &info.name, &comment(info)));
                 }
             }
         }
@@ -549,7 +556,7 @@ impl Design {
             Engine::Cockroach => format!("{}@{}", path(engine, &self.schema, table), identifier(engine, &name)),
             _ => return None,
         };
-        Some(format!("COMMENT ON INDEX {index_path} IS {}", comment_text(&index.details.comment)))
+        Some(format!("COMMENT ON INDEX {index_path} IS {}", comment_text(engine, &index.details.comment)))
     }
 }
 
@@ -588,7 +595,7 @@ fn spaced(sql: &str) -> String {
 
 /// Those with `COMMENT ON`.
 fn has_comment_statements(engine: Engine) -> bool {
-    engine.is_postgres_like() || engine == Engine::DuckDb
+    engine.is_postgres_like() || matches!(engine, Engine::Oracle | Engine::DuckDb)
 }
 
 /// `CONSTRAINT name `, or nothing without a name. DuckDB forgets the name and makes one up.
@@ -605,7 +612,7 @@ fn is_access_method(engine: Engine, method: &str) -> bool {
     match engine {
         Engine::Postgres => true,
         Engine::SqlServer => false,
-        _ => !["FULLTEXT", "SPATIAL", "VECTOR", "INVERTED"].contains(&method.to_uppercase().as_str()),
+        _ => !["BITMAP", "FULLTEXT", "SPATIAL", "VECTOR", "INVERTED"].contains(&method.to_uppercase().as_str()),
     }
 }
 
@@ -631,6 +638,8 @@ pub(crate) fn index_sql(
     let (name, table) = match engine {
         // Here the schema belongs to the index.
         Engine::Sqlite => (path(engine, schema, name), identifier(engine, table)),
+        // Otherwise it would belong to the user who makes it.
+        Engine::Oracle => (path(engine, schema, name), path(engine, schema, table)),
         _ => (identifier(engine, name), path(engine, schema, table)),
     };
     format!("CREATE {kind} {name} ON {table} {using}({})", columns.join(", "))
@@ -640,9 +649,10 @@ pub(crate) fn alter_table(engine: Engine, table: &str, clauses: &[String]) -> Ve
     match (engine, clauses) {
         (_, []) => Vec::new(),
         // These take one change per statement. CockroachDB takes several, but not every change can be among them.
-        (Engine::Sqlite | Engine::DuckDb | Engine::SqlServer | Engine::Cockroach | Engine::Redshift, clauses) => {
-            clauses.iter().map(|clause| format!("ALTER TABLE {table} {clause}")).collect()
-        }
+        (
+            Engine::Sqlite | Engine::DuckDb | Engine::SqlServer | Engine::Oracle | Engine::Cockroach | Engine::Redshift,
+            clauses,
+        ) => clauses.iter().map(|clause| format!("ALTER TABLE {table} {clause}")).collect(),
         (_, [clause]) => vec![format!("ALTER TABLE {table} {clause}")],
         (_, clauses) => vec![format!("ALTER TABLE {table}\n    {}", clauses.join(",\n    "))],
     }
@@ -656,16 +666,21 @@ fn text(engine: Engine, text: &str) -> String {
     literal(engine, &Value::Text(text.to_owned()))
 }
 
-fn comment_on_table(table: &str, comment: &str) -> String {
-    format!("COMMENT ON TABLE {table} IS {}", comment_text(comment))
+fn comment_on_table(engine: Engine, table: &str, comment: &str) -> String {
+    format!("COMMENT ON TABLE {table} IS {}", comment_text(engine, comment))
 }
 
-fn comment_on_column(table: &str, column: &str, comment: &str) -> String {
-    format!("COMMENT ON COLUMN {table}.{} IS {}", identifier(Engine::Postgres, column), comment_text(comment))
+fn comment_on_column(engine: Engine, table: &str, column: &str, comment: &str) -> String {
+    let engine = if engine == Engine::Oracle { engine } else { Engine::Postgres };
+    format!("COMMENT ON COLUMN {table}.{} IS {}", identifier(engine, column), comment_text(engine, comment))
 }
 
-fn comment_text(comment: &str) -> String {
-    if comment.is_empty() { "NULL".into() } else { text(Engine::Postgres, comment) }
+fn comment_text(engine: Engine, comment: &str) -> String {
+    match engine {
+        Engine::Oracle => text(engine, comment),
+        _ if comment.is_empty() => "NULL".into(),
+        _ => text(Engine::Postgres, comment),
+    }
 }
 
 /// A column as in `CREATE TABLE`, without the primary key.
@@ -679,6 +694,9 @@ pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
     }
     if let Some(attributes) = &info.attributes {
         sql += &format!(" {attributes}");
+    }
+    if engine == Engine::Oracle {
+        return sql + &oracle::rules(info);
     }
     match engine {
         Engine::Postgres | Engine::Cockroach if info.identity => sql += " GENERATED BY DEFAULT AS IDENTITY",

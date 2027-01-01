@@ -9,7 +9,7 @@ Vous pouvez consulter l’activité et l’utilisation d’un serveur.
 
 | Base de données | Contenu |
 | --- | --- |
-| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, verrous, instructions les plus lourdes |
+| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server, Oracle | Sessions, verrous, instructions les plus lourdes |
 | Redis | Mémoire, clients, commandes lentes |
 | ClickHouse | Requêtes en cours, mutations, instructions les plus lourdes |
 | MongoDB | Opérations en cours |

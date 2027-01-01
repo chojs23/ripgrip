@@ -124,7 +124,8 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
         (Engine::DuckDb, Item::Object(object)) => {
             format!("ALTER {} {} RENAME TO {to}", keyword(engine, &object.kind), signature(engine, object))
         }
-        (Engine::Sqlite, Item::Object(object)) => match object.kind {
+        // Only the owner can rename a view, with a statement that has no place for a schema.
+        (Engine::Oracle | Engine::Sqlite, Item::Object(object)) => match object.kind {
             ObjectKind::Table(kind) if kind.is_view() => return None,
             _ => format!("ALTER TABLE {} RENAME TO {to}", signature(engine, object)),
         },
@@ -134,10 +135,13 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
             match (engine, kind) {
                 (_, PartKind::Column) => format!("ALTER TABLE {table_path} RENAME COLUMN {old_name} TO {to}"),
                 (Engine::Cockroach, PartKind::Index) => format!("ALTER INDEX {table_path}@{old_name} RENAME TO {to}"),
-                (Engine::Postgres, PartKind::Index) => {
+                (Engine::Postgres | Engine::Oracle, PartKind::Index) => {
                     format!("ALTER INDEX {} RENAME TO {to}", path(engine, &table.schema, old))
                 }
-                (Engine::Postgres | Engine::Cockroach, PartKind::Constraint | PartKind::ForeignKey) => {
+                (
+                    Engine::Postgres | Engine::Cockroach | Engine::Oracle,
+                    PartKind::Constraint | PartKind::ForeignKey,
+                ) => {
                     format!("ALTER TABLE {table_path} RENAME CONSTRAINT {old_name} TO {to}")
                 }
                 (Engine::Mysql, PartKind::Index) => {
@@ -262,12 +266,12 @@ pub(crate) fn mssql_comment(
 
 /// Whether it drops what depends on an object along with it.
 pub fn can_cascade(engine: Engine) -> bool {
-    engine.is_postgres_like()
+    engine.is_postgres_like() || engine == Engine::Oracle
 }
 
 /// Whether [`truncate`] can empty the tables that refer to this one.
 pub fn can_empty_others(engine: Engine) -> bool {
-    can_cascade(engine) && engine != Engine::Redshift
+    can_cascade(engine) && !matches!(engine, Engine::Redshift | Engine::Oracle)
 }
 
 /// Whether each of these counts at once, so that an error leaves the ones before it.
@@ -289,6 +293,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     let sql = match item {
         Item::Schema(_) if engine == Engine::Sqlite => return None,
         Item::Schema(name) if engine == Engine::ClickHouse => format!("DROP DATABASE {}", identifier(engine, name)),
+        Item::Schema(name) if engine == Engine::Oracle => format!("DROP USER {}", identifier(engine, name)),
         Item::Schema(name) => format!("DROP SCHEMA {}", identifier(engine, name)),
         Item::Object(DbObject { kind: ObjectKind::Other { kind: OtherKind::Check, .. }, .. })
             if engine == Engine::DuckDb =>
@@ -322,11 +327,11 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
                 (Engine::Mysql, PartKind::Index) => format!("{alter} INDEX {quoted}"),
                 (Engine::Mysql, PartKind::Constraint) => format!("{alter} PRIMARY KEY"),
                 (Engine::Mysql, PartKind::ForeignKey) => format!("{alter} FOREIGN KEY {quoted}"),
-                (Engine::Postgres | Engine::Sqlite | Engine::DuckDb, PartKind::Index) => {
+                (Engine::Postgres | Engine::Oracle | Engine::Sqlite | Engine::DuckDb, PartKind::Index) => {
                     format!("DROP INDEX {}", path(engine, &table.schema, name))
                 }
                 (
-                    Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::SqlServer,
+                    Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::SqlServer | Engine::Oracle,
                     PartKind::Constraint | PartKind::ForeignKey,
                 ) => {
                     format!("{alter} CONSTRAINT {quoted}")
@@ -339,8 +344,22 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     };
     let is_procedure =
         matches!(item, Item::Object(DbObject { kind: ObjectKind::Routine { kind: RoutineKind::Procedure, .. }, .. }));
+    if engine == Engine::Oracle {
+        return Some(if cascade { sql + oracle_cascade(item) } else { sql });
+    }
     let can_cascade = can_cascade(engine) && !(engine == Engine::Redshift && is_procedure);
     Some(if cascade && can_cascade { sql + " CASCADE" } else { sql })
+}
+
+/// Each kind has its own words for it there. What only reads another object stays, and no longer works.
+fn oracle_cascade(item: &Item) -> &'static str {
+    match item {
+        Item::Schema(_) | Item::Part { kind: PartKind::Constraint, .. } => " CASCADE",
+        Item::Object(DbObject { kind: ObjectKind::Table(TableKind::Table), .. })
+        | Item::Part { kind: PartKind::Column, .. } => " CASCADE CONSTRAINTS",
+        Item::Object(DbObject { kind: ObjectKind::Other { kind: OtherKind::Type, .. }, .. }) => " FORCE",
+        _ => "",
+    }
 }
 
 /// Drops each of them before what it depends on, as far as the structure tells. PostgreSQL finds the order
@@ -447,7 +466,7 @@ pub fn truncate(engine: Engine, tables: &[DbObject], catalog: Option<&Catalog>, 
         return vec![format!("TRUNCATE TABLE {}{end}", paths(tables).join(", "))];
     }
     let places: HashSet<_> = tables.iter().map(|table| (table.schema.clone(), table.name.clone())).collect();
-    // MySQL and SQL Server refuse to truncate a table that another one refers to, even if that one is empty.
+    // MySQL, SQL Server and Oracle refuse to truncate a table that another one refers to, even if that one is empty.
     // A `DELETE` does the same then. It could take rows of other tables along, so all of those have to be here.
     let is_deleted = |table: &DbObject| {
         let place = (table.schema.clone(), table.name.clone());
@@ -466,7 +485,7 @@ pub fn truncate(engine: Engine, tables: &[DbObject], catalog: Option<&Catalog>, 
             Engine::MongoDb => format!("{}.deleteMany({{}})", collection_path(&table.schema, &table.name)),
             // `TRUNCATE` of DuckDB also stops at a table that others refer to.
             Engine::Sqlite | Engine::DuckDb => format!("DELETE FROM {path}"),
-            Engine::Mysql | Engine::SqlServer if is_deleted(&table) => format!("DELETE FROM {path}"),
+            Engine::Mysql | Engine::SqlServer | Engine::Oracle if is_deleted(&table) => format!("DELETE FROM {path}"),
             _ => format!("TRUNCATE TABLE {path}"),
         }
     };

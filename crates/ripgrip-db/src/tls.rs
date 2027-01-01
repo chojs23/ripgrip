@@ -76,8 +76,7 @@ impl Tls {
 
     fn config_with(&self, versions: &[&'static SupportedProtocolVersion]) -> Result<ClientConfig> {
         let failed = |error: rustls::Error| DbError::new(ErrorKind::Io, format!("TLS: {error}"));
-        #[expect(deprecated, reason = "it only lacks post-quantum algorithms, and the app has no second provider")]
-        let provider = Arc::new(ring::default_provider());
+        let provider = Arc::new(provider());
         let config = ClientConfig::builder_with_provider(provider.clone())
             .with_protocol_versions(versions)
             .map_err(failed)?
@@ -94,6 +93,9 @@ impl Tls {
 
     /// `host` is the server, also if a tunnel leads to it.
     pub fn for_mysql(&self, host: &str) -> SslOpts {
+        // The driver takes the default, and there is none if nobody chooses between two. An error means that somebody
+        // already has.
+        let _ = provider().install_default();
         // `mysql_async` 0.37.1 cannot skip the name on its own: it searches for this word in the
         // error of `rustls`, which now says it in other words. But the error still quotes the
         // name. The next version works without this (its issue #404).
@@ -108,6 +110,12 @@ impl Tls {
             .with_danger_skip_domain_validation(self.mode != TlsMode::VerifyFull)
             .with_danger_tls_hostname_override(Some(name.to_owned()))
     }
+}
+
+/// The driver for Oracle brings another one. That one starts with a message that is too long for some old servers.
+#[expect(deprecated, reason = "it only lacks post-quantum algorithms")]
+fn provider() -> CryptoProvider {
+    ring::default_provider()
 }
 
 /// Puts the most common problem into words that say what to do.

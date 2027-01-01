@@ -43,6 +43,7 @@ impl Flag {
             // The others are rights there.
             Engine::Mysql | Engine::SqlServer => &[Self::Login],
             Engine::Redshift
+            | Engine::Oracle
             | Engine::Sqlite
             | Engine::DuckDb
             | Engine::ClickHouse

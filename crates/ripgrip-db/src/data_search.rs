@@ -1,6 +1,6 @@
 //! Looks for a value in many tables, when nobody knows the table or the column.
 
-use crate::{ColumnInfo, Engine, ResultSet, Table, Value, copy::Family, edit, value::is_plain_number};
+use crate::{ColumnInfo, Engine, ResultSet, Table, Value, copy::Family, edit, oracle, value::is_plain_number};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Match {
@@ -51,7 +51,7 @@ impl DataSearch {
         let rows = edit::table_query(engine, schema, &table.name, &condition, "");
         Some(match engine {
             Engine::SqlServer => rows.replacen("SELECT", &format!("SELECT TOP {}", limit + 1), 1),
-            _ => format!("{rows}\nLIMIT {}", limit + 1),
+            _ => format!("{rows}\n{}", edit::first_rows(engine, limit + 1)),
         })
     }
 
@@ -81,7 +81,11 @@ impl DataSearch {
         };
         // SQLite takes a text for a column of numbers.
         let is_strict = engine != Engine::Sqlite;
-        let families = table.columns.iter().map(move |column| (column, Family::of(engine, &column.type_name)));
+        // An object of Oracle has no text.
+        let has_text =
+            move |column: &&ColumnInfo| engine != Engine::Oracle || oracle::can_be_compared(&column.type_name);
+        let families =
+            table.columns.iter().filter(has_text).map(move |column| (column, Family::of(engine, &column.type_name)));
         families.filter(move |(_, family)| {
             let is_wanted = match self.columns {
                 SearchedColumns::All => true,
@@ -142,6 +146,15 @@ impl DataSearch {
                 _ => format!("CAST({name} AS nvarchar(max))"),
             };
             return format!("{text} COLLATE Latin1_General_100_{case}_AS_SC LIKE {pattern} ESCAPE '!'");
+        }
+        if engine == Engine::Oracle {
+            let text = oracle::shown_text(&name, &column.type_name);
+            return match self.match_case {
+                true => format!("{text} {}", like("LIKE")),
+                false => {
+                    format!("UPPER({text}) LIKE UPPER({}) ESCAPE '!'", literal(to_like(&parts, '!')))
+                }
+            };
         }
         // As a text, an address gets a netmask.
         let is_address = engine.is_postgres_like() && column.type_name == "inet";

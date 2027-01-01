@@ -9,7 +9,7 @@ where: データソースを右クリック > 状態を表示
 
 | データベース | 表示内容 |
 | --- | --- |
-| PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server | セッション、ロック、最も遅いSQL文 |
+| PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server、Oracle | セッション、ロック、最も遅いSQL文 |
 | Redis | メモリ、クライアント、遅いコマンド |
 | ClickHouse | 実行中のクエリ、ミューテーション、最も遅いSQL文 |
 | MongoDB | 実行中の操作 |

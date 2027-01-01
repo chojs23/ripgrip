@@ -9,7 +9,7 @@ where: 데이터 소스 우클릭 > 상태 보기
 
 | 데이터베이스 | 내용 |
 | --- | --- |
-| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | 세션, 잠금, 가장 느린 SQL 문 |
+| PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server, Oracle | 세션, 잠금, 가장 느린 SQL 문 |
 | Redis | 메모리, 클라이언트, 느린 명령 |
 | ClickHouse | 실행 중인 쿼리, 뮤테이션, 가장 느린 SQL 문 |
 | MongoDB | 실행 중인 작업 |

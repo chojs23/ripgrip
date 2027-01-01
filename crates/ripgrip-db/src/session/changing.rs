@@ -74,6 +74,7 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => POSTGRES,
         Engine::DuckDb => DUCKDB,
         Engine::Mysql => MYSQL,
+        Engine::Oracle => &[],
         _ => return None,
     };
     let sql = &*uncovered(sql, engine);
@@ -84,9 +85,10 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         let starts_with =
             |refused: &str| refused.split(' ').enumerate().all(|(index, word)| words.is(start + index, &[word]));
         let what = match refused.iter().find(|refused| starts_with(refused)) {
-            Some(refused) => refused,
-            None if engine == Engine::Mysql && words.set_for_everybody(start) => "SET GLOBAL",
-            None if engine == Engine::DuckDb && words.is(start, &["COPY"]) => "COPY",
+            Some(refused) => (*refused).to_owned(),
+            None if engine == Engine::Mysql && words.set_for_everybody(start) => "SET GLOBAL".into(),
+            None if engine == Engine::DuckDb && words.is(start, &["COPY"]) => "COPY".into(),
+            None if engine == Engine::Oracle => words.more_than_a_query()?,
             None => return None,
         };
         Some(DbError {
@@ -138,6 +140,7 @@ fn changes(sql: &str, engine: Engine) -> bool {
         | Engine::Cockroach
         | Engine::Redshift
         | Engine::Mysql
+        | Engine::Oracle
         | Engine::Sqlite
         | Engine::DuckDb
         | Engine::ClickHouse => {
@@ -197,6 +200,22 @@ impl<'a> Words<'a> {
             })
     }
 
+    /// What a statement of Oracle does besides reading. Before version 23, nothing on the server makes a whole session
+    /// read-only, so the statement has to look like one that reads.
+    fn more_than_a_query(&self) -> Option<String> {
+        let first = (0..self.tokens.len()).find(|index| !self.is(*index, &["("]))?;
+        let word = self.word(first).to_ascii_uppercase();
+        if first == 0 && (self.only_steer() || word == "EXPLAIN") {
+            return None;
+        }
+        if !matches!(&*word, "SELECT" | "WITH") {
+            return Some(word);
+        }
+        let has_routine = self.is(first + 1, &["FUNCTION", "PROCEDURE"]).then(|| "WITH FUNCTION".to_owned());
+        let locks = |index: usize| self.is(index, &["FOR"]) && self.is(index + 1, &["UPDATE"]);
+        has_routine.or_else(|| (0..self.tokens.len()).any(locks).then(|| "FOR UPDATE".to_owned()))
+    }
+
     fn is_next_value(&self, index: usize) -> bool {
         self.is(index, &["NEXT"]) && self.is(index + 1, &["VALUE"]) && self.is(index + 2, &["FOR"])
     }
@@ -205,11 +224,20 @@ impl<'a> Words<'a> {
     fn only_steer(&self) -> bool {
         let is_postgres_like = self.engine.is_postgres_like();
         match &*self.word(0).to_ascii_uppercase() {
+            // There, this starts a block.
+            // On its own, it is how this app opens a transaction. Otherwise, it is a block.
+            "BEGIN" if self.engine == Engine::Oracle => self.tokens.len() == 1,
+            // The session itself is read-only, and stays so.
+            "ALTER" => {
+                let is_about_reading = |index: usize| self.is(index, &["READ_ONLY"]);
+                let is_steering = self.engine == Engine::Oracle && self.is(1, &["SESSION"]);
+                is_steering && !(0..self.tokens.len()).any(is_about_reading)
+            }
             // `BEGIN NOT ATOMIC` starts a block of MariaDB, with other statements in it.
             "BEGIN" => !self.is(2, &["ATOMIC"]),
             "ABORT" | "END" | "RELEASE" | "SAVEPOINT" | "USE" => true,
             // This ends the transaction of another session.
-            "COMMIT" | "ROLLBACK" => !self.is(1, &["PREPARED"]),
+            "COMMIT" | "ROLLBACK" => !self.is(1, &["PREPARED"]) && !self.names_a_transaction(),
             // A replica starts like this too.
             "START" => self.is(1, &["TRANSACTION"]),
             // What is prepared only runs with `EXECUTE`. A prepared transaction keeps its locks without a session.
@@ -226,6 +254,11 @@ impl<'a> Words<'a> {
             "PRAGMA" => self.engine == Engine::Sqlite && !self.pragma_changes(),
             _ => false,
         }
+    }
+
+    /// As in `COMMIT FORCE '22.57.53'` of Oracle.
+    fn names_a_transaction(&self) -> bool {
+        self.engine == Engine::Oracle && (0..self.tokens.len()).any(|index| self.is(index, &["FORCE"]))
     }
 
     /// `PRAGMA main.user_version = 5` stays in the file, `PRAGMA foreign_keys = on` is for this connection.
@@ -295,6 +328,17 @@ fn calls_unknown(sql: &str, engine: Engine) -> bool {
         };
         return tokenize(sql, engine.dialect()).iter().any(does_more);
     }
+    // The next number of a sequence is no call there, and a query can bring a function of its own.
+    if engine == Engine::Oracle {
+        let words = Words::new(sql, engine);
+        let does_more = |index: usize| {
+            words.is(index, &["NEXTVAL"])
+                || words.is(index, &["WITH"]) && words.is(index + 1, &["FUNCTION", "PROCEDURE"])
+        };
+        if (0..words.tokens.len()).any(does_more) {
+            return true;
+        }
+    }
     let (all, dialect) = (0..sql.len(), engine.dialect());
     let outline = Outline::new(sql, all.clone(), dialect).or_else(|| Outline::of_expression(sql, all, dialect));
     let Some(outline) = outline else { return true };
@@ -323,7 +367,11 @@ fn calls_unknown(sql: &str, engine: Engine) -> bool {
 }
 
 fn only_computes(name: &str, engine: Engine) -> bool {
-    let more = if engine == Engine::Mysql { MYSQL } else { POSTGRES };
+    let more = match engine {
+        Engine::Mysql => MYSQL,
+        Engine::Oracle => ORACLE,
+        _ => POSTGRES,
+    };
     let mut computing = BOTH.split_whitespace().chain(more.split_whitespace());
     // No transaction gives back the number of a sequence.
     !matches!(name, "nextval" | "setval")
@@ -392,6 +440,24 @@ const MAPS: &str = "
     squaregrid srid startpoint subdivide summary swapordinates swapxy symdifference tileenvelope touches
     transform translate transscale triangulatepolygon unaryunion union validate voronoilines voronoipolygons
     within wrapx x xmax xmin y ymax ymin z zmax zmflag zmin
+";
+
+const ORACLE: &str = "
+    add_months appendchildxml ascii asciistr bfilename bin_to_num bitand cardinality chartorowid chr cluster_id
+    collect compose convert corr covar_pop covar_samp cume_dist current_date cv dbtimezone decode decompose deref
+    dump empty_blob empty_clob existsnode extractvalue first first_value from_tz get hextoraw initcap instrb
+    json_array json_arrayagg json_dataguide json_equal json_exists json_mergepatch json_object json_objectagg
+    json_query json_scalar json_serialize json_table json_transform json_value last last_day lengthb listagg ln
+    lnnvl localtimestamp lpad make_ref median months_between nanvl new_time next_day nls_charset_id nls_charset_name
+    nls_initcap nls_lower nls_upper nlssort ntile numtodsinterval numtoyminterval nvl nvl2 ora_dst_affected ora_hash
+    percent_rank percentile_cont percentile_disc rank ratio_to_report rawtohex rawtonhex ref regexp_like
+    regexp_replace regexp_substr regr_slope remainder rowidtochar rpad scn_to_timestamp sessiontimezone sinh soundex
+    standard_hash stats_mode substrb sys_connect_by_path sys_context sys_extract_utc sys_guid sys_typeid sys_xmlagg
+    sysdate systimestamp tanh timestamp_to_scn to_approx_count_distinct to_binary_double to_binary_float to_blob
+    to_boolean to_char to_clob to_date to_dsinterval to_lob to_multi_byte to_nchar to_nclob to_number to_single_byte
+    to_timestamp to_timestamp_tz to_vector to_yminterval treat tz_offset uid unistr userenv validate_conversion value
+    vector vector_distance vsize width_bucket xmlagg xmlattributes xmlcast xmlconcat xmlelement xmlexists xmlforest
+    xmlparse xmlquery xmlroot xmlsequence xmlserialize xmltable xmltype
 ";
 
 const POSTGRES: &str = "

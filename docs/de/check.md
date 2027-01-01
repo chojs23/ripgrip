@@ -1,7 +1,7 @@
 # Datenbankprüfung
 
 where: Rechtsklick auf eine Datenquelle oder Datenbank > Datenbank prüfen
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite
 
 Mit der Datenbankprüfung finden Sie häufige Probleme mit Indizes und Schlüsseln und erstellen das SQL, mit dem sie behoben werden.
 

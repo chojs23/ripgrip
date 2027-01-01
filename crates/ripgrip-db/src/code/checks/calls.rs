@@ -159,7 +159,7 @@ fn own_counts(engine: Engine, routines: &[&Routine]) -> Option<std::ops::RangeIn
     let most = counts().max()?;
     match engine {
         // The catalog does not say which of them have a default.
-        Engine::Postgres | Engine::Cockroach => Some(0..=most),
+        Engine::Postgres | Engine::Cockroach | Engine::Oracle => Some(0..=most),
         _ => Some(counts().min()?..=most),
     }
 }

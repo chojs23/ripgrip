@@ -6,7 +6,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DbError, Engine, ErrorKind, NamePattern, Other, Result, Value, clickhouse, others, redshift,
+    DbError, Engine, ErrorKind, NamePattern, Other, Result, Value, clickhouse, oracle, others, redshift,
     table_notes::VirtualKeys,
 };
 
@@ -138,7 +138,7 @@ impl ColumnInfo {
     pub fn is_numbered(&self) -> bool {
         let takes_next = |default: &String| {
             let default = default.to_ascii_lowercase();
-            ["nextval(", "next value for ", "unique_rowid("].iter().any(|word| default.contains(word))
+            ["nextval(", ".nextval", "next value for ", "unique_rowid("].iter().any(|word| default.contains(word))
         };
         self.identity || self.default.as_ref().is_some_and(takes_next)
     }
@@ -581,6 +581,7 @@ impl Scope<'_> {
                 format!("{name} NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema')")
             }
             Engine::ClickHouse => format!("{name} = {}", self.literal(self.database)),
+            Engine::Oracle => oracle::own(name),
             _ => format!("{name} !~ '^pg_' AND {name} <> 'information_schema'"),
         }
     }
@@ -648,6 +649,7 @@ impl CatalogQueries {
             Engine::DuckDb => duckdb(scope),
             Engine::ClickHouse => clickhouse::catalog(scope),
             Engine::SqlServer => mssql(scope),
+            Engine::Oracle => oracle::catalog(scope),
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("their drivers read the catalog"),
         }
     }
@@ -878,6 +880,7 @@ pub(crate) fn is_of_server(engine: Engine, schema: &str) -> bool {
         Engine::Mysql => matches!(schema, "information_schema" | "mysql" | "performance_schema" | "sys"),
         Engine::SqlServer => matches!(schema, "INFORMATION_SCHEMA" | "sys"),
         Engine::ClickHouse => matches!(schema, "INFORMATION_SCHEMA" | "information_schema" | "system"),
+        Engine::Oracle => oracle::is_of_server(schema),
         engine if engine.is_postgres_like() => {
             schema.starts_with("pg_") || matches!(schema, "crdb_internal" | "information_schema")
         }

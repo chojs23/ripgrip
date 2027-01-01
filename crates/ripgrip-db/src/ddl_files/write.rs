@@ -180,7 +180,7 @@ fn definition(source: &DataSource, schema: &str, object: &Object, serials: &[Ser
         // The names in it have no schema of their own.
         Some(enter_it) => {
             let leave = match engine {
-                Engine::Mysql => enter(engine, &home).unwrap_or_default(),
+                Engine::Mysql | Engine::Oracle => enter(engine, &home).unwrap_or_default(),
                 _ => "RESET search_path".to_owned(),
             };
             format!("{enter_it};\n\n{script}\n{leave};\n")

@@ -309,10 +309,15 @@ impl<'a> Reading<'a> {
 
     fn name_there(&self, table: &Mention) -> String {
         let engine = table.place.source.engine;
-        // PostgreSQL turns names without quotes into lower case.
+        // PostgreSQL turns names without quotes into lower case, and Oracle into capitals.
         let folded = |token: usize, name: &str| {
             let is_plain = self.outline.tokens[token].kind != TokenKind::QuotedIdent;
-            if engine.is_postgres_like() && is_plain { name.to_lowercase() } else { name.to_owned() }
+            match engine {
+                _ if !is_plain => name.to_owned(),
+                Engine::Oracle => name.to_uppercase(),
+                _ if engine.is_postgres_like() => name.to_lowercase(),
+                _ => name.to_owned(),
+            }
         };
         let last = table.span.end - 1;
         let name = folded(last, &table.table);

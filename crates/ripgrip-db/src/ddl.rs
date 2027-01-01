@@ -10,6 +10,7 @@ use crate::{
     complete::identifier,
     edit::{literal, qualified},
     session::not_relational,
+    structure::oracle_script,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +60,7 @@ impl Session {
             (Engine::DuckDb, kind) => self.duckdb_object(object, kind).await?,
             (Engine::ClickHouse, _) => self.clickhouse_object(object).await?,
             (Engine::SqlServer, kind) => self.mssql_object(object, kind).await?,
+            (Engine::Oracle, kind) => self.oracle_object(object, kind).await?,
             (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return Err(not_relational(self.engine())),
         };
         if statements.is_empty() {
@@ -305,6 +307,9 @@ pub fn as_script(engine: Engine, statements: &[String]) -> String {
     let is_module = |sql: &String| ripgrip_sql::tsql::is_module(sql);
     if engine == Engine::SqlServer && statements.len() > 1 && statements.iter().any(is_module) {
         return statements.iter().map(|sql| format!("{}\nGO\n", sql.trim())).collect::<Vec<_>>().join("\n");
+    }
+    if engine == Engine::Oracle {
+        return oracle_script(statements);
     }
     let ended = statements.iter().map(|sql| ended(engine, sql.trim().trim_end_matches(';')) + "\n");
     ended.collect::<Vec<_>>().join("\n")

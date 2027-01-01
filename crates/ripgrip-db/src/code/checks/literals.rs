@@ -79,6 +79,8 @@ impl Checker<'_, '_> {
                 }
                 (Check::LongText, format!("{name} holds at most {limit} characters, and this has {length}."))
             }
+            // It is the same as `NULL`.
+            _ if self.engine == Engine::Oracle && text.is_empty() => return,
             // SQL Server takes an empty text for a zero, and money can have its sign.
             _ if self.engine == Engine::SqlServer && (text.trim().is_empty() || text.contains('$')) => return,
             family if family.is_number() && is_strict && !is_number(&text) => {

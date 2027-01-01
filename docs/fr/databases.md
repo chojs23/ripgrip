@@ -2,26 +2,26 @@
 
 Avec toutes les bases de données prises en charge, vous pouvez consulter et modifier des données, exécuter des requêtes, créer des graphiques et exporter des données. Les autres fonctions dépendent de la base de données, comme l’indique le tableau suivant. [MongoDB](mongodb), [Redis](redis) et [DynamoDB](dynamodb) sont décrits sur des pages distinctes.
 
-| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | DuckDB | ClickHouse | SQL Server |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Annulation des modifications exécutées](safe-changes#undo) | oui | oui | | oui | oui | oui | | oui |
-| [Plans mesurés](plans#measure) | oui | oui | | oui | | oui | | oui |
-| [Débogueur](debugger) | oui | | | | | | | |
-| [Modification des tables dans une boîte de dialogue](schemas) | oui | oui | partiellement | oui | oui | oui | partiellement | oui |
-| [Diagrammes](diagrams) | oui | oui | oui | oui | oui | oui | oui | oui |
-| [Comparaison de la structure](compare#structure) | oui | oui | | oui | oui | oui | | oui |
-| [Fichiers SQL comme source de données](data-sources#sql-files) | oui | oui | en partie | oui | oui | oui | oui | oui |
-| [Dumps](import-export#dumps) | oui | oui | | oui | oui | oui | | oui |
-| [Données de test](test-data) | oui | oui | | oui | oui | oui | oui | oui |
-| [Recherche dans les données](search#in-data) | oui | oui | oui | oui | oui | oui | oui | oui |
-| [Vérification de la base de données](check) | oui | oui | | oui | oui | | | oui |
-| [Utilisateurs et droits](permissions) | oui | oui | | oui | | | | oui |
-| [Verrous](status#locks) | oui | oui | oui | oui | | | | oui |
-| [Sources jointes](data-sources#joined) | oui | oui | oui | oui | oui | oui | oui | oui |
+| | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | DuckDB | ClickHouse | SQL Server | Oracle |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Annulation des modifications exécutées](safe-changes#undo) | oui | oui | | oui | oui | oui | | oui | oui |
+| [Plans mesurés](plans#measure) | oui | oui | | oui | | oui | | oui | |
+| [Débogueur](debugger) | oui | | | | | | | | |
+| [Modification des tables dans une boîte de dialogue](schemas) | oui | oui | partiellement | oui | oui | oui | partiellement | oui | oui |
+| [Diagrammes](diagrams) | oui | oui | oui | oui | oui | oui | oui | oui | oui |
+| [Comparaison de la structure](compare#structure) | oui | oui | | oui | oui | oui | | oui | oui |
+| [Fichiers SQL comme source de données](data-sources#sql-files) | oui | oui | en partie | oui | oui | oui | oui | oui | oui |
+| [Dumps](import-export#dumps) | oui | oui | | oui | oui | oui | | oui | oui |
+| [Données de test](test-data) | oui | oui | | oui | oui | oui | oui | oui | oui |
+| [Recherche dans les données](search#in-data) | oui | oui | oui | oui | oui | oui | oui | oui | oui |
+| [Vérification de la base de données](check) | oui | oui | | oui | oui | | | oui | oui |
+| [Utilisateurs et droits](permissions) | oui | oui | | oui | | | | oui | |
+| [Verrous](status#locks) | oui | oui | oui | oui | | | | oui | oui |
+| [Sources jointes](data-sources#joined) | oui | oui | oui | oui | oui | oui | oui | oui | oui |
 
 ## Versions testées
 
-ripgrip est testé avec PostgreSQL 17, CockroachDB 25.4, ClickHouse 24.8 à 26.12, MySQL 8.4, MariaDB 10.6 et 11.8, SQL Server 2022, MongoDB 8, Redis 5 à 8 et DynamoDB Local.
+ripgrip est testé avec PostgreSQL 17, CockroachDB 25.4, ClickHouse 24.8 à 26.12, MySQL 8.4, MariaDB 10.6 et 11.8, SQL Server 2022, Oracle 21c et 26ai, MongoDB 8, Redis 5 à 8 et DynamoDB Local.
 
 La prise en charge de Redshift s’appuie sur la documentation de Redshift. Elle n’a pas encore été testée avec un cluster réel.
 
@@ -38,6 +38,18 @@ ripgrip se connecte à ClickHouse en HTTP, sur le port 8123, ou sur le port 8443
 Vous pouvez modifier les lignes dans l’onglet d’une table. ClickHouse n’a pas de transactions, les modifications sont donc enregistrées une par une. Les colonnes de la clé de tri et les lignes présentes plusieurs fois ne peuvent pas être modifiées.
 
 : Les versions de ClickHouse antérieures à la 26.3 affichent les heures enregistrées dans le fuseau horaire du serveur, même si vous sélectionnez un autre **Fuseau horaire** dans les options.
+
+## Oracle
+
+ripgrip se connecte à Oracle 12 ou version ultérieure, sans le client Oracle. Le pilote d’Oracle inclus est encore une version bêta.
+
+Saisissez le nom du service ou le SID dans **Service**. Pour vous connecter en tant qu’administrateur, saisissez un utilisateur comme `sys as sysdba`.
+
+Oracle valide la transaction à chaque modification de la structure. Ces modifications ne peuvent donc pas être annulées par un rollback.
+
+Pour afficher l’[état du serveur](status), l’utilisateur a besoin du droit `SELECT ANY DICTIONARY` ou du rôle `SELECT_CATALOG_ROLE`.
+
+: Sur les serveurs antérieurs à la version 23, une requête peut appeler une fonction qui modifie des données, même si la source de données est en **Lecture seule**.
 
 ## Authentification
 

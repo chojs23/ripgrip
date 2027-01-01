@@ -10,6 +10,7 @@
 mod adopt;
 mod column;
 mod meaning;
+mod oracle;
 mod reader;
 mod types;
 mod write;
@@ -380,6 +381,7 @@ fn settle(engine: Engine, schema: &str, own: &HashSet<String>, entry: &mut Entry
             let is_partition = tail.trim_start().to_uppercase().starts_with("PARTITION OF");
             format!("CREATE {what} {name}{}{tail}", if is_partition { "" } else { &body })
         }
+        Engine::Oracle => crate::oracle::table_sql(&name, if lines.is_empty() { "" } else { &body }, &options),
         _ => format!("CREATE TABLE {name}{body} {options}").trim_end().to_owned(),
     };
 }

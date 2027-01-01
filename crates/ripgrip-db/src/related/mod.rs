@@ -55,6 +55,8 @@ pub struct RelatedTable {
     columns: Vec<Column>,
     references: Vec<Reference>,
     rows: Vec<Row>,
+    /// How Oracle numbers the rows, such as `ALWAYS`. Empty for the others.
+    numbering: String,
     /// Some of the rows only refer to others, so the user can leave them out.
     pub is_optional: bool,
     /// More rows refer to the others than are here.

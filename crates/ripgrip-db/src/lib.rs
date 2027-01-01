@@ -95,6 +95,7 @@ mod mssql_options;
 mod name_pattern;
 pub mod navigate;
 mod oauth;
+mod oracle;
 mod others;
 mod panels;
 mod password_file;

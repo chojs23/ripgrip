@@ -1,7 +1,7 @@
 # 데이터베이스 점검
 
 where: 데이터 소스나 데이터베이스 우클릭 > 데이터베이스 점검
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite
 
 인덱스와 키에서 자주 발생하는 문제를 찾고, 문제를 해결하는 SQL을 만들 수 있습니다.
 

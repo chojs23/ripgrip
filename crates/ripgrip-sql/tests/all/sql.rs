@@ -1061,3 +1061,44 @@ fn finds_parameters_next_to_the_colons_of_duckdb_and_clickhouse() {
     let sql = "SELECT id > 1 ? ${yes} : ${no}, map('a', 1) FROM events";
     assert_eq!(names(sql, Dialect::ClickHouse), ["${yes}", "${no}"]);
 }
+
+#[test]
+fn finds_where_the_statements_of_oracle_end() {
+    let found =
+        |text: &str| -> Vec<String> { statements(text, Dialect::Oracle).into_iter().map(str::to_owned).collect() };
+    assert_eq!(found("SELECT 1 FROM dual;\nSELECT 2 FROM dual"), ["SELECT 1 FROM dual", "SELECT 2 FROM dual"]);
+    assert_eq!(found("SELECT 8\n/ 2 FROM dual\n/\nSELECT 1"), ["SELECT 8\n/ 2 FROM dual", "SELECT 1"]);
+    let block = "DECLARE\n  n NUMBER := 1;\nBEGIN\n  IF n = 1 THEN\n    n := CASE n WHEN 1 THEN 2 END;\n  END IF;\n  \
+                 FOR i IN 1..3 LOOP NULL; END LOOP;\nEXCEPTION WHEN OTHERS THEN NULL;\nEND;";
+    assert_eq!(found(&format!("{block}\n/\nCOMMIT;")), [block, "COMMIT"]);
+    assert_eq!(found(&format!("{block}\nCOMMIT;")), [block, "COMMIT"]);
+    let package = "CREATE OR REPLACE PACKAGE BODY shop AS\n  total NUMBER;\n  PROCEDURE fill(n NUMBER) IS\n    \
+                   TYPE list IS TABLE OF NUMBER;\n    FUNCTION one RETURN NUMBER IS BEGIN RETURN 1; END;\n  BEGIN\n    \
+                   NULL;\n  END fill;\nBEGIN\n  total := 0;\nEND shop;";
+    assert_eq!(found(&format!("{package}\nSELECT 1 FROM dual;")), [package, "SELECT 1 FROM dual"]);
+    let head = "CREATE PACKAGE shop AS\n  PROCEDURE fill(n NUMBER);\n  total NUMBER;\nEND;";
+    assert_eq!(found(&format!("{head}\nCOMMIT;")), [head, "COMMIT"]);
+    let trigger = "CREATE TRIGGER t BEFORE INSERT ON a FOR EACH ROW\nDECLARE x NUMBER;\nBEGIN\n  :new.id := 1;\nEND;";
+    assert_eq!(found(&format!("{trigger}\nCOMMIT;")), [trigger, "COMMIT"]);
+    assert_eq!(
+        found("CREATE TYPE pair AS OBJECT (a NUMBER, b DATE);\nCREATE TABLE begin_end (id NUMBER);"),
+        ["CREATE TYPE pair AS OBJECT (a NUMBER, b DATE);", "CREATE TABLE begin_end (id NUMBER)"]
+    );
+    assert_eq!(
+        found("SET SERVEROUTPUT ON\nPROMPT it's ready;\nSELECT q'[it's; here]' FROM dual;\nSET TRANSACTION READ ONLY;"),
+        ["SELECT q'[it's; here]' FROM dual", "SET TRANSACTION READ ONLY"]
+    );
+}
+
+#[test]
+fn knows_the_queries_of_oracle() {
+    let sql = "SELECT e.name FROM staff e START WITH e.boss IS NULL CONNECT BY PRIOR e.id = e.boss MINUS SELECT name \
+               FROM old";
+    assert!(single_table(sql, Dialect::Oracle).is_none());
+    let tree = sql.split(" MINUS").next().unwrap();
+    assert_eq!(single_table(tree, Dialect::Oracle).unwrap().name, "STAFF");
+    assert_eq!(ripgrip_sql::name_of("orders", Dialect::Oracle), "ORDERS");
+    assert_eq!(ripgrip_sql::name_of("\"Orders\"", Dialect::Oracle), "Orders");
+    let quoted = |name| ripgrip_sql::needs_quotes(name, Dialect::Oracle);
+    assert_eq!(["ORDERS", "SERIAL#", "orders", "DATE", "1A"].map(quoted), [false, false, true, true, true]);
+}

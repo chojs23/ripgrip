@@ -768,7 +768,7 @@ async fn copies_a_result_between_two_time_zones() {
     }
 }
 
-struct Known(Vec<DataSource>);
+pub(crate) struct Known(pub(crate) Vec<DataSource>);
 
 impl Reach for Known {
     fn sources(&self) -> Vec<DataSource> {
@@ -776,7 +776,10 @@ impl Reach for Known {
     }
 
     fn connect(&self, source: DataSource) -> BoxFuture<'_, ripgrip_db::Result<Session>> {
-        Box::pin(async move { Ok(connect(&source).await) })
+        Box::pin(async move {
+            let credentials = Credentials { password: Some("ripgrip".into()), ..Credentials::default() };
+            Session::connect(&source, &credentials, &Tunnels::default()).await
+        })
     }
 
     fn loading(&self, _: &str, _: usize) {}

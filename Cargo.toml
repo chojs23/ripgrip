@@ -16,6 +16,8 @@ publish = false
 # DBeaver hides the passwords of its connections with these two.
 aes = "0.9"
 cbc = { version = "0.2", features = ["alloc"] }
+# The driver of Oracle itself. It needs no other programs.
+oracledb = "=26.0.0-beta.7"
 # Opens the browser for a login. On Windows, no shell gets to see the address.
 open = { version = "5", features = ["shellexecute-on-windows"] }
 # Finds the credentials wherever the tools of AWS keep them, and renews those of SSO.

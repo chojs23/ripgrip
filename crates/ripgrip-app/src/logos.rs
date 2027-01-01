@@ -1,5 +1,5 @@
-//! The logos of the databases, so that the explorer tells them apart at a glance. That of Amazon Redshift
-//! is not free to use, so it has a picture of our own: a warehouse full of columns.
+//! The logos of the databases, so that the explorer tells them apart at a glance. Those of Amazon Redshift and Oracle
+//! are not free to use, so they have pictures of our own: a warehouse full of columns, and a temple.
 
 use gpui_kit::{Hsla, component::Icon, rgb};
 use ripgrip_db::Engine;
@@ -16,6 +16,7 @@ pub fn logo(engine: Engine, is_mariadb: bool, is_dark: bool) -> (Icon, Hsla) {
         Engine::Sqlite => (include_bytes!("../assets/logos/sqlite.svg"), 0x0f80cc, 0x5cb4ec),
         Engine::DuckDb => (include_bytes!("../assets/logos/duckdb.svg"), 0x1a1a1a, 0xffe34d),
         Engine::ClickHouse => (include_bytes!("../assets/logos/clickhouse.svg"), 0x8a7600, 0xf5f04a),
+        Engine::Oracle => (include_bytes!("../assets/logos/oracle.svg"), 0xa8371f, 0xe5836c),
         Engine::Redis => (include_bytes!("../assets/logos/redis.svg"), 0xd82c20, 0xe8604f),
         Engine::DynamoDb => (include_bytes!("../assets/logos/dynamodb.svg"), 0x4053d6, 0x7f8df2),
         Engine::SqlServer => (include_bytes!("../assets/logos/sqlserver.svg"), 0xcc2927, 0xf0706a),

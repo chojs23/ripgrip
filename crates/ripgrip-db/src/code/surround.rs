@@ -16,7 +16,7 @@ const SELECTED: &str = "${selected}";
 
 /// What fits around a query or another statement. MySQL reserves `rows`.
 const QUERY: &[&str] = &[
-    "SELECT * FROM (${selected}) AS ${found}",
+    FROM_QUERY,
     "WITH ${found} AS (\n${selected}\n)\nSELECT * FROM ${found}",
     "CREATE VIEW ${name} AS\n${selected}",
     NEW_TABLE,
@@ -32,6 +32,7 @@ const VALUE: &[&str] = &[
     "NOT (${selected})",
 ];
 
+const FROM_QUERY: &str = "SELECT * FROM (${selected}) AS ${found}";
 const NEW_TABLE: &str = "CREATE TABLE ${name} AS\n${selected}";
 const CAST: &str = "CAST(${selected} AS ${text})";
 const TRANSACTION: &str = "BEGIN;\n${selected};\nCOMMIT;";
@@ -74,6 +75,9 @@ pub fn surround(engine: Engine, text: &str, selection: Range<usize>, templates: 
             (Engine::SqlServer, NEW_TABLE) => "SELECT * INTO ${name} FROM (\n${selected}\n) AS ${found}",
             (Engine::SqlServer, CAST) => "CAST(${selected} AS ${nvarchar(max)})",
             (Engine::Mysql, CAST) => "CAST(${selected} AS ${char})",
+            (Engine::Oracle, CAST) => "CAST(${selected} AS ${varchar2(255)})",
+            (Engine::Oracle, TRANSACTION) => "SET TRANSACTION READ WRITE;\n${selected};\nCOMMIT;",
+            (Engine::Oracle, FROM_QUERY) => "SELECT * FROM (${selected}) ${found}",
             _ => shape,
         };
         let shape = case.around(shape);

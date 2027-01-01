@@ -17,6 +17,10 @@ use crate::{Catalog, DbError, Engine, ErrorKind, Plan, Result, Window, sql_log::
 /// A session that only reads.
 pub struct Reader(Session);
 
+/// For a moment, a read-only transaction of Oracle does not see a table that was just made or changed.
+const NEW_TABLE_SECONDS: usize = 5;
+const SECOND: Duration = Duration::from_secs(1);
+
 impl Reader {
     /// Takes a session of a read-only data source. For some engines, the checks are part of the connection.
     pub fn new(session: Session) -> Result<Self> {
@@ -40,13 +44,27 @@ impl Reader {
         let sql = self.0.check_reading(sql).await?;
         let work = self.0.canceller();
         let window = Window::first(limit);
-        within(work, time, self.0.without_writing(async |session| session.fetch(sql, window, sink, true).await)).await
+        let reading = async {
+            for _ in 0..NEW_TABLE_SECONDS {
+                let read = self.0.without_writing(async |session| session.fetch(sql, window, sink, true).await).await;
+                match read {
+                    Err(error) if error.message.starts_with("ORA-01466") => tokio::time::sleep(SECOND).await,
+                    read => return read,
+                }
+            }
+            self.0.without_writing(async |session| session.fetch(sql, window, sink, true).await).await
+        };
+        within(work, time, reading).await
     }
 
     /// Asks how the server would run a statement, without running it.
     pub async fn plan(&mut self, sql: &str, time: Duration) -> Result<Plan> {
         let sql = self.0.check_reading(sql).await?;
         let work = self.0.canceller();
+        if self.0.engine == Engine::Oracle {
+            // It writes the plan into a table of the session, which a read-only transaction does not allow.
+            return within(work, time, self.0.explain(sql, false)).await;
+        }
         within(work, time, self.0.without_writing(async |session| session.explain(sql, false).await)).await
     }
 
@@ -102,6 +120,12 @@ impl Session {
                     Ok(()) => return Ok(sql),
                     Err(error) => error,
                 },
+                Driver::Oracle(connection) if !connection.only_reads() => {
+                    match connection.refuse_functions(sql).await {
+                        Ok(()) => return Ok(sql),
+                        Err(error) => error,
+                    }
+                }
                 Driver::DuckDb(connection) => match connection.refuse_files(sql) {
                     Ok(()) => return Ok(sql),
                     Err(error) => error,
@@ -117,10 +141,14 @@ impl Session {
     }
 
     async fn without_writing<T>(&mut self, work: impl AsyncFnOnce(&mut Session) -> Result<T>) -> Result<T> {
+        if matches!(&self.driver, Driver::Oracle(connection) if connection.only_reads()) {
+            return work(self).await;
+        }
         let (begin, undo) = match self.engine {
             Engine::Postgres | Engine::Cockroach | Engine::Redshift => ("BEGIN READ ONLY", "ROLLBACK"),
             Engine::DuckDb => ("BEGIN TRANSACTION READ ONLY", "ROLLBACK"),
             Engine::Mysql => ("START TRANSACTION READ ONLY", "ROLLBACK"),
+            Engine::Oracle => ("SET TRANSACTION READ ONLY", "ROLLBACK"),
             // The file is only open for reading.
             Engine::Sqlite => ("BEGIN", "ROLLBACK"),
             // It has no such transactions, so what comes past the checks is at least undone.
@@ -197,6 +225,20 @@ const TELLING: &[&str] = &[
     "pg_xact_",
 ];
 
+/// Packages of Oracle that only tell something, or compute it from what they get.
+const TELLING_PACKAGES: &[&str] = &[
+    "dbms_crypto",
+    "dbms_lob",
+    "dbms_metadata",
+    "dbms_random",
+    "dbms_rowid",
+    "dbms_xplan",
+    "utl_encode",
+    "utl_i18n",
+    "utl_match",
+    "utl_raw",
+];
+
 /// Takes the one statement out of a text, or says why it does not run.
 pub(super) fn only_reading(text: &str, engine: Engine) -> std::result::Result<&str, String> {
     let dialect = engine.dialect();
@@ -234,12 +276,17 @@ pub(super) fn only_reading(text: &str, engine: Engine) -> std::result::Result<&s
             return Err(more_than_reading(found));
         }
     }
+    if engine == Engine::Oracle && matches!(&*word(1), "FUNCTION" | "PROCEDURE") {
+        return Err(more_than_reading(&word(1)));
+    }
     for (index, token) in tokens.iter().enumerate() {
         if matches!(token.kind, TokenKind::String | TokenKind::Number | TokenKind::Punct) {
             continue;
         }
         let (plain, next) = (word(index), word(index + 1));
-        let is_function = next == "(" && does_more(&unquote(&sql[token.range()]).to_ascii_lowercase(), engine);
+        // In Oracle, the package says what its functions are about.
+        let is_called = next == "(" || engine == Engine::Oracle && next == ".";
+        let is_function = is_called && does_more(&unquote(&sql[token.range()]).to_ascii_lowercase(), engine);
         // The name of its schema is enough: it has functions that stop the whole server.
         let is_internal = engine == Engine::Cockroach && plain == "CRDB_INTERNAL" && word(index + 3) == "(";
         // Such a name can be written with numbers for its letters, as in `U&"pg\\005f"`.
@@ -248,6 +295,7 @@ pub(super) fn only_reading(text: &str, engine: Engine) -> std::result::Result<&s
             // Makes a table or a file.
             "INTO" => true,
             // Takes a number that is then gone.
+            "NEXTVAL" => engine == Engine::Oracle,
             "NEXT" => next == "VALUE" && word(index + 2) == "FOR",
             // Locks the rows for others.
             "FOR" => matches!(&*next, "UPDATE" | "SHARE" | "NO" | "KEY"),
@@ -266,7 +314,7 @@ pub(super) fn only_reading(text: &str, engine: Engine) -> std::result::Result<&s
     Ok(sql)
 }
 
-fn more_than_reading(word: &str) -> String {
+pub(super) fn more_than_reading(word: &str) -> String {
     format!("{word} can do more than read, so it does not run here")
 }
 
@@ -286,6 +334,12 @@ fn does_more(name: &str, engine: Engine) -> bool {
             let locks = ["get_lock", "release_lock", "release_all_locks"];
             let others = ["nextval", "setval", "sys_eval", "sys_exec", "sys_set"];
             locks.contains(&name) || others.contains(&name)
+        }
+        // Packages of the server can write files, keep locks, ask other servers and run a text.
+        Engine::Oracle => {
+            let is_package = ["dbms_", "utl_", "ctx_", "apex_", "owa_"].iter().any(|start| name.starts_with(start));
+            is_package && !TELLING_PACKAGES.contains(&name)
+                || matches!(name, "dburitype" | "ftpuritype" | "httpuritype" | "sys_eval" | "urifactory" | "xdburitype")
         }
         Engine::DuckDb => matches!(name, "nextval" | "setval" | "checkpoint" | "force_checkpoint"),
         // They read from elsewhere, and a part of the query goes there: another server could write it down.

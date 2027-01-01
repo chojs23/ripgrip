@@ -1,7 +1,7 @@
 # Données de test
 
 where: Clic droit sur une table > Générer des données de test
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB, ClickHouse
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite, DuckDB, ClickHouse
 
 Vous pouvez ajouter des données de test générées à une table. Ces données respectent les types et les contraintes des colonnes.
 

@@ -1371,3 +1371,58 @@ fn knows_the_names_of_duckdb_that_are_no_columns() {
     }
     assert_eq!(problems(Engine::DuckDb, "SELECT cty.zip FROM customers"), ["cty: Nothing in FROM is called cty."]);
 }
+
+/// The shop as Oracle keeps it, which writes every name in capitals that has no quotes.
+fn shop_of_oracle() -> Catalog {
+    let mut catalog = shop();
+    catalog.default_schema = Some("SHOP".into());
+    let schema = &mut catalog.schemas[0];
+    schema.name = "SHOP".into();
+    for table in &mut schema.tables {
+        let keys = table.foreign_keys.iter_mut();
+        let of_keys = keys.flat_map(|key| key.columns.iter_mut().chain(&mut key.target_columns));
+        let names = table.columns.iter_mut().map(|column| &mut column.name).chain(of_keys);
+        names.chain([&mut table.name]).for_each(|name| name.make_ascii_uppercase());
+        for key in &mut table.foreign_keys {
+            (key.target_schema, key.target_table) = ("SHOP".into(), "CUSTOMERS".into());
+        }
+    }
+    schema.tables.push(table("Odd Names", vec![column("Key", "NUMBER")], Vec::new()));
+    catalog
+}
+
+#[test]
+fn knows_the_names_of_oracle() {
+    let catalog = shop_of_oracle();
+    let problems = |text: &str| -> Vec<String> {
+        let found = check(Some(&catalog), Engine::Oracle, text, false).into_iter();
+        found.map(|problem| format!("{}: {}", &text[problem.range], problem.message)).collect()
+    };
+    for text in [
+        "select c.name, o.\"TOTAL\" from customers c join Orders o on o.customer_id = c.id where rownum <= 5",
+        "SELECT c.name FROM customers c, orders o WHERE o.customer_id(+) = c.id",
+        "SELECT rowid, ora_rowscn, SYSDATE, USER FROM customers",
+        "SELECT LEVEL, SYS_CONNECT_BY_PATH(name, '/') FROM customers START WITH id = 1 CONNECT BY PRIOR id = id + 1",
+        "SELECT LISTAGG(name, ',') WITHIN GROUP (ORDER BY id), MAX(name) KEEP (DENSE_RANK LAST ORDER BY id) FROM customers",
+        "SELECT \"Key\" FROM \"Odd Names\"",
+    ] {
+        assert_eq!(problems(text), [] as [&str; 0], "{text}");
+    }
+    assert_eq!(problems("SELECT nme FROM customers"), ["nme: There is no column NME."]);
+    assert_eq!(problems("SELECT key FROM \"Odd Names\"").len(), 1);
+    let unnamed = "CREATE TABLE totals AS SELECT id + 1 FROM customers";
+    assert_eq!(problems(unnamed), ["id + 1: Oracle needs a name for this column. Give it one with AS."]);
+}
+
+#[test]
+fn completes_the_sql_of_oracle() {
+    let (catalog, aliases) = (shop_of_oracle(), Completing { table_aliases: true, ..Completing::default() });
+    let first = |text: &str| offered_with(Completing::default(), &catalog, Engine::Oracle, text);
+    assert_eq!(first("SELECT * FROM cust|"), "CUSTOMERS");
+    assert_eq!(first("SELECT * FROM odd|"), "\"Odd Names\"");
+    assert_eq!(first("SELECT * FROM customers c JOIN orders o |"), "ON O.CUSTOMER_ID = C.ID");
+    assert_eq!(first("SELECT nv|"), "nvl()");
+    assert_eq!(first("BEGIN\n  UPDATE cust|"), "CUSTOMERS");
+    // It allows no AS there.
+    assert_eq!(offered_with(aliases, &catalog, Engine::Oracle, "SELECT * FROM cust|"), "CUSTOMERS c");
+}

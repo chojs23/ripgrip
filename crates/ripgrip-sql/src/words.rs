@@ -439,6 +439,7 @@ pub fn needs_quotes(name: &str, dialect: Dialect) -> bool {
         Dialect::Sqlite => &["RAISE"],
         Dialect::DuckDb => return crate::duckdb::needs_quotes(name),
         Dialect::ClickHouse => return crate::clickhouse::needs_quotes(name),
+        Dialect::Oracle => return crate::oracle::needs_quotes(name),
         _ => &[],
     };
     is_keyword(name) || reserved.iter().any(|word| word.eq_ignore_ascii_case(name))

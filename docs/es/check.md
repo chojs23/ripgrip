@@ -1,7 +1,7 @@
 # Revisión de la base de datos
 
 where: Clic derecho en un origen de datos o una base de datos > Revisar base de datos
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite
 
 Puede detectar problemas frecuentes en los índices y las claves, y crear el SQL para corregirlos.
 

@@ -495,7 +495,8 @@ impl<'a> Caret<'a, '_> {
         }
         let sees_aliases = match clause {
             Some(ClauseKind::Order) => true,
-            Some(ClauseKind::Group) => self.engine != Engine::SqlServer,
+            // Oracle only knows them there from version 23.
+            Some(ClauseKind::Group) => !matches!(self.engine, Engine::SqlServer | Engine::Oracle),
             Some(ClauseKind::Having) => {
                 let others = [Engine::Mysql, Engine::Sqlite, Engine::Redshift, Engine::DuckDb, Engine::ClickHouse];
                 others.contains(&self.engine)
@@ -590,6 +591,16 @@ impl<'a> Caret<'a, '_> {
                     found.extend(words(&["QUALIFY"], self.case));
                 }
             }
+            Engine::Oracle => {
+                let is_delete = outline.is(start, "DELETE");
+                let is_there = |word: &&str| match *word {
+                    "LIMIT" | "ON CONFLICT" | "DEFAULT VALUES" => false,
+                    "USING" => !is_delete,
+                    _ => true,
+                };
+                found.extend(words(&next.iter().copied().filter(is_there).collect::<Vec<_>>(), self.case));
+                found.extend(words(oracle_words(clause), self.case));
+            }
             _ => found.extend(words(next, self.case)),
         }
         // In front of it, they would only be in the way of `SET`.
@@ -653,6 +664,16 @@ impl<'a> Caret<'a, '_> {
         let label = format!("({}) {} (…)", names.join(", "), self.case.write("VALUES"));
         found.push(Candidate { stops, ..Candidate::new(label, insert, CandidateKind::Template) });
         true
+    }
+}
+
+/// What can follow in Oracle only.
+fn oracle_words(clause: Option<ClauseKind>) -> &'static [&'static str] {
+    match clause {
+        Some(ClauseKind::From) => &["FETCH FIRST", "START WITH", "CONNECT BY", "MINUS"],
+        Some(ClauseKind::Where) => &["FETCH FIRST", "CONNECT BY", "MINUS"],
+        Some(ClauseKind::Group | ClauseKind::Having | ClauseKind::Order) => &["FETCH FIRST"],
+        _ => &[],
     }
 }
 

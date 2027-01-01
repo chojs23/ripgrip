@@ -9,7 +9,7 @@ where: 右键单击数据源 > 查看状态
 
 | 数据库 | 内容 |
 | --- | --- |
-| PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server | 会话、锁、最慢的语句 |
+| PostgreSQL、CockroachDB、Redshift、MySQL、MariaDB、SQL Server、Oracle | 会话、锁、最慢的语句 |
 | Redis | 内存、客户端、慢命令 |
 | ClickHouse | 正在运行的查询、变更、最慢的语句 |
 | MongoDB | 正在运行的操作 |

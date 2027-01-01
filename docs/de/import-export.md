@@ -68,4 +68,4 @@ Wählen Sie in der Liste die Tabellen aus, die einbezogen werden sollen. Tabelle
 
 Wenn Sie Werte wie Namen oder E-Mail-Adressen nicht exportieren möchten, wählen Sie die Spalten unter **Werte maskieren** aus. Anstelle der echten Werte werden dann erfundene Werte gespeichert.
 
-: Diese Funktion ist für PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite und DuckDB verfügbar. Es werden nur Zeilen einbezogen, die über Fremdschlüssel verknüpft sind.
+: Diese Funktion ist für PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite und DuckDB verfügbar. Es werden nur Zeilen einbezogen, die über Fremdschlüssel verknüpft sind.

@@ -132,7 +132,7 @@ impl Fixture {
                 source.database = std::mem::replace(&mut schema, "dbo".into());
             }
             Engine::Redshift => unreachable!("there is no server of it to test with"),
-            Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+            Engine::ClickHouse | Engine::Oracle | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                 unreachable!("they have tests of their own")
             }
         }
@@ -191,7 +191,7 @@ fn numbered_key(engine: Engine) -> &'static str {
         Engine::DuckDb => "INTEGER PRIMARY KEY DEFAULT nextval('numbers')",
         Engine::SqlServer => "INT IDENTITY PRIMARY KEY",
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+        Engine::ClickHouse | Engine::Oracle | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
             unreachable!("they have tests of their own")
         }
     }
@@ -1710,7 +1710,7 @@ async fn summarizes_the_values_of_a_column(server: Server) {
             ],
         ),
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+        Engine::ClickHouse | Engine::Oracle | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
             unreachable!("they have tests of their own")
         }
     };
@@ -2577,7 +2577,7 @@ async fn copies_a_table_to_another_database(server: Server) {
         Engine::DuckDb => (numbered_key(engine), "TIMESTAMP", "BLOB"),
         Engine::SqlServer => ("INT IDENTITY PRIMARY KEY", "DATETIME2", "VARBINARY(MAX)"),
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+        Engine::ClickHouse | Engine::Oracle | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
             unreachable!("they have tests of their own")
         }
     };
@@ -2688,7 +2688,7 @@ async fn copies_a_result_to_another_database(server: Server) {
 }
 
 /// What the app makes of differences, if the user takes all of them.
-fn changes_for(found: &RowDifferences, columns: &[ColumnInfo], target: &EditTarget) -> RowChanges {
+pub(crate) fn changes_for(found: &RowDifferences, columns: &[ColumnInfo], target: &EditTarget) -> RowChanges {
     let name = |index: usize| columns[index].name.clone();
     let key = |row: &[Value]| RowKey::new(columns.iter().zip(row).collect::<Vec<_>>().into_iter());
     let change = |found: &RowDifference| match found {
@@ -2724,7 +2724,7 @@ async fn makes_the_rows_of_a_table_like_another(server: Server) {
         Engine::DuckDb => (numbered_key(engine), "TIMESTAMP", "JSON"),
         Engine::SqlServer => ("INT IDENTITY PRIMARY KEY", "DATETIME2(3)", "NVARCHAR(MAX)"),
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+        Engine::ClickHouse | Engine::Oracle | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
             unreachable!("they have tests of their own")
         }
     };
@@ -4961,6 +4961,7 @@ async fn connects_through_an_ssh_server() {
         (Engine::Postgres, "postgres", "postgres", "SELECT 1"),
         (Engine::Mysql, "mysql", "root", "SELECT 1"),
         (Engine::Redis, "redis", "", "ECHO 1"),
+        (Engine::Oracle, "oracle", "system", "SELECT 1"),
     ];
     for (engine, host, user, statement) in servers {
         // These host names only exist in the network of the containers.

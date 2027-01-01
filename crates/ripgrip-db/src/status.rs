@@ -97,6 +97,7 @@ impl ListedSession {
                 ("id", "last command", false)
             }
             Engine::SqlServer => ("id", "query", text("state").is_some_and(|state| state != "sleeping")),
+            Engine::Oracle => ("id", "query", text("state").as_deref() == Some("active")),
             Engine::Redshift => ("pid", "query", text("state").as_deref() == Some("active")),
             Engine::MongoDb => ("id", "query", text("state").as_deref() == Some("active")),
             Engine::ClickHouse => ("id", "query", true),
@@ -107,7 +108,10 @@ impl ListedSession {
             return None;
         }
         // In ClickHouse, a program can choose any name for its query. It goes into the command as a text.
-        let is_safe = |id: &String| engine == Engine::ClickHouse || id.chars().all(|digit| digit.is_ascii_hexdigit());
+        let is_safe = |id: &String| {
+            engine == Engine::ClickHouse
+                || id.chars().all(|digit| digit.is_ascii_hexdigit() || digit == ',' && engine == Engine::Oracle)
+        };
         let id = text(id).filter(|id| !id.is_empty() && is_safe(id))?;
         let server = text("server").filter(|_| engine == Engine::Redis);
         let (client, since, query) = (text("client"), text("since"), text(query));
@@ -133,6 +137,8 @@ impl ListedSession {
             }
             // It cannot stop the query of somebody else without the session.
             (Engine::SqlServer, _) => format!("KILL {id}"),
+            (Engine::Oracle, Stop::Query) => format!("ALTER SYSTEM CANCEL SQL '{id}'"),
+            (Engine::Oracle, Stop::Session) => format!("ALTER SYSTEM KILL SESSION '{id}' IMMEDIATE"),
             (_, Stop::Query) => format!("SELECT pg_cancel_backend({id})"),
             (_, Stop::Session) => format!("SELECT pg_terminate_backend({id})"),
         }

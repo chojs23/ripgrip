@@ -49,6 +49,7 @@ impl DataSource {
             Engine::Redshift => place("redshift"),
             Engine::Mysql if is_socket => format!("{}?socket={}", place("mysql"), encode(&self.host, "/")),
             Engine::Mysql => place("mysql"),
+            Engine::Oracle => place("oracle"),
             Engine::ClickHouse => place(if self.tls.insists() { "clickhouses" } else { "clickhouse" }),
             Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
             Engine::MongoDb => {
@@ -101,6 +102,7 @@ impl DataSource {
             "sqlite" | "sqlite3" => Engine::Sqlite,
             "duckdb" => Engine::DuckDb,
             "clickhouse" | "clickhouses" | "ch" => Engine::ClickHouse,
+            "oracle" => Engine::Oracle,
             // What its cloud shows is the address of a website.
             "http" | "https" if self.engine == Engine::ClickHouse => Engine::ClickHouse,
             "redis" | "rediss" => Engine::Redis,
@@ -114,6 +116,9 @@ impl DataSource {
         let is_web = |word: &str| scheme == word || strip_start(rest, &format!("{word}:")).len() < rest.len();
         let (is_open, is_secure) = (is_web("http"), is_web("https") || scheme == "clickhouses");
         let rest = if engine == Engine::ClickHouse { strip_start(strip_start(rest, "http:"), "https:") } else { rest };
+        let (of_oracle, is_encrypted) =
+            if engine == Engine::Oracle { place_of_oracle(rest) } else { Default::default() };
+        let rest = if of_oracle.is_empty() { rest } else { &of_oracle };
         let mut read = Self { engine, ..self.clone() };
         if engine != self.engine {
             read.tls = engine.default_tls();
@@ -142,6 +147,11 @@ impl DataSource {
         }
         if engine == Engine::ClickHouse {
             read.use_port_for_web(is_open, is_secure);
+        }
+        match is_encrypted {
+            Some(true) if !read.tls.insists() => read.tls = TlsMode::VerifyFull,
+            Some(false) => read.tls = TlsMode::Disable,
+            _ => {}
         }
         *self = read;
         Ok(extras)
@@ -231,6 +241,7 @@ impl DataSource {
                 "user" | "username" => self.user.clone_from(value),
                 "password" => extras.password = Some(value.clone()),
                 "database" | "databasename" | "dbname" => self.database.clone_from(value),
+                "service_name" | "sid" if self.engine == Engine::Oracle => self.database.clone_from(value),
                 // Nothing in front of the options can hold a path, so many write the folder of a socket here.
                 "host" if self.engine.is_postgres_like() => self.host.clone_from(value),
                 // The programs of MySQL, Python, MariaDB and Java each have a word of their own.
@@ -326,6 +337,53 @@ impl MssqlOptions {
         };
         true
     }
+}
+
+/// What comes after `oracle:` in the form that others have, and whether it says something about encryption. It can be
+/// `thin:ada/secret@//host:1521/service`, `thin:@tcps://host/service`, `thin:@host:1521:sid`, or the long form that the
+/// cloud of Oracle shows: `thin:@(description=(address=(host=…)(port=…))(connect_data=(service_name=…)))`.
+fn place_of_oracle(text: &str) -> (String, Option<bool>) {
+    if text.starts_with("//") {
+        return (text.to_owned(), None);
+    }
+    let text = text.split_once(':').filter(|(driver, _)| !driver.contains('@')).map_or(text, |(_, text)| text);
+    // An `@` of the password comes before this one, and the long form has none.
+    let (login, place) = text.split_at(text.find("@(").or_else(|| text.rfind('@')).unwrap_or(0));
+    let place = place.strip_prefix('@').unwrap_or(place);
+    let login = match login.split_once('/') {
+        Some((user, password)) => format!("{}:{}@", encode(user, ""), encode(password.trim_matches('"'), "")),
+        None if login.is_empty() => String::new(),
+        None => format!("{}@", encode(login, "")),
+    };
+    let encryption = |protocol: &str| match protocol.to_ascii_lowercase().as_str() {
+        "tcps" => Some(true),
+        "tcp" => Some(false),
+        _ => None,
+    };
+    if place.starts_with('(') {
+        let part = |name: &str| {
+            let mut parts = place.split('(').filter_map(|part| part.split_once('='));
+            let value = parts.find(|(part, _)| part.trim().eq_ignore_ascii_case(name))?.1;
+            Some(value.split(')').next()?.trim().to_owned()).filter(|value| !value.is_empty())
+        };
+        let port = part("port").map(|port| format!(":{port}")).unwrap_or_default();
+        let service = part("service_name").or_else(|| part("sid")).unwrap_or_default();
+        let place = format!("//{login}{}{port}/{service}", part("host").unwrap_or_default());
+        return (place, part("protocol").and_then(|protocol| encryption(&protocol)));
+    }
+    let (protocol, place) = place.split_once("//").unwrap_or(("", place));
+    let (place, options) = place.split_at(place.find('?').unwrap_or(place.len()));
+    let place = match place.split_once('/') {
+        // A kind of server can follow, as in `service:dedicated`.
+        Some((host, service)) => format!("{host}/{}", service.split([':', '/']).next().unwrap_or_default()),
+        None => match place.rsplit_once(':') {
+            Some((host, sid)) if host.contains(':') && !host.ends_with(':') && !sid.ends_with(']') => {
+                format!("{host}/{sid}")
+            }
+            _ => place.to_owned(),
+        },
+    };
+    (format!("//{login}{place}{options}"), encryption(protocol.trim_end_matches(':')))
 }
 
 /// Reads `user=ada;password={a;b}`. Only braces protect a letter there, so a `%` or `&` is nothing
@@ -560,6 +618,17 @@ mod tests {
         );
         same("jdbc:ch:https://db:8443/shop?sslmode=none", "ClickHouse   db:8443 shop", TlsMode::VerifyFull, "");
         same("jdbc:clickhouse:http://db:8123", "ClickHouse   db:8123 ", TlsMode::Disable, "");
+        same("oracle+oracledb://neo:x@db/?service_name=shop", "Oracle neo x db:1521 shop", TlsMode::Disable, "");
+        same("jdbc:oracle:thin:@//db:1522/shop", "Oracle   db:1522 shop", TlsMode::Disable, "");
+        same("jdbc:oracle:thin:neo/p@ss@db:1521:ORCL", "Oracle neo p@ss db:1521 ORCL", TlsMode::Disable, "");
+        same("jdbc:oracle:thin:@tcps://db:2484/shop", "Oracle   db:2484 shop", TlsMode::VerifyFull, "");
+        same(
+            "jdbc:oracle:thin:@(description=(retry_count=20)(address=(protocol=tcps)(port=1522)(host=eu.example.com))\
+             (connect_data=(service_name=shop_high.example.com))(security=(ssl_server_dn_match=yes)))",
+            "Oracle   eu.example.com:1522 shop_high.example.com",
+            TlsMode::VerifyFull,
+            "",
+        );
         same("jdbc:sqlite:/data/my%20shop.db", "Sqlite   :0 /data/my shop.db", TlsMode::Prefer, "");
         same("sqlite:///C:/data/shop.db", "Sqlite   :0 C:/data/shop.db", TlsMode::Prefer, "");
     }
@@ -588,6 +657,7 @@ mod tests {
             "sqlserver://db:1433;databaseName=shop;integratedSecurity=true",
             "clickhouse://neo@db:8123/shop",
             "clickhouses://neo@db:8443/shop",
+            "oracle://neo@db:1521/FREEPDB1",
             "sqlite:///data/shop.db",
         ] {
             let mut source = DataSource::new(Engine::Postgres);

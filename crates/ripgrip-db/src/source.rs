@@ -29,16 +29,19 @@ pub enum Engine {
     /// Has tables, but only their keys have fixed columns. It knows a small part of SQL.
     DynamoDb,
     SqlServer,
+    /// Each user is a schema there, and an empty text is no value at all.
+    Oracle,
     /// Has collections of documents, which can all have other fields. Its commands are those of its
     /// own shell.
     MongoDb,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 11] = [
+    pub const ALL: [Engine; 12] = [
         Engine::Postgres,
         Engine::Mysql,
         Engine::SqlServer,
+        Engine::Oracle,
         Engine::Sqlite,
         Engine::DuckDb,
         Engine::ClickHouse,
@@ -61,6 +64,7 @@ impl Engine {
             Engine::Redis => "Redis",
             Engine::DynamoDb => "DynamoDB",
             Engine::SqlServer => "SQL Server",
+            Engine::Oracle => "Oracle",
             Engine::MongoDb => "MongoDB",
         }
     }
@@ -76,6 +80,7 @@ impl Engine {
             Engine::ClickHouse => 8123,
             Engine::Redis => 6379,
             Engine::SqlServer => 1433,
+            Engine::Oracle => 1521,
             Engine::MongoDb => 27017,
         }
     }
@@ -91,6 +96,7 @@ impl Engine {
             Engine::Redis => Dialect::Redis,
             Engine::DynamoDb => Dialect::PartiQl,
             Engine::SqlServer => Dialect::TSql,
+            Engine::Oracle => Dialect::Oracle,
             Engine::MongoDb => Dialect::Mongo,
         }
     }
@@ -107,7 +113,7 @@ impl Engine {
 
     /// Whether a change of the structure commits the open transaction and is then on its own.
     pub fn commits_changes_of_structure(self) -> bool {
-        matches!(self, Engine::Mysql | Engine::Cockroach)
+        matches!(self, Engine::Mysql | Engine::Cockroach | Engine::Oracle)
     }
 
     /// Whether [`Session::structure`](crate::Session::structure) can read a whole schema, to compare it or
@@ -124,7 +130,7 @@ impl Engine {
 
     /// Whether `UNIQUE` is something else than a unique index.
     pub fn has_unique_constraints(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Sqlite | Engine::SqlServer | Engine::DuckDb)
+        matches!(self, Engine::Postgres | Engine::Sqlite | Engine::SqlServer | Engine::Oracle | Engine::DuckDb)
     }
 
     pub fn has_checks(self) -> bool {
@@ -137,7 +143,7 @@ impl Engine {
 
     /// Whether the name of a primary key can be chosen and changed.
     pub fn names_primary_keys(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::SqlServer)
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::SqlServer | Engine::Oracle)
     }
 
     /// What a foreign key can do when the row that it refers to changes.
@@ -147,6 +153,8 @@ impl Engine {
             Engine::Postgres | Engine::Cockroach | Engine::Sqlite => ALL,
             Engine::Mysql => &[OnChange::NoAction, OnChange::Restrict, OnChange::Cascade, OnChange::SetNull],
             Engine::SqlServer => &[OnChange::NoAction, OnChange::Cascade, OnChange::SetNull, OnChange::SetDefault],
+            // It only knows them for deleted rows.
+            Engine::Oracle => &[OnChange::NoAction, OnChange::Cascade, OnChange::SetNull],
             Engine::DuckDb => &[OnChange::NoAction],
             Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
         }
@@ -154,7 +162,7 @@ impl Engine {
 
     /// Whether a foreign key can wait for the end of the transaction.
     pub fn can_defer_keys(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Sqlite)
+        matches!(self, Engine::Postgres | Engine::Oracle | Engine::Sqlite)
     }
 
     /// The kinds of indexes besides the usual one.
@@ -164,6 +172,7 @@ impl Engine {
             Engine::Cockroach => &["INVERTED"],
             Engine::Mysql => &["FULLTEXT", "SPATIAL"],
             Engine::SqlServer => &["CLUSTERED"],
+            Engine::Oracle => &["BITMAP"],
             _ => &[],
         }
     }
@@ -174,7 +183,7 @@ impl Engine {
     }
 
     pub fn has_partial_indexes(self) -> bool {
-        self.has_indexes() && self.is_relational() && !matches!(self, Engine::Mysql | Engine::DuckDb)
+        self.has_indexes() && self.is_relational() && !matches!(self, Engine::Mysql | Engine::Oracle | Engine::DuckDb)
     }
 
     pub fn has_index_comments(self) -> bool {
@@ -183,7 +192,8 @@ impl Engine {
 
     /// Whether a session can choose the schema that names without one mean.
     pub fn enters_schemas(self) -> bool {
-        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::MongoDb | Engine::DuckDb | Engine::ClickHouse)
+        self.is_postgres_like()
+            || matches!(self, Engine::Mysql | Engine::Oracle | Engine::MongoDb | Engine::DuckDb | Engine::ClickHouse)
     }
 
     pub fn has_tables(self) -> bool {
@@ -238,7 +248,8 @@ impl Engine {
 
     /// Whether it has users that get rights with SQL.
     ///
-    /// Those of Redshift are left out: its roles are not in the tables where PostgreSQL has them.
+    /// Those of Redshift are left out: its roles are not in the tables where PostgreSQL has them. In Oracle, a user is
+    /// a schema, and most of them may not see the others.
     pub fn has_users(self) -> bool {
         matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer)
     }
@@ -280,7 +291,7 @@ impl Engine {
 
     /// Whether the times that a session shows depend on its time zone.
     pub fn has_time_zones(self) -> bool {
-        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::DuckDb | Engine::ClickHouse)
+        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::Oracle | Engine::DuckDb | Engine::ClickHouse)
     }
 
     /// What a session can ask for. Amazon Redshift has one setting for the whole database, and SQLite and DuckDB only
@@ -293,6 +304,7 @@ impl Engine {
             Engine::Cockroach => &[ReadCommitted, Serializable],
             Engine::Mysql => &[ReadUncommitted, ReadCommitted, RepeatableRead, Serializable],
             Engine::SqlServer => &[ReadUncommitted, ReadCommitted, RepeatableRead, Snapshot, Serializable],
+            Engine::Oracle => &[ReadCommitted, Serializable],
             Engine::Sqlite
             | Engine::DuckDb
             | Engine::Redshift
@@ -303,10 +315,10 @@ impl Engine {
         }
     }
 
-    /// Whether a server can say that it wants encryption. Redis and ClickHouse have another port for it, so there is
-    /// nothing to prefer.
+    /// Whether a server can say that it wants encryption. The others have another port for it, so there is nothing to
+    /// prefer.
     fn offers_tls(self) -> bool {
-        !matches!(self, Engine::Redis | Engine::ClickHouse)
+        !matches!(self, Engine::Redis | Engine::ClickHouse | Engine::Oracle)
     }
 
     /// What can be chosen for the encryption.
@@ -620,6 +632,7 @@ impl DataSource {
             Engine::Sqlite | Engine::DuckDb => "main".into(),
             Engine::SqlServer => "dbo".into(),
             Engine::Mysql => "default".into(),
+            Engine::Oracle => "MAIN".into(),
             _ => "public".into(),
         }
     }

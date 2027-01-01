@@ -27,7 +27,7 @@ Sitúe el puntero sobre **?** para ver los detalles y las alternativas, como `CR
 
 ## Deshacer cambios ejecutados
 menu: Ejecutar > Deshacer cambios ejecutados
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite, DuckDB
 
 Puede deshacer sentencias `UPDATE` y `DELETE` que ya se han ejecutado. Las filas anteriores se conservan durante 7 días. Seleccione la sentencia en la lista, revise las filas y deshaga el cambio.
 

@@ -4,7 +4,8 @@ use std::ops::Range;
 
 use crate::{Dialect, Token, name_of, tokenize};
 
-const KINDS: [&str; 9] = ["VIEW", "FUNCTION", "PROCEDURE", "PROC", "TRIGGER", "EVENT", "RULE", "POLICY", "PACKAGE"];
+const KINDS: [&str; 10] =
+    ["VIEW", "FUNCTION", "PROCEDURE", "PROC", "TRIGGER", "EVENT", "RULE", "POLICY", "PACKAGE", "TYPE"];
 
 pub struct Definition {
     /// In capitals. `PROC` is a `PROCEDURE`.
@@ -32,7 +33,7 @@ pub fn definition(sql: &str, dialect: Dialect) -> Option<Definition> {
     }
     let kind_at = (1..tokens.len()).find(|index| KINDS.iter().any(|kind| is(*index, kind)))?;
     let kind = KINDS.into_iter().find(|kind| is(kind_at, kind))?;
-    let is_body = kind == "PACKAGE" && is(kind_at + 1, "BODY") && !is(kind_at + 2, "AS");
+    let is_body = matches!(kind, "PACKAGE" | "TYPE") && is(kind_at + 1, "BODY") && !is(kind_at + 2, "AS");
     let mut first = kind_at + 1 + usize::from(is_body);
     let has_guard = is(first, "IF") && is(first + 1, "NOT") && is(first + 2, "EXISTS");
     let guard = has_guard.then(|| tokens[first].start..tokens[first + 2].end);

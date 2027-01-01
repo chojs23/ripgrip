@@ -103,6 +103,8 @@ table { border-collapse: collapse; font-size: 15.5px; line-height: 1.45 }
 th, td { text-align: left; vertical-align: top; padding: 6px 26px 6px 0; border-bottom: 1px solid var(--line) }
 td code { overflow-wrap: normal; white-space: nowrap }
 th { font-weight: 650 }
+table:has(th:nth-child(8)) { font-size: 13.5px }
+table:has(th:nth-child(8)) :is(th, td) { padding-right: 13px }
 .keys { width: 100%; max-width: 630px }
 .keys td:last-child { text-align: right; padding-right: 0; white-space: nowrap }
 section > dl > dt { font-weight: 650; margin-top: 16px }

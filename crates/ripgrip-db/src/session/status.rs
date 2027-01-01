@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use super::{Driver, Outcome, Session, locks::waiting};
+use super::{Driver, Outcome, Session, locks::waiting, oracle};
 use crate::{
     DbError, Engine, ErrorKind, Finish, Result, ResultSet, Value, Window,
     edit::quote,
@@ -157,6 +157,7 @@ impl Session {
             Driver::Sqlite(_) | Driver::Joined(_) => self.first_row("SELECT sqlite_version()").await?.text(0),
             Driver::DuckDb(_) => self.first_row("SELECT ltrim(version(), 'v')").await?.text(0),
             Driver::ClickHouse(_) => self.first_row("SELECT version()").await?.text(0),
+            Driver::Oracle(connection) => connection.full_version(),
             Driver::SqlServer(_) => {
                 self.first_row("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(100))").await?.text(0)
             }
@@ -187,6 +188,7 @@ impl Session {
             Engine::DuckDb => self.duckdb_status().await,
             Engine::ClickHouse => self.clickhouse_status().await,
             Engine::SqlServer => self.mssql_status().await,
+            Engine::Oracle => self.oracle_status().await,
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                 Err(DbError::query(format!("{} does not tell how it is doing", self.engine.label())))
             }
@@ -236,6 +238,7 @@ impl Session {
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
             Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
             Driver::ClickHouse(_) => self.clickhouse_sessions().await?,
+            Driver::Oracle(_) => self.table(oracle::SESSIONS).await?,
             Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => {
                 ResultSet::default()
             }
@@ -253,6 +256,7 @@ impl Session {
             Driver::Mysql(connection) => connection.kill(&command).await,
             Driver::SqlServer(connection) => connection.kill(&command).await,
             Driver::ClickHouse(_) => self.clickhouse_stop(&command).await,
+            Driver::Oracle(_) => self.oracle_stop(&command).await,
             Driver::Postgres(_) if self.engine == Engine::Cockroach => {
                 let finish = self.fetch(&command, Window::ALL, &mut Ignore, false).await?;
                 Ok(matches!(finish, Finish::Affected(count) if count > 0))
@@ -272,7 +276,7 @@ impl Session {
         Ok(results.into_iter().next().unwrap_or_default())
     }
 
-    async fn lock_list(&mut self, sessions: &Result<ResultSet>, stops: &'static [Stop]) -> StatusList {
+    pub(super) async fn lock_list(&mut self, sessions: &Result<ResultSet>, stops: &'static [Stop]) -> StatusList {
         let rows = match sessions {
             Ok(sessions) => self.locks(sessions).await,
             Err(error) => Err(error.clone()),

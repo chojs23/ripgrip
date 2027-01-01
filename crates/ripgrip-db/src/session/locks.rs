@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::Session;
+use super::{Session, oracle};
 use crate::{Column, DbError, Engine, Result, ResultSet, Value, ValueKind};
 
 // Each of these has a row for each pair of a session that waits and one that holds it up: the numbers of
@@ -130,6 +130,7 @@ impl Session {
             Engine::Cockroach => self.rows(COCKROACH).await?,
             Engine::Redshift => self.rows(REDSHIFT).await?,
             Engine::SqlServer => self.rows(MSSQL).await?,
+            Engine::Oracle => self.rows(oracle::LOCKS).await?,
             Engine::Mysql
             | Engine::Sqlite
             | Engine::DuckDb

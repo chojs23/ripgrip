@@ -6,6 +6,7 @@ use ripgrip_sql::{TokenKind, split, tsql, unquote};
 
 use super::{
     column::{Column, Constraint, column},
+    oracle,
     types::type_name,
 };
 use crate::{
@@ -100,6 +101,13 @@ impl Reader {
             if let Some(schema) = words.name().filter(|_| self.engine != Engine::SqlServer) {
                 self.current = schema;
             }
+        } else if words.take("RENAME") {
+            let old = self.path(&mut words);
+            words.take("TO");
+            if let Some((old, new)) = old.zip(words.name()) {
+                let new = (old.0.clone(), new);
+                self.rename(&old, new);
+            }
         } else if words.take("RESET SEARCH_PATH") {
             self.current.clone_from(&self.home);
         } else if words.take("EXEC") || words.take("EXECUTE") {
@@ -162,6 +170,27 @@ impl Reader {
             words.at += 1;
         }
         words.skip(&["SQL SECURITY DEFINER", "SQL SECURITY INVOKER"]);
+        if self.engine == Engine::Oracle {
+            words.skip(&["NO FORCE", "FORCE", "EDITIONABLE", "NONEDITIONABLE"]);
+            if words.take("GLOBAL TEMPORARY TABLE") {
+                words.skip(&["IF NOT EXISTS"]);
+                self.create_table(words, "GLOBAL TEMPORARY TABLE");
+                return;
+            }
+            // Each user is a schema.
+            if words.take("USER") {
+                self.schemas.extend(words.name());
+                return;
+            }
+            for what in ["PACKAGE BODY", "PACKAGE", "TYPE BODY"] {
+                if words.take(what) {
+                    if let Some((schema, name)) = self.path(&mut words) {
+                        self.left_out.push((schema, format!("{} {name}", what.to_lowercase())));
+                    }
+                    return;
+                }
+            }
+        }
         // Nothing of these stays in the database.
         if ["TEMP", "TEMPORARY", "GLOBAL TEMPORARY", "LOCAL TEMPORARY"].iter().any(|word| words.take(word)) {
             return;
@@ -288,6 +317,22 @@ impl Reader {
             sequences.extend(self.add_clause(&mut entry, clause));
         }
         let options = match self.engine {
+            Engine::Oracle => {
+                let mut words = Words::new(self.engine, options);
+                let of = if words.take("OF") { words.path() } else { None };
+                let of = of.map(|(schema, name)| {
+                    let schema = schema.filter(|schema| *schema != path.0);
+                    let schema = schema.map(|schema| format!("{}.", identifier(self.engine, &schema)));
+                    format!("OF {}{} ", schema.unwrap_or_default(), identifier(self.engine, &name))
+                });
+                let plain = oracle::table_options(words.rest());
+                let is_told = what != "GLOBAL TEMPORARY TABLE" || plain.contains("ON COMMIT");
+                let usual = if is_told { "" } else { "ON COMMIT DELETE ROWS " };
+                if words.has("PARTITION BY") {
+                    self.left_out.push((path.0.clone(), format!("partitions of {}", path.1)));
+                }
+                format!("{}{usual}{plain}", of.unwrap_or_default()).trim_end().to_owned()
+            }
             Engine::Postgres | Engine::Redshift if options.is_empty() => what.to_owned(),
             Engine::Postgres | Engine::Redshift => format!("{what} {options}"),
             Engine::Mysql => without_counter(options).0,
@@ -295,7 +340,7 @@ impl Reader {
             Engine::SqlServer => String::new(),
             _ => options.to_owned(),
         };
-        if self.engine != Engine::SqlServer {
+        if self.engine != Engine::SqlServer && (self.engine != Engine::Oracle || !options.is_empty()) {
             entry.object.parts.push(Part::new(PartKind::Options, "", options, Place::Inside));
         }
         if self.engine == Engine::Mysql
@@ -380,16 +425,20 @@ impl Reader {
         let mut words = Words::new(engine, clause);
         let given = if words.take("CONSTRAINT") { words.name() } else { None };
         let mut rest = words.rest().to_owned();
+        if engine == Engine::Oracle {
+            rest = oracle::rule(&rest);
+        }
+        let adds_rules = matches!(engine, Engine::SqlServer | Engine::Oracle);
         let (kind, place) = match words.word(words.at).to_uppercase().as_str() {
             "PRIMARY" => (PartKind::Key, Place::Inside),
             "FOREIGN" => (PartKind::ForeignKey, Place::Added),
-            "CHECK" if engine == Engine::SqlServer => (PartKind::Check, Place::Added),
+            "CHECK" if adds_rules => (PartKind::Check, Place::Added),
             "CHECK" => (PartKind::Check, Place::Inside),
             "UNIQUE" | "KEY" | "INDEX" | "FULLTEXT" | "SPATIAL" if engine == Engine::Mysql => {
                 self.add_mysql_index(entry, words, given);
                 return;
             }
-            "UNIQUE" if engine == Engine::SqlServer => (PartKind::Key, Place::Added),
+            "UNIQUE" if adds_rules => (PartKind::Key, Place::Added),
             "UNIQUE" | "INDEX" | "INVERTED" if engine == Engine::Cockroach => {
                 let what = if words.take("UNIQUE") { "UNIQUE INDEX" } else { "INDEX" };
                 let what = if words.take("INVERTED") { "INVERTED INDEX" } else { what };
@@ -431,13 +480,14 @@ impl Reader {
         };
         if kind == PartKind::Key
             && rest.to_uppercase().starts_with("PRIMARY")
+            && !rest.ends_with(" DISABLE")
             && let Some(table) = &mut entry.table
         {
             for info in table.columns.iter_mut().filter(|info| named.contains(&info.name)) {
                 (info.primary_key, info.not_null) = (true, true);
             }
         }
-        if engine == Engine::SqlServer && given.is_none() {
+        if adds_rules && given.is_none() {
             let made_up = Some(made_up_name(&entry.object, kind, &rest, &named));
             entry.object.parts.push(Part { made_up_name: made_up, ..Part::new(kind, rest.clone(), rest, place) });
             return;
@@ -446,6 +496,10 @@ impl Reader {
         if engine == Engine::Mysql && is_primary {
             entry.object.parts.push(Part::new(kind, "PRIMARY", rest, place));
             return;
+        }
+        // An export of Oracle also has the index that the server makes for the key.
+        if engine == Engine::Oracle && kind == PartKind::Key {
+            entry.object.parts.retain(|part| part.kind != PartKind::Index || Some(&part.name) != given.as_ref());
         }
         let is_made_up = given.is_none();
         let name = given.unwrap_or_else(|| match engine {
@@ -487,8 +541,12 @@ impl Reader {
         words.take("ON");
         words.take("ONLY");
         let Some(path) = self.path(&mut words) else { return };
-        let rest = words.rest().to_owned();
+        let rest = if engine == Engine::Oracle { oracle::index(words.rest()) } else { words.rest().to_owned() };
         let Some(index) = self.position(&path, |kind| kind == Kind::Table || kind.is_view()) else { return };
+        let is_of_key = |part: &Part| part.kind == PartKind::Key && Some(&part.name) == name.as_ref();
+        if engine == Engine::Oracle && self.entries[index].object.parts.iter().any(is_of_key) {
+            return;
+        }
         let mut entry = self.entries.remove(index);
         entry.spots.push(self.spot.clone());
         if engine == Engine::Mysql {
@@ -535,6 +593,10 @@ impl Reader {
         let what = kind.label().to_uppercase();
         let sql = match self.engine {
             Engine::SqlServer => tsql::with_name(words.sql, &self.name(&path), None),
+            Engine::Oracle if kind == Kind::MaterializedView => {
+                format!("CREATE {what} {}{}", self.name(&path), oracle::materialized_view(words.rest()))
+            }
+            Engine::Oracle => format!("CREATE {what} {} {}", self.name(&path), oracle::view(words.rest())),
             _ => format!("CREATE {what} {} {}", self.name(&path), words.rest()),
         };
         let what = if kind == Kind::View { TableKind::View } else { TableKind::MaterializedView };
@@ -548,6 +610,12 @@ impl Reader {
             Engine::SqlServer => (tsql::with_name(words.sql, &self.name(&path), None), String::new()),
             Engine::Mysql => {
                 (format!("CREATE {} {}{}", kind.label().to_uppercase(), self.name(&path), words.rest()), String::new())
+            }
+            // There is only one with each name.
+            Engine::Oracle => {
+                let (what, rest) = (kind.label().to_uppercase(), words.rest());
+                let gap = if rest.starts_with('(') { "" } else { " " };
+                (format!("CREATE OR REPLACE {what} {}{gap}{rest}", self.name(&path)), String::new())
             }
             _ => {
                 let rest = words.rest();
@@ -572,7 +640,11 @@ impl Reader {
             Engine::SqlServer => tsql::with_name(words.sql, &crate::change::path(engine, &path.0, &name), Some(&table)),
             _ => {
                 let rest = words.rest();
-                let start = if words.is_at(1, "CONSTRAINT") { "CREATE CONSTRAINT TRIGGER" } else { "CREATE TRIGGER" };
+                let start = match engine {
+                    Engine::Oracle => "CREATE OR REPLACE TRIGGER",
+                    _ if words.is_at(1, "CONSTRAINT") => "CREATE CONSTRAINT TRIGGER",
+                    _ => "CREATE TRIGGER",
+                };
                 format!("{start} {} {when} ON {table} {rest}", identifier(engine, &name))
             }
         };
@@ -601,6 +673,10 @@ impl Reader {
     // ------------------------------------------------------------------------
 
     fn alter(&mut self, mut words: Words) {
+        if words.take("SESSION SET CURRENT_SCHEMA =") {
+            self.current = words.name().unwrap_or_else(|| self.home.clone());
+            return;
+        }
         words.take("FOREIGN");
         if words.take("TABLE") {
             words.skip(&["IF EXISTS", "ONLY"]);
@@ -688,7 +764,25 @@ impl Reader {
             "ADD" => self.add_to_table(path, words),
             "DROP" => {
                 let Some(entry) = self.touch(path) else { return };
-                drop_from_table(engine, entry, &mut words);
+                // `DROP (a, b)` of Oracle
+                match words.take_group() {
+                    Some(group) => {
+                        for mut name in Words::new(engine, &group[1..group.len() - 1]).parts() {
+                            drop_from_table(engine, entry, &mut name);
+                        }
+                    }
+                    None => drop_from_table(engine, entry, &mut words),
+                }
+            }
+            "MODIFY" if engine == Engine::Oracle => {
+                let group = words.take_group().map(|group| &group[1..group.len() - 1]);
+                let clauses = Words::new(engine, group.unwrap_or(words.rest())).parts();
+                let Some(entry) = self.touch(path) else { return };
+                let rules: Vec<String> = clauses.iter().flat_map(|clause| modify_column(entry, clause)).collect();
+                let Some(index) = self.position(path, |kind| kind == Kind::Table) else { return };
+                let mut entry = self.entries.remove(index);
+                rules.iter().for_each(|rule| self.add_constraint(&mut entry, rule));
+                self.entries.insert(index, entry);
             }
             "ALTER" => {
                 words.take("COLUMN");
@@ -1025,7 +1119,8 @@ fn rename_column(engine: Engine, entry: &mut Entry, old: &str, new: &str) {
 fn drop_from_table(engine: Engine, entry: &mut Entry, words: &mut Words) {
     let is = |a: &str, b: &str| if engine.is_postgres_like() { a == b } else { a.eq_ignore_ascii_case(b) };
     if words.take("PRIMARY KEY") {
-        entry.object.parts.retain(|part| part.kind != PartKind::Key || part.name != "PRIMARY");
+        let is_it = |part: &Part| part.name == "PRIMARY" || Words::new(engine, &part.sql).has("PRIMARY KEY");
+        entry.object.parts.retain(|part| part.kind != PartKind::Key || !is_it(part));
         let columns = entry.table.iter_mut().flat_map(|table| &mut table.columns);
         columns.for_each(|info| info.primary_key = false);
         return;
@@ -1055,6 +1150,32 @@ fn drop_from_table(engine: Engine, entry: &mut Entry, words: &mut Words) {
         !matches!(part.kind, PartKind::Column | PartKind::Options) && (0..words.tokens.len()).any(is_it)
     };
     entry.object.parts.retain(|part| if part.kind == PartKind::Column { !is(&part.name, &name) } else { !uses(part) });
+}
+
+/// `MODIFY name NOT NULL` of Oracle leaves the rest of the column as it is. Returns the rules that stand in it as well.
+fn modify_column(entry: &mut Entry, clause: &Words) -> Vec<String> {
+    let engine = Engine::Oracle;
+    let Some(Column { info: new, constraints, says_null, .. }) = column(engine, clause.rest()) else {
+        return Vec::new();
+    };
+    let columns = entry.table.iter_mut().flat_map(|table| &mut table.columns);
+    let Some(info) = columns.into_iter().find(|info| info.name == new.name) else { return Vec::new() };
+    if !new.type_name.is_empty() {
+        info.type_name = new.type_name;
+    }
+    if clause.has("DEFAULT") && !new.identity {
+        info.default = new.default;
+    }
+    info.identity |= new.identity;
+    info.not_null = (info.not_null || new.not_null) && !says_null;
+    let sql = design::definition(engine, &ColumnInfo { primary_key: false, ..info.clone() });
+    let part = entry.object.parts.iter_mut().find(|part| part.kind == PartKind::Column && part.name == info.name);
+    part.into_iter().for_each(|part| part.sql.clone_from(&sql));
+    let rule = |Constraint { name, sql }: Constraint| match name {
+        Some(name) => format!("CONSTRAINT {} {sql}", identifier(engine, &name)),
+        None => sql,
+    };
+    constraints.into_iter().map(rule).collect()
 }
 
 fn alter_column(engine: Engine, entry: &mut Entry, name: &str, words: &mut Words) {

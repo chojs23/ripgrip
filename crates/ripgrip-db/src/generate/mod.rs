@@ -461,6 +461,9 @@ pub(crate) fn is_text(engine: Engine, type_name: &str) -> bool {
         base,
         "char" | "character" | "varchar" | "text" | "citext" | "string" | "name" | "bpchar" | "nchar" | "nvarchar"
     );
+    if engine == Engine::Oracle {
+        return matches!(base, "char" | "nchar" | "varchar2" | "nvarchar2" | "clob" | "nclob");
+    }
     let is_long = matches!(base, "tinytext" | "mediumtext" | "longtext" | "ntext" | "sysname");
     !name.ends_with("[]") && (is_known || is_long || engine == Engine::Sqlite)
 }
@@ -469,7 +472,7 @@ pub(crate) fn is_text(engine: Engine, type_name: &str) -> bool {
 fn is_binary(type_name: &str) -> bool {
     let name = type_name.to_ascii_lowercase();
     let base = name.split('(').next().unwrap_or_default();
-    base.ends_with("blob") || matches!(base, "bytea" | "binary" | "varbinary" | "image")
+    base.ends_with("blob") || matches!(base, "bytea" | "binary" | "varbinary" | "image" | "raw")
 }
 
 /// How many characters a type takes.
@@ -504,6 +507,12 @@ fn most_of(family: &Family, type_name: &str) -> Option<i128> {
     let name = type_name.to_ascii_lowercase();
     if let Some(bits) = name.strip_prefix("bit(").and_then(|rest| rest.strip_suffix(')')) {
         return Some((1 << bits.parse::<u32>().ok()?.min(64)) - 1);
+    }
+    // Of Oracle, where a whole number is as long as its type says.
+    if let Some(digits) = name.strip_prefix("number(").and_then(|rest| rest.split([',', ')']).next()) {
+        let scale = name.split_once(',').and_then(|(_, rest)| rest.trim_end_matches(')').trim().parse::<i32>().ok());
+        let whole = digits.trim().parse::<i32>().ok()? - scale.unwrap_or(0);
+        return Some(10_i128.pow(whole.clamp(0, 18) as u32) - 1);
     }
     match family {
         _ if name.starts_with("tinyint") => Some(127),

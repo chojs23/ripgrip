@@ -24,7 +24,7 @@ use self::{
     steps::Steps,
     writer::Writer,
 };
-use crate::{Dialect, Edit, TokenKind, split, tokenize};
+use crate::{Dialect, Edit, TokenKind, oracle, split, tokenize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -185,6 +185,10 @@ fn kept_parts(text: &str, dialect: Dialect) -> Vec<Range<usize>> {
 }
 
 fn format_statement(sql: &str, dialect: Dialect, style: Style) -> String {
+    // The steps of PL/SQL are not laid out.
+    if dialect == Dialect::Oracle && oracle::is_block(sql) {
+        return sql.to_owned();
+    }
     // The body is a string for all that follows.
     let with_body = routines::with_body(sql, dialect, style);
     let sql = with_body.as_deref().unwrap_or(sql);

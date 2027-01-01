@@ -8,7 +8,7 @@ use crate::{
     Value, VirtualKeys, Window,
     catalog::{Wanted, text},
     dump::settings_to_read,
-    edit::{literal, qualified, quote, sides_of_key},
+    edit::{first_rows, literal, qualified, quote, sides_of_key},
     error::Result,
     floats::{Floats, as_double, exactly, is_cut},
     value::pack,
@@ -63,6 +63,15 @@ impl Session {
             _ => String::new(),
         };
         let mut finder = Finder::new(engine, catalog, &inherited);
+        if engine == Engine::Oracle {
+            for row in self.rows("SELECT owner, table_name, generation_type FROM all_tab_identity_cols").await? {
+                let place = (text(&row, 0), text(&row, 1));
+                let named = |table: &&mut RelatedTable| (&table.schema, &table.info.name) == (&place.0, &place.1);
+                if let Some(table) = finder.tables.iter_mut().find(named) {
+                    table.numbering = text(&row, 2);
+                }
+            }
+        }
         let is_start = |table: &RelatedTable| (&table.schema, &table.info.name) == (&start.0, &start.1);
         let start = finder.tables.iter().position(is_start);
         let start = start.ok_or_else(|| DbError::query(format!("The table {} does not exist", chosen.target.table)))?;
@@ -261,6 +270,7 @@ impl Finder {
             columns: Vec::new(),
             references,
             rows: Vec::new(),
+            numbering: String::new(),
             is_optional: false,
             is_cut: false,
         });
@@ -276,7 +286,9 @@ impl Finder {
             Some(limit) if self.engine == Engine::SqlServer => {
                 format!("SELECT TOP ({limit}) {columns} FROM {name} WHERE {condition}")
             }
-            Some(limit) => format!("SELECT {columns} FROM {name} WHERE {condition} LIMIT {limit}"),
+            Some(limit) => {
+                format!("SELECT {columns} FROM {name} WHERE {condition} {}", first_rows(self.engine, limit))
+            }
         }
     }
 

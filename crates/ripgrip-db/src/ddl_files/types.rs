@@ -11,6 +11,7 @@ pub(crate) fn type_name(engine: Engine, sql: &str) -> String {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => postgres(engine, written),
         Engine::Mysql => mysql(written),
         Engine::SqlServer => mssql(written),
+        Engine::Oracle => super::oracle::type_name(sql),
         _ => sql.to_owned(),
     }
 }

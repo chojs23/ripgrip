@@ -44,7 +44,7 @@ impl Checker<'_, '_> {
         };
         let has_to_differ = match self.engine {
             Engine::Mysql | Engine::SqlServer => is_made || is_read(),
-            engine if engine.is_postgres_like() => is_made,
+            engine if engine.is_postgres_like() || engine == Engine::Oracle => is_made,
             _ => false,
         };
         let mut seen: Vec<String> = Vec::new();
@@ -75,6 +75,7 @@ impl Checker<'_, '_> {
             if names.is_empty() && !item.is_star && is_made && !item.value.is_empty() {
                 let message = match self.engine {
                     Engine::SqlServer => "SQL Server needs a name for this column. Give it one with AS.",
+                    Engine::Oracle => "Oracle needs a name for this column. Give it one with AS.",
                     _ => "This column gets a name that the server makes up. Give it one with AS.",
                 };
                 self.hint(Check::MadeUpName, &item.value, message, Vec::new());
@@ -118,7 +119,8 @@ impl Checker<'_, '_> {
         let own = &outline.queries[query];
         // SQLite takes any row. MySQL also knows what follows from the conditions of a join.
         let is_strict = match self.engine {
-            Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::SqlServer => true,
+            Engine::Postgres | Engine::Cockroach | Engine::Redshift => true,
+            Engine::SqlServer | Engine::Oracle => true,
             Engine::Mysql => own.sources.len() == 1,
             _ => false,
         };
@@ -146,8 +148,8 @@ impl Checker<'_, '_> {
                 keys.peek().is_some() && keys.all(|key| is_grouped(&key))
             })
         };
-        // SQL Server does not care that all other columns follow from the key.
-        if self.engine != Engine::SqlServer && (0..own.sources.len()).any(is_key) {
+        // These two do not care that all other columns follow from the key.
+        if !matches!(self.engine, Engine::SqlServer | Engine::Oracle) && (0..own.sources.len()).any(is_key) {
             return;
         }
         for (position, item) in own.items.iter().enumerate() {
@@ -160,6 +162,10 @@ impl Checker<'_, '_> {
             while index < item.value.end {
                 if outline.is_name(index) && outline.is(index + 1, "(") && self.is_aggregate(index) {
                     index = outline.close(index + 1) + 1;
+                    // `KEEP (DENSE_RANK LAST ORDER BY day)` of Oracle picks the rows for it.
+                    if outline.is(index, "KEEP") && outline.is(index + 1, "(") {
+                        index = outline.close(index + 1) + 1;
+                    }
                     if outline.is(index, "WITHIN") {
                         index = outline.close(index + 2) + 1;
                     }

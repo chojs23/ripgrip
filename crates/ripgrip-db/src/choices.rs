@@ -9,7 +9,7 @@ use crate::{
     catalog::text,
     copy::Family,
     data_search::DataSearch,
-    edit::{EditTarget, literal, qualified, quote},
+    edit::{EditTarget, first_rows, literal, qualified, quote},
     generate::{is_text, words_of},
 };
 
@@ -175,6 +175,6 @@ pub(crate) fn labels_in(engine: Engine, type_name: &str) -> Vec<String> {
 pub(crate) fn first(engine: Engine, columns: &str, from: &str, most: usize) -> String {
     match engine {
         Engine::SqlServer => format!("SELECT TOP ({most}) {columns} FROM {from}"),
-        _ => format!("SELECT {columns} FROM {from} LIMIT {most}"),
+        _ => format!("SELECT {columns} FROM {from} {}", first_rows(engine, most)),
     }
 }

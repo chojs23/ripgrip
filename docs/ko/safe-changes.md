@@ -27,7 +27,7 @@ menu: ripgrip > 설정
 
 ## 실행한 변경 되돌리기
 menu: 실행 > 실행한 변경 되돌리기
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite, DuckDB
 
 이미 실행한 `UPDATE`와 `DELETE`를 되돌릴 수 있습니다. 변경되기 전의 행은 7일 동안 보관됩니다. 목록에서 SQL 문을 선택하고, 표시된 행을 확인한 다음 되돌립니다.
 

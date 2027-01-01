@@ -28,6 +28,7 @@ mod mongodb;
 mod mssql;
 mod navigation;
 mod network;
+mod oracle;
 mod panels;
 mod peek;
 mod related;

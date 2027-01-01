@@ -1886,7 +1886,8 @@
     "Query Data Files": "查询数据文件",
     "Query Data Files…": "查询数据文件…",
     "Query with SQL": "使用 SQL 查询",
-    "In memory": "内存中"
+    "In memory": "内存中",
+    "Service": "服务"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2150,7 +2151,7 @@
     "Log in with: {command}": "登录命令：{command}",
     "The AWS profile gives no credentials: {reason}": "AWS 配置文件没有提供凭证：{reason}",
     "The import was stopped": "导入已停止",
-    "New rows may get numbers that are taken: {error}": "新行可能会得到已被占用的编号：{error}",
+    "New rows may get numbers that are taken: {reason}": "新行可能会得到已被占用的编号：{reason}",
     "MySQL cannot measure this statement. Explain it without running it.": "MySQL 无法测量此语句。改为查看执行计划，不运行语句。",
     "The server does not say who it is": "服务器没有说明自己的身份",
     "No login after {seconds} s": "{seconds} 秒后仍未登录",
@@ -2591,6 +2592,19 @@
     "Mutations": "变更",
     "The server cannot stop this query": "服务器无法停止此查询",
     "The user name or the password has a control character": "用户名或密码中有控制字符",
-    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "此版本的 ClickHouse 无法在两个时区之间复制时间。需要 26.4 或更高版本"
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "此版本的 ClickHouse 无法在两个时区之间复制时间。需要 26.4 或更高版本",
+    "Edition": "版本类型",
+    "Oracle needs a name for this column. Give it one with AS.": "Oracle 要求此列有名称。请用 AS 指定一个名称。",
+    "The server needs a user and a password": "服务器需要用户名和密码",
+    "The server has no service {name}": "服务器没有服务 {name}",
+    "The server does not answer like Oracle": "服务器的响应不像 Oracle",
+    "The server has refused the connection: {error}": "服务器拒绝了连接：{error}",
+    "The driver of Oracle has failed": "Oracle 驱动程序出错",
+    "This version of Oracle can only stop whole sessions": "此版本的 Oracle 只能停止整个会话",
+    "This list needs the right SELECT ANY DICTIONARY or the role SELECT_CATALOG_ROLE": "此列表需要 SELECT ANY DICTIONARY 权限或 SELECT_CATALOG_ROLE 角色",
+    "changing the next number would commit the transaction": "更改下一个编号会提交事务",
+    "{kind} {name} was saved, but it has errors:": "已保存 {kind} {name}，但其中有错误：",
+    "{engine} cannot do this": "{engine} 不支持此操作",
+    "Oracle only numbers new columns, so {name} stays as it is": "Oracle 只能为新列自动编号，因此 {name} 保持不变"
   }
 }

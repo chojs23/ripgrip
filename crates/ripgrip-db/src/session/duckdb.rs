@@ -11,19 +11,15 @@ use duckdb::{
     arrow::{array::Array, datatypes::DataType},
     core::LogicalTypeId,
 };
-use ripgrip_sql::{
-    Dialect, StatementKind,
-    outline::{self, Outline},
-    statement_kind,
-};
+use ripgrip_sql::{Dialect, StatementKind, statement_kind};
 use uuid::Uuid;
 
-use super::{Driver, Session, connection_error};
+use super::{
+    Driver, Session, connection_error,
+    origins::{Reading, Shown, catalog_of},
+};
 use crate::{
-    Catalog, Column, ColumnInfo, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Schema, Sink,
-    Table, TableKind, Value, ValueKind, Window,
-    code::names::{Field, Names},
-    edit,
+    Catalog, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Result, Sink, Value, ValueKind, Window, edit,
 };
 
 mod values;
@@ -293,37 +289,12 @@ impl Connection {
 
 impl Connection {
     /// The names of the columns that a query shows, and the columns of tables that they come from. DuckDB does not tell,
-    /// so this reads the query itself. A change of a cell relies on it, so in doubt there is none.
-    fn origins(&self, sql: &str) -> Option<Vec<(Option<String>, Option<Origin>)>> {
-        let outline = Outline::new(sql, 0..sql.len(), Dialect::DuckDb)?;
-        // A row of a `UNION` can come from either side.
-        if outline.queries.iter().any(|query| query.set.is_some()) {
-            return None;
-        }
-        let mut tables = Vec::new();
-        for source in outline.queries.iter().flat_map(|query| &query.sources) {
-            let outline::Origin::Table(path) = &source.origin else { continue };
-            // With the name of another database.
-            if path.len() > 2 {
-                return None;
-            }
-            tables.push(edit::literal(Engine::DuckDb, &Value::Text(outline.name(*path.last()?).to_lowercase())));
-        }
-        if tables.is_empty() {
-            return None;
-        }
-        let catalog = self.catalog_of(&tables).ok()??;
-        let main = outline.queries.iter().position(|query| query.parent.is_none())?;
-        let fields = Names::new(&outline, Engine::DuckDb, Some(&catalog)).result(main)?;
-        let origin = |field: &Field| {
-            let info = field.info?;
-            catalog.schemas.iter().find_map(|schema| {
-                let has = |table: &&Table| table.columns.iter().any(|column| std::ptr::eq(column, info));
-                let table = schema.tables.iter().find(has)?;
-                Some(Origin { schema: schema.name.clone(), table: table.name.clone(), column: info.name.clone() })
-            })
-        };
-        Some(fields.iter().map(|field| (field.name.clone(), origin(field))).collect())
+    /// so this reads the query itself.
+    fn origins(&self, sql: &str) -> Option<Shown> {
+        let reading = Reading::new(sql, Engine::DuckDb)?;
+        let literal = |name: &String| edit::literal(Engine::DuckDb, &Value::Text(name.to_lowercase()));
+        let tables: Vec<String> = reading.tables.iter().map(|(_, name)| literal(name)).collect();
+        reading.origins(&self.catalog_of(&tables).ok()??)
     }
 
     /// Only these tables, with nothing but the names of their columns. `None` if one of them is temporary, as it would
@@ -337,24 +308,15 @@ impl Connection {
         );
         let mut statement = self.conn.prepare(&sql)?;
         let mut rows = statement.query([])?;
-        let mut catalog = Catalog::default();
+        let (mut columns, mut schema) = (Vec::new(), None);
         while let Some(row) = rows.next()? {
             if row.get(3)? {
                 return Ok(None);
             }
-            let (schema, table, column): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
-            catalog.default_schema = Some(row.get(4)?);
-            if catalog.schemas.last().is_none_or(|last| last.name != schema) {
-                catalog.schemas.push(Schema { name: schema, ..Schema::default() });
-            }
-            let Some(schema) = catalog.schemas.last_mut() else { continue };
-            if schema.tables.last().is_none_or(|last| last.name != table) {
-                schema.tables.push(Table::new(&table, TableKind::Table));
-            }
-            let Some(table) = schema.tables.last_mut() else { continue };
-            table.columns.push(ColumnInfo { name: column, ..ColumnInfo::default() });
+            columns.push([row.get(0)?, row.get(1)?, row.get(2)?]);
+            schema = Some(row.get(4)?);
         }
-        Ok(Some(catalog))
+        Ok(Some(catalog_of(schema, columns)))
     }
 }
 

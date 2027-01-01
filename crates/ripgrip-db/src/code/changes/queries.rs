@@ -129,9 +129,11 @@ impl Writer<'_, '_> {
         // `WITH CHECK OPTION` belongs to the view.
         let of_view = root.clauses.iter().find(|clause| outline.is(clause.head.start, "WITH"));
         let end = of_view.map_or(root.span.end, |clause| clause.head.start);
+        // Oracle takes no `AS` there.
+        let named = if self.engine == Engine::Oracle { ") t".to_owned() } else { format!(") {} t", self.word("AS")) };
         let edits = vec![
             self.insert(self.start(root.span.start), format!("{select} * {from} (")),
-            self.insert(outline.range(&(root.span.start..end)).end, format!(") {} t", self.word("AS"))),
+            self.insert(outline.range(&(root.span.start..end)).end, named),
         ];
         Some(Change::new("Wrap it in SELECT * FROM (…)", edits))
     }
@@ -139,7 +141,7 @@ impl Writer<'_, '_> {
     /// Whether the columns of a query have the names that a table needs. The others need fewer.
     fn has_columns(&self, query: &Query) -> bool {
         let is_strict = self.engine == Engine::SqlServer;
-        if !is_strict && self.engine != Engine::Mysql {
+        if !is_strict && !matches!(self.engine, Engine::Mysql | Engine::Oracle) {
             return true;
         }
         // Nearly every two tables have an `id`.

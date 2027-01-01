@@ -1886,7 +1886,8 @@
     "Query Data Files": "Consultar archivos de datos",
     "Query Data Files…": "Consultar archivos de datos…",
     "Query with SQL": "Consultar con SQL",
-    "In memory": "En memoria"
+    "In memory": "En memoria",
+    "Service": "Servicio"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2150,7 +2151,7 @@
     "Log in with: {command}": "Inicie sesión con: {command}",
     "The AWS profile gives no credentials: {reason}": "El perfil de AWS no da credenciales: {reason}",
     "The import was stopped": "La importación se detuvo",
-    "New rows may get numbers that are taken: {error}": "Las filas nuevas pueden recibir números ya usados: {error}",
+    "New rows may get numbers that are taken: {reason}": "Las filas nuevas pueden recibir números ya usados: {reason}",
     "MySQL cannot measure this statement. Explain it without running it.": "MySQL no puede medir esta sentencia. Muestre su plan sin ejecutarla.",
     "The server does not say who it is": "El servidor no se identifica",
     "No login after {seconds} s": "Sin inicio de sesión tras {seconds} s",
@@ -2591,6 +2592,19 @@
     "Mutations": "Mutaciones",
     "The server cannot stop this query": "El servidor no puede detener esta consulta",
     "The user name or the password has a control character": "El nombre de usuario o la contraseña contiene un carácter de control",
-    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "Con esta versión de ClickHouse no se pueden copiar horas entre dos zonas horarias. Se necesita la 26.4 o posterior"
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "Con esta versión de ClickHouse no se pueden copiar horas entre dos zonas horarias. Se necesita la 26.4 o posterior",
+    "Edition": "Edición",
+    "Oracle needs a name for this column. Give it one with AS.": "Oracle necesita un nombre para esta columna. Póngale uno con AS.",
+    "The server needs a user and a password": "El servidor necesita un usuario y una contraseña",
+    "The server has no service {name}": "El servidor no tiene el servicio {name}",
+    "The server does not answer like Oracle": "El servidor no responde como Oracle",
+    "The server has refused the connection: {error}": "El servidor rechazó la conexión: {error}",
+    "The driver of Oracle has failed": "El controlador de Oracle ha fallado",
+    "This version of Oracle can only stop whole sessions": "Esta versión de Oracle solo puede detener sesiones enteras",
+    "This list needs the right SELECT ANY DICTIONARY or the role SELECT_CATALOG_ROLE": "Esta lista necesita el permiso SELECT ANY DICTIONARY o el rol SELECT_CATALOG_ROLE",
+    "changing the next number would commit the transaction": "cambiar el número siguiente confirmaría la transacción",
+    "{kind} {name} was saved, but it has errors:": "Se guardó {kind} {name}, pero tiene errores:",
+    "{engine} cannot do this": "{engine} no puede hacer esto",
+    "Oracle only numbers new columns, so {name} stays as it is": "Oracle solo numera columnas nuevas, así que {name} queda como está"
   }
 }
