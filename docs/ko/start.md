@@ -5,7 +5,7 @@
 | 운영체제 | 다운로드 | |
 | --- | --- | --- |
 | macOS | [Apple Silicon](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg), [Intel](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg) | 파일을 열고 ripgrip을 응용 프로그램 폴더로 드래그합니다 |
-| Windows | [x64](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe) | 설치 프로그램을 실행합니다 |
+| Windows | [.exe](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe), [.zip](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64.zip) | 설치 프로그램을 실행하거나, .zip 파일의 압축을 풀고 `ripgrip.exe`를 실행합니다 |
 | Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb), [.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | 패키지를 설치하거나, AppImage 파일에 실행 권한을 준 다음 실행합니다 |
 
 ripgrip을 처음 열면 macOS와 Windows에서 보안 경고가 표시됩니다. 다음과 같이 엽니다.

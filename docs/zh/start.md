@@ -5,7 +5,7 @@
 | 系统 | 下载 | |
 | --- | --- | --- |
 | macOS | [Apple 芯片](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg)、[Intel](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg) | 打开文件，将 ripgrip 拖到“应用程序”文件夹 |
-| Windows | [x64](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe) | 运行安装程序 |
+| Windows | [.exe](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe), [.zip](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64.zip) | 运行安装程序，或解压 .zip 文件后运行 `ripgrip.exe` |
 | Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb)、[.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | 安装软件包，或为 AppImage 文件添加可执行权限后运行 |
 
 首次打开 ripgrip 时，macOS 和 Windows 会显示安全警告。请按以下步骤打开：

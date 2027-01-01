@@ -128,9 +128,15 @@ jobs:
       - run: cargo build --locked --release
       - name: Make the installer
         run: iscc packaging\windows\installer.iss
+      - name: Make the archive
+        run: packaging\windows\zip.ps1
+      - name: Try both
+        run: packaging\windows\try.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ripgrip-windows
-          path: target/packages/*.exe
+          path: |
+            target/packages/*.exe
+            target/packages/*.zip
           if-no-files-found: error
           retention-days: 7

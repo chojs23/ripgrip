@@ -5,7 +5,7 @@
 | System | Download | |
 | --- | --- | --- |
 | macOS | [Apple silicon](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-arm64.dmg), [Intel](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-macos-x86_64.dmg) | Open the file and drag ripgrip to the Applications folder |
-| Windows | [x64](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe) | Run the installer |
+| Windows | [.exe](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64-setup.exe), [.zip](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-windows-x64.zip) | Run the installer, or unpack the .zip file and run `ripgrip.exe` |
 | Linux | [.deb](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.deb), [.AppImage](https://github.com/chojs23/ripgrip/releases/latest/download/ripgrip-linux-x86_64.AppImage) | Install the package, or make the AppImage executable and run it |
 
 The first time you open ripgrip, macOS and Windows display a security warning. To open it:
