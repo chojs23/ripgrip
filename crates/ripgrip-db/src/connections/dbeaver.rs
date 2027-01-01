@@ -187,6 +187,7 @@ fn engine(provider: &str, driver: &str) -> Option<Engine> {
         _ if has("cockroach") => Engine::Cockroach,
         _ if has("redshift") => Engine::Redshift,
         _ if has("duckdb") => Engine::DuckDb,
+        _ if has("clickhouse") => Engine::ClickHouse,
         "postgresql" => Engine::Postgres,
         "mysql" | "mariadb" => Engine::Mysql,
         "sqlite" if !has("libsql") => Engine::Sqlite,

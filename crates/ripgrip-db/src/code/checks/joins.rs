@@ -17,8 +17,10 @@ impl Checker<'_, '_> {
         let needs_condition = |source: &Source| {
             source.join.as_ref().is_some_and(|join| {
                 let is_free = join.is_natural
-                    || self.outline.is_any(join.head.start, &["CROSS", "POSITIONAL", "STRAIGHT_JOIN"])
+                    || self.outline.is_any(join.head.start, &["CROSS", "PASTE", "POSITIONAL", "STRAIGHT_JOIN"])
                     || self.outline.is(join.head.end - 1, "APPLY")
+                    // `LEFT ARRAY JOIN tags AS tag` reads from the row itself.
+                    || join.head.clone().any(|index| self.outline.is(index, "ARRAY"))
                     // `JOIN json_each(t.tags)` reads from the table before it.
                     || matches!(engine, Engine::Sqlite | Engine::Mysql) && source.origin == Origin::Function
                     || join.on.is_some()
@@ -52,7 +54,9 @@ impl Checker<'_, '_> {
             };
             let fixes = found.map(change).collect();
             let message = match self.engine {
-                engine if engine.is_postgres_like() => "This join needs a condition: ON or USING.".to_owned(),
+                engine if engine.is_postgres_like() || engine == Engine::ClickHouse => {
+                    "This join needs a condition: ON or USING.".to_owned()
+                }
                 Engine::SqlServer => "This join needs a condition with ON.".to_owned(),
                 _ => "Without ON, this joins every row with every other one.".to_owned(),
             };

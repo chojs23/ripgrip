@@ -40,6 +40,7 @@ fn engine(image: &str) -> Option<Engine> {
         "mongo" | "mongodb" | "mongodb-community-server" => Engine::MongoDb,
         "redis" | "redis-stack" | "redis-stack-server" | "valkey" | "keydb" => Engine::Redis,
         "dynamodb-local" => Engine::DynamoDb,
+        "clickhouse" | "clickhouse-server" => Engine::ClickHouse,
         "server" if image.contains("mssql/") => Engine::SqlServer,
         "azure-sql-edge" => Engine::SqlServer,
         _ => return None,
@@ -102,6 +103,11 @@ fn source(engine: Engine, service: &Service) -> std::result::Result<(DataSource,
             // It takes any key, but not none.
             (source.user, password) = ("local".into(), Some("local".into()));
             source.database = "us-east-1".into();
+        }
+        Engine::ClickHouse => {
+            source.user = setting(&["CLICKHOUSE_USER", "CLICKHOUSE_ADMIN_USER"]).unwrap_or("default".into());
+            password = setting(&["CLICKHOUSE_PASSWORD", "CLICKHOUSE_ADMIN_PASSWORD"]);
+            source.database = setting(&["CLICKHOUSE_DB"]).unwrap_or_default();
         }
         Engine::Sqlite | Engine::DuckDb => {}
     }

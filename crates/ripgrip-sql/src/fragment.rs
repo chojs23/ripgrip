@@ -30,7 +30,7 @@ impl Fragment {
         let open = literal.find(['\'', '"'])?;
         let quote = literal[open..].chars().next()?;
         let has_escapes = match &literal[..open] {
-            "" | "n" | "N" => matches!(dialect, Dialect::Mysql | Dialect::Redshift),
+            "" | "n" | "N" => matches!(dialect, Dialect::Mysql | Dialect::Redshift | Dialect::ClickHouse),
             "e" | "E" => true,
             _ => return None,
         };

@@ -8,6 +8,7 @@ use crate::{
     Check, ColumnInfo, DbObject, Deferral, Engine, ForeignKey, Index, IndexDetails, KeyRules, ObjectKind, OnChange,
     Table, TableKind, Value,
     change::{self, Item, PartKind, mssql_comment, path},
+    clickhouse,
     complete::identifier,
     copy::Family,
     edit::{literal, quote},
@@ -41,6 +42,7 @@ pub fn key_type(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => "integer",
         Engine::Mysql | Engine::SqlServer => "int",
+        Engine::ClickHouse => "UInt64",
         Engine::Sqlite | Engine::DuckDb | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
     }
 }
@@ -118,6 +120,16 @@ impl Design {
         self.check(engine)?;
         let infos = self.infos();
         let key = primary_key(&infos);
+        let table = path(engine, &self.schema, &self.name);
+        if engine == Engine::ClickHouse {
+            let columns: Vec<String> = infos.iter().map(clickhouse::definition).collect();
+            let mut sql =
+                format!("CREATE TABLE {table} (\n    {}\n){}", columns.join(",\n    "), clickhouse::storage(&key));
+            if !self.comment.is_empty() {
+                sql += &format!("\nCOMMENT {}", text(engine, &self.comment));
+            }
+            return Ok(vec![sql]);
+        }
         let has_name = !self.constraint_of_key(engine).is_empty();
         let mut lines: Vec<String> = infos
             .iter()
@@ -133,7 +145,6 @@ impl Design {
         lines.extend(unique.iter().map(|index| self.unique(engine, index)));
         lines.extend(self.checks.iter().map(|check| check_sql(engine, check)));
         lines.extend(self.foreign_keys.iter().map(|key| foreign_key(engine, &self.schema, key)));
-        let table = path(engine, &self.schema, &self.name);
         let mut sql = format!("CREATE TABLE {table} (\n    {}\n)", lines.join(",\n    "));
         if engine == Engine::Mysql && !self.comment.is_empty() {
             sql += &format!(" COMMENT = {}", text(engine, &self.comment));
@@ -287,6 +298,9 @@ impl Design {
                     Some(comment_on_table(&table, &self.comment))
                 }
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
+                Engine::ClickHouse => {
+                    Some(format!("ALTER TABLE {table} MODIFY COMMENT {}", text(engine, &self.comment)))
+                }
                 Engine::SqlServer => {
                     mssql_comment(&self.schema, ("TABLE", &old.name), None, &before.comment, &self.comment)
                 }
@@ -311,6 +325,11 @@ impl Design {
 
         let (old_key, key) = (primary_key(&old.columns), primary_key(&infos));
         let key_changed = self.has_new_key(old);
+        if key_changed && engine == Engine::ClickHouse {
+            return Err(
+                "ClickHouse keeps the rows in the order of the key, so only a new table can have another one".into()
+            );
+        }
         if key_changed && !old_key.is_empty() {
             match (engine, primary_index(old)) {
                 (Engine::Cockroach, Some(_)) if key.is_empty() => {
@@ -393,6 +412,9 @@ impl Design {
                 }
                 _ if renamed => renames.push(format!("ALTER TABLE {table} RENAME COLUMN {old_name} TO {name}")),
                 _ => {}
+            }
+            if engine == Engine::ClickHouse {
+                clauses.extend(clickhouse::changes(before, info));
             }
             if has_comment_statements(engine) {
                 if engine != Engine::Redshift {
@@ -648,6 +670,9 @@ fn comment_text(comment: &str) -> String {
 
 /// A column as in `CREATE TABLE`, without the primary key.
 pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
+    if engine == Engine::ClickHouse {
+        return clickhouse::definition(info);
+    }
     let mut sql = identifier(engine, &info.name);
     if !info.type_name.is_empty() {
         sql += &format!(" {}", info.type_name);

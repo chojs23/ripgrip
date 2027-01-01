@@ -2583,6 +2583,14 @@
     "The update could not be unpacked: {error}": "업데이트의 압축을 풀 수 없습니다: {error}",
     "ripgrip could not be replaced: {error}": "ripgrip을 새 버전으로 바꿀 수 없습니다: {error}",
     "This is not a connection file of DBeaver, TablePlus or Docker Compose": "DBeaver, TablePlus, Docker Compose의 연결 파일이 아닙니다",
-    "The passwords of DBeaver cannot be read": "DBeaver의 비밀번호를 읽을 수 없습니다"
+    "The passwords of DBeaver cannot be read": "DBeaver의 비밀번호를 읽을 수 없습니다",
+    "A change matched {count} rows instead of 1.": "변경 하나가 행 1개가 아니라 {count}개에 해당합니다.",
+    "Queries": "쿼리",
+    "Running Queries": "실행 중인 쿼리",
+    "Running Merges": "진행 중인 병합",
+    "Mutations": "뮤테이션",
+    "The server cannot stop this query": "서버가 이 쿼리를 중단할 수 없습니다",
+    "The user name or the password has a control character": "사용자 이름이나 비밀번호에 제어 문자가 있습니다",
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "이 버전의 ClickHouse에서는 시간대가 다르면 시각을 복사할 수 없습니다. 26.4 이상이 필요합니다"
   }
 }

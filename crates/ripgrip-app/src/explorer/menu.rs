@@ -788,7 +788,7 @@ fn change_menu(
     let can_have_schemas = match node.target {
         Target::Database => engine.has_databases(),
         // With a database in its settings, the explorer would not show another one.
-        Target::Source => engine == Engine::Mysql && database.is_empty(),
+        Target::Source => matches!(engine, Engine::Mysql | Engine::ClickHouse) && database.is_empty(),
         _ => false,
     };
     if can_have_schemas {
@@ -857,7 +857,7 @@ fn change_menu(
             && table.kind == ObjectKind::Table(TableKind::Table)
         {
             entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
-            if engine.has_structure() {
+            if engine.has_structure() || engine == Engine::ClickHouse {
                 entries.push((tr!("Generate Test Data…"), Action::GenerateData { source, table: table.clone() }));
             }
             entries.push((tr!("Truncate…"), Action::Truncate { source, tables: vec![table.clone()] }));

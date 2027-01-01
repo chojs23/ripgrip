@@ -222,7 +222,7 @@ services:
 async fn the_databases_of_a_compose_file_take_the_logins_from_it() {
     let found = read_file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../compose.yaml")).unwrap();
     let engines: HashSet<_> = found.connections.iter().map(|connection| connection.source.engine.label()).collect();
-    assert_eq!(engines.len(), 7, "{engines:?}");
+    assert_eq!(engines.len(), 8, "{engines:?}");
     // The password of its Redis is in the middle of a script.
     let others = found.connections.iter().filter(|connection| connection.source.engine != Engine::Redis);
     for Connection { source, credentials, .. } in others {

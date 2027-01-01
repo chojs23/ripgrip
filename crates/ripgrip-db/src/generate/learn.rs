@@ -101,7 +101,12 @@ impl Session {
     async fn learn_rules(&mut self, engine: Engine, schema: &str, table: &Table, facts: &mut [Facts]) -> Result<()> {
         for (info, facts) in table.columns.iter().zip(facts.iter_mut()) {
             let name = info.type_name.to_ascii_lowercase();
-            if engine == Engine::Mysql && (name.starts_with("enum(") || name.starts_with("set(")) {
+            let has_labels = match engine {
+                Engine::Mysql => name.starts_with("enum(") || name.starts_with("set("),
+                Engine::ClickHouse => name.contains("enum8(") || name.contains("enum16("),
+                _ => false,
+            };
+            if has_labels {
                 facts.values = labels_in(engine, &info.type_name);
             }
         }

@@ -1,5 +1,6 @@
 mod changing;
 mod checkup;
+pub(crate) mod clickhouse;
 mod duckdb;
 mod dynamodb;
 mod files;
@@ -152,6 +153,7 @@ enum Driver {
     Mysql(Box<mysql::Connection>),
     Sqlite(sqlite::Connection),
     DuckDb(Box<duckdb::Connection>),
+    ClickHouse(Box<clickhouse::Connection>),
     Joined(Box<joined::Connection>),
     Redis(Box<redis::Connection>),
     DynamoDb(Box<dynamodb::Connection>),
@@ -168,6 +170,7 @@ pub enum Canceller {
     Mysql(Box<mysql::Canceller>),
     Sqlite(sqlite::Canceller),
     DuckDb(duckdb::Canceller),
+    ClickHouse(clickhouse::Canceller),
     Joined(joined::Canceller),
     Redis(redis::Canceller),
     DynamoDb(dynamodb::Canceller),
@@ -183,6 +186,7 @@ impl Canceller {
             Canceller::Postgres(canceller) => canceller.cancel().await,
             Canceller::Mysql(canceller) => canceller.cancel().await,
             Canceller::Joined(canceller) => canceller.cancel().await,
+            Canceller::ClickHouse(canceller) => canceller.cancel().await,
             Canceller::MongoDb(canceller) => canceller.cancel().await,
             Canceller::Sqlite(canceller) => {
                 canceller.cancel();
@@ -216,6 +220,7 @@ impl Canceller {
             Canceller::Mysql(canceller) => canceller.give_up(),
             Canceller::SqlServer(canceller) => canceller.give_up(),
             Canceller::Joined(canceller) => canceller.give_up(),
+            Canceller::ClickHouse(canceller) => canceller.give_up(),
             Canceller::Sqlite(_)
             | Canceller::DuckDb(_)
             | Canceller::Redis(_)
@@ -292,6 +297,9 @@ impl Session {
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
             Engine::DuckDb => duckdb::Connection::open(source).map(Box::new).map(Driver::DuckDb),
+            Engine::ClickHouse => {
+                clickhouse::Connection::open(source, password, port).await.map(Box::new).map(Driver::ClickHouse)
+            }
             Engine::Redis => redis::Connection::open(source, password, ways).await.map(Box::new).map(Driver::Redis),
             Engine::DynamoDb => {
                 dynamodb::Connection::open(source, password, proxy).await.map(Box::new).map(Driver::DynamoDb)
@@ -378,7 +386,10 @@ impl Session {
         Ok(())
     }
 
-    async fn use_time_zone(&mut self, zone: &str) -> Result<()> {
+    pub(crate) async fn use_time_zone(&mut self, zone: &str) -> Result<()> {
+        if let Driver::ClickHouse(connection) = &mut self.driver {
+            return connection.use_time_zone(zone).await;
+        }
         let text = edit::literal(self.engine, &Value::Text(zone.to_owned()));
         let sql = match self.engine {
             // By itself, `+09:00` would be west of Greenwich there, which only POSIX agrees with.
@@ -441,6 +452,7 @@ impl Session {
             Driver::Mysql(c) => Canceller::Mysql(Box::new(c.canceller())),
             Driver::Sqlite(c) => Canceller::Sqlite(c.canceller()),
             Driver::DuckDb(c) => Canceller::DuckDb(c.canceller()),
+            Driver::ClickHouse(c) => Canceller::ClickHouse(c.canceller()),
             Driver::Joined(c) => Canceller::Joined(c.canceller()),
             Driver::Redis(c) => Canceller::Redis(c.canceller()),
             Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
@@ -471,6 +483,7 @@ impl Session {
     /// What the user has lost if the connection is gone. `None` if a new one will do just as well.
     pub fn loss(&self) -> Option<&'static str> {
         let lost = match self.engine.is_relational() {
+            true if !self.engine.has_transactions() => "Temporary tables and settings of this session are gone.",
             true => "The open transaction, temporary tables and settings of this session are gone.",
             // It may have been in another one since a `SELECT 3` of Redis or a `use shop` of MongoDB.
             false => "Commands run in the database of the data source again. An open transaction is gone.",
@@ -487,6 +500,7 @@ impl Session {
             Driver::Redis(c) => c.ping().await,
             Driver::SqlServer(c) => c.ping().await,
             Driver::MongoDb(c) => c.ping().await,
+            Driver::ClickHouse(c) => c.ping().await,
             // There is no connection that could be lost.
             Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => {
                 Ok(())
@@ -522,7 +536,9 @@ impl Session {
             Driver::Joined(c) => c.take_notices(),
             Driver::SqlServer(c) => c.take_notices(),
             Driver::MongoDb(c) => c.take_notices(),
-            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::Files(_) => Vec::new(),
+            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::ClickHouse(_) | Driver::Files(_) => {
+                Vec::new()
+            }
         }
     }
 
@@ -537,7 +553,7 @@ impl Session {
     /// Switches between committing every statement and waiting for [`Self::commit`].
     pub async fn set_manual(&mut self, manual: bool) -> Result<()> {
         // Nothing can change there.
-        if matches!(self.driver, Driver::Joined(_) | Driver::Files(_)) {
+        if matches!(self.driver, Driver::Joined(_) | Driver::Files(_)) || !self.engine.has_transactions() {
             return Ok(());
         }
         // MySQL commits by itself around DDL. A `BEGIN` sent earlier would then be
@@ -705,6 +721,7 @@ impl Session {
         let sql = match self.engine {
             engine if engine.is_postgres_like() => "SELECT current_schema()",
             Engine::DuckDb => "SELECT current_schema()",
+            Engine::ClickHouse => "SELECT currentDatabase()",
             Engine::Mysql => "SELECT DATABASE()",
             _ => return Ok(None),
         };
@@ -849,6 +866,7 @@ impl Session {
         let can_nest = match &*word {
             "WITH" => self.engine != Engine::SqlServer,
             "SELECT" | "VALUES" | "TABLE" => true,
+            "FROM" => matches!(self.engine, Engine::ClickHouse | Engine::DuckDb),
             _ => false,
         };
         if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_)) || !can_nest {
@@ -862,7 +880,7 @@ impl Session {
 
     /// Whether an open transaction goes on after a statement that has failed.
     fn counts_after_error(&self) -> bool {
-        matches!(self.engine, Engine::Mysql | Engine::SqlServer)
+        matches!(self.engine, Engine::Mysql | Engine::SqlServer | Engine::ClickHouse)
     }
 
     /// Like [`Self::query`], but stops a statement that takes longer than this.
@@ -986,14 +1004,17 @@ impl Session {
             return Err(DbError::query(format!("A temporary table hides {name} here, so nothing was changed")));
         }
         let over = over.as_ref().filter(|over| !over.rows.is_empty());
-        if !matches!(self.driver, Driver::DynamoDb(_) | Driver::MongoDb(_)) {
+        if self.engine.has_transactions() {
             return match over {
                 Some(over) => self.write_over(statements, over).await,
                 None => self.run_together(statements, true).await.map(|()| Vec::new()),
             };
         }
         if let Some(over) = over {
-            let outdated = self.quietly(async |session| session.outdated_items(over).await).await?;
+            let outdated = match self.engine {
+                Engine::ClickHouse => self.quietly(async |session| session.outdated_cells(over, false).await).await??,
+                _ => self.quietly(async |session| session.outdated_items(over).await).await?,
+            };
             if !outdated.is_empty() {
                 return Ok(outdated);
             }
@@ -1005,6 +1026,7 @@ impl Session {
         let applied = match &mut self.driver {
             Driver::DynamoDb(connection) => connection.apply(statements).await,
             Driver::MongoDb(connection) => connection.apply(statements).await,
+            Driver::ClickHouse(connection) => connection.apply(statements).await,
             _ => Ok(()),
         };
         if let Some(log) = &self.log {
@@ -1017,7 +1039,10 @@ impl Session {
         // Without startup SQL, there is no need to ask.
         let is_told = source.startup.trim().is_empty();
         match source.engine {
-            Engine::Mysql if is_told => Ok(Some(source.database.clone()).filter(|name| !name.is_empty())),
+            Engine::Mysql | Engine::ClickHouse if is_told && !source.database.is_empty() => {
+                Ok(Some(source.database.clone()))
+            }
+            Engine::Mysql if is_told => Ok(None),
             engine if engine.is_postgres_like() && is_told => Ok(None),
             engine if engine.is_postgres_like() => {
                 let rows = self.quiet_rows("SELECT current_setting('search_path')").await?;
@@ -1059,7 +1084,7 @@ impl Session {
     /// Runs statements that change the structure: either all of them, or none.
     ///
     /// MySQL and CockroachDB commit each of these by itself, so there the ones before an error stay.
-    /// Neither do Redis and MongoDB undo anything.
+    /// Neither do Redis, MongoDB and ClickHouse undo anything.
     pub async fn execute(&mut self, statements: &[String]) -> Result<()> {
         if let Driver::Redis(connection) = &mut self.driver {
             return connection.execute(statements).await;
@@ -1071,7 +1096,7 @@ impl Session {
         if self.engine == Engine::Redshift {
             return self.execute_in_redshift(statements).await;
         }
-        if self.engine == Engine::MongoDb {
+        if matches!(self.engine, Engine::MongoDb | Engine::ClickHouse) {
             for (index, statement) in statements.iter().enumerate() {
                 self.query(statement, Window::first(1)).await.map_err(|error| mongodb::after(index, error))?;
             }
@@ -1166,6 +1191,11 @@ impl Session {
 
     /// Undoes a [step](Self::step) because of an error, and returns what the user has to know.
     pub(crate) async fn undo_step(&mut self, undo: &str, error: DbError) -> DbError {
+        if !self.engine.has_transactions() {
+            let message =
+                format!("{} has no transactions, so what was done before that has stayed.", self.engine.label());
+            return DbError::new(ErrorKind::Partial, format!("{}\n{message}", error.message));
+        }
         let undoes_all = undo == UNDO_ALL;
         let is_part = !undoes_all && !undo.ends_with("ROLLBACK");
         // The first error explains the problem. A failing rollback after it only
@@ -1281,7 +1311,7 @@ impl Session {
         if self.engine == Engine::Redshift || self.exec(&undo).await.is_err() {
             return Err(error);
         }
-        if self.has_rows_left().await {
+        if self.has_rows_left().await || !self.engine.has_transactions() {
             // The first rows would get in twice.
             return Err(DbError { message: format!("{} and after: {}", place(0), error.message), ..error });
         }
@@ -1402,6 +1432,7 @@ impl Session {
     /// The same for statements that the user has written for the settings of this session.
     fn step_of_user(&self) -> [String; 3] {
         match self.engine {
+            engine if !engine.has_transactions() => [const { String::new() }; 3],
             _ if self.in_transaction => self.savepoint("ripgrip_step"),
             // Some errors undo the transaction by themselves.
             Engine::SqlServer => ["BEGIN TRANSACTION", "COMMIT", "IF @@TRANCOUNT > 0 ROLLBACK"].map(str::to_owned),
@@ -1414,6 +1445,7 @@ impl Session {
 
     fn savepoint(&self, name: &str) -> [String; 3] {
         match self.engine {
+            engine if !engine.has_transactions() => [const { String::new() }; 3],
             // There it stays until the end of the transaction, or until another one takes its name.
             Engine::SqlServer => {
                 let undo = format!("IF XACT_STATE() = 1 ROLLBACK TRANSACTION {name}");
@@ -1432,7 +1464,7 @@ impl Session {
         if matches!(self.driver, Driver::Joined(_)) {
             return Err(DbError::query("There are no plans for queries over several data sources"));
         }
-        if self.engine == Engine::Redshift {
+        if matches!(self.engine, Engine::Redshift | Engine::ClickHouse) {
             // It never runs the statement, and there would be no way to protect an open transaction.
             return self.read_plan(sql, analyze).await;
         }
@@ -1483,6 +1515,7 @@ impl Session {
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
             (Engine::DuckDb, false) => "EXPLAIN (FORMAT JSON) ",
             (Engine::DuckDb, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
+            (Engine::ClickHouse, _) => "EXPLAIN PLAN json = 1, actions = 1, indexes = 1 ",
             (
                 Engine::Cockroach
                 | Engine::Redshift
@@ -1504,6 +1537,7 @@ impl Session {
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
+            Engine::ClickHouse => plan::clickhouse(cell),
             // The first column only says which plan it is.
             Engine::DuckDb => plan::duckdb(rows.first().map(|row| text(row, 1)).unwrap_or_default(), analyze),
             Engine::Cockroach
@@ -1742,6 +1776,7 @@ impl Session {
                 self.in_transaction = c.in_transaction();
                 finish
             }
+            Driver::ClickHouse(c) => c.fetch(sql, window, sink).await,
             Driver::Joined(c) => c.fetch(sql, window, sink).await,
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,

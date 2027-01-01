@@ -527,6 +527,22 @@ fn common_types(engine: Engine) -> Vec<SharedString> {
             "uniqueidentifier",
             "varbinary(max)",
         ],
+        Engine::ClickHouse => &[
+            "UInt64",
+            "Int32",
+            "String",
+            "LowCardinality(String)",
+            "Bool",
+            "Decimal(10, 2)",
+            "Float64",
+            "Date",
+            "DateTime",
+            "DateTime64(3)",
+            "UUID",
+            "JSON",
+            "Array(String)",
+            "Map(String, String)",
+        ],
         Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
     };
     types.iter().map(|name| SharedString::from(*name)).collect()
@@ -580,7 +596,8 @@ impl Render for TableForm {
         let is_offered = |section| match section {
             Section::Indexes => self.engine.has_indexes(),
             Section::Checks => self.engine.has_checks(),
-            Section::Columns | Section::ForeignKeys => true,
+            Section::ForeignKeys => self.engine.has_foreign_keys(),
+            Section::Columns => true,
         };
         let sections = sections.into_iter().filter(|(section, ..)| is_offered(*section));
         let tabs = sections.map(|(section, title, icon, count)| {

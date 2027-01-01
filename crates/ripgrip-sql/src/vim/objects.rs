@@ -66,7 +66,9 @@ fn quoted(text: &str, at: usize, quote: char, around: bool, count: usize, dialec
         }
         let close = loop {
             match letters.next()? {
-                (_, '\\') if matches!(dialect, Dialect::Mysql | Dialect::Mongo) => _ = letters.next(),
+                (_, '\\') if matches!(dialect, Dialect::Mysql | Dialect::ClickHouse | Dialect::Mongo) => {
+                    _ = letters.next()
+                }
                 // Two of them stand for one that is a part of the text.
                 (_, letter) if letter == quote && letters.next_if(|(_, next)| *next == quote).is_some() => {}
                 (close, letter) if letter == quote => break close,

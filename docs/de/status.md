@@ -11,6 +11,7 @@ Im Serverstatus sehen Sie die Aktivität und die Auslastung eines Servers.
 | --- | --- |
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sitzungen, Sperren, langsamste Anweisungen |
 | Redis | Speicher, Clients, langsame Befehle |
+| ClickHouse | Laufende Abfragen, Mutationen, langsamste Anweisungen |
 | MongoDB | Laufende Operationen |
 | SQLite, DuckDB | Dateigröße und Einstellungen |
 | DynamoDB | Tabellen, Indizes und Kapazität |
@@ -21,7 +22,7 @@ Der Status wird alle 5 Sekunden aktualisiert. Um die automatische Aktualisierung
 
 Sie können eine laufende Abfrage stoppen oder die Verbindung einer Sitzung trennen. Wählen Sie dazu die Sitzung aus und klicken Sie rechts auf eine der Schaltflächen. Mit der ersten Schaltfläche wird die Abfrage gestoppt, mit der zweiten die Verbindung getrennt.
 
-: Bei schreibgeschützten Datenquellen sind diese Befehle nicht verfügbar. Bei SQL Server können Sie nur die Verbindung trennen.
+: Bei schreibgeschützten Datenquellen sind diese Befehle nicht verfügbar. Bei SQL Server können Sie nur die Verbindung trennen. Bei ClickHouse können Sie nur die Abfrage stoppen.
 
 ## Sperren
 

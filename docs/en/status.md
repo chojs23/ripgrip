@@ -11,6 +11,7 @@ You can view the activity and usage of a server.
 | --- | --- |
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, locks, slowest statements |
 | Redis | Memory, clients, slow commands |
+| ClickHouse | Running queries, mutations, slowest statements |
 | MongoDB | Running operations |
 | SQLite, DuckDB | File size and settings |
 | DynamoDB | Tables, indexes and capacity |
@@ -21,7 +22,7 @@ The status is refreshed every 5 seconds. To turn off the automatic refresh, clic
 
 You can stop a running query or close the connection of a session. Select the session and click one of the buttons on the right. The first button stops the query, and the second button closes the connection.
 
-: These commands are not available for read-only data sources. On SQL Server, you can only close the connection.
+: These commands are not available for read-only data sources. On SQL Server, you can only close the connection. On ClickHouse, you can only stop the query.
 
 ## Locks
 

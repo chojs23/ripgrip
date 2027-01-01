@@ -114,6 +114,8 @@ impl Checker<'_, '_> {
         let schema = self.names.is_qualified(index).then(|| outline.name(index - 2));
         let counts = match self.routines(schema.as_deref(), &name)[..] {
             [] if schema.is_some() || LOOSE.iter().any(|loose| name.eq_ignore_ascii_case(loose)) => return,
+            // Many have parameters in front of their arguments, as in `quantile(0.9)(price)`.
+            [] if self.engine == Engine::ClickHouse => return,
             [] => functions(self.engine.dialect())
                 .find(|function| function.name.eq_ignore_ascii_case(&name))
                 .and_then(|function| function.counts()),

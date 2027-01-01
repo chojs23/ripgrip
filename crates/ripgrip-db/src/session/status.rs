@@ -156,6 +156,7 @@ impl Session {
             Driver::Files(_) => return Ok("SQL files".into()),
             Driver::Sqlite(_) | Driver::Joined(_) => self.first_row("SELECT sqlite_version()").await?.text(0),
             Driver::DuckDb(_) => self.first_row("SELECT ltrim(version(), 'v')").await?.text(0),
+            Driver::ClickHouse(_) => self.first_row("SELECT version()").await?.text(0),
             Driver::SqlServer(_) => {
                 self.first_row("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(100))").await?.text(0)
             }
@@ -184,6 +185,7 @@ impl Session {
             Engine::Mysql => self.mysql_status().await,
             Engine::Sqlite => self.sqlite_status().await,
             Engine::DuckDb => self.duckdb_status().await,
+            Engine::ClickHouse => self.clickhouse_status().await,
             Engine::SqlServer => self.mssql_status().await,
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                 Err(DbError::query(format!("{} does not tell how it is doing", self.engine.label())))
@@ -233,6 +235,7 @@ impl Session {
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
             Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
+            Driver::ClickHouse(_) => self.clickhouse_sessions().await?,
             Driver::Sqlite(_) | Driver::DuckDb(_) | Driver::Joined(_) | Driver::DynamoDb(_) | Driver::Files(_) => {
                 ResultSet::default()
             }
@@ -249,6 +252,7 @@ impl Session {
             Driver::MongoDb(connection) => connection.stop(&session.id).await,
             Driver::Mysql(connection) => connection.kill(&command).await,
             Driver::SqlServer(connection) => connection.kill(&command).await,
+            Driver::ClickHouse(_) => self.clickhouse_stop(&command).await,
             Driver::Postgres(_) if self.engine == Engine::Cockroach => {
                 let finish = self.fetch(&command, Window::ALL, &mut Ignore, false).await?;
                 Ok(matches!(finish, Finish::Affected(count) if count > 0))
@@ -259,11 +263,11 @@ impl Session {
         }
     }
 
-    async fn first_row(&mut self, sql: &str) -> Result<Row> {
+    pub(super) async fn first_row(&mut self, sql: &str) -> Result<Row> {
         Ok(Row(self.rows(sql).await?.into_iter().next().unwrap_or_default()))
     }
 
-    async fn table(&mut self, sql: &str) -> Result<ResultSet> {
+    pub(super) async fn table(&mut self, sql: &str) -> Result<ResultSet> {
         let (results, _) = self.query(sql, Window::ALL).await?;
         Ok(results.into_iter().next().unwrap_or_default())
     }

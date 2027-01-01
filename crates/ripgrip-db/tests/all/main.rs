@@ -3,6 +3,7 @@
 
 mod changing;
 mod chart;
+mod clickhouse;
 mod cloud;
 mod code;
 mod connections;

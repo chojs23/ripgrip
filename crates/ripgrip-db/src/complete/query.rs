@@ -497,9 +497,10 @@ impl<'a> Caret<'a, '_> {
             Some(ClauseKind::Order) => true,
             Some(ClauseKind::Group) => self.engine != Engine::SqlServer,
             Some(ClauseKind::Having) => {
-                matches!(self.engine, Engine::Mysql | Engine::Sqlite | Engine::Redshift | Engine::DuckDb)
+                let others = [Engine::Mysql, Engine::Sqlite, Engine::Redshift, Engine::DuckDb, Engine::ClickHouse];
+                others.contains(&self.engine)
             }
-            Some(ClauseKind::Where) => self.engine == Engine::DuckDb,
+            Some(ClauseKind::Where) => matches!(self.engine, Engine::DuckDb | Engine::ClickHouse),
             _ => false,
         };
         if sees_aliases {

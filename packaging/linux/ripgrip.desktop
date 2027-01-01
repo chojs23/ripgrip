@@ -14,5 +14,5 @@ Icon=ripgrip
 Terminal=false
 Categories=Development;Database;
 MimeType=application/sql;application/vnd.sqlite3;application/x-sqlite3;application/vnd.apache.parquet;
-Keywords=sql;nosql;postgresql;cockroachdb;redshift;mysql;mariadb;sqlite;duckdb;sqlserver;mongodb;redis;dynamodb;
+Keywords=sql;nosql;postgresql;cockroachdb;redshift;mysql;mariadb;sqlite;duckdb;clickhouse;sqlserver;mongodb;redis;dynamodb;
 StartupWMClass=ripgrip

@@ -6,7 +6,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    DbError, Engine, ErrorKind, NamePattern, Other, Result, Value, others, redshift, table_notes::VirtualKeys,
+    DbError, Engine, ErrorKind, NamePattern, Other, Result, Value, clickhouse, others, redshift,
+    table_notes::VirtualKeys,
 };
 
 /// The structure of a database, loaded once per connection and on refresh.
@@ -565,7 +566,7 @@ pub(crate) struct Scope<'a> {
 impl Scope<'_> {
     /// The condition for those that are usually loaded, in a query that calls their name `name`. For SQL Server, the
     /// schema has to be `s` there.
-    fn own(&self, name: &str) -> String {
+    pub(crate) fn own(&self, name: &str) -> String {
         match self.engine {
             Engine::Mysql if self.database.is_empty() => {
                 format!("{name} NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')")
@@ -576,6 +577,10 @@ impl Scope<'_> {
             Engine::Cockroach => format!("{name} !~ '^pg_' AND {name} NOT IN ('information_schema', 'crdb_internal')"),
             // `~` wants the whole text there.
             Engine::DuckDb => format!("{name} NOT IN ('information_schema', 'pg_catalog')"),
+            Engine::ClickHouse if self.database.is_empty() => {
+                format!("{name} NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema')")
+            }
+            Engine::ClickHouse => format!("{name} = {}", self.literal(self.database)),
             _ => format!("{name} !~ '^pg_' AND {name} <> 'information_schema'"),
         }
     }
@@ -641,6 +646,7 @@ impl CatalogQueries {
             Engine::Mysql => mysql(scope),
             Engine::Sqlite => sqlite(schemas),
             Engine::DuckDb => duckdb(scope),
+            Engine::ClickHouse => clickhouse::catalog(scope),
             Engine::SqlServer => mssql(scope),
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("their drivers read the catalog"),
         }
@@ -871,6 +877,7 @@ pub(crate) fn is_of_server(engine: Engine, schema: &str) -> bool {
     match engine {
         Engine::Mysql => matches!(schema, "information_schema" | "mysql" | "performance_schema" | "sys"),
         Engine::SqlServer => matches!(schema, "INFORMATION_SCHEMA" | "sys"),
+        Engine::ClickHouse => matches!(schema, "INFORMATION_SCHEMA" | "information_schema" | "system"),
         engine if engine.is_postgres_like() => {
             schema.starts_with("pg_") || matches!(schema, "crdb_internal" | "information_schema")
         }

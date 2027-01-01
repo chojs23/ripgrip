@@ -99,6 +99,7 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
         (Engine::Postgres | Engine::Cockroach | Engine::Redshift, Item::Schema(old)) => {
             format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old))
         }
+        (Engine::ClickHouse, Item::Schema(old)) => format!("RENAME DATABASE {} TO {to}", identifier(engine, old)),
         (_, Item::Schema(_)) => return None,
         (_, Item::Object(object @ DbObject { kind: ObjectKind::Other { kind, table }, .. })) => {
             return others::rename(engine, object, *kind, table, name);
@@ -117,7 +118,7 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
             }
         },
         (_, Item::Object(DbObject { kind: ObjectKind::Routine { .. }, .. })) => return None,
-        (Engine::Mysql, Item::Object(object)) => {
+        (Engine::Mysql | Engine::ClickHouse, Item::Object(object)) => {
             format!("RENAME TABLE {} TO {}", signature(engine, object), path(engine, &object.schema, name))
         }
         (Engine::DuckDb, Item::Object(object)) => {
@@ -287,6 +288,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     }
     let sql = match item {
         Item::Schema(_) if engine == Engine::Sqlite => return None,
+        Item::Schema(name) if engine == Engine::ClickHouse => format!("DROP DATABASE {}", identifier(engine, name)),
         Item::Schema(name) => format!("DROP SCHEMA {}", identifier(engine, name)),
         Item::Object(DbObject { kind: ObjectKind::Other { kind: OtherKind::Check, .. }, .. })
             if engine == Engine::DuckDb =>
@@ -296,6 +298,12 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
         Item::Object(object @ DbObject { kind: ObjectKind::Other { kind, table }, .. }) => {
             others::drop(engine, object, *kind, table)
         }
+        // A materialized view goes with the same word as any other view there.
+        Item::Object(object @ DbObject { kind: ObjectKind::Table(kind), .. })
+            if engine == Engine::ClickHouse && kind.is_view() =>
+        {
+            format!("DROP VIEW {}", signature(engine, object))
+        }
         Item::Object(object) => format!("DROP {} {}", keyword(engine, &object.kind), signature(engine, object)),
         Item::Part { table, name, kind } => {
             let alter = format!("ALTER TABLE {} DROP", signature(engine, table));
@@ -304,6 +312,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
                 (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
                 (Engine::Redshift, PartKind::Index) => return None,
                 (_, PartKind::Column) => format!("{alter} COLUMN {quoted}"),
+                (Engine::ClickHouse, _) => return None,
                 (Engine::Sqlite | Engine::DuckDb, PartKind::Constraint | PartKind::ForeignKey) => return None,
                 // Two tables can have indexes with the same name. A constraint is an index with the promise that
                 // its values are unique, and only goes with `CASCADE`.

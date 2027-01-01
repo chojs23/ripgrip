@@ -48,17 +48,20 @@ impl NamePattern {
 
     /// The same for a server, about the column `name`. `None` if every name is fine.
     pub(crate) fn condition(&self, engine: Engine, name: &str) -> Option<String> {
+        // Older servers of ClickHouse only know the sign that is the usual one there.
+        let (sign, end) = if engine == Engine::ClickHouse { ('\\', "") } else { ('!', " ESCAPE '!'") };
         let like = |(_, pattern): (bool, &str)| {
             let mut like = String::new();
             for letter in pattern.to_lowercase().chars() {
                 match letter {
                     '*' => like.push('%'),
                     '?' => like.push('_'),
-                    '%' | '_' | '[' | '!' => like.extend(['!', letter]),
+                    '[' if sign == '\\' => like.push(letter),
+                    letter if matches!(letter, '%' | '_' | '[') || letter == sign => like.extend([sign, letter]),
                     letter => like.push(letter),
                 }
             }
-            format!("LOWER({name}) LIKE {} ESCAPE '!'", literal(engine, &Value::Text(like)))
+            format!("LOWER({name}) LIKE {}{end}", literal(engine, &Value::Text(like)))
         };
         let (left_out, wanted): (Vec<_>, Vec<_>) = self.parts().partition(|(is_left_out, _)| *is_left_out);
         let either = |parts: Vec<_>| parts.into_iter().map(like).collect::<Vec<_>>().join(" OR ");

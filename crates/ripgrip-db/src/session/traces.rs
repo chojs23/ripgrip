@@ -31,6 +31,10 @@ const HARMLESS: &[&str] = &[
     "VACUUM",
 ];
 
+/// More of them in ClickHouse, which has no procedures.
+const HARMLESS_IN_CLICKHOUSE: &[&str] =
+    &["ATTACH", "CHECK", "DETACH", "EXCHANGE", "EXISTS", "KILL", "OPTIMIZE", "RENAME", "SYSTEM"];
+
 /// Whether the session may be a different one after this statement: with a temporary table, another
 /// database, a setting or a lock.
 ///
@@ -59,7 +63,9 @@ pub fn leaves_traces(sql: &str, engine: Engine) -> bool {
         StatementKind::Query | StatementKind::Write => true,
         // There it can also be the start of a block with anything in it.
         StatementKind::Other if engine == Engine::SqlServer && first == "BEGIN" => controls_transaction(sql),
-        StatementKind::Other => HARMLESS.contains(&first),
+        StatementKind::Other => {
+            HARMLESS.contains(&first) || engine == Engine::ClickHouse && HARMLESS_IN_CLICKHOUSE.contains(&first)
+        }
     };
     !is_harmless || has_hash || words.iter().any(is_trace)
 }

@@ -94,7 +94,7 @@ impl Writer<'_, '_> {
             calls.push(format!("coalesce({})", values.join(", ")));
         }
         let name = match self.engine {
-            Engine::Mysql | Engine::DuckDb => Some("if"),
+            Engine::Mysql | Engine::DuckDb | Engine::ClickHouse => Some("if"),
             Engine::Sqlite | Engine::SqlServer => Some("iif"),
             _ => None,
         };

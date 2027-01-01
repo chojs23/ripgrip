@@ -11,6 +11,7 @@ Vous pouvez consulter l’activité et l’utilisation d’un serveur.
 | --- | --- |
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sessions, verrous, instructions les plus lourdes |
 | Redis | Mémoire, clients, commandes lentes |
+| ClickHouse | Requêtes en cours, mutations, instructions les plus lourdes |
 | MongoDB | Opérations en cours |
 | SQLite, DuckDB | Taille du fichier et réglages |
 | DynamoDB | Tables, index et capacité |
@@ -21,7 +22,7 @@ L’état est actualisé toutes les 5 secondes. Pour désactiver l’actualisati
 
 Vous pouvez arrêter une requête en cours ou fermer la connexion d’une session. Sélectionnez la session, puis cliquez sur l’un des boutons à droite. Le premier arrête la requête, le second ferme la connexion.
 
-: Ces commandes ne sont pas disponibles pour les sources de données en lecture seule. Avec SQL Server, vous pouvez uniquement fermer la connexion.
+: Ces commandes ne sont pas disponibles pour les sources de données en lecture seule. Avec SQL Server, vous pouvez uniquement fermer la connexion. Avec ClickHouse, vous pouvez uniquement arrêter la requête.
 
 ## Verrous
 

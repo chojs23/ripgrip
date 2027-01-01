@@ -49,6 +49,7 @@ impl DataSource {
             Engine::Redshift => place("redshift"),
             Engine::Mysql if is_socket => format!("{}?socket={}", place("mysql"), encode(&self.host, "/")),
             Engine::Mysql => place("mysql"),
+            Engine::ClickHouse => place(if self.tls.insists() { "clickhouses" } else { "clickhouse" }),
             Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
             Engine::MongoDb => {
                 let place = place(if self.is_cluster { "mongodb+srv" } else { "mongodb" });
@@ -99,6 +100,9 @@ impl DataSource {
             "mysql" | "mariadb" => Engine::Mysql,
             "sqlite" | "sqlite3" => Engine::Sqlite,
             "duckdb" => Engine::DuckDb,
+            "clickhouse" | "clickhouses" | "ch" => Engine::ClickHouse,
+            // What its cloud shows is the address of a website.
+            "http" | "https" if self.engine == Engine::ClickHouse => Engine::ClickHouse,
             "redis" | "rediss" => Engine::Redis,
             "sqlserver" | "mssql" => Engine::SqlServer,
             "mongodb" => Engine::MongoDb,
@@ -106,6 +110,10 @@ impl DataSource {
         };
         // The app finds out by itself whether it is a cluster.
         let rest = if engine == Engine::Redis { strip_start(rest, "cluster:") } else { rest };
+        // As in `jdbc:clickhouse:https://host:8443/shop`.
+        let is_web = |word: &str| scheme == word || strip_start(rest, &format!("{word}:")).len() < rest.len();
+        let (is_open, is_secure) = (is_web("http"), is_web("https") || scheme == "clickhouses");
+        let rest = if engine == Engine::ClickHouse { strip_start(strip_start(rest, "http:"), "https:") } else { rest };
         let mut read = Self { engine, ..self.clone() };
         if engine != self.engine {
             read.tls = engine.default_tls();
@@ -132,8 +140,29 @@ impl DataSource {
             "redis" if read.tls.insists() => read.tls = TlsMode::Disable,
             _ => {}
         }
+        if engine == Engine::ClickHouse {
+            read.use_port_for_web(is_open, is_secure);
+        }
         *self = read;
         Ok(extras)
+    }
+
+    /// ClickHouse has one port for this app and others that talk HTTP, and another one for its own program. Both have
+    /// a second one for encrypted connections.
+    fn use_port_for_web(&mut self, is_open: bool, is_secure: bool) {
+        const SECURE: u16 = 8443;
+        let usual = Engine::ClickHouse.default_port();
+        if is_open {
+            self.tls = TlsMode::Disable;
+        } else if (is_secure || matches!(self.port, SECURE | 9440)) && !self.tls.insists() {
+            self.tls = TlsMode::VerifyFull;
+        }
+        self.port = match self.port {
+            9000 | 9440 if self.tls.insists() => SECURE,
+            9000 => usual,
+            port if port == usual && self.tls.insists() => SECURE,
+            port => port,
+        };
     }
 
     /// Others share the scheme of PostgreSQL, and only the place can tell.
@@ -334,6 +363,7 @@ fn says_tls(engine: Engine, option: &str) -> bool {
         engine if engine.is_postgres_like() => matches!(option, "sslmode" | "ssl"),
         Engine::Mysql => matches!(option, "ssl-mode" | "sslmode" | "usessl" | "requiressl" | "verifyservercertificate"),
         Engine::SqlServer => matches!(option, "encrypt" | "trustservercertificate"),
+        Engine::ClickHouse => matches!(option, "ssl" | "secure" | "sslmode" | "verify"),
         Engine::MongoDb => {
             matches!(option, "tls" | "ssl" | "tlsinsecure" | "tlsallowinvalidcertificates" | "tlsallowinvalidhostnames")
         }
@@ -374,6 +404,11 @@ pub(crate) fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<Tls
             let is_strict = option("encrypt").is_some_and(|value| value == "strict");
             let encrypt = is_on("encrypt").map(|is_on| is_on || is_strict)?;
             Some(encrypts(encrypt, if is_trusted { TlsMode::Require } else { TlsMode::VerifyFull }))
+        }
+        Engine::ClickHouse => {
+            let is_lax = option("sslmode").as_deref() == Some("none") || is_on("verify") == Some(false);
+            let checks = if is_lax { TlsMode::Require } else { TlsMode::VerifyFull };
+            Some(encrypts(is_on("secure").or_else(|| is_on("ssl"))?, checks))
         }
         Engine::MongoDb => {
             let is_lax = |name: &str| is_on(name) == Some(true);
@@ -514,6 +549,17 @@ mod tests {
             TlsMode::Prefer,
             "",
         );
+        // The port of its own program is not the one for this app.
+        same("clickhouse://neo:x@db:9000/shop", "ClickHouse neo x db:8123 shop", TlsMode::Disable, "");
+        same("clickhouses://db/shop", "ClickHouse   db:8443 shop", TlsMode::VerifyFull, "");
+        same(
+            "clickhouse://db:9440/shop?secure=1&compress=1",
+            "ClickHouse   db:8443 shop",
+            TlsMode::VerifyFull,
+            "compress",
+        );
+        same("jdbc:ch:https://db:8443/shop?sslmode=none", "ClickHouse   db:8443 shop", TlsMode::VerifyFull, "");
+        same("jdbc:clickhouse:http://db:8123", "ClickHouse   db:8123 ", TlsMode::Disable, "");
         same("jdbc:sqlite:/data/my%20shop.db", "Sqlite   :0 /data/my shop.db", TlsMode::Prefer, "");
         same("sqlite:///C:/data/shop.db", "Sqlite   :0 C:/data/shop.db", TlsMode::Prefer, "");
     }
@@ -540,6 +586,8 @@ mod tests {
             "sqlserver://db:1433;databaseName=shop;user=app;authentication=ActiveDirectoryServicePrincipal",
             "sqlserver://db:1433;databaseName=shop;user=app;authentication=ActiveDirectoryInteractive",
             "sqlserver://db:1433;databaseName=shop;integratedSecurity=true",
+            "clickhouse://neo@db:8123/shop",
+            "clickhouses://neo@db:8443/shop",
             "sqlite:///data/shop.db",
         ] {
             let mut source = DataSource::new(Engine::Postgres);

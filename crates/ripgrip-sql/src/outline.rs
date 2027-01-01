@@ -21,6 +21,7 @@ pub struct Outline<'a> {
     pub tokens: Vec<Token>,
     pub queries: Vec<Query>,
     pub ctes: Vec<Cte>,
+    pub values: Vec<Value>,
     dialect: Dialect,
     roles: Vec<Role>,
     /// The innermost query around each token.
@@ -89,7 +90,7 @@ pub struct Item {
     pub value: Span,
     pub alias: Option<usize>,
     pub is_star: bool,
-    /// What changes the columns of a star in DuckDB, as in `* EXCLUDE (id)`.
+    /// What changes the columns of a star in DuckDB and ClickHouse, as in `* EXCLUDE (id)`.
     pub changes: Span,
 }
 
@@ -141,6 +142,14 @@ pub struct Cte {
     pub scope: Span,
 }
 
+/// A value of ClickHouse with a name that the rest of the query can use, as in `WITH 5 AS most` or `(a + 1 AS b) * b`.
+#[derive(Debug, Clone)]
+pub struct Value {
+    pub name: usize,
+    /// Where the name can be used.
+    pub scope: Span,
+}
+
 /// What a name is written for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Role {
@@ -187,8 +196,18 @@ impl<'a> Outline<'a> {
             token.end += statement.start;
         }
         let roles = vec![Role::Used; tokens.len()];
-        let (queries, ctes, around) = (Vec::new(), Vec::new(), Vec::new());
-        let mut outline = Self { text, tokens, queries, ctes, dialect, roles, around, depth: 0, is_too_deep: false };
+        let mut outline = Self {
+            text,
+            tokens,
+            queries: Vec::new(),
+            ctes: Vec::new(),
+            values: Vec::new(),
+            dialect,
+            roles,
+            around: Vec::new(),
+            depth: 0,
+            is_too_deep: false,
+        };
         if is_expression {
             outline.read_side(0..outline.tokens.len(), None, Some(ClauseKind::Select));
         } else {
@@ -205,6 +224,14 @@ impl<'a> Outline<'a> {
             outline.around[span.start.min(end)..end].fill(Some(query));
         }
         outline.hide_words();
+        match dialect {
+            Dialect::ClickHouse => {
+                outline.read_names_of_values();
+                outline.hide_arrows();
+            }
+            Dialect::DuckDb => outline.hide_lambdas(),
+            _ => {}
+        }
         // With only a part of the queries, names of the others would look unknown.
         (!outline.is_too_deep && !outline.queries.is_empty()).then_some(outline)
     }
@@ -228,6 +255,91 @@ impl<'a> Outline<'a> {
                 self.roles[index] = Role::Hidden;
             }
         }
+    }
+
+    /// Any part of an expression can get a name, as in `SELECT (a + 1 AS b) * 2, b`.
+    fn read_names_of_values(&mut self) {
+        for index in 1..self.tokens.len() {
+            let is_named = self.is(index - 1, "AS") && self.is_name(index) && self.roles[index] == Role::Used;
+            let Some(query) = self.query_at(index).filter(|_| is_named) else { continue };
+            // `CAST(a AS Int32)` has a type there.
+            let is_type = self.opening(index).is_some_and(|open| open > 0 && self.is(open - 1, "CAST"));
+            if !is_type {
+                self.roles[index] = Role::ColumnAlias;
+                self.values.push(Value { name: index, scope: self.queries[query].span.clone() });
+            }
+        }
+    }
+
+    /// The names in front of `->` are no columns, as in `arrayMap(x -> x + 1, list)` and `(a, b) -> a * b`.
+    fn hide_arrows(&mut self) {
+        for arrow in 1..self.tokens.len() {
+            let is_arrow = self.is(arrow, "-")
+                && self.is(arrow + 1, ">")
+                && self.tokens[arrow].end == self.tokens[arrow + 1].start;
+            if !is_arrow {
+                continue;
+            }
+            let start = match self.is(arrow - 1, ")") {
+                true => self.opening(arrow - 1).map_or(arrow, |open| open + 1),
+                false => arrow - 1,
+            };
+            self.hide_names(start..arrow, start..self.end_of_part(arrow + 2));
+        }
+    }
+
+    /// The names of `lambda x, y: x + y` and `[x + 1 FOR x IN list]`.
+    fn hide_lambdas(&mut self) {
+        for index in 0..self.tokens.len() {
+            if self.is(index, "LAMBDA")
+                && let Some(colon) = (index + 1..self.tokens.len()).find(|index| self.is(*index, ":"))
+            {
+                self.hide_names(index + 1..colon, index + 1..self.end_of_part(colon + 1));
+            } else if self.is(index, "FOR")
+                && let Some(word) = (index + 1..self.tokens.len()).take(4).find(|index| self.is(*index, "IN"))
+                && let Some(open) = self.open_bracket(index)
+            {
+                self.hide_names(index + 1..word, open..self.close(open));
+            }
+        }
+    }
+
+    /// Where the argument or the value ends that a token belongs to.
+    fn end_of_part(&self, start: usize) -> usize {
+        let body = self.top_level(start..self.tokens.len());
+        let end = body.take_while(|index| !self.is_any(*index, &[",", ")", "]"])).last().unwrap_or(start);
+        let end = if self.is_any(end, &["(", "["]) { self.close(end) } else { end };
+        self.tokens.len().min(end + 1)
+    }
+
+    /// Names that only mean something in a part of an expression are no columns there.
+    fn hide_names(&mut self, names: Span, part: Span) {
+        let names: Vec<String> = names.filter(|index| self.is_name(*index)).map(|index| self.name(index)).collect();
+        for index in part {
+            let is_own =
+                self.is_name(index) && (index == 0 || !self.is(index - 1, ".")) && names.contains(&self.name(index));
+            if is_own && self.roles[index] == Role::Used {
+                self.roles[index] = Role::Hidden;
+            }
+        }
+    }
+
+    fn open_bracket(&self, index: usize) -> Option<usize> {
+        (0..index).rev().find(|open| self.is(*open, "[") && self.close(*open) > index)
+    }
+
+    /// The parenthesis that is open at a token.
+    fn opening(&self, index: usize) -> Option<usize> {
+        let mut depth = 0_usize;
+        (0..index).rev().find(|index| {
+            match self.str(*index) {
+                ")" => depth += 1,
+                "(" if depth == 0 => return true,
+                "(" => depth -= 1,
+                _ => {}
+            }
+            false
+        })
     }
 
     /// Where the query starts, which can be after `EXPLAIN` or `CREATE VIEW … AS`.
@@ -424,7 +536,7 @@ impl<'a> Outline<'a> {
         is_word
             && (self.is_any(first, &["SELECT", "WITH", "INSERT", "UPDATE", "DELETE"])
                 // `FROM orders` is a whole query, and `SELECT` can come after it.
-                || self.dialect == Dialect::DuckDb && self.is(first, "FROM")
+                || matches!(self.dialect, Dialect::DuckDb | Dialect::ClickHouse) && self.is(first, "FROM")
                 || self.is(first, "REPLACE") && self.is(first + 1, "INTO")
                 || self.is(first, "VALUES") && self.is(first + 1, "("))
     }
@@ -452,6 +564,13 @@ impl<'a> Outline<'a> {
         let mut sides = Vec::new();
         for index in self.top_level(start..span.end).collect::<Vec<_>>() {
             let is_minus = self.dialect == Dialect::Redshift && self.is(index, "MINUS");
+            // `SELECT * EXCEPT (id) FROM orders` leaves out a column.
+            if self.dialect == Dialect::ClickHouse && self.is(index, "EXCEPT") {
+                let next = index + 1 + usize::from(self.is_any(index + 1, &["ALL", "DISTINCT"]));
+                if next < span.end && !self.starts_query(next) {
+                    continue;
+                }
+            }
             if is_minus || self.is_any(index, &["UNION", "INTERSECT", "EXCEPT"]) {
                 sides.push(start..index);
                 start = index + 1 + usize::from(self.is_any(index + 1, &["ALL", "DISTINCT"]));
@@ -491,7 +610,16 @@ impl<'a> Outline<'a> {
         // Each can use those after it as well.
         let sees_all = self.dialect == Dialect::Sqlite || has_word && self.dialect == Dialect::Postgres;
         let mut index = span.start + 1 + usize::from(has_word);
-        while index < span.end && self.is_name(index) {
+        while index < span.end && (self.is_name(index) || self.dialect == Dialect::ClickHouse) {
+            if self.dialect == Dialect::ClickHouse && !self.starts_cte(index) {
+                let Some(end) = self.read_value(index..span.end, parent) else { break };
+                index = end;
+                if !self.is(index, ",") {
+                    break;
+                }
+                index += 1;
+                continue;
+            }
             let name = index;
             let mut columns = Vec::new();
             index += 1;
@@ -528,6 +656,29 @@ impl<'a> Outline<'a> {
             index += 1;
         }
         index.min(span.end)
+    }
+
+    fn starts_cte(&self, index: usize) -> bool {
+        let next = if self.is(index + 1, "(") { self.close(index + 1) + 1 } else { index + 1 };
+        self.is_name(index) && self.is(next, "AS") && self.is(next + 1, "(")
+    }
+
+    /// Reads `5 AS most` in a `WITH` of ClickHouse, and returns where that ends.
+    fn read_value(&mut self, span: Span, parent: Option<usize>) -> Option<usize> {
+        let ends = |index: &usize| self.is(*index, "AS") && self.is_name(index + 1);
+        let name = self.top_level(span.clone()).find(ends)? + 1;
+        self.roles[name] = Role::ColumnAlias;
+        self.values.push(Value { name, scope: span.clone() });
+        let mut index = span.start;
+        while index < name {
+            if self.is(index, "(") && self.starts_query(index + 1) {
+                let close = self.close(index);
+                self.read_query(index + 1..close, parent);
+                index = close;
+            }
+            index += 1;
+        }
+        Some(name + 1)
     }
 
     /// Reads `SEARCH DEPTH FIRST BY id SET position` and `CYCLE id SET is_cycle USING path` behind a
@@ -569,7 +720,7 @@ impl<'a> Outline<'a> {
             }
             if writes
                 && self.starts_query(index)
-                && matches!(current, Some(ClauseKind::Target))
+                && self.is_before_rows(current)
                 // In `UPDATE a JOIN (SELECT …) b` it is a source.
                 && !self.is(span.start, "UPDATE")
                 && !self.is(index, "VALUES")
@@ -636,7 +787,9 @@ impl<'a> Outline<'a> {
                 }
                 // The words of `WITH NO DATA`, and of `FOR JSON PATH` in SQL Server, are no names.
                 ClauseKind::Other
-                    if self.is(head.start, "WITH") || self.dialect == Dialect::TSql && self.is(head.start, "FOR") =>
+                    if self.is(head.start, "WITH")
+                        || self.dialect == Dialect::TSql && self.is(head.start, "FOR")
+                        || self.dialect == Dialect::ClickHouse && self.is_any(head.start, &["SETTINGS", "FORMAT"]) =>
                 {
                     self.roles[body].fill(Role::Hidden);
                 }
@@ -662,6 +815,11 @@ impl<'a> Outline<'a> {
         start
     }
 
+    /// Whether the rows of an `INSERT` can come next. In ClickHouse, `SETTINGS` can stand in front of them.
+    fn is_before_rows(&self, current: Option<ClauseKind>) -> bool {
+        current == Some(ClauseKind::Target) || self.dialect == Dialect::ClickHouse && current == Some(ClauseKind::Other)
+    }
+
     fn is_conflict(&self, index: usize) -> bool {
         self.is(index, "ON") && self.is_any(index + 1, &["CONFLICT", "DUPLICATE"])
     }
@@ -678,7 +836,9 @@ impl<'a> Outline<'a> {
             return None;
         }
         let first = |word: &str| index == start && is(word);
-        let is_late = self.dialect == Dialect::DuckDb && self.is(start, "FROM") && current == Some(From);
+        let is_clickhouse = self.dialect == Dialect::ClickHouse;
+        let is_late =
+            (is_clickhouse || self.dialect == Dialect::DuckDb) && self.is(start, "FROM") && current == Some(From);
         if first("SELECT") || is_late && is("SELECT") {
             let mut length = 1;
             let of_mysql: &[&str] = match self.dialect {
@@ -710,7 +870,11 @@ impl<'a> Outline<'a> {
         if first("INSERT") || first("REPLACE") {
             let into = (index..self.tokens.len().min(index + 6)).find(|i| self.is(*i, "INTO"));
             // Only SQL Server knows an `INSERT` without it.
-            let length = into.map(|into| into + 1 - index).or((self.dialect == Dialect::TSql).then_some(1))?;
+            let mut length = into.map(|into| into + 1 - index).or((self.dialect == Dialect::TSql).then_some(1))?;
+            // `INSERT INTO TABLE FUNCTION file('orders.csv')`
+            while is_clickhouse && self.is_any(index + length, &["TABLE", "FUNCTION"]) {
+                length += 1;
+            }
             return Some((Target, length));
         }
         if first("UPDATE") {
@@ -733,28 +897,32 @@ impl<'a> Outline<'a> {
             return Some(if self.is(index + 1, "FROM") { (Target, 2 + usize::from(is_only)) } else { (Other, 1) });
         }
         match () {
-            // `IS DISTINCT FROM` is a comparison.
+            // `IS DISTINCT FROM` is a comparison, and `ORDER BY day WITH FILL FROM 1 TO 31` fills gaps.
             () if is("FROM")
+                && !(is_clickhouse && self.is(index.saturating_sub(1), "FILL"))
                 && !(self.is(index.saturating_sub(1), "DISTINCT")
                     && self.is_any(index.saturating_sub(2), &["IS", "NOT"])) =>
             {
                 Some((From, 1))
             }
             () if is("USING") && self.is(start, "DELETE") && current == Some(Target) => Some((From, 1)),
-            () if is("WHERE") => Some((Where, 1)),
+            () if is("WHERE") || is_clickhouse && is("PREWHERE") => Some((Where, 1)),
             // `WITHIN GROUP (ORDER BY …)` belongs to a function.
             () if is("GROUP") && !self.is(index.saturating_sub(1), "WITHIN") => {
                 Some((Group, 1 + usize::from(self.is(index + 1, "BY"))))
             }
             () if is("HAVING") => Some((Having, 1)),
             // The same for the results of window functions.
-            () if matches!(self.dialect, Dialect::Redshift | Dialect::DuckDb) && is("QUALIFY") => Some((Having, 1)),
+            () if is("QUALIFY") && (is_clickhouse || matches!(self.dialect, Dialect::Redshift | Dialect::DuckDb)) => {
+                Some((Having, 1))
+            }
+            () if is_clickhouse && (is("SETTINGS") || is("FORMAT")) => Some((Other, 1)),
             () if is("WINDOW") => Some((Window, 1)),
             () if is("ORDER") => Some((Order, 1 + usize::from(self.is(index + 1, "BY")))),
             () if is("LIMIT") || is("FETCH") || is("OFFSET") => Some((Limit, 1)),
             () if is("RETURNING") => Some((Returning, 1)),
             () if is("SET") && current == Some(Target) => Some((Set, 1)),
-            () if is("VALUES") && (index == start || current == Some(Target)) => Some((Values, 1)),
+            () if is("VALUES") && (index == start || self.is_before_rows(current)) => Some((Values, 1)),
             // What SQL Server returns of the changed rows, and what it is told about the way.
             () if self.dialect == Dialect::TSql && (is("OUTPUT") || is("OPTION")) => Some((Other, 1)),
             // `WITH DATA` and `WITH CHECK OPTION` belong to the view around.
@@ -805,7 +973,7 @@ impl<'a> Outline<'a> {
                 self.read_groups(part, query);
                 continue;
             }
-            if self.dialect == Dialect::DuckDb
+            if matches!(self.dialect, Dialect::DuckDb | Dialect::ClickHouse)
                 && let Some(star) = self.changed_star(&part)
             {
                 let (value, changes) = (part.start..star + 1, star + 1..part.end);
@@ -828,7 +996,11 @@ impl<'a> Outline<'a> {
     /// The `*` in `* EXCLUDE (id)` or `orders.* REPLACE (upper(name) AS name)`.
     fn changed_star(&self, part: &Span) -> Option<usize> {
         let star = part.start + if self.is(part.start + 1, ".") { 2 } else { 0 };
-        let is_changed = self.is_any(star + 1, &["EXCLUDE", "REPLACE", "RENAME"]);
+        let words: &[&str] = match self.dialect {
+            Dialect::ClickHouse => &["EXCEPT", "REPLACE", "APPLY"],
+            _ => &["EXCLUDE", "REPLACE", "RENAME"],
+        };
+        let is_changed = self.is_any(star + 1, words);
         (star + 1 < part.end && self.is(star, "*") && is_changed).then_some(star)
     }
 
@@ -915,10 +1087,12 @@ impl<'a> Outline<'a> {
             |i: usize| i > index && self.is_any(i, &["HASH", "LOOP", "MERGE", "REMOTE"]) && self.is(i + 1, "JOIN");
         join += usize::from(self.dialect == Dialect::TSql && is_way(join));
         // `ASOF JOIN` takes the nearest row, and `SEMI` and `ANTI` only ask whether there is one.
-        let is_kind = |i: &usize| self.is_any(*i, &["ANTI", "ASOF", "POSITIONAL", "SEMI"]);
-        if self.dialect == Dialect::DuckDb {
-            join = (join..).find(|i| !is_kind(i) && !is_word(i))?;
-        }
+        let kinds: &[&str] = match self.dialect {
+            Dialect::DuckDb => &["ANTI", "ASOF", "POSITIONAL", "SEMI"],
+            Dialect::ClickHouse => &["ALL", "ANTI", "ANY", "ARRAY", "ASOF", "GLOBAL", "LOCAL", "PASTE", "SEMI"],
+            _ => &[],
+        };
+        join = (join..).find(|i| !self.is_any(*i, kinds) && !is_word(i))?;
         let is_join = self.is(join, "JOIN") || self.dialect == Dialect::TSql && self.is(join, "APPLY");
         is_join.then_some(index..join + 1)
     }
@@ -930,6 +1104,10 @@ impl<'a> Outline<'a> {
             let mut join = None;
             if let Some(head) = self.join_head(index) {
                 index = head.end;
+                if head.len() > 1 && self.is(head.end - 2, "ARRAY") {
+                    index = self.read_arrays(head, span.end, query);
+                    continue;
+                }
                 join = Some(Join { is_natural: self.is(head.start, "NATURAL"), head, ..Join::default() });
             } else if self.is(index, ",") {
                 index += 1;
@@ -980,9 +1158,14 @@ impl<'a> Outline<'a> {
                 }
                 // MySQL gives a name to the new row before this.
                 let is_first = self.queries[query].sources.iter().all(|source| source.origin == Origin::NewRow);
-                let is_write = self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && is_first;
+                let is_write = self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"])
+                    && is_first
+                    && !(self.dialect == Dialect::ClickHouse && self.is(start - 1, "FUNCTION"));
                 if self.is(index, "(") && !is_write {
                     let close = self.close(index).min(span.end);
+                    if self.dialect == Dialect::ClickHouse {
+                        self.hide_arguments(index..close);
+                    }
                     self.read_groups(index..close, query);
                     index = close + 1;
                     Origin::Function
@@ -1022,6 +1205,36 @@ impl<'a> Outline<'a> {
         }
     }
 
+    /// Reads `ARRAY JOIN tags AS tag, sizes AS size`, which gives each part of a list a row, and returns where it ends.
+    fn read_arrays(&mut self, head: Span, end: usize, query: usize) -> usize {
+        let stop = self.top_level(head.end..end).find(|index| self.join_head(*index).is_some()).unwrap_or(end);
+        for part in self.list(head.end..stop) {
+            let alias = (part.len() > 2 && self.is(part.end - 2, "AS")).then(|| part.end - 1);
+            if let Some(alias) = alias {
+                self.roles[alias] = Role::SourceAlias(query, self.queries[query].sources.len());
+            }
+            let value = part.start..alias.map_or(part.end, |alias| alias - 1);
+            let join = Some(Join { head: head.clone(), ..Join::default() });
+            let source = Source { span: value, origin: Origin::Function, alias, columns: Vec::new(), join };
+            self.queries[query].sources.push(source);
+            self.read_groups(part, query);
+        }
+        stop
+    }
+
+    /// The names in `remote('host', shop.orders)` and `file('a', CSV)` are no columns.
+    fn hide_arguments(&mut self, span: Span) {
+        let mut index = span.start;
+        while index < span.end {
+            if self.is(index, "(") && self.starts_query(index + 1) {
+                index = self.close(index);
+            } else if self.is_name(index) {
+                self.roles[index] = Role::Hidden;
+            }
+            index += 1;
+        }
+    }
+
     fn read_alias(&mut self, mut index: usize, end: usize, source: &mut Source, query: usize) -> usize {
         if self.is(index, "WITH") && self.is(index + 1, "ORDINALITY") {
             index += 2;
@@ -1034,7 +1247,8 @@ impl<'a> Outline<'a> {
         let at = index + usize::from(self.is(index, "AS"));
         // These come after a table, and are no names for it.
         let is_hint = self.is_any(at, &["FORCE", "IGNORE"]) && self.is_any(at + 1, &["INDEX", "KEY"])
-            || self.is_any(at, &["TABLESAMPLE", "STRAIGHT_JOIN", "INDEXED"]);
+            || self.is_any(at, &["TABLESAMPLE", "STRAIGHT_JOIN", "INDEXED"])
+            || self.is(at, "ARRAY") && self.is(at + 1, "JOIN");
         if at < end && self.is_name(at) && !is_hint {
             source.alias = Some(at);
             self.roles[at] = Role::SourceAlias(query, self.queries[query].sources.len());

@@ -25,9 +25,13 @@ pub enum Redefined {
 /// and CockroachDB would be without a policy for a moment, in which everybody sees all rows.
 pub fn can_redefine(engine: Engine, kind: &ObjectKind) -> bool {
     let has_text = match engine {
-        Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer | Engine::Sqlite | Engine::DuckDb => {
-            true
-        }
+        Engine::Postgres
+        | Engine::Cockroach
+        | Engine::Mysql
+        | Engine::SqlServer
+        | Engine::Sqlite
+        | Engine::DuckDb
+        | Engine::ClickHouse => true,
         Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => false,
     };
     has_text
@@ -169,6 +173,10 @@ impl Session {
             Engine::Mysql => self.redefine_in_mysql(object, &change).await?,
             Engine::SqlServer => self.redefine_in_mssql(object, &change).await?,
             Engine::DuckDb => self.redefine_in_duckdb(object, &change).await?,
+            Engine::ClickHouse => {
+                self.run_steps(&change, &change.replaced()).await?;
+                None
+            }
             _ => self.redefine_in_sqlite(object, &change).await?,
         };
         Ok(Redefined::Done(warning))

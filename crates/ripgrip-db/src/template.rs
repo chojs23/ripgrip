@@ -144,7 +144,8 @@ pub fn new_objects(engine: Engine, is_mariadb: bool, schema: &str) -> Vec<(&'sta
             found.push(("Function", format!("CREATE FUNCTION {function}(value) AS value + 1;\n")));
             None
         }
-        Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
+        // Its functions belong to the whole server.
+        Engine::Sqlite | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     };
     if let Some([function, procedure]) = routines {
         found.extend([("Function", function), ("Procedure", procedure)]);
@@ -189,13 +190,14 @@ pub fn trigger(engine: Engine, table: &DbObject) -> Option<String> {
         Engine::DuckDb => {
             format!("CREATE TRIGGER {short} AFTER INSERT ON {on}\nFOR EACH STATEMENT INSERT INTO log VALUES (now());\n")
         }
-        Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => return None,
+        Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => return None,
     })
 }
 
 /// SQLite has no statement for this: a schema is a file there.
 pub fn schema(engine: Engine, name: &str) -> Option<String> {
-    (engine != Engine::Sqlite).then(|| format!("CREATE SCHEMA {}", identifier(engine, name)))
+    let what = if engine == Engine::ClickHouse { "DATABASE" } else { "SCHEMA" };
+    (engine != Engine::Sqlite).then(|| format!("CREATE {what} {}", identifier(engine, name)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

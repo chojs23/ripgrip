@@ -51,7 +51,7 @@ impl OtherKind {
             Engine::SqlServer => &[Check, Trigger, Sequence, Type, Synonym],
             Engine::Sqlite => &[Trigger],
             Engine::DuckDb => &[Check, Trigger, Sequence, Type],
-            Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
+            Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
         }
     }
 
@@ -142,7 +142,7 @@ pub(crate) fn queries(scope: &Scope<'_>, schemas: &[String], is_mariadb: bool) -
         Engine::SqlServer => mssql(scope),
         Engine::Sqlite => schemas.iter().map(|schema| sqlite(schema)).collect(),
         Engine::DuckDb => duckdb(scope),
-        Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Vec::new(),
+        Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Vec::new(),
     }
 }
 
@@ -361,7 +361,9 @@ impl Session {
                 Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
             }
             Engine::DuckDb => self.duckdb_other(object, kind, table).await,
-            Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Ok(Vec::new()),
+            Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+                Ok(Vec::new())
+            }
         }
     }
 

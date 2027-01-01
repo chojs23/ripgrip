@@ -55,7 +55,7 @@ Description: Client for SQL and NoSQL databases
  and exports data.
  .
  Works with PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite,
- DuckDB, SQL Server, MongoDB, Redis and DynamoDB.
+ DuckDB, ClickHouse, SQL Server, MongoDB, Redis and DynamoDB.
 CONTROL
 deb=$packages/ripgrip-linux-$machine.deb
 dpkg-deb --root-owner-group --build "$work/deb" "$deb"

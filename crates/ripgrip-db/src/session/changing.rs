@@ -134,7 +134,13 @@ fn changes(sql: &str, engine: Engine) -> bool {
                 |index| words.is(index, &["RECEIVE", "TABLOCKX", "UPDLOCK", "XLOCK"]) || words.is_next_value(index);
             tsql::change(sql).is_some() || (0..words.tokens.len()).any(more)
         }
-        Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Mysql | Engine::Sqlite | Engine::DuckDb => {
+        Engine::Postgres
+        | Engine::Cockroach
+        | Engine::Redshift
+        | Engine::Mysql
+        | Engine::Sqlite
+        | Engine::DuckDb
+        | Engine::ClickHouse => {
             let open = uncovered(sql, engine);
             let words = Words::new(&open, engine);
             if words.is(0, &["EXPLAIN", "DESCRIBE", "DESC"]) {
@@ -277,8 +283,8 @@ impl<'a> Words<'a> {
 
 /// Whether a statement calls something that may do more than compute, such as a routine of the user.
 fn calls_unknown(sql: &str, engine: Engine) -> bool {
-    // There are no routines in SQLite, and its functions change nothing.
-    if engine == Engine::Sqlite {
+    // There are no routines in SQLite, and its functions change nothing. Those of a user in ClickHouse only compute.
+    if matches!(engine, Engine::Sqlite | Engine::ClickHouse) {
         return false;
     }
     // A macro of DuckDB is only a query. What changes something is a function of its own.

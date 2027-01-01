@@ -1024,3 +1024,40 @@ fn lays_out_queries_of_duckdb() {
          QUALIFY row_number() OVER (ORDER BY s.id) = 1"
     );
 }
+
+#[test]
+fn lays_out_statements_of_clickhouse() {
+    let layout = |sql| format(sql, 0..0, Dialect::ClickHouse, Style::default()).unwrap().text;
+    assert_eq!(
+        layout(
+            "with 5 as most select * except (id), any(name) as first, arrayMap(x -> x + 1, sizes) as sizes \
+             from events as e final prewhere id > most array join tags as tag where tag != 'it\\'s' \
+             group by id with totals order by id with fill from 1 to 9 step 2 limit 1 by id \
+             settings max_threads = 1 format JSON"
+        ),
+        "WITH 5 AS most\nSELECT * EXCEPT (id), any(name) AS first, arrayMap(x -> x + 1, sizes) AS sizes\n\
+         FROM events AS e FINAL\nPREWHERE id > most\n    ARRAY JOIN tags AS tag\nWHERE tag != 'it\\'s'\n\
+         GROUP BY id WITH TOTALS\nORDER BY id WITH FILL FROM 1 TO 9 STEP 2\nLIMIT 1 BY id\n\
+         SETTINGS max_threads = 1\nFORMAT JSON"
+    );
+    assert_eq!(
+        layout(
+            "create table events (id UInt64, type String default '', index i type type minmax granularity 4) \
+             engine = MergeTree partition by toYYYYMM(at) order by (id, type) settings index_granularity = 1"
+        ),
+        "CREATE TABLE events (\n    id UInt64,\n    type String DEFAULT '',\n    \
+         INDEX i type TYPE minmax GRANULARITY 4\n) ENGINE = MergeTree\nPARTITION BY toYYYYMM(at)\n\
+         ORDER BY (id, type)\nSETTINGS index_granularity = 1"
+    );
+}
+
+/// In these, a colon stands between two values, and is no sign of a parameter.
+#[test]
+fn finds_parameters_next_to_the_colons_of_duckdb_and_clickhouse() {
+    let styles = ParameterStyles::new("${name}");
+    let names = |sql, dialect| parameters(sql, dialect, &styles).into_iter().map(|p| p.name).collect::<Vec<_>>();
+    let sql = "SELECT tags[1:${last}], {'a': ${first}} FROM sales";
+    assert_eq!(names(sql, Dialect::DuckDb), ["${last}", "${first}"]);
+    let sql = "SELECT id > 1 ? ${yes} : ${no}, map('a', 1) FROM events";
+    assert_eq!(names(sql, Dialect::ClickHouse), ["${yes}", "${no}"]);
+}

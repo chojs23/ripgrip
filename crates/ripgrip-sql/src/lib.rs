@@ -8,6 +8,7 @@
 
 mod before;
 mod brackets;
+pub mod clickhouse;
 mod comment;
 mod context;
 mod definition;
@@ -74,6 +75,8 @@ pub enum Dialect {
     Sqlite,
     /// Close to PostgreSQL, with lists, records and shorter ways to write a query.
     DuckDb,
+    /// The SQL of ClickHouse, see [`clickhouse`].
+    ClickHouse,
     /// One command per line, and no SQL.
     Redis,
     /// The SQL of DynamoDB, see [`partiql`].
@@ -175,6 +178,7 @@ pub fn statement_kind(sql: &str, dialect: Dialect) -> StatementKind {
         Some("FROM" | "PIVOT" | "UNPIVOT" | "SUMMARIZE" | "DESCRIBE") if dialect == Dialect::DuckDb => {
             StatementKind::Query
         }
+        Some("FROM" | "DESCRIBE" | "DESC" | "SHOW") if dialect == Dialect::ClickHouse => StatementKind::Query,
         // A CTE can wrap a write: `WITH x AS (DELETE ... RETURNING *) SELECT ...`.
         Some("WITH") => {
             if words.any(|w| matches!(w.as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE")) {

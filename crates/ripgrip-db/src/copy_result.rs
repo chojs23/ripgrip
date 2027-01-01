@@ -216,6 +216,7 @@ impl Session {
             (CopiedRows::Loaded(result), reader) => {
                 // The times are already written in the zone of the other session.
                 if let Some(mut reader) = reader {
+                    reader.check_zone_of_loaded_rows().await?;
                     self.use_time_zone_of(&mut reader).await?;
                 }
                 self.insert_loaded(&head, &fits, &result.rows, progress).await?

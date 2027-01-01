@@ -57,6 +57,7 @@ impl Answer {
         let has_escapes = match engine {
             Engine::Mysql => matches!(quote, '\'' | '"'),
             Engine::Redshift => quote == '\'',
+            Engine::ClickHouse => true,
             _ => false,
         };
         let text = if has_escapes { self.text.replace('\\', "\\\\") } else { self.text.clone() };

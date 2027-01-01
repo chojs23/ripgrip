@@ -20,8 +20,9 @@ of the app contains it, together with this file.
 | [AppImage runtime](https://github.com/AppImage/type2-runtime) | Starts the AppImage. Only in that package | MIT, with parts under other licences |
 | System libraries of Ubuntu, such as OpenSSL and libxkbcommon | Only in the AppImage | Texts in its folder `usr/share/doc` |
 
-The names and logos of PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite, DuckDB, Redis, Amazon
-DynamoDB, Microsoft SQL Server and MongoDB are trademarks of their owners. They only say which database a data source is.
+The names and logos of PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite, DuckDB, ClickHouse,
+Redis, Amazon DynamoDB, Microsoft SQL Server and MongoDB are trademarks of their owners. They only say which database a
+data source is.
 None of the owners has a part in this app or recommends it.
 
 Until December 2026, `theme.rs` had colour values from

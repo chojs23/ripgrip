@@ -1,7 +1,7 @@
 # Datos de prueba
 
 where: Clic derecho en una tabla > Generar datos de prueba
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB, ClickHouse
 
 Puede agregar a una tabla datos de prueba generados. Los datos se ajustan a los tipos y las restricciones de las columnas.
 

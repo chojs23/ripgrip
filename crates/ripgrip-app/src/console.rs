@@ -1537,7 +1537,7 @@ impl ConsoleTab {
             .child(in_editor)
             // Redis and DynamoDB take the parts of a transaction together, so there is nothing to
             // look at and take back.
-            .when(has_plans, |bar| {
+            .when(has_plans && self.source.engine.has_transactions(), |bar| {
                 bar.child(toolbar_separator(cx))
                     .child(self.transaction_menu(cx))
                     .child(commit.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Commit, cx))))

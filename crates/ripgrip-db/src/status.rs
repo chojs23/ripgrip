@@ -1,6 +1,6 @@
 //! How a server is doing at this moment.
 
-use crate::{Column, Engine, Result, ResultSet, Value};
+use crate::{Column, Engine, Result, ResultSet, Value, edit::literal};
 
 #[derive(Debug)]
 pub struct ServerStatus {
@@ -99,13 +99,16 @@ impl ListedSession {
             Engine::SqlServer => ("id", "query", text("state").is_some_and(|state| state != "sleeping")),
             Engine::Redshift => ("pid", "query", text("state").as_deref() == Some("active")),
             Engine::MongoDb => ("id", "query", text("state").as_deref() == Some("active")),
+            Engine::ClickHouse => ("id", "query", true),
             Engine::Sqlite | Engine::DuckDb | Engine::DynamoDb => return None,
         };
         let user = text("user");
         if engine == Engine::Mysql && matches!(user.as_deref(), Some("system user" | "event_scheduler")) {
             return None;
         }
-        let id = text(id).filter(|id| !id.is_empty() && id.chars().all(|digit| digit.is_ascii_hexdigit()))?;
+        // In ClickHouse, a program can choose any name for its query. It goes into the command as a text.
+        let is_safe = |id: &String| engine == Engine::ClickHouse || id.chars().all(|digit| digit.is_ascii_hexdigit());
+        let id = text(id).filter(|id| !id.is_empty() && is_safe(id))?;
         let server = text("server").filter(|_| engine == Engine::Redis);
         let (client, since, query) = (text("client"), text("since"), text(query));
         Some(Self { engine, id, user, client, since, query, is_running, server })
@@ -125,6 +128,9 @@ impl ListedSession {
             (Engine::Mysql, Stop::Session) => format!("KILL CONNECTION {id}"),
             (Engine::Redis, _) => format!("CLIENT KILL ID {id}"),
             (Engine::MongoDb, _) => format!("db.killOp({id})"),
+            (Engine::ClickHouse, _) => {
+                format!("KILL QUERY WHERE query_id = {}", literal(self.engine, &Value::Text(id.clone())))
+            }
             // It cannot stop the query of somebody else without the session.
             (Engine::SqlServer, _) => format!("KILL {id}"),
             (_, Stop::Query) => format!("SELECT pg_cancel_backend({id})"),

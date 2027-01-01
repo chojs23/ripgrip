@@ -92,6 +92,33 @@ services:
     healthcheck:
       <<: *until-ready
       test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-pripgrip"]
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.12-alpine
+    # With certificates, which the tests read as files. The encrypted port asks clients for one.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        apk add --no-cache openssl
+        mkdir -p /var/lib/clickhouse/user_files && cd /var/lib/clickhouse/user_files
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=authority -keyout ca.key -out ca.pem
+        for name in server client; do
+          openssl ecparam -genkey -name prime256v1 -noout -out $$name.key
+          openssl req -new -key $$name.key -subj /CN=$$name -addext subjectAltName=IP:127.0.0.1 -out $$name.csr
+          openssl x509 -req -in $$name.csr -CA ca.pem -CAkey ca.key -days 3650 -copy_extensions copy -out $$name.pem
+        done
+        echo "{https_port: 8443, openSSL: {server: {
+          certificateFile: $$PWD/server.pem, privateKeyFile: $$PWD/server.key, caConfig: $$PWD/ca.pem,
+          verificationMode: strict, loadDefaultCAFile: false}}}" > /etc/clickhouse-server/config.d/tls.yaml
+        exec /entrypoint.sh
+    environment:
+      CLICKHOUSE_USER: ripgrip
+      CLICKHOUSE_PASSWORD: ripgrip
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports: ["127.0.0.1:58123:8123", "127.0.0.1:58443:8443"]
+    healthcheck:
+      <<: *until-ready
+      test: ["CMD", "wget", "-qO", "-", "http://127.0.0.1:8123/ping"]
   mssql:
     image: mcr.microsoft.com/mssql/server:2022-latest
     # There is no image for ARM.

@@ -122,10 +122,14 @@ impl DataSearch {
             return format!("{name} = {}", self.text);
         }
         let parts = self.parts();
-        let like = |operator: &str| format!("{operator} {} ESCAPE '!'", literal(to_like(&parts)));
+        let like = |operator: &str| match engine {
+            // The `ESCAPE` came late, and without it the sign is a backslash.
+            Engine::ClickHouse => format!("{operator} {}", literal(to_like(&parts, '\\'))),
+            _ => format!("{operator} {} ESCAPE '!'", literal(to_like(&parts, '!'))),
+        };
         if engine == Engine::SqlServer {
             // There a pattern can also have a choice of letters, as in `[a-f]`.
-            let pattern = literal(to_like(&parts).replace('[', "!["));
+            let pattern = literal(to_like(&parts, '!').replace('[', "!["));
             let case = if self.match_case { "CS" } else { "CI" };
             let base = column.type_name.split('(').next().unwrap_or_default();
             // Otherwise it writes `Feb 29 2024 11:59PM`, two digits of four, a 1, and the spaces that fill a column.
@@ -201,15 +205,15 @@ impl DataSearch {
     }
 }
 
-fn to_like(parts: &[Part]) -> String {
+fn to_like(parts: &[Part], escape: char) -> String {
     let mut pattern = String::new();
     for part in parts {
         match part {
             Part::Any => pattern.push('%'),
             Part::One => pattern.push('_'),
             Part::Letter(letter) => {
-                if "%_!".contains(*letter) {
-                    pattern.push('!');
+                if ['%', '_', escape].contains(letter) {
+                    pattern.push(escape);
                 }
                 pattern.push(*letter);
             }

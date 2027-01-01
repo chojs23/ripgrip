@@ -42,9 +42,13 @@ impl Flag {
             Engine::Cockroach => &[Self::Login, Self::CreateDatabases, Self::CreateRoles, Self::BypassRowSecurity],
             // The others are rights there.
             Engine::Mysql | Engine::SqlServer => &[Self::Login],
-            Engine::Redshift | Engine::Sqlite | Engine::DuckDb | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
-                &[]
-            }
+            Engine::Redshift
+            | Engine::Sqlite
+            | Engine::DuckDb
+            | Engine::ClickHouse
+            | Engine::Redis
+            | Engine::DynamoDb
+            | Engine::MongoDb => &[],
         }
     }
 

@@ -35,6 +35,7 @@ pub mod channels;
 pub mod chart;
 pub mod checkup;
 pub mod choices;
+mod clickhouse;
 pub mod client_tools;
 pub mod cloud;
 mod cluster;

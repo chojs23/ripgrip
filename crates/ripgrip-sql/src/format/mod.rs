@@ -6,6 +6,7 @@
 //! out different stays as it was. So does one that this does not know.
 
 mod clauses;
+mod clickhouse;
 mod definitions;
 mod pieces;
 mod routines;
@@ -235,6 +236,9 @@ fn lay_out(
     dialect: Dialect,
     style: Style,
 ) -> Option<()> {
+    if dialect == Dialect::ClickHouse {
+        clickhouse::mark_keywords(&mut pieces);
+    }
     let opening = Opening::of(&pieces, dialect);
     let manner = match opening {
         Some(Opening::Query | Opening::CreateTable) if names.is_none() => Manner::Query,
@@ -301,7 +305,7 @@ impl Opening {
         let first = words.next()?;
         if first.is_any(&QUERY_STARTS)
             || first.is_any(&["(", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "EXPLAIN"])
-            || dialect == Dialect::DuckDb && first.is("FROM")
+            || matches!(dialect, Dialect::DuckDb | Dialect::ClickHouse) && first.is("FROM")
         {
             return Some(Opening::Query);
         }

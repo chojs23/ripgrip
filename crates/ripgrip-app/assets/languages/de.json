@@ -2583,6 +2583,14 @@
     "The update could not be unpacked: {error}": "Das Update konnte nicht entpackt werden: {error}",
     "ripgrip could not be replaced: {error}": "ripgrip konnte nicht ersetzt werden: {error}",
     "This is not a connection file of DBeaver, TablePlus or Docker Compose": "Dies ist keine Verbindungsdatei von DBeaver, TablePlus oder Docker Compose",
-    "The passwords of DBeaver cannot be read": "Die Passwörter von DBeaver können nicht gelesen werden"
+    "The passwords of DBeaver cannot be read": "Die Passwörter von DBeaver können nicht gelesen werden",
+    "A change matched {count} rows instead of 1.": "Eine Änderung passte auf {count} Zeilen statt auf 1.",
+    "Queries": "Abfragen",
+    "Running Queries": "Laufende Abfragen",
+    "Running Merges": "Laufende Merges",
+    "Mutations": "Mutationen",
+    "The server cannot stop this query": "Der Server kann diese Abfrage nicht stoppen",
+    "The user name or the password has a control character": "Der Benutzername oder das Passwort enthält ein Steuerzeichen",
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "Mit dieser Version von ClickHouse lassen sich Zeiten nicht zwischen zwei Zeitzonen kopieren. Nötig ist 26.4 oder neuer"
   }
 }

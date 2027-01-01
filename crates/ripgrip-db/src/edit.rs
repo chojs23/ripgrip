@@ -11,6 +11,7 @@ use crate::{
     copy::Family,
     document::{Node, is_json_document, json_problem},
     rounding::written_out,
+    session::clickhouse::map_literal,
     shell,
     value::{hex, unhex},
 };
@@ -190,9 +191,13 @@ impl RowKey {
     }
 
     pub(crate) fn condition(&self, engine: Engine) -> String {
+        // What ClickHouse keeps to add it up later cannot be compared.
+        let is_state =
+            |column: &&KeyColumn| engine == Engine::ClickHouse && column.type_name.starts_with("AggregateFunction(");
         let conditions: Vec<String> = self
             .columns
             .iter()
+            .filter(|column| !is_state(column))
             .map(|KeyColumn { name, type_name, value }| {
                 let is_loose = self.whole_row && matches!(engine, Engine::Postgres | Engine::Cockroach);
                 match (value, engine) {
@@ -217,6 +222,10 @@ impl RowKey {
     }
 }
 
+/// Without this, ClickHouse only notes the change down and makes it later. It does not wait for other copies of the
+/// table, as one of them may be away.
+const WAITING: &str = " SETTINGS mutations_sync = 1";
+
 impl RowChange {
     pub fn to_sql(&self, target: &EditTarget) -> String {
         let engine = target.engine;
@@ -229,11 +238,25 @@ impl RowChange {
         match self {
             RowChange::Insert { values, .. } if values.is_empty() => match engine {
                 Engine::Mysql => format!("INSERT INTO {table} () VALUES ()"),
+                Engine::ClickHouse => format!("INSERT INTO {table} FORMAT JSONEachRow {{}}"),
                 _ => format!("INSERT INTO {table} DEFAULT VALUES"),
             },
             RowChange::Insert { values, sets_identity } => {
                 let values = values.iter().map(|(n, v)| (n.as_str(), v.to_sql(engine)));
                 insert(engine, &table, values, *sets_identity)
+            }
+            RowChange::Update { key, set } if engine == Engine::ClickHouse => {
+                let value = |name: &str, new: &NewValue| match new {
+                    NewValue::Default(Some(sql)) => format!("({sql})"),
+                    NewValue::Default(None) => format!("defaultValueOfArgumentType({})", quote(engine, name)),
+                    new => new.to_sql(engine),
+                };
+                let set: Vec<String> =
+                    set.iter().map(|(n, v)| format!("{} = {}", quote(engine, n), value(n, v))).collect();
+                format!("ALTER TABLE {table} UPDATE {} WHERE {}{WAITING}", set.join(", "), key.condition(engine))
+            }
+            RowChange::Delete { key } if engine == Engine::ClickHouse => {
+                format!("ALTER TABLE {table} DELETE WHERE {}{WAITING}", key.condition(engine))
             }
             RowChange::Update { key, set } => {
                 let set: Vec<String> =
@@ -359,6 +382,7 @@ pub fn exact(engine: Engine, column: &Column, old: Option<&Value>, value: &Value
     match engine {
         Engine::MongoDb => shell::exact(exact_type(column, old), value).into(),
         Engine::Redshift => super_value(&column.type_name, value.clone()),
+        Engine::ClickHouse if is_map(&column.type_name) => map_value(value.clone()),
         _ => value.clone(),
     }
 }
@@ -369,6 +393,18 @@ pub(crate) fn super_value(type_name: &str, value: Value) -> Value {
         Value::Text(json) if type_name.eq_ignore_ascii_case("super") => Value::Document(json),
         value => value,
     }
+}
+
+/// A map of ClickHouse, which takes no text either. Its cell shows the map as `{'a':1}`.
+pub(crate) fn map_value(value: Value) -> Value {
+    match value {
+        Value::Text(map) => Value::Document(map),
+        value => value,
+    }
+}
+
+pub(crate) fn is_map(type_name: &str) -> bool {
+    type_name.starts_with("Map(")
 }
 
 /// Whether a new value of this cell should be bytes and not a text.
@@ -480,6 +516,7 @@ pub fn quote(engine: Engine, name: &str) -> String {
     match engine {
         Engine::Mysql => format!("`{}`", name.replace('`', "``")),
         Engine::SqlServer => format!("[{}]", name.replace(']', "]]")),
+        Engine::ClickHouse => format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\"\"")),
         Engine::Postgres
         | Engine::Cockroach
         | Engine::Redshift
@@ -522,6 +559,9 @@ pub fn literal(engine: Engine, value: &Value) -> String {
         Value::Null => "NULL".into(),
         // There, `-0` is a whole number, and those have no such zero.
         Value::Number(text) if text == "-0" && engine.is_postgres_like() => text_literal(engine, value),
+        // It reads any other number as a `Float64`, which would change the digits of a longer one. As a text, the
+        // number becomes what the column has.
+        Value::Number(text) if engine == Engine::ClickHouse && !is_short_whole(text) => text_literal(engine, value),
         Value::Number(text) if crate::value::is_plain_number(text) => text.clone(),
         // SQLite has no name for infinity, but reads a number that is too large as one.
         Value::Number(text) if engine == Engine::Sqlite && text == "inf" => "9e999".into(),
@@ -533,9 +573,18 @@ pub fn literal(engine: Engine, value: &Value) -> String {
         Value::Bytes(bytes) if engine == Engine::SqlServer => format!("0x{}", hex(bytes)),
         Value::Bytes(bytes) if engine == Engine::Redshift => format!("TO_VARBYTE('{}', 'hex')", hex(bytes)),
         Value::Document(_) if engine == Engine::Redshift => format!("JSON_PARSE({})", text_literal(engine, value)),
+        // What is no map goes to the server as it is, which then says so.
+        Value::Document(map) if engine == Engine::ClickHouse => {
+            map_literal(map).unwrap_or_else(|| text_literal(engine, value))
+        }
         Value::Bytes(bytes) if !engine.is_postgres_like() => format!("X'{}'", hex(bytes)),
         _ => text_literal(engine, value),
     }
+}
+
+fn is_short_whole(number: &str) -> bool {
+    let digits = number.strip_prefix('-').unwrap_or(number);
+    (1..=18).contains(&digits.len()) && digits.bytes().all(|digit| digit.is_ascii_digit())
 }
 
 /// A column of SQL Server in which each value has its own type.
@@ -573,7 +622,7 @@ fn text_literal(engine: Engine, value: &Value) -> String {
     // MySQL reads `\` as an escape, and `Session::step` sees to it where a server is told not to. Redshift has
     // kept this from the old PostgreSQL.
     match engine {
-        Engine::Mysql | Engine::Redshift => format!("'{}'", text.replace('\\', "\\\\")),
+        Engine::Mysql | Engine::Redshift | Engine::ClickHouse => format!("'{}'", text.replace('\\', "\\\\")),
         // Without the E, `standard_conforming_strings` would decide what a `\` means.
         Engine::Postgres if text.contains('\\') => format!("E'{}'", text.replace('\\', "\\\\")),
         // Without the N, letters that the code page of the server does not have get lost.
@@ -607,6 +656,10 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
         (Engine::Redshift, "super") => (format!("JSON_SERIALIZE({name})"), literal(engine, value)),
         (Engine::Redshift, "geometry") => (format!("ST_AsHexEWKB({name})"), literal(engine, value)),
         (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
+        // No number is equal to `nan`, not even itself. And not every server compares the others with a text.
+        (Engine::ClickHouse, base) if is_equality && (is_nested(base) || is_nan(value)) => {
+            (format!("toString({name})"), text())
+        }
         (Engine::SqlServer, "datetime" | "smalldatetime") => (name, literal_of(engine, base, value)),
         (Engine::SqlServer, "xml" | "text" | "ntext") => (cast("nvarchar(max)"), literal(engine, value)),
         (Engine::SqlServer, "image" | "geography" | "geometry") => (cast("varbinary(max)"), literal(engine, value)),
@@ -624,6 +677,15 @@ pub(crate) fn sides_of_key(engine: Engine, name: &str, type_name: &str, value: &
         _ => None,
     };
     sides(engine, name, type_name, "=", text.as_ref().unwrap_or(value))
+}
+
+/// Types of ClickHouse that hold other values.
+fn is_nested(base: &str) -> bool {
+    matches!(base, "Array" | "Map" | "Tuple" | "Nested" | "JSON" | "Object" | "Variant" | "Dynamic")
+}
+
+fn is_nan(value: &Value) -> bool {
+    matches!(value, Value::Number(text) if text.trim_start_matches('-').eq_ignore_ascii_case("nan"))
 }
 
 /// Types of PostgreSQL without `=`, or where it asks for something else, such as the area of a `box`.

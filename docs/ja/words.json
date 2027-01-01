@@ -20,7 +20,7 @@
     "リファレンス"
   ],
   "descriptions": {
-    "index": "PostgreSQL、MySQL、MariaDB、SQLite、DuckDB、SQL Server、MongoDB、Redis、DynamoDB、CockroachDB、Redshiftに対応したオープンソースのデータベースクライアント、ripgripの使い方です。macOS、Windows、Linuxで使用できます。",
+    "index": "PostgreSQL、MySQL、MariaDB、SQLite、DuckDB、ClickHouse、SQL Server、MongoDB、Redis、DynamoDB、CockroachDB、Redshiftに対応したオープンソースのデータベースクライアント、ripgripの使い方です。macOS、Windows、Linuxで使用できます。",
     "start": "macOS、Windows、Linuxにripgripをインストールし、データベースに接続して、テーブルを開き、クエリを実行する方法です。",
     "settings": "ripgripの言語、テーマ、フォント、キーボードショートカット、日付と数値の形式、プロキシ、アップデートの設定です。",
     "glossary": "DDL、外部キー、ロック、実行計画、トランザクションなど、ripgripとデータベースで使われる用語です。",

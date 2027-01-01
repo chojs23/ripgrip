@@ -100,7 +100,8 @@ fn a_definition_that_cannot_be_changed_is_read_with_the_keys_of_vim() {
     let mut app = Driver::open_vim("|");
     app.click("orders");
     app.key("secondary-b");
-    app.until_label("NORMAL");
+    app.until_role(Role::Tab, "orders DDL");
+    app.until("the definition", |window| window.find_all_by_label("Loading").is_empty().then_some(()));
     app.type_text("wv");
     app.until_label("VISUAL");
     app.type_text("e\"+y");

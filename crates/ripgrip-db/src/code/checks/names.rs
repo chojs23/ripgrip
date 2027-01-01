@@ -9,6 +9,7 @@ use super::{Change, Check, Checker, remove_cte};
 use crate::{
     Engine,
     code::{Thing, names::Found},
+    complete::identifier,
     edit::quote,
 };
 
@@ -107,6 +108,9 @@ const WORDS: &[&str] = &[
     "zone",
 ];
 
+/// The same for ClickHouse.
+const WORDS_OF_CLICKHOUSE: &[&str] = &["fill", "interpolate", "staleness", "step", "totals"];
+
 /// Their first argument is a unit, such as `ms`.
 const OF_DATES: &[&str] = &[
     "DATE_BUCKET",
@@ -128,6 +132,8 @@ fn is_hidden_column(engine: Engine, name: &str) -> bool {
         Engine::Sqlite => &["rowid", "oid", "_rowid_", "rank"],
         Engine::DuckDb => &["rowid"],
         Engine::SqlServer => &["$identity", "$rowguid"],
+        // Such as `_part` and `_file`.
+        Engine::ClickHouse => return name.starts_with('_'),
         _ => &[],
     };
     hidden.iter().any(|hidden| name.eq_ignore_ascii_case(hidden))
@@ -178,17 +184,25 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// PostgreSQL turns names without quotes into lower case, and then does not find these.
+    /// PostgreSQL turns names without quotes into lower case, and then does not find these. ClickHouse looks at the
+    /// case of each letter.
     fn spelling(&mut self, token: usize, name: &str, what: &str) {
         let typed = self.outline.str(token);
         let is_plain = self.outline.tokens[token].kind == TokenKind::Ident;
-        if !self.engine.is_postgres_like()
-            || typed.to_lowercase() == name
-            || !is_plain && self.outline.name(token) == name
-        {
+        let is_right = match self.engine {
+            Engine::ClickHouse => self.outline.name(token) == name,
+            engine if engine.is_postgres_like() => {
+                typed.to_lowercase() == name || !is_plain && self.outline.name(token) == name
+            }
+            _ => true,
+        };
+        if is_right {
             return;
         }
-        let quoted = quote(self.engine, name);
+        let quoted = match self.engine {
+            Engine::ClickHouse => identifier(self.engine, name),
+            _ => quote(self.engine, name),
+        };
         let fixes = vec![Change::new(format!("Change to {quoted}"), self.replace(&(token..token + 1), &*quoted))];
         self.add(
             Check::Spelling,
@@ -359,7 +373,8 @@ impl Checker<'_, '_> {
             }
         }
         let name = outline.name(index);
-        if !is_qualified && WORDS.iter().chain(TYPES).any(|word| name.eq_ignore_ascii_case(word)) {
+        let more = if self.engine == Engine::ClickHouse { WORDS_OF_CLICKHOUSE } else { &[] };
+        if !is_qualified && WORDS.iter().chain(TYPES).chain(more).any(|word| name.eq_ignore_ascii_case(word)) {
             return false;
         }
         let Some(query) = outline.query_at(index) else { return false };

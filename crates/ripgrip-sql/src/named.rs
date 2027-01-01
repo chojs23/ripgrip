@@ -101,7 +101,13 @@ impl Words<'_> {
         // No clause starts there, as in `SELECT offset` or `offset > 1`.
         let starts_value = ["SELECT", "DISTINCT", "BY", "WHERE", "HAVING", "AND", "OR", "NOT", "SET", ",", "("];
         let is_operator = index > 0 && self.0[index - 1].0 == TokenKind::Operator && !follows(&["]"]);
-        let is_offset = is(&["OFFSET"]) && (follows(&starts_value) || is_operator);
+        // The others are keywords in ClickHouse.
+        let is_offset =
+            is(&["OFFSET", "FINAL", "FORMAT", "SAMPLE", "SETTINGS"]) && (follows(&starts_value) || is_operator);
+        // `INSERT INTO FUNCTION file('orders.csv')` in ClickHouse
+        if is(&["FUNCTION"]) && follows(&["INTO", "TABLE"]) && after(2, &["("]) {
+            return Use::Keyword;
+        }
         match is_table || is_key || is_object || is_offset || is(&OTHER_STATEMENTS) {
             true => Use::Name,
             false => Use::Keyword,

@@ -85,7 +85,11 @@ impl Session {
 
     /// The inner error is about a row that is gone. Another look without a lock could still find it, as MySQL shows a
     /// transaction the rows as they were at its start.
-    async fn outdated_cells(&mut self, over: &LoadedCells, locks: bool) -> Result<Result<Vec<OutdatedCell>>> {
+    pub(super) async fn outdated_cells(
+        &mut self,
+        over: &LoadedCells,
+        locks: bool,
+    ) -> Result<Result<Vec<OutdatedCell>>> {
         let engine = self.engine;
         let table = qualified(engine, &over.target.schema, &over.target.table);
         let [hint, lock] = match engine {

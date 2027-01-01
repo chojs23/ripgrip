@@ -15,6 +15,7 @@ fn source(engine: Engine) -> DataSource {
         Engine::Mysql => ("mysql", "root"),
         Engine::Redis => ("redis", ""),
         Engine::MongoDb => ("mongo", "root"),
+        Engine::ClickHouse => ("clickhouse", "ripgrip"),
         Engine::DynamoDb => ("http://dynamodb:8000", "proxytest"),
         Engine::Cockroach | Engine::DuckDb | Engine::Redshift | Engine::Sqlite | Engine::SqlServer => {
             unreachable!("is not among them")
@@ -34,7 +35,7 @@ async fn connect(login: &ProxyLogin, source: &DataSource) -> ripgrip_db::Result<
 #[ignore = "needs the servers of compose.yaml"]
 async fn servers_are_reached_through_a_proxy() {
     for kind in [ProxyKind::Socks5, ProxyKind::Http] {
-        for engine in [Engine::Postgres, Engine::Mysql, Engine::Redis, Engine::MongoDb] {
+        for engine in [Engine::Postgres, Engine::Mysql, Engine::Redis, Engine::MongoDb, Engine::ClickHouse] {
             let mut session = connect(&login(kind, "ripgrip-proxy"), &source(engine)).await.unwrap();
             let question = match engine {
                 Engine::Redis => "ECHO 1",

@@ -1333,3 +1333,41 @@ fn offers_all_columns_at_once() {
     assert_eq!(offered("INSERT INTO orders (|)")[0], "id, customer_id, placed");
     assert_eq!(offered("SELECT city, lower(name), count(*), 1 FROM customers GROUP BY |")[0], "city, lower(name)");
 }
+
+#[test]
+fn knows_the_names_of_clickhouse() {
+    let problems = |text: &str| problems(Engine::ClickHouse, text);
+    for text in [
+        // A value has a name from there on, also in front of its place and in a condition.
+        "WITH 'Seoul' AS place SELECT name FROM customers WHERE city = place",
+        "SELECT (id + 1 AS next) * 2, next FROM customers WHERE next > 3",
+        "SELECT id + 1 AS n FROM customers WHERE n > 1 GROUP BY n WITH TOTALS HAVING n < 9 ORDER BY n WITH FILL STEP 1",
+        "SELECT arrayMap(x -> x + id, [1, 2]), arrayFilter((a, b) -> a > b, [1], [2]) FROM customers",
+        "SELECT tag FROM customers ARRAY JOIN splitByChar(',', name) AS tag",
+        "SELECT * EXCEPT (city) FROM customers PREWHERE id > 1",
+        "SELECT _part, city.size0 FROM customers",
+        "SELECT quantile(0.9)(id), uniq(name, city) FROM customers",
+        "SELECT c.name FROM customers c PASTE JOIN orders o",
+    ] {
+        assert_eq!(problems(text), [] as [&str; 0], "{text}");
+    }
+    assert_eq!(problems("SELECT nme FROM customers"), ["nme: There is no column nme."]);
+    // It looks at the case of each letter.
+    assert_eq!(problems("SELECT Name FROM customers"), ["Name: ClickHouse only finds this column as name."]);
+    assert_eq!(fixed(Engine::ClickHouse, "SELECT id FROM Customers"), "SELECT id FROM customers");
+    assert_eq!(problems("SELECT x -> x + 1, x FROM customers"), ["x: There is no column x."]);
+}
+
+#[test]
+fn knows_the_names_of_duckdb_that_are_no_columns() {
+    for text in [
+        "SELECT list_transform([1, 2], lambda x: x + id) FROM customers",
+        "SELECT list_reduce([1, 2], lambda total, n: total + n) FROM customers",
+        "SELECT [n * 2 FOR n IN [1, 2] IF n > 1] FROM customers",
+        // A field of a value, as far as anyone can tell.
+        "SELECT city.zip, c.city.zip FROM customers c",
+    ] {
+        assert_eq!(problems(Engine::DuckDb, text), [] as [&str; 0], "{text}");
+    }
+    assert_eq!(problems(Engine::DuckDb, "SELECT cty.zip FROM customers"), ["cty: Nothing in FROM is called cty."]);
+}

@@ -5,6 +5,7 @@
 mod chart;
 mod checkup;
 mod clause_fields;
+mod clickhouse;
 mod cloud;
 mod cockroach;
 mod console;

@@ -96,7 +96,7 @@ fn settings_to_run(engine: Engine) -> &'static [&'static str] {
         Engine::DuckDb => &["BEGIN"],
         // The language of a login can swap day and month.
         Engine::SqlServer => &["SET XACT_ABORT ON", "SET DATEFORMAT ymd", "BEGIN TRANSACTION"],
-        Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
+        Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
     }
 }
 

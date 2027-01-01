@@ -18,7 +18,10 @@ use std::{
 
 pub use maker::Maker;
 
-use crate::{Engine, Language, Table, Value, calendar, copy::Family, related::mask::is_about_people};
+use crate::{
+    Engine, Language, Table, Value, calendar, copy::Family, related::mask::is_about_people,
+    session::clickhouse::inner_type,
+};
 use rules::Bound;
 
 /// The most rows of one go. All of them are in one transaction, and their keys are in memory.
@@ -223,7 +226,9 @@ impl Model {
     /// Whether a column stays empty if nothing is written.
     pub fn is_null_by_default(&self, column: usize) -> bool {
         let info = &self.table.columns[column];
-        info.default.is_none() && !info.identity && !self.table.is_row_id(self.engine, info)
+        // The others are 0 or an empty text there.
+        let is_zero = self.engine == Engine::ClickHouse && info.not_null;
+        info.default.is_none() && !is_zero && !info.identity && !self.table.is_row_id(self.engine, info)
     }
 
     /// A value comes from the database if a statement does not name the column.
@@ -273,8 +278,13 @@ impl Model {
         }
         let words = words_of(&info.name);
         let mut keys = self.keys.iter().filter(|key| key.contains(&column));
+        // It has no keys that would tell.
+        let is_number_of_row = self.engine == Engine::ClickHouse && words == ["id"];
         match self.kinds(column)[0] {
-            Kind::Number if keys.any(|key| key.len() == 1 || words.last().is_some_and(|word| word == "id")) => {
+            Kind::Number
+                if is_number_of_row
+                    || keys.any(|key| key.len() == 1 || words.last().is_some_and(|word| word == "id")) =>
+            {
                 Kind::Count
             }
             Kind::Title => match most_letters(self.engine, &facts.family, &info.type_name) {
@@ -360,15 +370,20 @@ impl Model {
         if let Some((from, to)) = &self.facts[column].range {
             return format!("{from}..{to}");
         }
-        let words = words_of(&self.table.columns[column].name);
+        let info = &self.table.columns[column];
+        let words = words_of(&info.name);
         let has = |names: &[&str]| words.iter().any(|word| names.contains(&word.as_str()));
         let today = today();
+        // These types start in 1970, and the server makes that day of everything before it.
+        let is_short = self.engine == Engine::ClickHouse
+            && matches!(inner_type(&info.type_name).split('(').next(), Some("Date" | "DateTime"));
         let (from, to) = match () {
             () if has(&["birth", "birthday", "birthdate", "dob", "born"]) => (today - 75 * 365, today - 18 * 365),
             () if has(&["expires", "expiry", "due", "until", "ends", "end"]) => (today, today + 365),
             () => (today - 365, today),
         };
-        format!("{}..{}", day_text(from), day_text(to))
+        let from = if is_short { day_text(from).max("1970-01-01".into()) } else { day_text(from) };
+        format!("{from}..{}", day_text(to))
     }
 }
 
@@ -436,6 +451,10 @@ pub(crate) fn words_of(name: &str) -> Vec<String> {
 
 /// Types such as `inet` or an enum only look like a text in a result.
 pub(crate) fn is_text(engine: Engine, type_name: &str) -> bool {
+    if engine == Engine::ClickHouse {
+        let inner = inner_type(type_name);
+        return inner == "String" || inner.starts_with("FixedString(");
+    }
     let name = type_name.to_ascii_lowercase();
     let base = name.split(['(', ' ']).next().unwrap_or_default();
     let is_known = matches!(
@@ -458,6 +477,11 @@ fn most_letters(engine: Engine, family: &Family, type_name: &str) -> Option<usiz
     match family {
         // SQLite does not look at the length.
         _ if engine == Engine::Sqlite => None,
+        // It counts bytes.
+        _ if engine == Engine::ClickHouse => {
+            let length = inner_type(type_name).strip_prefix("FixedString(")?.strip_suffix(')')?;
+            Some((length.parse::<usize>().ok()? / 3).max(1))
+        }
         Family::Char(length) | Family::Varchar(length) => usize::try_from(*length).ok(),
         _ if type_name.eq_ignore_ascii_case("tinytext") => Some(60),
         _ => None,
@@ -483,6 +507,7 @@ fn most_of(family: &Family, type_name: &str) -> Option<i128> {
     }
     match family {
         _ if name.starts_with("tinyint") => Some(127),
+        Family::Integer(2) if name.contains("int8") => Some(i8::MAX.into()),
         Family::Integer(2) => Some(i16::MAX.into()),
         Family::Integer(4) => Some(i32::MAX.into()),
         Family::Decimal(Some(digits)) => {

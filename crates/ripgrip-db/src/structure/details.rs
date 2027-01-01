@@ -47,7 +47,7 @@ impl Session {
                 stored.as_ref().map(|object| object.parts.clone()).unwrap_or_default()
             }
             // Its constraints are only notes for the planner, and the catalog has all of them.
-            Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+            Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                 let keys = table.foreign_keys.iter().map(|key| key.name.clone());
                 let fixed = keys.chain(table.indexes.iter().map(|index| index.name.clone())).collect();
                 return Ok(Details { table, fixed, stored });

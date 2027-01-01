@@ -1,7 +1,12 @@
 //! Reads the clause of a column.
 
 use super::types::type_name;
-use crate::{ColumnInfo, Engine, copy::string_value, words::Words};
+use crate::{
+    ColumnInfo, Engine,
+    clickhouse::{never_null, nullable},
+    copy::string_value,
+    words::Words,
+};
 
 /// What can come behind the type of a column.
 const OPTIONS: [&str; 32] = [
@@ -39,6 +44,24 @@ const OPTIONS: [&str; 32] = [
     "ENCODE",
 ];
 
+const OPTIONS_OF_CLICKHOUSE: [&str; 15] = [
+    "NOT",
+    "NULL",
+    "DEFAULT",
+    "MATERIALIZED",
+    "ALIAS",
+    "EPHEMERAL",
+    "PRIMARY",
+    "COLLATE",
+    "COMMENT",
+    "CODEC",
+    "STATISTICS",
+    "TTL",
+    "SETTINGS",
+    "FIRST",
+    "AFTER",
+];
+
 pub(super) struct Column {
     pub info: ColumnInfo,
     /// The clause without the constraints that stand in it.
@@ -62,10 +85,11 @@ pub(super) struct Constraint {
 }
 
 pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
+    let options: &[&str] = if engine == Engine::ClickHouse { &OPTIONS_OF_CLICKHOUSE } else { &OPTIONS };
     let mut words = Words::new(engine, sql);
     let name = words.name()?;
     let quoted = words.text(0..1).to_owned();
-    let type_sql = words.take_until(&OPTIONS);
+    let type_sql = words.take_until(options);
     let mut column = Column {
         info: ColumnInfo { type_name: type_name(engine, type_sql), name, ..ColumnInfo::default() },
         sql: String::new(),
@@ -91,7 +115,7 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
         let name = if words.take("CONSTRAINT") { words.name() } else { None };
         let mut constraint = |sql: String| column.constraints.push(Constraint { name: name.clone(), sql });
         if words.take("PRIMARY KEY") || engine == Engine::Mysql && words.take("KEY") {
-            let how = words.take_until(&OPTIONS);
+            let how = words.take_until(options);
             let is_clustered = how.to_uppercase().ends_with("CLUSTERED");
             let how = if is_clustered { format!("{how} ") } else { String::new() };
             constraint(format!("PRIMARY KEY {how}({quoted})"));
@@ -100,7 +124,7 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
         }
         if words.take("UNIQUE") {
             words.take("KEY");
-            let how = words.take_until(&OPTIONS);
+            let how = words.take_until(options);
             let how = if how.to_uppercase().ends_with("CLUSTERED") { format!("{how} ") } else { String::new() };
             constraint(format!("UNIQUE {how}({quoted})"));
             continue;
@@ -140,7 +164,7 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
                 words.at = from;
                 words.take_group();
             }
-            words.take_until(&OPTIONS);
+            words.take_until(options);
             let default = words.text(from..words.at);
             info.default = (!default.eq_ignore_ascii_case("null")).then(|| default.to_owned());
             info.default_is_named = name.is_some();
@@ -155,6 +179,13 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
             } else {
                 computed(&mut words, info, &mut column.is_stored);
             }
+        } else if words.take("EPHEMERAL") {
+            // It only takes part in an `INSERT`, and nobody can read it.
+            return None;
+        } else if engine == Engine::ClickHouse && (words.take("MATERIALIZED") || words.take("ALIAS")) {
+            words.at += 1;
+            words.take_until(options);
+            info.generated = true;
         } else if words.take("AS") {
             computed(&mut words, info, &mut column.is_stored);
         } else if words.take("IDENTITY") {
@@ -167,10 +198,17 @@ pub(super) fn column(engine: Engine, sql: &str) -> Option<Column> {
             words.at += 1;
         } else {
             words.at += 1;
-            words.take_until(&OPTIONS);
+            words.take_until(options);
             attributes.push(words.text(start..words.at).to_owned());
         }
         pieces.push(words.text(start..words.at).to_owned());
+    }
+    if engine == Engine::ClickHouse {
+        let info = &mut column.info;
+        if column.says_null {
+            info.type_name = nullable(&info.type_name);
+        }
+        info.not_null = never_null(&info.type_name) == info.type_name;
     }
     column.info.attributes = (!attributes.is_empty()).then(|| attributes.join(" "));
     pieces.retain(|piece| !piece.is_empty());

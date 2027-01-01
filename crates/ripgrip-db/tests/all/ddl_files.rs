@@ -107,3 +107,36 @@ CREATE TABLE c (
     assert!(table.contains("    id bigserial,\n") && table.contains("REFERENCES a"), "{table}");
     assert_eq!(Comparison::new(structure(&model).await, structure(&source).await).differences, []);
 }
+
+#[tokio::test]
+async fn reads_the_columns_of_clickhouse() {
+    let (_folder, source) = folder(&[(
+        "events.sql",
+        "CREATE DATABASE shop;
+        CREATE TABLE shop.events (
+            at DateTime64(3) CODEC(Delta, ZSTD), who Nullable(UInt32), secret String EPHEMERAL,
+            city LowCardinality(String) DEFAULT 'Seoul' COMMENT 'where', loud String MATERIALIZED upper(city),
+            INDEX by_who who TYPE minmax GRANULARITY 4
+        ) ENGINE = ReplacingMergeTree(at) PARTITION BY toYYYYMM(at) ORDER BY at TTL toDateTime(at) + INTERVAL 1 MONTH;
+        ALTER TABLE shop.events ADD COLUMN IF NOT EXISTS points Int8 NULL AFTER who;",
+    )]);
+    let source = DataSource { engine: Engine::ClickHouse, ..source };
+    let model = read(&source).await.unwrap();
+    let table = model.catalog.table(Some("shop"), "events").unwrap().1;
+    let columns: Vec<_> = table
+        .columns
+        .iter()
+        .map(|info| (&*info.name, &*info.type_name, info.not_null, info.default.as_deref(), info.generated))
+        .collect();
+    assert_eq!(
+        columns,
+        [
+            ("at", "DateTime64(3)", true, None, false),
+            ("who", "Nullable(UInt32)", false, None, false),
+            ("points", "Nullable(Int8)", false, None, false),
+            ("city", "LowCardinality(String)", true, Some("'Seoul'"), false),
+            ("loud", "String", true, None, true),
+        ]
+    );
+    assert_eq!(table.columns[3].comment.as_deref(), Some("where"));
+}

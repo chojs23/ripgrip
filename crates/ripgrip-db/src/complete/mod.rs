@@ -503,7 +503,7 @@ fn from_catalog(
         }
         Expected::Database => {
             let names: Vec<&String> = match engine {
-                Engine::Mysql | Engine::DuckDb => catalog.schema_names().collect(),
+                Engine::Mysql | Engine::DuckDb | Engine::ClickHouse => catalog.schema_names().collect(),
                 _ => catalog.databases.iter().collect(),
             };
             // PostgreSQL has databases too, but no `USE`.

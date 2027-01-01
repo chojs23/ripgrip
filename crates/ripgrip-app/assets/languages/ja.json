@@ -2583,6 +2583,14 @@
     "The update could not be unpacked: {error}": "アップデートを展開できませんでした: {error}",
     "ripgrip could not be replaced: {error}": "ripgrip を置き換えられませんでした: {error}",
     "This is not a connection file of DBeaver, TablePlus or Docker Compose": "DBeaver、TablePlus、Docker Composeの接続ファイルではありません",
-    "The passwords of DBeaver cannot be read": "DBeaverのパスワードを読み取れません"
+    "The passwords of DBeaver cannot be read": "DBeaverのパスワードを読み取れません",
+    "A change matched {count} rows instead of 1.": "1件の変更が1行ではなく{count}行に一致しました。",
+    "Queries": "クエリ",
+    "Running Queries": "実行中のクエリ",
+    "Running Merges": "実行中のマージ",
+    "Mutations": "ミューテーション",
+    "The server cannot stop this query": "サーバーはこのクエリを停止できません",
+    "The user name or the password has a control character": "ユーザー名またはパスワードに制御文字が含まれています",
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "このバージョンのClickHouseでは、タイムゾーンが異なると時刻をコピーできません。26.4以降が必要です"
   }
 }

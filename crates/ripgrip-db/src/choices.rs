@@ -58,11 +58,15 @@ pub enum ChoicesFrom {
 impl ChoicesFrom {
     pub fn of_type(target: &EditTarget, shown: &Column, info: &ColumnInfo) -> Option<Self> {
         let EditTarget { engine, schema, table } = target.clone();
-        if shown.kind == ValueKind::Enum && engine != Engine::DuckDb {
+        let names_labels = match engine {
+            Engine::ClickHouse => shown.kind == ValueKind::Enum,
+            Engine::Mysql | Engine::DuckDb => info.type_name.to_ascii_lowercase().starts_with("enum("),
+            _ => false,
+        };
+        if shown.kind == ValueKind::Enum && !names_labels {
             return Some(Self::Labels { schema, table, column: info.name.clone() });
         }
-        if matches!(engine, Engine::Mysql | Engine::DuckDb) && info.type_name.to_ascii_lowercase().starts_with("enum(")
-        {
+        if names_labels {
             let labels = labels_in(engine, &info.type_name).into_iter();
             return Some(Self::Type(labels.map(|label| Choice::new(label, "")).collect()));
         }
@@ -160,7 +164,11 @@ impl Session {
 /// The labels in a type such as `enum('small','large')`.
 pub(crate) fn labels_in(engine: Engine, type_name: &str) -> Vec<String> {
     let tokens = tokenize(type_name, engine.dialect()).into_iter().filter(|token| token.kind == TokenKind::String);
-    tokens.map(|token| type_name[token.range()].trim_matches('\'').replace("''", "'")).collect()
+    let texts = tokens.map(|token| type_name[token.range()].trim_matches('\''));
+    match engine {
+        Engine::ClickHouse => texts.map(|text| text.replace("\\'", "'").replace("\\\\", "\\")).collect(),
+        _ => texts.map(|text| text.replace("''", "'")).collect(),
+    }
 }
 
 /// The first rows of a query.

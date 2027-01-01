@@ -328,7 +328,7 @@ impl Session {
         }
     }
 
-    /// Makes MySQL return a `timestamp` as the other session would, which can be on a
+    /// Makes MySQL return a `timestamp`, and ClickHouse a `DateTime`, as the other session would, which can be on a
     /// server in another time zone. The other databases name the zone in the value.
     ///
     /// Without the name of the zone, only its difference is left. That is not enough where the
@@ -339,8 +339,16 @@ impl Session {
         const DIFFERENCES: &str = "SELECT
             TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1767225600), '2026-01-01 00:00:00'), '%H:%i'),
             TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1782864000), '2026-07-01 00:00:00'), '%H:%i')";
-        if (self.engine(), other.engine()) != (Engine::Mysql, Engine::Mysql) {
-            return Ok(());
+        match (self.engine(), other.engine()) {
+            (Engine::Mysql, Engine::Mysql) => {}
+            (Engine::ClickHouse, Engine::ClickHouse) => {
+                let (own, others) = (self.zones().await?, other.zones().await?);
+                if !own.can_change && own.of_tables != others.of_tables {
+                    return Err(DbError::query(ONLY_ONE_ZONE));
+                }
+                return self.use_time_zone(&others.of_tables).await;
+            }
+            _ => return Ok(()),
         }
         let (own, others) = (self.rows(ZONE).await?, other.rows(ZONE).await?);
         if own == others {
@@ -366,6 +374,37 @@ impl Session {
         }
         let sign = if winter.starts_with('-') { "" } else { "+" };
         self.exec(&format!("SET SESSION time_zone = '{sign}{winter}'")).await
+    }
+}
+
+const ONLY_ONE_ZONE: &str =
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer";
+
+/// The time zones of a session of ClickHouse.
+struct Zones {
+    of_session: String,
+    of_tables: String,
+    /// Before 26.4, the times of a table stay in the zone of the server, and only calculated ones follow the session.
+    can_change: bool,
+}
+
+impl Session {
+    async fn zones(&mut self) -> Result<Zones> {
+        let row = self.rows("SELECT timeZone(), serverTimezone(), version()").await?.swap_remove(0);
+        let [of_session, of_server, version] = [0, 1, 2].map(|column| row[column].display().unwrap_or_default());
+        let mut parts = version.split('.').map(|part| part.parse().unwrap_or(0));
+        let can_change = (parts.next(), parts.next()) >= (Some(26), Some(4));
+        let of_tables = if can_change { of_session.clone() } else { of_server };
+        Ok(Zones { of_session, of_tables, can_change })
+    }
+
+    /// Rows that are already loaded no longer tell which of their times were calculated.
+    pub(crate) async fn check_zone_of_loaded_rows(&mut self) -> Result<()> {
+        if self.engine() != Engine::ClickHouse {
+            return Ok(());
+        }
+        let zones = self.zones().await?;
+        if zones.of_session == zones.of_tables { Ok(()) } else { Err(DbError::query(ONLY_ONE_ZONE)) }
     }
 }
 
@@ -535,10 +574,15 @@ impl Fit {
             }
             // It takes all rows of a statement together, and one number in a column of texts would make
             // it look for numbers in all of them.
-            Value::Number(text) if self.to == Engine::SqlServer && !self.is_flag && !self.family.is_number() => {
+            Value::Number(text)
+                if matches!(self.to, Engine::SqlServer | Engine::ClickHouse)
+                    && !self.is_flag
+                    && !self.family.is_number() =>
+            {
                 Value::Text(text)
             }
             value if self.to == Engine::Redshift && self.family == Family::Json => edit::super_value("super", value),
+            value if self.to == Engine::ClickHouse && edit::is_map(&self.type_name) => edit::map_value(value),
             // PostgreSQL takes a text for any type, but not a number for a text or a boolean.
             Value::Number(text) if is_postgres && !self.family.is_number() => Value::Text(text),
             // The others store UTC when they get a time from PostgreSQL, so this is the way back.
@@ -549,7 +593,8 @@ impl Fit {
             // MySQL has no type for a time with its zone, and may not even read one. SQL Server would
             // only leave the zone out.
             Value::Text(text)
-                if matches!(self.to, Engine::Mysql | Engine::SqlServer) && self.family == Family::Timestamp =>
+                if matches!(self.to, Engine::Mysql | Engine::SqlServer | Engine::ClickHouse)
+                    && self.family == Family::Timestamp =>
             {
                 let utc = |time: Timestamp| time.to_zoned_datetime(TimeZone::UTC).strftime("%Y-%m-%d %H:%M:%S%.f");
                 let text = text.parse().map_or(text, |time| utc(time).to_string());
@@ -687,6 +732,9 @@ impl Family {
                 _ => {}
             }
         }
+        if engine == Engine::ClickHouse {
+            return Self::of_clickhouse(&name);
+        }
         if engine == Engine::SqlServer {
             match base.trim() {
                 "bit" => return Family::Bool,
@@ -746,6 +794,33 @@ impl Family {
             "timestamp" if tail.contains("with time zone") => Family::Moment,
             "timestamp" | "timestamp without time zone" | "datetime" => Family::Timestamp,
             "json" | "jsonb" => Family::Json,
+            "uuid" => Family::Uuid,
+            _ => Family::Text,
+        }
+    }
+
+    /// Some types only say how the values of another one are kept.
+    fn of_clickhouse(name: &str) -> Self {
+        for outer in ["nullable(", "lowcardinality("] {
+            if let Some(inner) = name.strip_prefix(outer) {
+                return Self::of_clickhouse(inner.strip_suffix(')').unwrap_or(inner));
+            }
+        }
+        let (base, arguments) = name.split_once('(').unwrap_or((name, ""));
+        match base {
+            "bool" => Family::Bool,
+            "int8" | "uint8" | "int16" => Family::Integer(2),
+            "uint16" | "int32" => Family::Integer(4),
+            "uint32" | "int64" => Family::Integer(8),
+            "uint64" => Family::Decimal(Some("20,0".into())),
+            "int128" | "uint128" | "int256" | "uint256" => Family::Decimal(None),
+            "decimal" => Family::Decimal(Some(arguments.trim_end_matches(')').replace(' ', ""))),
+            "float32" | "bfloat16" => Family::Float,
+            "float64" => Family::Double,
+            "date" | "date32" => Family::Date,
+            "datetime" | "datetime64" => Family::Timestamp,
+            "time" | "time64" => Family::Time,
+            "json" | "object" => Family::Json,
             "uuid" => Family::Uuid,
             _ => Family::Text,
         }
@@ -871,6 +946,28 @@ impl Family {
                 Family::Json => "JSON".into(),
                 Family::Uuid => "UUID".into(),
             },
+            (Engine::ClickHouse, family) => match family {
+                Family::Bool => "Bool".into(),
+                Family::Integer(2) => "Int16".into(),
+                Family::Integer(4) => "Int32".into(),
+                Family::Integer(_) => "Int64".into(),
+                Family::Decimal(digits) => {
+                    let digits = digits.as_deref().filter(|digits| is_at_most(digits, 76)).unwrap_or("76,30");
+                    format!("Decimal({digits})")
+                }
+                Family::Float => "Float32".into(),
+                Family::Double => "Float64".into(),
+                // A text can hold any bytes there.
+                Family::Char(_) | Family::Varchar(_) | Family::Text | Family::Bytes => "String".into(),
+                // The others begin in the year 1970.
+                Family::Date => "Date32".into(),
+                Family::Timestamp => "DateTime64(6)".into(),
+                Family::Moment => "DateTime64(6, 'UTC')".into(),
+                // Only newer servers have a type for it, and it has to be allowed first.
+                Family::Time => "String".into(),
+                Family::Json => "String".into(),
+                Family::Uuid => "UUID".into(),
+            },
             (Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, family) => match family {
                 Family::Bool => "BOOLEAN".into(),
                 Family::Integer(_) => "INTEGER".into(),
@@ -886,6 +983,11 @@ impl Family {
             },
         }
     }
+}
+
+/// Whether a type such as `numeric(10, 2)` has no more digits than this.
+fn is_at_most(digits: &str, most: u32) -> bool {
+    digits.split(',').next().and_then(|all| all.trim().parse::<u32>().ok()).is_some_and(|all| all <= most)
 }
 
 /// SQL Server and DuckDB have room for 38 digits. Without an answer, the first keeps none after the point.
@@ -949,12 +1051,14 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
     let is_now = match from {
         Engine::SqlServer => matches!(first.as_str(), "getdate" | "sysdatetime" | "sysdatetimeoffset"),
         Engine::Redshift => matches!(first.as_str(), "getdate" | "sysdate" | "now"),
+        Engine::ClickHouse => matches!(first.as_str(), "now" | "now64"),
         _ => first == "now",
     };
     if is_now || first == "current_timestamp" {
         return match (to, family) {
             (Engine::Mysql, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP(6)".into()),
             (Engine::SqlServer, Family::Moment) => Some("SYSDATETIMEOFFSET()".into()),
+            (Engine::ClickHouse, Family::Timestamp | Family::Moment) => Some("now64(6)".into()),
             (Engine::Redshift, Family::Timestamp | Family::Moment) => Some("GETDATE()".into()),
             (_, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP".into()),
             _ => None,
@@ -984,7 +1088,7 @@ pub(crate) fn string_value(engine: Engine, sql: &str) -> Option<String> {
     let sql = if engine == Engine::SqlServer { sql.strip_prefix(['N', 'n']).unwrap_or(sql) } else { sql };
     // As in e'it\'s', which is how CockroachDB writes a quote.
     let escaped = if engine.is_postgres_like() { sql.strip_prefix(['E', 'e']) } else { None };
-    let has_escapes = matches!(engine, Engine::Mysql | Engine::Redshift) || escaped.is_some();
+    let has_escapes = matches!(engine, Engine::Mysql | Engine::Redshift | Engine::ClickHouse) || escaped.is_some();
     let sql = escaped.unwrap_or(sql);
     let mut left = sql.strip_prefix('\'')?.strip_suffix('\'')?.chars();
     let mut text = String::new();

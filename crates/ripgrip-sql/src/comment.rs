@@ -77,7 +77,8 @@ fn toggle_block(
     let inside = &text[selection.clone()];
     // Only these know a comment inside of another one. Signs in a text count as well, so with `'/*'` the
     // comment would go on to the end of the script.
-    let is_nested = dialect.is_postgres_like() || matches!(dialect, Dialect::TSql | Dialect::DuckDb);
+    let is_nested =
+        dialect.is_postgres_like() || matches!(dialect, Dialect::TSql | Dialect::DuckDb | Dialect::ClickHouse);
     let ends_with_part = if is_nested { is_balanced(inside) } else { !inside.contains("*/") };
     if !ends_with_part {
         return None;

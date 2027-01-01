@@ -133,6 +133,10 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
     let is = |offset: usize, words: &[&str]| nodes.get(index + offset).is_some_and(|node| node.is_any(words));
     let before = |words: &[&str]| index.checked_sub(1).is_some_and(|i| nodes[i].is_any(words));
     let Node::Leaf(Piece { kind: TokenKind::Keyword, text, .. }) = &nodes[index] else { return None };
+    // The parts behind the columns of a new table of ClickHouse, which has an engine in any case.
+    let is_engine =
+        |node: &Node| matches!(node, Node::Leaf(piece) if piece.kind == TokenKind::Keyword && piece.is("ENGINE"));
+    let has_engine = || nodes[..index].iter().any(is_engine);
     let plain = |length| Some((ClauseKind::Plain, length));
     let list = |length| Some((ClauseKind::List, length));
     match text.to_ascii_uppercase().as_str() {
@@ -146,11 +150,18 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
             (!called && !before(&["DEFAULT"])).then_some((ClauseKind::List, 1))
         }
         // `a IS DISTINCT FROM b`, and `DELETE FROM` has it in its head.
-        "FROM" if !before(&["DISTINCT"]) => list(1),
+        // `WITH FILL FROM 1 TO 31` belongs to the order.
+        "FROM" if !before(&["DISTINCT", "FILL"]) => list(1),
         "GROUP" | "ORDER" if is(1, &["BY"]) => list(2),
         // `DO UPDATE SET` and `THEN UPDATE SET` read better on one line.
         "SET" if !before(&["UPDATE"]) => list(1),
-        "WHERE" | "HAVING" | "QUALIFY" => Some((ClauseKind::Condition, 1)),
+        "WHERE" | "HAVING" | "QUALIFY" | "PREWHERE" => Some((ClauseKind::Condition, 1)),
+        "ENGINE" => plain(1),
+        "PARTITION" | "SAMPLE" if is(1, &["BY"]) && has_engine() => list(2),
+        "PRIMARY" if is(1, &["KEY"]) && has_engine() => list(2),
+        "TTL" | "COMMENT" if has_engine() => list(1),
+        "SETTINGS" => list(1),
+        "FORMAT" => plain(1),
         "LIMIT" => Some((ClauseKind::Limit, 1)),
         "OFFSET" | "FETCH" => plain(1),
         "INSERT" if !before(&["THEN"]) => plain(1),
@@ -158,11 +169,15 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
         "UPDATE" if !before(&["FOR", "KEY", "DO", "THEN", "ON"]) => plain(1),
         "DELETE" if !before(&["THEN", "ON"]) => plain(if is(1, &["FROM"]) { 2 } else { 1 }),
         // Not `WITH TIES`, `WITH (fillfactor = 70)` or `WITH TIME ZONE`.
+        // `WITH 5 AS most` in ClickHouse
+        "WITH" if index == 0 && !is(1, &["RECURSIVE"]) => Some((ClauseKind::With, 1)),
         "WITH" => {
             let length = if is(1, &["RECURSIVE"]) { 2 } else { 1 };
             let columns = matches!(nodes.get(index + length + 1), Some(Node::Group { .. }));
             is(length + 1 + usize::from(columns), &["AS"]).then_some((ClauseKind::With, length))
         }
+        // `* EXCEPT (id)` leaves out a column.
+        "EXCEPT" if before(&["*"]) => None,
         "UNION" | "INTERSECT" | "EXCEPT" | "MINUS" => {
             Some((ClauseKind::SetOperator, if is(1, &["ALL", "DISTINCT"]) { 2 } else { 1 }))
         }
@@ -170,11 +185,11 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
         "ON" if is(1, &["DUPLICATE"]) => plain(2),
         "FOR" if is(1, &["UPDATE", "SHARE", "NO", "KEY"]) => plain(1),
         "WHEN" if is(1, &["MATCHED"]) || is(1, &["NOT"]) && is(2, &["MATCHED"]) => Some((ClauseKind::When, 1)),
-        "JOIN" | "NATURAL" | "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "ANTI" | "ASOF" | "POSITIONAL"
-        | "SEMI" => {
+        "JOIN" | "NATURAL" | "INNER" | "LEFT" | "RIGHT" | "FULL" | "CROSS" | "ALL" | "ANTI" | "ANY" | "ARRAY"
+        | "ASOF" | "GLOBAL" | "PASTE" | "POSITIONAL" | "SEMI" => {
             let sides = ["NATURAL", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "OUTER"];
-            // The ways of DuckDB. In the other languages these are no keywords.
-            let kinds = ["ANTI", "ASOF", "POSITIONAL", "SEMI"];
+            // The ways of DuckDB and ClickHouse.
+            let kinds = ["ALL", "ANTI", "ANY", "ARRAY", "ASOF", "GLOBAL", "PASTE", "POSITIONAL", "SEMI"];
             let words = (0..4).take_while(|&n| is(n, &sides) || is(n, &kinds)).count();
             is(words, &["JOIN"]).then_some((ClauseKind::Join, words + 1))
         }

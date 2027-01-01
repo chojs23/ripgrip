@@ -243,8 +243,10 @@ impl CopyForm {
                 let query = query.clone().filter(|_| self.all_rows);
                 let from = match &query {
                     Some(_) => from,
-                    // Only MySQL has times whose zone nobody can see.
-                    None => from.filter(|_| (engine, target.engine) == (Engine::Mysql, Engine::Mysql)),
+                    // These have times whose zone nobody can see.
+                    None => {
+                        from.filter(|_| engine == target.engine && matches!(engine, Engine::Mysql | Engine::ClickHouse))
+                    }
                 };
                 let (to, existing) = place(name)?;
                 let rows = query.map_or_else(|| CopiedRows::Loaded(loaded.clone()), CopiedRows::OfQuery);

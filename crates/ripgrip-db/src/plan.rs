@@ -181,6 +181,84 @@ fn duckdb_step(node: &Json, depth: usize, steps: &mut Vec<Step>) -> f64 {
 }
 
 // ----------------------------------------------------------------------------
+// ClickHouse: JSON, with the steps of its pipeline
+// ----------------------------------------------------------------------------
+
+pub(crate) fn clickhouse(text: String) -> Result<Plan> {
+    let parsed: Json = serde_json::from_str(&text).map_err(|e| DbError::query(format!("Unknown plan format: {e}")))?;
+    let mut steps = Vec::new();
+    for root in parsed.as_array().into_iter().flatten() {
+        clickhouse_step(&root["Plan"], 0, &mut steps);
+    }
+    Ok(Plan { steps, text })
+}
+
+fn clickhouse_step(node: &Json, depth: usize, steps: &mut Vec<Step>) {
+    let mut details: Vec<String> = Vec::new();
+    let description = node["Description"].as_str().unwrap_or_default();
+    // The others only name the parts of the query again that the server has put together here.
+    if description.contains('.') && !description.starts_with('(') {
+        details.push(format!("on {description}"));
+    }
+    let names = |list: &Json, of: fn(&Json) -> Option<String>| {
+        let names: Vec<String> = list.as_array().into_iter().flatten().filter_map(of).collect();
+        (!names.is_empty()).then(|| names.join(", "))
+    };
+    let plain = |item: &Json| item.as_str().map(str::to_owned);
+    let sorted = |item: &Json| {
+        let direction = if item["Ascending"].as_bool() == Some(false) { " DESC" } else { "" };
+        Some(format!("{}{direction}", item["Column"].as_str()?))
+    };
+    let named = |item: &Json| item["Name"].as_str().map(str::to_owned);
+    let text_of = |key: &str| node[key].as_str().map(str::to_owned);
+    let facts = [
+        ("Type", text_of("Type")),
+        ("Clauses", text_of("Clauses")),
+        ("Algorithm", text_of("Algorithm")),
+        ("Filter", text_of("Filter Column")),
+        ("Filter", node["Prewhere info"]["Prewhere filter"]["Prewhere filter column"].as_str().map(str::to_owned)),
+        ("Keys", names(&node["Keys"], plain)),
+        ("Aggregates", names(&node["Aggregates"], named)),
+        ("Order", names(&node["Sort Description"], sorted)),
+        ("Columns", names(&node["Columns"], plain)),
+        ("Limit", node["Limit"].as_u64().map(|limit| limit.to_string())),
+    ];
+    details.extend(facts.into_iter().filter_map(|(name, text)| Some(format!("{name}: {}", text?))));
+    // How much of the table the indexes leave to read. A granule has 8192 rows, if nobody has changed that.
+    let mut indexes = node["Indexes"].as_array().into_iter().flatten();
+    let first = indexes.next();
+    let last = indexes.next_back().or(first);
+    if let (Some(first), Some(last)) = (first, last)
+        && let (Some(all), Some(left)) = (first["Initial Granules"].as_u64(), last["Selected Granules"].as_u64())
+    {
+        details.push(format!("Granules: {left}/{all}"));
+    }
+    steps.push(Step {
+        depth,
+        operation: node["Node Type"].as_str().unwrap_or("?").to_owned(),
+        details: without_tables(&details.join("  ")),
+        rows: None,
+        cost: None,
+        actual: None,
+    });
+    for child in node["Plans"].as_array().into_iter().flatten() {
+        clickhouse_step(child, depth + 1, steps);
+    }
+}
+
+/// The server writes `__table1.id` for a column of the first table in the query.
+fn without_tables(text: &str) -> String {
+    let mut shown = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("__table") {
+        let after = rest[start + 7..].trim_start_matches(|digit: char| digit.is_ascii_digit());
+        shown += &rest[..start];
+        rest = after.strip_prefix('.').unwrap_or(after);
+    }
+    shown + rest
+}
+
+// ----------------------------------------------------------------------------
 // CockroachDB: a drawing of a tree, with facts below the name of each step
 // ----------------------------------------------------------------------------
 

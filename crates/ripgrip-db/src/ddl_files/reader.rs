@@ -319,6 +319,11 @@ impl Reader {
         let words = Words::new(self.engine, clause);
         let is_name = words.tokens.first().is_none_or(|token| token.kind == TokenKind::QuotedIdent);
         let first = words.word(0).to_uppercase();
+        // These only tell the server how to find and check rows. There is nothing to show for them.
+        let is_hint = ["INDEX", "PROJECTION", "CONSTRAINT", "STATISTICS"].contains(&first.as_str());
+        if self.engine == Engine::ClickHouse && !is_name && is_hint {
+            return None;
+        }
         let is_constraint = match first.as_str() {
             _ if is_name => false,
             "CONSTRAINT" | "PRIMARY" | "UNIQUE" | "CHECK" | "FOREIGN" | "EXCLUDE" | "LIKE" | "PERIOD" => true,
@@ -769,7 +774,8 @@ impl Reader {
                 inner.parts().iter().map(|part| part.rest().to_owned()).collect()
             }
             None => {
-                let ends: &[&str] = if self.engine == Engine::Mysql && is_column { &["FIRST", "AFTER"] } else { &[] };
+                let has_place = is_column && matches!(self.engine, Engine::Mysql | Engine::ClickHouse);
+                let ends: &[&str] = if has_place { &["FIRST", "AFTER"] } else { &[] };
                 vec![words.take_until(ends).to_owned()]
             }
         };

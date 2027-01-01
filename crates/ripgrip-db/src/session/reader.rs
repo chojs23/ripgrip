@@ -125,6 +125,16 @@ impl Session {
             Engine::Sqlite => ("BEGIN", "ROLLBACK"),
             // It has no such transactions, so what comes past the checks is at least undone.
             Engine::SqlServer => ("BEGIN TRANSACTION", "IF @@TRANCOUNT > 0 ROLLBACK"),
+            // The server itself refuses everything else then.
+            Engine::ClickHouse => {
+                let Driver::ClickHouse(connection) = &mut self.driver else { return work(self).await };
+                let only_read_before = connection.only_read().await?;
+                let result = work(self).await;
+                if let (Driver::ClickHouse(connection), false) = (&mut self.driver, only_read_before) {
+                    connection.write_again();
+                }
+                return result;
+            }
             // Their connections look at each command.
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => return work(self).await,
         };
@@ -199,8 +209,10 @@ pub(super) fn only_reading(text: &str, engine: Engine) -> std::result::Result<&s
         |index: usize| tokens.get(index).map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default();
     let first = (0..).map(word).find(|word| word != "(").unwrap_or_default();
     let reads = match &*first {
-        "DESC" | "DESCRIBE" => matches!(engine, Engine::Mysql | Engine::DuckDb),
-        "SHOW" => matches!(engine, Engine::Mysql | Engine::DuckDb) || engine.is_postgres_like(),
+        "DESC" | "DESCRIBE" => matches!(engine, Engine::Mysql | Engine::DuckDb | Engine::ClickHouse),
+        "SHOW" => matches!(engine, Engine::Mysql | Engine::DuckDb | Engine::ClickHouse) || engine.is_postgres_like(),
+        "EXISTS" => engine == Engine::ClickHouse,
+        "FROM" if engine == Engine::ClickHouse => true,
         "FROM" | "PIVOT" | "SUMMARIZE" | "UNPIVOT" => engine == Engine::DuckDb,
         // The kind alone is not enough. It passes over words that it does not know, as in `KILL (SELECT 1)`.
         "SELECT" | "TABLE" | "VALUES" | "WITH" => statement_kind(sql, dialect) == StatementKind::Query,
@@ -276,6 +288,36 @@ fn does_more(name: &str, engine: Engine) -> bool {
             locks.contains(&name) || others.contains(&name)
         }
         Engine::DuckDb => matches!(name, "nextval" | "setval" | "checkpoint" | "force_checkpoint"),
+        // They read from elsewhere, and a part of the query goes there: another server could write it down.
+        Engine::ClickHouse => {
+            let name = name.trim_end_matches("cluster");
+            let places = [
+                "azureblobstorage",
+                "deltalake",
+                "executable",
+                "file",
+                "filesystem",
+                "gcs",
+                "hdfs",
+                "hudi",
+                "iceberg",
+                "input",
+                "jdbc",
+                "mongodb",
+                "mysql",
+                "odbc",
+                "paimon",
+                "postgresql",
+                "redis",
+                "remote",
+                "remotesecure",
+                "s3",
+                "sqlite",
+                "url",
+                "ytsaurus",
+            ];
+            places.contains(&name) || ["deltalake", "iceberg", "paimon"].iter().any(|place| name.starts_with(place))
+        }
         _ => false,
     }
 }

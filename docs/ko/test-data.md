@@ -1,7 +1,7 @@
 # 테스트 데이터
 
 where: 테이블 우클릭 > 테스트 데이터 생성
-for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB
+for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite, DuckDB, ClickHouse
 
 테이블에 테스트용 데이터를 추가할 수 있습니다. 데이터는 컬럼의 타입과 제약 조건에 맞게 생성됩니다.
 

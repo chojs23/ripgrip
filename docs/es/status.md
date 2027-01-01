@@ -11,6 +11,7 @@ Puede ver la actividad y el uso de un servidor.
 | --- | --- |
 | PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server | Sesiones, bloqueos, sentencias más lentas |
 | Redis | Memoria, clientes, comandos lentos |
+| ClickHouse | Consultas en ejecución, mutaciones, sentencias más lentas |
 | MongoDB | Operaciones en curso |
 | SQLite, DuckDB | Tamaño del archivo y configuración |
 | DynamoDB | Tablas, índices y capacidad |
@@ -21,7 +22,7 @@ El estado se actualiza cada 5 segundos. Para desactivar la actualización autom�
 
 Puede detener una consulta en curso o cerrar la conexión de una sesión. Seleccione la sesión y haga clic en uno de los botones de la derecha. El primer botón detiene la consulta y el segundo cierra la conexión.
 
-: Estos comandos no están disponibles para los orígenes de datos de solo lectura. En SQL Server solo se puede cerrar la conexión.
+: Estos comandos no están disponibles para los orígenes de datos de solo lectura. En SQL Server solo se puede cerrar la conexión. En ClickHouse solo se puede detener la consulta.
 
 ## Bloqueos
 

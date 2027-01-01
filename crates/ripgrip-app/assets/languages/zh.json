@@ -2583,6 +2583,14 @@
     "The update could not be unpacked: {error}": "无法解压更新：{error}",
     "ripgrip could not be replaced: {error}": "无法替换 ripgrip：{error}",
     "This is not a connection file of DBeaver, TablePlus or Docker Compose": "这不是 DBeaver、TablePlus 或 Docker Compose 的连接文件",
-    "The passwords of DBeaver cannot be read": "无法读取 DBeaver 的密码"
+    "The passwords of DBeaver cannot be read": "无法读取 DBeaver 的密码",
+    "A change matched {count} rows instead of 1.": "一处更改匹配了 {count} 行，而不是 1 行。",
+    "Queries": "查询",
+    "Running Queries": "正在运行的查询",
+    "Running Merges": "正在进行的合并",
+    "Mutations": "变更",
+    "The server cannot stop this query": "服务器无法停止此查询",
+    "The user name or the password has a control character": "用户名或密码中有控制字符",
+    "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer": "此版本的 ClickHouse 无法在两个时区之间复制时间。需要 26.4 或更高版本"
   }
 }

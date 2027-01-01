@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Column, ColumnInfo, DbError, Engine, ErrorKind, Flow, Result, Sink, Value, ValueKind,
+    Column, ColumnInfo, DbError, Engine, ErrorKind, Flow, Result, Sink, Value, ValueKind, clickhouse,
     copy_result::type_of,
     design::{definition, primary_key},
     edit::quote,
@@ -85,12 +85,15 @@ impl Exported {
         let infos: Vec<ColumnInfo> = columns.iter().enumerate().map(info).collect();
         let mut lines: Vec<String> = infos.iter().map(|info| definition(engine, info)).collect();
         let key = primary_key(&infos);
-        if !key.is_empty() {
+        let mut storage = String::new();
+        if engine == Engine::ClickHouse {
+            storage = clickhouse::storage(&key);
+        } else if !key.is_empty() {
             let key: Vec<String> = key.iter().map(|name| quote(engine, name)).collect();
             lines.push(format!("PRIMARY KEY ({})", key.join(", ")));
         }
         let table = crate::complete::identifier(engine, &self.name);
-        format!("CREATE TABLE {table} (\n    {}\n);\n", lines.join(",\n    "))
+        format!("CREATE TABLE {table} (\n    {}\n){storage};\n", lines.join(",\n    "))
     }
 }
 

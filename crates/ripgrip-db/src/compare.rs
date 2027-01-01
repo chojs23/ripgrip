@@ -736,7 +736,7 @@ impl Pair<'_> {
             match engine {
                 // This gets a new table.
                 Engine::Sqlite | Engine::DuckDb => {}
-                Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+                Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                     unreachable!("their schemas cannot be compared")
                 }
                 Engine::SqlServer => {

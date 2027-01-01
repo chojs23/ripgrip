@@ -194,7 +194,7 @@ pub fn enter(engine: Engine, schema: &str) -> Option<String> {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => Some(format!("SET search_path = {name}")),
         // `USE shop` could also mean another database.
         Engine::DuckDb => Some(format!("SET schema = {}", literal(engine, &Value::Text(schema.to_owned())))),
-        Engine::Mysql => Some(format!("USE {name}")),
+        Engine::Mysql | Engine::ClickHouse => Some(format!("USE {name}")),
         Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     }
 }
@@ -230,7 +230,7 @@ impl Session {
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
             Engine::DuckDb => self.duckdb_structure(&mut structure).await?,
             Engine::SqlServer => self.mssql_structure(&mut structure).await?,
-            engine @ (Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb) => {
+            engine @ (Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb) => {
                 return Err(not_relational(engine));
             }
         }

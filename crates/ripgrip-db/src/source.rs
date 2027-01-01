@@ -22,6 +22,8 @@ pub enum Engine {
     Sqlite,
     /// A file as well, but made for counting over many rows. It also reads Parquet, CSV and JSON.
     DuckDb,
+    /// A server for counting over many rows. It has no transactions, and no key that only one row can have.
+    ClickHouse,
     /// Has keys in place of tables, and no SQL.
     Redis,
     /// Has tables, but only their keys have fixed columns. It knows a small part of SQL.
@@ -33,12 +35,13 @@ pub enum Engine {
 }
 
 impl Engine {
-    pub const ALL: [Engine; 10] = [
+    pub const ALL: [Engine; 11] = [
         Engine::Postgres,
         Engine::Mysql,
         Engine::SqlServer,
         Engine::Sqlite,
         Engine::DuckDb,
+        Engine::ClickHouse,
         Engine::Cockroach,
         Engine::Redshift,
         Engine::MongoDb,
@@ -54,6 +57,7 @@ impl Engine {
             Engine::Mysql => "MySQL / MariaDB",
             Engine::Sqlite => "SQLite",
             Engine::DuckDb => "DuckDB",
+            Engine::ClickHouse => "ClickHouse",
             Engine::Redis => "Redis",
             Engine::DynamoDb => "DynamoDB",
             Engine::SqlServer => "SQL Server",
@@ -68,6 +72,8 @@ impl Engine {
             Engine::Redshift => 5439,
             Engine::Mysql => 3306,
             Engine::Sqlite | Engine::DuckDb | Engine::DynamoDb => 0,
+            // That of its interface over HTTP
+            Engine::ClickHouse => 8123,
             Engine::Redis => 6379,
             Engine::SqlServer => 1433,
             Engine::MongoDb => 27017,
@@ -81,6 +87,7 @@ impl Engine {
             Engine::Mysql => Dialect::Mysql,
             Engine::Sqlite => Dialect::Sqlite,
             Engine::DuckDb => Dialect::DuckDb,
+            Engine::ClickHouse => Dialect::ClickHouse,
             Engine::Redis => Dialect::Redis,
             Engine::DynamoDb => Dialect::PartiQl,
             Engine::SqlServer => Dialect::TSql,
@@ -93,6 +100,11 @@ impl Engine {
         matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Redshift)
     }
 
+    /// Whether several changes can be kept or undone together.
+    pub fn has_transactions(self) -> bool {
+        self.is_relational() && self != Engine::ClickHouse
+    }
+
     /// Whether a change of the structure commits the open transaction and is then on its own.
     pub fn commits_changes_of_structure(self) -> bool {
         matches!(self, Engine::Mysql | Engine::Cockroach)
@@ -101,11 +113,13 @@ impl Engine {
     /// Whether [`Session::structure`](crate::Session::structure) can read a whole schema, to compare it or
     /// to write it into a file.
     pub fn has_structure(self) -> bool {
-        self.is_relational() && self != Engine::Redshift
+        self.is_relational() && !matches!(self, Engine::Redshift | Engine::ClickHouse)
     }
 
+    /// Whether its tables can have indexes as the others know them. Those of ClickHouse only tell which parts of a table
+    /// have nothing to find.
     pub fn has_indexes(self) -> bool {
-        self != Engine::Redshift
+        !matches!(self, Engine::Redshift | Engine::ClickHouse)
     }
 
     /// Whether `UNIQUE` is something else than a unique index.
@@ -114,7 +128,11 @@ impl Engine {
     }
 
     pub fn has_checks(self) -> bool {
-        self.is_relational() && self != Engine::Redshift
+        self.is_relational() && !matches!(self, Engine::Redshift | Engine::ClickHouse)
+    }
+
+    pub fn has_foreign_keys(self) -> bool {
+        self.is_relational() && self != Engine::ClickHouse
     }
 
     /// Whether the name of a primary key can be chosen and changed.
@@ -130,7 +148,7 @@ impl Engine {
             Engine::Mysql => &[OnChange::NoAction, OnChange::Restrict, OnChange::Cascade, OnChange::SetNull],
             Engine::SqlServer => &[OnChange::NoAction, OnChange::Cascade, OnChange::SetNull, OnChange::SetDefault],
             Engine::DuckDb => &[OnChange::NoAction],
-            Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
+            Engine::Redshift | Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
         }
     }
 
@@ -156,7 +174,7 @@ impl Engine {
     }
 
     pub fn has_partial_indexes(self) -> bool {
-        self.is_relational() && !matches!(self, Engine::Mysql | Engine::Redshift | Engine::DuckDb)
+        self.has_indexes() && self.is_relational() && !matches!(self, Engine::Mysql | Engine::DuckDb)
     }
 
     pub fn has_index_comments(self) -> bool {
@@ -165,7 +183,7 @@ impl Engine {
 
     /// Whether a session can choose the schema that names without one mean.
     pub fn enters_schemas(self) -> bool {
-        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::MongoDb | Engine::DuckDb)
+        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::MongoDb | Engine::DuckDb | Engine::ClickHouse)
     }
 
     pub fn has_tables(self) -> bool {
@@ -179,9 +197,9 @@ impl Engine {
     }
 
     /// Whether the old rows of a statement can be kept, to undo it later. Keys of Redshift are only a hint, so
-    /// several rows can have the same one.
+    /// several rows can have the same one, and ClickHouse only has keys of that kind.
     pub fn can_undo(self) -> bool {
-        self.is_relational() && self != Engine::Redshift
+        self.is_relational() && !matches!(self, Engine::Redshift | Engine::ClickHouse)
     }
 
     /// Whether a [checkup](crate::Session::checkup) can find something. DuckDB reads whole columns, so an index rarely
@@ -227,12 +245,12 @@ impl Engine {
 
     /// Whether a column can number the rows by itself. In SQLite, each whole number that is the key does.
     pub fn has_identity_columns(self) -> bool {
-        self.is_relational() && !matches!(self, Engine::Sqlite | Engine::DuckDb)
+        self.is_relational() && !matches!(self, Engine::Sqlite | Engine::DuckDb | Engine::ClickHouse)
     }
 
     /// Whether a part of a transaction can be undone on its own.
     pub(crate) fn has_savepoints(self) -> bool {
-        !matches!(self, Engine::Redshift | Engine::DuckDb)
+        !matches!(self, Engine::Redshift | Engine::DuckDb | Engine::ClickHouse)
     }
 
     /// Whether most changes of a table need a new one that takes the rows, as there is no statement for them.
@@ -262,7 +280,7 @@ impl Engine {
 
     /// Whether the times that a session shows depend on its time zone.
     pub fn has_time_zones(self) -> bool {
-        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::DuckDb)
+        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::DuckDb | Engine::ClickHouse)
     }
 
     /// What a session can ask for. Amazon Redshift has one setting for the whole database, and SQLite and DuckDB only
@@ -275,20 +293,29 @@ impl Engine {
             Engine::Cockroach => &[ReadCommitted, Serializable],
             Engine::Mysql => &[ReadUncommitted, ReadCommitted, RepeatableRead, Serializable],
             Engine::SqlServer => &[ReadUncommitted, ReadCommitted, RepeatableRead, Snapshot, Serializable],
-            Engine::Sqlite | Engine::DuckDb | Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
-                &[]
-            }
+            Engine::Sqlite
+            | Engine::DuckDb
+            | Engine::Redshift
+            | Engine::ClickHouse
+            | Engine::Redis
+            | Engine::DynamoDb
+            | Engine::MongoDb => &[],
         }
     }
 
-    /// What can be chosen for the encryption. Redis cannot say whether it wants any, so there
-    /// is nothing to prefer.
+    /// Whether a server can say that it wants encryption. Redis and ClickHouse have another port for it, so there is
+    /// nothing to prefer.
+    fn offers_tls(self) -> bool {
+        !matches!(self, Engine::Redis | Engine::ClickHouse)
+    }
+
+    /// What can be chosen for the encryption.
     pub fn tls_modes(self) -> impl Iterator<Item = TlsMode> {
-        TlsMode::ALL.into_iter().filter(move |mode| self != Engine::Redis || *mode != TlsMode::Prefer)
+        TlsMode::ALL.into_iter().filter(move |mode| self.offers_tls() || *mode != TlsMode::Prefer)
     }
 
     pub fn default_tls(self) -> TlsMode {
-        if self == Engine::Redis { TlsMode::Disable } else { TlsMode::Prefer }
+        if self.offers_tls() { TlsMode::Prefer } else { TlsMode::Disable }
     }
 }
 

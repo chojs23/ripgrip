@@ -132,7 +132,9 @@ impl Fixture {
                 source.database = std::mem::replace(&mut schema, "dbo".into());
             }
             Engine::Redshift => unreachable!("there is no server of it to test with"),
-            Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
+            Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+                unreachable!("they have tests of their own")
+            }
         }
         if engine == Engine::Mysql {
             connect(&source).await.query(&format!("CREATE DATABASE {schema}"), Window::ALL).await.unwrap();
@@ -189,7 +191,9 @@ fn numbered_key(engine: Engine) -> &'static str {
         Engine::DuckDb => "INTEGER PRIMARY KEY DEFAULT nextval('numbers')",
         Engine::SqlServer => "INT IDENTITY PRIMARY KEY",
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
+        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+            unreachable!("they have tests of their own")
+        }
     }
 }
 
@@ -1706,7 +1710,9 @@ async fn summarizes_the_values_of_a_column(server: Server) {
             ],
         ),
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
+        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+            unreachable!("they have tests of their own")
+        }
     };
     let columns = |text: fn(usize, &str, &str) -> String| {
         let others = others.iter().enumerate().map(|(index, (type_name, value))| text(index, type_name, value));
@@ -2571,7 +2577,9 @@ async fn copies_a_table_to_another_database(server: Server) {
         Engine::DuckDb => (numbered_key(engine), "TIMESTAMP", "BLOB"),
         Engine::SqlServer => ("INT IDENTITY PRIMARY KEY", "DATETIME2", "VARBINARY(MAX)"),
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
+        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+            unreachable!("they have tests of their own")
+        }
     };
     let create = format!(
         "CREATE TABLE things (id {key}, code VARCHAR(20) NOT NULL DEFAULT 'it''s new', price DECIMAL(10, 2), sold BOOLEAN
@@ -2716,7 +2724,9 @@ async fn makes_the_rows_of_a_table_like_another(server: Server) {
         Engine::DuckDb => (numbered_key(engine), "TIMESTAMP", "JSON"),
         Engine::SqlServer => ("INT IDENTITY PRIMARY KEY", "DATETIME2(3)", "NVARCHAR(MAX)"),
         Engine::Redshift => unreachable!("there is no server of it to test with"),
-        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
+        Engine::ClickHouse | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+            unreachable!("they have tests of their own")
+        }
     };
     let create = format!(
         "CREATE TABLE things (id {key}, code VARCHAR(20), price DECIMAL(10, 2), sold BOOLEAN, made {time}, about {json},

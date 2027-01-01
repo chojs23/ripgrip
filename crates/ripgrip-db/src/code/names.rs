@@ -339,8 +339,11 @@ impl<'a> Names<'a> {
                     self.variable(index).map_or(Found::Unclear, Found::Variable)
                 }
                 (None, Some(variable)) => self.member(variable, &name),
-                (None, None) => Found::NoSource,
+                (None, None) => self.part_of_column(index).unwrap_or(Found::NoSource),
             };
+        }
+        if let Some(field) = self.named_value(index, &name) {
+            return Found::Field(field);
         }
         if let Some(variable) = variable.filter(|_| self.prefers_variables()) {
             return Found::Variable(variable);
@@ -400,7 +403,7 @@ impl<'a> Names<'a> {
                 _ => return Found::Several(query, found.into_iter().map(|(source, _)| source).collect()),
             }
             let sees_aliases = match self.engine {
-                Engine::Sqlite | Engine::DuckDb => true,
+                Engine::Sqlite | Engine::DuckDb | Engine::ClickHouse => true,
                 Engine::SqlServer => clause == Some(ClauseKind::Order),
                 // A column of the result can use those before it.
                 Engine::Redshift => clause != Some(ClauseKind::Where),
@@ -427,6 +430,33 @@ impl<'a> Names<'a> {
             next = own.parent;
         }
         variable.map_or(Found::Missing, Found::Variable)
+    }
+
+    /// What `address.city` means if `address` is a column: a part of its value, or a column with this whole name.
+    fn part_of_column(&self, index: usize) -> Option<Found<'a>> {
+        if !matches!(self.engine, Engine::DuckDb | Engine::ClickHouse) {
+            return None;
+        }
+        let whole = format!("{}.{}", self.outline.name(index - 2), self.outline.name(index));
+        let mut next = self.outline.query_at(index);
+        while let Some(query) = next {
+            let own = &self.outline.queries[query];
+            let fields = (0..own.sources.len()).filter_map(|source| self.fields(query, source));
+            if let Some(field) = fields.into_iter().find_map(|fields| field(&fields, &whole).cloned()) {
+                return Some(Found::Field(field));
+            }
+            next = own.parent;
+        }
+        let is_known = matches!(self.column(index - 2), Found::Missing | Found::NoSource);
+        (!is_known).then_some(Found::Unclear)
+    }
+
+    /// The name of a value of ClickHouse, which goes before the columns.
+    fn named_value(&self, index: usize, name: &str) -> Option<Field<'a>> {
+        let values = self.outline.values.iter();
+        let values = values.filter(|value| value.scope.contains(&index) && self.outline.name(value.name) == name);
+        let value = values.min_by_key(|value| value.scope.len())?;
+        Some(Field { name: Some(name.to_owned()), thing: Some(Thing::Named(value.name)), info: None })
     }
 
     /// The `ORDER BY` behind a `UNION` only sees the names of its result.
@@ -660,7 +690,7 @@ impl<'a> Names<'a> {
             let parts = outline.list(if open { index + 2..end } else { index + 1..end });
             for part in parts {
                 let last = outline.name(part.end.checked_sub(1)?);
-                if outline.is(word, "EXCLUDE") {
+                if outline.is_any(word, &["EXCLUDE", "EXCEPT"]) {
                     fields.retain(|field| !field.is(&last));
                 } else if outline.is(word, "REPLACE") {
                     let field = fields.iter_mut().find(|field| field.is(&last))?;

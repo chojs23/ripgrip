@@ -46,6 +46,7 @@ impl Tool {
             | Engine::SqlServer
             | Engine::Sqlite
             | Engine::DuckDb
+            | Engine::ClickHouse
             | Engine::Redis
             | Engine::DynamoDb
             | Engine::MongoDb => None,
@@ -63,6 +64,7 @@ impl Tool {
             | Engine::SqlServer
             | Engine::Sqlite
             | Engine::DuckDb
+            | Engine::ClickHouse
             | Engine::Redis
             | Engine::DynamoDb
             | Engine::MongoDb => None,

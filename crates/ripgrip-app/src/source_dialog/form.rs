@@ -873,7 +873,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
             .when(!self.source.read_only, |rows| rows.child(row("", asks)))
             .when(engine == Engine::MongoDb, |rows| rows.children(self.mongo_options(cx)))
             .when(engine == Engine::SqlServer, |rows| rows.children(self.mssql_options(cx)))
-            .when(engine.is_relational(), |rows| {
+            .when(engine.has_transactions(), |rows| {
                 let explained = tr!("With Tx: Manual, changes only stay after a commit");
                 rows.child(row(tr!("Transactions"), with_help(mode, explained, cx)))
             })
@@ -1154,6 +1154,7 @@ fn startup_hint(engine: Engine) -> &'static str {
         Engine::Mysql => "SET ROLE ALL",
         Engine::SqlServer => "SET LOCK_TIMEOUT 5000",
         Engine::DuckDb => "SET memory_limit = '4GB'",
+        Engine::ClickHouse => "SET max_execution_time = 60",
         _ => "PRAGMA foreign_keys = ON",
     }
 }
