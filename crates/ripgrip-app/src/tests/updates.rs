@@ -3,7 +3,7 @@ use std::fs;
 use ripgrip_db::update::Channel;
 
 use super::*;
-use crate::updates::Updates;
+use crate::{about, updates::Updates};
 
 #[path = "../../../ripgrip-db/tests/all/release/mod.rs"]
 mod release;
@@ -21,7 +21,7 @@ fn a_newer_version_is_downloaded_and_installed_from_the_settings() {
     app.click("Help");
     app.click_role(Role::MenuItem, "Check for Updates…");
     app.until_label("Version 9.8.7 is available");
-    app.until_label(env!("CARGO_PKG_VERSION"));
+    app.until_label(&about::version());
     app.screenshot("update-found");
     app.click("Update");
     app.until_label("Restart to Update");
