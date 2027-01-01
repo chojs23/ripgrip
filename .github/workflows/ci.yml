@@ -116,9 +116,10 @@ jobs:
           docker compose ps --all
           docker compose logs --tail 40
           free --human
-      # The tests that need a server are marked as ignored.
+      # The tests that need a server are marked as ignored. So are those that take the pictures of
+      # the manual, which nobody needs from here.
       - if: matrix.part == 'test'
-        run: cargo test --locked --workspace --no-fail-fast -- ${{ env.FULL == 'true' && '--include-ignored' || '' }}
+        run: cargo test --locked --workspace --no-fail-fast -- ${{ env.FULL == 'true' && '--include-ignored --skip tests::manual::' || '' }}
 
   windows:
     name: Windows (${{ matrix.part }})
