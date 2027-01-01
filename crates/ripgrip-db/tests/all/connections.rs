@@ -11,10 +11,12 @@ use ripgrip_db::{
 };
 
 /// Encrypted by OpenSSL: `{"postgres-jdbc-1": {"#connection": {"user": "ada", "password": "pa$$ word"},
-/// "network/ssh_tunnel": {"user": "tunnel", "password": "gate"}}, "mysql8-2": {"#connection": {"user": "app"}}}`
-const LOGINS: &str = "AAECAwQFBgcICQoLDA0ODz5TPlgh6DpNnKqkJUAkSBO91/YiNdW4ZoDzryPUbk/BH/2CxiRzM89eBj/Xef8bJprhFnXv\
-    bheUJFrhYvHhVzJnOhfwmzbZlp98iBj/+iP6nAho5MNERRP8MV5JHe2gqBfJuwv/XQZVFfKOUUCPnh1xOOZv/VHbTxNyIEscocdD/O1fF6xfmkFG\
-    q0Hn161Xj5hCdR7tjoK+8MnKADj/7tMRrojWOOknhEucp44SOvxj";
+/// "network/ssh_tunnel": {"user": "tunnel", "password": "gate"}}, "mysql8-2": {"#connection": {"user": "app"}},
+/// "profile:office": {"network/ssh_tunnel/profile/office": {"user": "guest", "password": "door"}}}`
+const LOGINS: &str = "AAECAwQFBgcICQoLDA0ODz5TPlgh6DpNnKqkJUAkSBO91/YiNdW4ZoDzryPUbk/BH/2CxiRzM89eBj/Xef8bJprhFnXvbheUJFrhYvHhVzJn\
+    OhfwmzbZlp98iBj/+iP6nAho5MNERRP8MV5JHe2gqBfJuwv/XQZVFfKOUUCPnh1xOOZv/VHbTxNyIEscocdD/O1fF6xfmkFGq0Hn161Xj5hC\
+    dR7tjoK+8MnKADj/7tP7l17QMujR5CTSY1c26R9cNEl1W9g+CGKAg8XqCF8+RFDKZGfSOPhYEztKMQPhsfLpUgt8pzdrReTBQFsKAWhRG/za\
+    yv2PYllo//fq6HZy4CJKNa8HmktiQmxIwG0/ksgfx58InTXm22VurRQSg6Vo";
 
 fn write(path: PathBuf, text: impl AsRef<[u8]>) -> PathBuf {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -47,6 +49,9 @@ fn connections_of_dbeaver_come_with_their_passwords_and_folders() {
     write(project.join("credentials-config.json"), STANDARD.decode(LOGINS).unwrap());
     let file = r#"{
         "folders": {"work": {}, "work/shop": {"parent": "work"}},
+        "network-profiles": {"office": {"handlers": {
+            "ssh_tunnel": {"enabled": true, "properties": {"host": "office.example.com", "port": 22}}
+        }}},
         "connections": {
             "postgres-jdbc-1": {
                 "provider": "postgresql", "driver": "postgres-jdbc", "name": "orders", "folder": "work/shop",
@@ -68,7 +73,8 @@ fn connections_of_dbeaver_come_with_their_passwords_and_folders() {
             "mysql8-2": {
                 "provider": "mysql", "driver": "mysql8", "name": "blog",
                 "configuration": {
-                    "configurationType": "URL", "url": "jdbc:mysql://localhost:3307/blog?useSSL=false"
+                    "configurationType": "URL", "url": "jdbc:mysql://localhost:3307/blog?useSSL=false",
+                    "config-profile": "office"
                 }
             },
             "sqlite-3": {
@@ -97,6 +103,8 @@ fn connections_of_dbeaver_come_with_their_passwords_and_folders() {
     let blog = take(&mut found, "blog");
     assert_eq!((blog.source.engine, place(&blog.source)), (Engine::Mysql, "app@localhost:3307/blog".into()));
     assert_eq!((blog.source.tls, password(&blog)), (TlsMode::Disable, None));
+    assert_eq!(blog.source.ssh.unwrap().server, "guest@office.example.com:22");
+    assert_eq!(blog.credentials.ssh.as_deref(), Some("door"));
     let notes = take(&mut found, "notes");
     assert_eq!((notes.source.engine, notes.source.database.as_str()), (Engine::Sqlite, "/data/notes.db"));
     assert!(found.connections.is_empty());

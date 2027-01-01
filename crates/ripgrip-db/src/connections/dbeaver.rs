@@ -64,9 +64,9 @@ pub fn read(path: &Path, found: &mut Found) -> Result<()> {
     });
     for (id, connection) in connections {
         let name = text(&connection["name"]);
-        let reader = Reader { connection, login: &logins[id], profiles: &file["network-profiles"] };
+        let reader = Reader { id, connection, logins: &logins, profiles: &file["network-profiles"] };
         found.add(&name, "DBeaver", reader.source());
-        if text(&reader.tunnel()["properties"]["jumpServer0.enabled"]) == "true" {
+        if text(&reader.handler("ssh_tunnel").0["properties"]["jumpServer0.enabled"]) == "true" {
             found.problem(&name, Reason::JumpServer);
         }
     }
@@ -82,9 +82,10 @@ fn decrypt(bytes: &[u8]) -> Result<Value> {
 }
 
 struct Reader<'a> {
+    id: &'a str,
     connection: &'a Value,
-    /// What the other file has for this connection.
-    login: &'a Value,
+    /// All that the other file has.
+    logins: &'a Value,
     profiles: &'a Value,
 }
 
@@ -113,19 +114,20 @@ impl Reader<'_> {
             source.database = database;
         }
 
-        let login = &self.login["#connection"];
+        let login = &self.logins[self.id]["#connection"];
         let of_login = |key: &str| some(text(&login[key])).or_else(|| some(text(&configuration[key])));
         source.user = of_login("user").unwrap_or(source.user);
         credentials.password = of_login("password").or(credentials.password);
         self.read_tls(&mut source);
 
-        let tunnel = self.tunnel();
+        let (tunnel, login) = self.handler("ssh_tunnel");
         if tunnel["enabled"] == true {
-            let (way, login) = (&tunnel["properties"], &self.login["network/ssh_tunnel"]);
-            let user = some(text(&login["user"])).unwrap_or_else(|| text(&tunnel["user"]));
+            let way = &tunnel["properties"];
+            let of_login = |key: &str| some(text(&tunnel[key])).or_else(|| some(text(&login[key])));
             let key_file = if way["authType"] == "PUBLIC_KEY" { text(&way["keyPath"]) } else { String::new() };
+            let user = of_login("user").unwrap_or_default();
             source.ssh = Some(ssh(&user, &text(&way["host"]), number(&way["port"]), &key_file));
-            credentials.ssh = some(text(&login["password"]));
+            credentials.ssh = of_login("password");
         }
 
         source.folder = folder_path(&text(&self.connection["folder"]));
@@ -135,16 +137,17 @@ impl Reader<'_> {
         Ok((source, credentials))
     }
 
-    /// A profile has settings of the network for several connections.
-    fn handler(&self, name: &str) -> &Value {
+    /// What the connection says about a part of the network, and the login for it. Both can be in a profile, which
+    /// several connections share.
+    fn handler(&self, name: &str) -> (&Value, &Value) {
         let configuration = &self.connection["configuration"];
         let own = &configuration["handlers"][name];
-        let profile = &self.profiles[text(&configuration["config-profile"])]["handlers"][name];
-        if own.is_null() || !profile.is_null() && own["enabled"] != true { profile } else { own }
-    }
-
-    fn tunnel(&self) -> &Value {
-        self.handler("ssh_tunnel")
+        let profile = text(&configuration["config-profile"]);
+        let shared = &self.profiles[&profile]["handlers"][name];
+        if own["enabled"] == true || shared.is_null() {
+            return (own, &self.logins[self.id][format!("network/{name}")]);
+        }
+        (shared, &self.logins[format!("profile:{profile}")][format!("network/{name}/profile/{profile}")])
     }
 
     fn read_tls(&self, source: &mut DataSource) {
@@ -157,7 +160,7 @@ impl Reader<'_> {
         let of_driver: Vec<_> = of_driver.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
         source.tls = tls_mode(source.engine, &of_driver).unwrap_or(source.tls);
 
-        let handler = ["postgre_ssl", "mysql_ssl", "mssql_ssl"].map(|name| self.handler(name));
+        let handler = ["postgre_ssl", "mysql_ssl", "mssql_ssl"].map(|name| self.handler(name).0);
         let Some(handler) = handler.into_iter().find(|handler| handler["enabled"] == true) else { return };
         let properties = &handler["properties"];
         let is_on = |name: &str| text(&properties[name]) == "true";
