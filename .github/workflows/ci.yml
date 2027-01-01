@@ -100,13 +100,22 @@ jobs:
         run: |
           cargo test --locked --workspace --no-run
           echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
-      # Not before the compiler is done, as both together need more memory than there is.
+      # Not before the compiler is done, as both together need more memory than there is. MariaDB
+      # comes first: it gives up if its first start takes more than half a minute, and next to all
+      # the others it does.
       - name: Start the test servers
         if: matrix.part == 'test' && env.FULL == 'true'
         run: |
           cat "$RUNNER_TEMP/servers.log"
+          docker compose up --detach --wait mariadb
           docker compose up --detach --wait
           df --human-readable /
+      - name: Show why a server has not started
+        if: failure() && matrix.part == 'test' && env.FULL == 'true'
+        run: |
+          docker compose ps --all
+          docker compose logs --tail 40
+          free --human
       # The tests that need a server are marked as ignored.
       - if: matrix.part == 'test'
         run: cargo test --locked --workspace --no-fail-fast -- ${{ env.FULL == 'true' && '--include-ignored' || '' }}
