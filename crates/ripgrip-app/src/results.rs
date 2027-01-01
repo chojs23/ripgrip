@@ -3,7 +3,8 @@
 use std::{collections::HashSet, path::PathBuf};
 
 use gpui_kit::{
-    App, Bounds, Context, Div, Entity, EventEmitter, Pixels, SharedString, Subscription, Window,
+    App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription,
+    Window,
     assets::IconName,
     base::TestSupportExt as _,
     canvas,
@@ -22,7 +23,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Catalog, DataSource, Engine, Outcome, ResultSet,
-    compare_results::LoadedRows,
+    compare_results::{LoadedRows, ResultComparison},
     edit::{self, Edits, OutdatedCell},
     export::{self, FileFormat, Format},
     export_options::{ExportOptions, Exported},
@@ -37,6 +38,7 @@ use crate::{
     app::OpenCsvFormats,
     backend::{Command, Rows},
     choice_list::ChoiceList,
+    comparison_view::{Between, ComparisonView, comparison_bar},
     concerns::{agree, changing},
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     editor::colored,
@@ -74,6 +76,10 @@ pub struct ResultView {
     busy: bool,
     error: Option<String>,
     pub data: Entity<DataView>,
+    /// The rows from before, while the query runs again to show what has changed since then.
+    before: Option<LoadedRows>,
+    /// What the last run has changed, in place of all rows.
+    changes: Option<(Entity<ComparisonView>, [Subscription; 2])>,
     filter: Entity<InputState>,
     /// A narrow toolbar has more than one row.
     toolbar_height: Option<Pixels>,
@@ -110,6 +116,12 @@ pub enum ResultRequest {
 
 impl EventEmitter<ResultRequest> for ResultView {}
 impl EventEmitter<Action> for ResultView {}
+
+impl Focusable for ResultView {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.shown(cx).focus_handle(cx)
+    }
+}
 
 impl ResultView {
     pub fn error(&self) -> Option<&str> {
@@ -177,6 +189,8 @@ impl ResultView {
                 }
                 DataEvent::ExportRelated(rows) => cx.emit(ResultRequest::ExportRelated(rows.clone())),
                 DataEvent::Choose(search) => cx.emit(ResultRequest::Choose(search.clone())),
+                // The user is looking at what another run has changed.
+                DataEvent::Refresh if view.changes.is_some() => {}
                 DataEvent::Refresh if view.busy || view.error.is_some() => {}
                 DataEvent::Refresh if view.asks_again(cx) => {
                     view.data.update(cx, |data, cx| data.set_refresh(None, cx));
@@ -213,6 +227,8 @@ impl ResultView {
             toolbar_height: None,
             owner: Vec::new(),
             data,
+            before: None,
+            changes: None,
             filter,
             _subscriptions: subscriptions,
         }
@@ -248,8 +264,9 @@ impl ResultView {
         });
     }
 
-    /// Shows another page of the same query.
-    pub fn replace(&mut self, result: ResultSet, cx: &mut Context<Self>) {
+    /// Shows another page of the same query, or what has changed in this one.
+    pub fn replace(&mut self, result: ResultSet, window: &mut Window, cx: &mut Context<Self>) {
+        self.compare_runs(&result, window, cx);
         let old = self.data.read(cx).data(cx);
         let same_columns = old.result.columns == result.columns;
         let keep_place = same_columns && old.result.offset == result.offset;
@@ -257,6 +274,56 @@ impl ResultView {
         let data = TableData::of_query(result, if same_columns { old } else { old.without_columns() });
         self.data.update(cx, |view, cx| view.replace(data, keep_place, cx));
         self.error = None;
+    }
+
+    /// Runs the query again and shows what is not as before.
+    pub fn show_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.repeatable || self.busy {
+            return;
+        }
+        self.after_edits(window, cx, |view, cx| {
+            view.before = Some(view.loaded(cx));
+            cx.emit(ResultRequest::Refresh);
+        });
+    }
+
+    fn compare_runs(&mut self, now: &ResultSet, window: &mut Window, cx: &mut Context<Self>) {
+        let comparison = self.before.take().and_then(|before| {
+            let is_same = before.result.columns == now.columns;
+            let primary_key = if is_same { before.primary_key.clone() } else { Vec::new() };
+            ResultComparison::new([before, LoadedRows { engine: self.engine, result: now.clone(), primary_key }])
+        });
+        let Some(comparison) = comparison else {
+            self.changes = None;
+            return;
+        };
+        if let Some((changes, _)) = &self.changes {
+            return changes.update(cx, |changes, cx| changes.renew(comparison, cx));
+        }
+        let (engine, name) = (self.engine, self.title.clone());
+        let changes = cx.new(|cx| ComparisonView::new(Between::Runs, comparison, engine, name, window, cx));
+        let subscriptions = [
+            cx.subscribe(&changes, |_, _, action: &Action, cx| cx.emit(action.clone())),
+            cx.observe(&changes, |_, _, cx| cx.notify()),
+        ];
+        self.changes = Some((changes, subscriptions));
+    }
+
+    fn close_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.changes = None;
+        self.data.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    /// The rows on the screen, which are all or only those that have changed.
+    pub fn shown<'a>(&'a self, cx: &'a App) -> &'a Entity<DataView> {
+        self.changes.as_ref().map_or(&self.data, |(changes, _)| &changes.read(cx).data)
+    }
+
+    /// Lines above the rows, such as an error.
+    pub fn lines_above(&self, cx: &App) -> usize {
+        let warning = self.changes.as_ref().and_then(|(changes, _)| changes.read(cx).warning());
+        usize::from(self.error.is_some()) + usize::from(warning.is_some())
     }
 
     /// Finds out if the rows can be edited, and which rows of other tables belong to
@@ -331,6 +398,10 @@ impl ResultView {
     /// A busy session cannot load another page.
     pub fn set_busy(&mut self, busy: bool, cx: &mut Context<Self>) {
         self.busy = busy;
+        if !busy {
+            // The query has failed, or there was none.
+            self.before = None;
+        }
         cx.notify();
     }
 
@@ -381,17 +452,27 @@ impl ResultView {
     }
 
     fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {
+        self.after_edits(window, cx, move |view, cx| {
+            let shown = &view.data.read(cx).data(cx).result;
+            let request = match view.pages.follow(movement, shown, cx) {
+                Some(offset) => ResultRequest::Page(offset),
+                None => ResultRequest::Count,
+            };
+            cx.emit(request);
+        });
+    }
+
+    /// Runs the query once more with this, when the user agrees to what it loses and changes.
+    fn after_edits(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, &mut Context<Self>) + Clone + 'static,
+    ) {
         let this = cx.weak_entity();
         self.data.update(cx, |data, cx| {
             data.before_loading(window, cx, move |window, cx| {
-                let _ = this.update(cx, |view, cx| {
-                    let shown = &view.data.read(cx).data(cx).result;
-                    let request = match view.pages.follow(movement, shown, cx) {
-                        Some(offset) => ResultRequest::Page(offset),
-                        None => ResultRequest::Count,
-                    };
-                    view.run_again(window, cx, move |_, cx| cx.emit(request.clone()));
-                });
+                let _ = this.update(cx, |view, cx| view.run_again(window, cx, then.clone()));
             });
         });
     }
@@ -550,8 +631,9 @@ pub fn answer<T: EventEmitter<Action>>(
     None
 }
 
-impl Render for ResultView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl ResultView {
+    /// The bar below all rows.
+    fn rows_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let result = self.result(cx);
         let view = cx.weak_entity();
@@ -577,11 +659,12 @@ impl Render for ResultView {
         let editable = self.data.read(cx).is_editable(cx);
         let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
         let filter = rows_filter(&self.filter);
-        let bar = bottom_bar(cx)
+        bottom_bar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
             .children(edits)
             .child(exports)
+            .children(self.repeatable.then(|| self.changes_button(cx)))
             .children(compare)
             .children(self.sql_button(cx))
             .child(totals(&self.data, cx))
@@ -589,7 +672,32 @@ impl Render for ResultView {
             .child(filter)
             .child(view_options(&self.data, cx))
             .child(picture_toggles(&self.data, window, cx))
-            .child(panel_toggles(&self.data, window, cx));
+            .child(panel_toggles(&self.data, window, cx))
+    }
+
+    fn changes_button(&self, cx: &mut Context<Self>) -> Button {
+        let can_run = self.repeatable && !self.busy;
+        icon_button(IconName::Diff, tr!("Run Again and Show Changes"), can_run, cx)
+            .on_click(cx.listener(|view, _, window, cx| view.show_changes(window, cx)))
+    }
+
+    /// The bar below the rows that have changed.
+    fn changes_bar(&self, changes: &Entity<ComparisonView>, window: &Window, cx: &mut Context<Self>) -> Div {
+        let back = icon_button(IconName::ArrowLeft, tr!("Back to All Rows"), true, cx)
+            .on_click(cx.listener(|view, _, window, cx| view.close_changes(window, cx)));
+        comparison_bar(changes, [back, self.changes_button(cx)], window, cx)
+    }
+}
+
+impl Render for ResultView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (rows, bar) = match self.changes.as_ref().map(|(changes, _)| changes.clone()) {
+            Some(changes) => {
+                let bar = self.changes_bar(&changes, window, cx);
+                (changes.into_any_element(), bar)
+            }
+            None => (self.data.clone().into_any_element(), self.rows_bar(window, cx)),
+        };
         let error = self.error.clone().map(|error| error_bar(error, cx));
         let view = cx.weak_entity();
         let known = self.toolbar_height;
@@ -609,7 +717,7 @@ impl Render for ResultView {
         v_flex()
             .size_full()
             .children(error)
-            .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
+            .child(div().flex_1().min_h_0().w_full().child(rows))
             .child(div().relative().flex_none().w_full().child(bar).child(measure))
     }
 }

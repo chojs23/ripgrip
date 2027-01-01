@@ -1879,7 +1879,10 @@
     "Line numbers": "行号",
     "Line number of the caret": "光标所在行的行号",
     "Brackets at the caret": "光标处的括号",
-    "Every other row": "隔行背景"
+    "Every other row": "隔行背景",
+    "Run Again and Show Changes": "重新运行并显示更改",
+    "Back to All Rows": "返回所有行",
+    "No changes in {rows}": "{rows}，无更改"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

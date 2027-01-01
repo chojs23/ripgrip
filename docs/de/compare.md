@@ -31,6 +31,15 @@ where: Rechtsklick auf den Tab eines Ergebnisses > Vergleichen mit
 
 Sie können zwei Abfrageergebnisse miteinander vergleichen, auch wenn sie aus verschiedenen Datenquellen stammen. Es werden nur die geladenen Zeilen verglichen.
 
+## Änderungen seit der letzten Ausführung
+menu: Ausführen > Erneut ausführen und Änderungen anzeigen
+
+Sie können eine Abfrage erneut ausführen und sehen, welche Zeilen sich seit der letzten Ausführung geändert haben. Klicken Sie unter dem Ergebnis auf **Erneut ausführen und Änderungen anzeigen**.
+
+![Die Zeilen, die sich seit der letzten Ausführung geändert haben](query-changes)
+
+Um zum Ergebnis zurückzukehren, klicken Sie auf **Zurück zu allen Zeilen**.
+
 ## Texte vergleichen
 menu: Bearbeiten > Vergleichen mit
 

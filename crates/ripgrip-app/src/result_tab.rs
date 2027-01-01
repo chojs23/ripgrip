@@ -44,7 +44,7 @@ impl EventEmitter<Action> for ResultTab {}
 
 impl Focusable for ResultTab {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.result.read(cx).data.focus_handle(cx)
+        self.result.focus_handle(cx)
     }
 }
 
@@ -263,7 +263,7 @@ impl ResultTab {
             Event::Finished(execution) => match execution.result {
                 Ok((results, _)) => {
                     let Some(rows) = results.into_iter().next() else { return };
-                    self.result.update(cx, |result, cx| result.replace(rows, cx));
+                    self.result.update(cx, |result, cx| result.replace(rows, window, cx));
                     self.find_target(cx);
                 }
                 Err(error) => {

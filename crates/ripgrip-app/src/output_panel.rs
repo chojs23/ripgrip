@@ -97,7 +97,7 @@ impl OutputPanel {
     /// Goes to the result if there is one, so that the keys of a table work.
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         let result = self.shown().and_then(|entry| entry.output.as_ref()?.read(cx).shown_result());
-        let focus = result.map(|result| result.read(cx).data.focus_handle(cx));
+        let focus = result.map(|result| result.focus_handle(cx));
         focus.as_ref().unwrap_or(&self.focus).focus(window, cx);
     }
 

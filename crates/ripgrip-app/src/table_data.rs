@@ -131,7 +131,7 @@ pub struct TableData {
     /// Other rows are about to take the place of these, and what the user changed until then would be lost.
     pub is_locked: bool,
     /// The rows are what differs from another table, and not the content of one.
-    is_comparison: bool,
+    pub is_comparison: bool,
     /// The rows are keys of Redis, which the user may delete.
     has_keys: bool,
     /// How many of the last columns only the user knows.

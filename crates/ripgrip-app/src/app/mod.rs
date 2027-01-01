@@ -2416,6 +2416,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_choose_run))
             .on_action(cx.listener(Self::on_results_in_editor))
             .on_action(cx.listener(Self::on_result_in_tab))
+            .on_action(cx.listener(Self::on_compare_runs))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_undo_changes))

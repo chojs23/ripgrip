@@ -31,6 +31,15 @@ where: Clic derecho en la pestaña de un resultado > Comparar con
 
 Puede comparar los resultados de dos consultas, aunque procedan de orígenes de datos distintos. Solo se comparan las filas cargadas.
 
+## Cambios desde la última ejecución
+menu: Ejecutar > Volver a ejecutar y mostrar cambios
+
+Puede volver a ejecutar una consulta y ver qué filas han cambiado desde la última ejecución. Haga clic en **Volver a ejecutar y mostrar cambios** debajo del resultado.
+
+![Las filas que han cambiado desde la última ejecución](query-changes)
+
+Para volver al resultado, haga clic en **Volver a todas las filas**.
+
 ## Comparar textos
 menu: Editar > Comparar con
 

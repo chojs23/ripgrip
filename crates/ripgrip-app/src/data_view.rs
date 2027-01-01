@@ -365,7 +365,13 @@ impl DataView {
     /// How many rows it takes to show everything. Panels and pictures need the room of many.
     pub fn rows_to_show(&self, cx: &App) -> usize {
         let is_tall = self.picture.is_some() || self.show_value || self.show_record || self.grid.read(cx).is_turned(cx);
-        if is_tall { usize::MAX } else { self.data(cx).result.rows.len() }
+        let data = self.data(cx);
+        match data.is_comparison {
+            _ if is_tall => usize::MAX,
+            // New rows are not in the first result.
+            true => data.row_count(),
+            false => data.result.rows.len(),
+        }
     }
 
     pub fn is_editable(&self, cx: &App) -> bool {

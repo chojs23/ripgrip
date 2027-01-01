@@ -1287,7 +1287,7 @@ impl ConsoleTab {
         if let (Some(RunKind::Refresh(view)), Ok((results, _))) = (self.run.as_ref().map(|run| &run.kind), &result) {
             let view = view.clone();
             if let Some(result) = results.first().cloned() {
-                view.update(cx, |view, cx| view.replace(result, cx));
+                view.update(cx, |view, cx| view.replace(result, window, cx));
                 self.find_target(&view, cx);
             }
             return;
@@ -1320,7 +1320,7 @@ impl ConsoleTab {
                     );
                     match &page {
                         Some(view) => {
-                            view.update(cx, |view, cx| view.replace(result, cx));
+                            view.update(cx, |view, cx| view.replace(result, window, cx));
                             self.find_target(view, cx);
                         }
                         None => self.add_result(index, &sql, result, window, cx),

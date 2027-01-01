@@ -617,6 +617,24 @@ scenes! {
         app.picture("compare-data", pane(350));
     }
 
+    query_changes {
+        let mut app = Driver::console(
+            "SELECT id, customer_id, status, total\nFROM orders\nWHERE id > 1180 AND status <> 'shipped'\nORDER BY id DESC;|",
+        );
+        app.key("secondary-enter");
+        app.until_role(Role::Tab, "orders");
+        let shop = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+        shop.execute_batch(
+            "UPDATE orders SET status = 'paid' WHERE id IN (1194, 1198); UPDATE orders SET status = 'shipped' WHERE id = 1191;
+             UPDATE orders SET total = 64.90 WHERE id = 1186;
+             INSERT INTO orders (customer_id, total, created_at) VALUES (7, 128.40, '2026-12-18 09:30:00')",
+        )
+        .unwrap();
+        app.click("Run Again and Show Changes");
+        app.until_label("3 changed");
+        app.picture("query-changes", PANES);
+    }
+
     diagram {
         let mut app = Driver::shop();
         app.choose_in_menu(Role::TreeItem, "main", "Show Diagram");

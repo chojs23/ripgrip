@@ -23,6 +23,7 @@ mod command_line;
 mod compare_results_tab;
 mod compare_rows_tab;
 mod compare_tab;
+mod comparison_view;
 mod concerns;
 mod connections_dialog;
 mod console;

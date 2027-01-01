@@ -1879,7 +1879,10 @@
     "Line numbers": "行番号",
     "Line number of the caret": "カーソル行の行番号",
     "Brackets at the caret": "カーソル位置の括弧",
-    "Every other row": "1 行おきの背景"
+    "Every other row": "1 行おきの背景",
+    "Run Again and Show Changes": "再実行して変更を表示",
+    "Back to All Rows": "すべての行に戻る",
+    "No changes in {rows}": "{rows}、変更なし"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

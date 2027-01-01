@@ -31,6 +31,15 @@ where: Right-click a tab of a result > Compare With
 
 You can compare two query results, even if they come from different data sources. Only the rows that are loaded are compared.
 
+## Changes since the last run #runs
+menu: Run > Run Again and Show Changes
+
+You can run a query again and see which rows have changed since the last run. Click **Run Again and Show Changes** below the result.
+
+![The rows that have changed since the last run](query-changes)
+
+To return to the result, click **Back to All Rows**.
+
 ## Compare texts #texts
 menu: Edit > Compare With
 

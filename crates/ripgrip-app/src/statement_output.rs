@@ -65,12 +65,12 @@ impl StatementOutput {
         let Some(result) = self.results.get(self.shown) else { return notes };
         let result = result.read(cx);
         let tabs = if self.results.len() > 1 { pixels(TOOLBAR_HEIGHT, cx) } else { px(0.) };
-        let error = if result.error().is_some() { row * 1.5 } else { px(0.) };
-        let rows = result.data.read(cx).rows_to_show(cx).clamp(1, MOST_ROWS);
+        let above = row * 1.5 * result.lines_above(cx) as f32;
+        let rows = result.shown(cx).read(cx).rows_to_show(cx).clamp(1, MOST_ROWS);
         // With the header, and room for a scrollbar.
         let grid = code_row_height(cx) * (rows + 1) as f32 + pixels(dp(18.), cx);
         let toolbar = result.toolbar_height().unwrap_or(pixels(TOOLBAR_HEIGHT, cx));
-        notes + tabs + toolbar + error + grid
+        notes + tabs + toolbar + above + grid
     }
 }
 

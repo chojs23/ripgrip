@@ -1879,7 +1879,10 @@
     "Line numbers": "Números de línea",
     "Line number of the caret": "Número de la línea del cursor",
     "Brackets at the caret": "Paréntesis en el cursor",
-    "Every other row": "Filas alternas"
+    "Every other row": "Filas alternas",
+    "Run Again and Show Changes": "Volver a ejecutar y mostrar cambios",
+    "Back to All Rows": "Volver a todas las filas",
+    "No changes in {rows}": "Sin cambios en {rows}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

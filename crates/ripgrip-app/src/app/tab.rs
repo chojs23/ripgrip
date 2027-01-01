@@ -291,7 +291,7 @@ impl Tab {
     pub fn result_in_use(&self, window: &Window, cx: &App) -> Option<Entity<ResultView>> {
         let mut shown = self.console(cx).map(|tab| tab.read(cx).results_below(None, cx)).unwrap_or_default();
         shown.extend(self.output(cx).and_then(|output| output.read(cx).shown_result().cloned()));
-        let has_focus = |result: &&Entity<ResultView>| result.read(cx).data.read(cx).contains_focus(window, cx);
+        let has_focus = |result: &&Entity<ResultView>| result.read(cx).shown(cx).read(cx).contains_focus(window, cx);
         shown.iter().find(has_focus).or(shown.last()).cloned()
     }
 

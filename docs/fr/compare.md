@@ -31,6 +31,15 @@ where: Clic droit sur l’onglet d’un résultat > Comparer avec
 
 Vous pouvez comparer deux résultats de requêtes, même s’ils proviennent de sources de données différentes. Seules les lignes chargées sont comparées.
 
+## Modifications depuis la dernière exécution
+menu: Exécuter > Réexécuter et afficher les modifications
+
+Vous pouvez réexécuter une requête et voir quelles lignes ont changé depuis la dernière exécution. Cliquez sur **Réexécuter et afficher les modifications** sous le résultat.
+
+![Les lignes qui ont changé depuis la dernière exécution](query-changes)
+
+Pour revenir au résultat, cliquez sur **Revenir à toutes les lignes**.
+
 ## Comparer des textes
 menu: Modifier > Comparer avec
 

@@ -77,6 +77,34 @@ fn two_results_are_compared_row_by_row() {
 }
 
 #[test]
+fn a_query_runs_again_and_shows_what_has_changed() {
+    let mut app = Driver::open_editor("SELECT id, name, city FROM customers|");
+    app.key("secondary-enter");
+    app.until_label("1-6 of 6");
+    let shop = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    shop.execute_batch(
+        "PRAGMA foreign_keys = OFF; DELETE FROM customers WHERE id = 2;
+         UPDATE customers SET city = 'Delft' WHERE id = 4;
+         INSERT INTO customers (id, name, city) VALUES (9, 'Zoe Lind', 'Oslo')",
+    )
+    .unwrap();
+    app.click("Run Again and Show Changes");
+    app.until_label("1 changed");
+    app.until_label("1 deleted");
+    app.until_label("1 new");
+    app.until_label("4 the same");
+    app.screenshot("changes of a result");
+    assert_eq!([app.copy_cell("id", 0), app.copy_cell("id", 1), app.copy_cell("id", 2)], ["2", "4", "9"]);
+
+    // The next run is compared with the last one.
+    app.run_command("Run Again and Show Changes");
+    app.until_label("No changes in 6 rows");
+    app.click("Back to All Rows");
+    app.until_label("1-6 of 6");
+    assert_eq!(app.copy_cell("id", 1), "3");
+}
+
+#[test]
 fn a_result_is_compared_with_one_of_another_data_source() {
     let mut app = Driver::open_files(&[("shop", SHOP), ("staging", SHOP)]);
     for (source, sql) in
