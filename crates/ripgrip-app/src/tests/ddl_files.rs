@@ -56,7 +56,7 @@ fn sql_files_follow_the_database_that_they_come_from() {
     app.until_label("1 difference, 1 chosen");
     app.screenshot("ddl data source compare");
     app.click("Update Files…");
-    app.until_label("~ tables/customers.sql");
+    app.until_label(&format!("~ {}", customers.strip_prefix(&folder).unwrap().display()));
     app.screenshot("ddl data source update");
     app.click("Update");
     app.until_label("Both have the same structure");
