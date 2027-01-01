@@ -1,0 +1,26 @@
+//! All tests of this crate that see it from outside, in one program: each program of its own would
+//! link every library again, which takes longer than running most of them.
+
+mod changing;
+mod chart;
+mod cloud;
+mod code;
+mod ddl_files;
+mod debugger;
+mod diagram;
+mod dynamodb;
+mod engines;
+mod find;
+mod joined;
+mod mongodb;
+mod patience;
+mod proxy;
+mod redis;
+mod redshift;
+#[cfg(unix)]
+mod release;
+mod risks;
+mod source_folders;
+#[cfg(unix)]
+mod update;
+mod virtual_keys;

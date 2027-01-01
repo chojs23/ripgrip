@@ -1,15 +1,11 @@
 //! A new version of the app comes from a server and is installed.
 
-#![cfg(unix)]
-
-mod release;
-
 use std::fs;
 
 use ripgrip_db::update::Channel;
 use tokio::sync::watch;
 
-use self::release::{package, publish};
+use crate::release::{package, publish};
 
 #[tokio::test]
 async fn a_newer_version_takes_the_place_of_this_one() {

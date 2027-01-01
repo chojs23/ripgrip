@@ -5,7 +5,7 @@ use ripgrip_db::update::Channel;
 use super::*;
 use crate::updates::Updates;
 
-#[path = "../../../ripgrip-db/tests/release/mod.rs"]
+#[path = "../../../ripgrip-db/tests/all/release/mod.rs"]
 mod release;
 
 #[test]
