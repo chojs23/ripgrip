@@ -4,7 +4,10 @@
 //! variable only lives as long as its batch. So this looks for the end of a statement in more
 //! ways than in other databases: running a `SELECT` must not also run the `DELETE` below it.
 
-use std::ops::Range;
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
 
 use crate::{Dialect, Token, TokenKind, lexer, split::Cut, tokenize, unquote, words};
 
@@ -297,9 +300,48 @@ pub fn keywords() -> impl Iterator<Item = &'static str> {
 
 /// These start a statement if they are the first word of a line.
 const STARTS: &[&str] = &[
-    "ALTER", "BACKUP", "BEGIN", "COMMIT", "CREATE", "DBCC", "DECLARE", "DELETE", "DENY", "DROP", "EXEC", "EXECUTE",
-    "GRANT", "IF", "INSERT", "KILL", "MERGE", "PRINT", "RESTORE", "REVOKE", "ROLLBACK", "SAVE", "SELECT", "SET",
-    "TRUNCATE", "UPDATE", "USE", "WHILE",
+    "ALTER",
+    "BACKUP",
+    "BEGIN",
+    "BREAK",
+    "BULK",
+    "CHECKPOINT",
+    "CLOSE",
+    "COMMIT",
+    "CONTINUE",
+    "CREATE",
+    "DBCC",
+    "DEALLOCATE",
+    "DECLARE",
+    "DELETE",
+    "DENY",
+    "DROP",
+    "EXEC",
+    "EXECUTE",
+    "GOTO",
+    "GRANT",
+    "IF",
+    "INSERT",
+    "KILL",
+    "MERGE",
+    "OPEN",
+    "PRINT",
+    "RAISERROR",
+    "RECONFIGURE",
+    "RESTORE",
+    "RETURN",
+    "REVOKE",
+    "ROLLBACK",
+    "SAVE",
+    "SELECT",
+    "SET",
+    "SHUTDOWN",
+    "THROW",
+    "TRUNCATE",
+    "UPDATE",
+    "USE",
+    "WAITFOR",
+    "WHILE",
 ];
 
 /// After these, a statement goes on in any case.
@@ -334,32 +376,35 @@ pub(crate) const GOES_ON: &[&str] = &[
 ];
 
 /// What stands between two ends.
-struct Piece {
+#[derive(Clone)]
+pub(crate) struct Piece {
     range: Option<Range<usize>>,
     end: usize,
     /// There was no end.
     is_open: bool,
     ends_batch: bool,
-    /// The places of the variables that it makes, and of all in it.
-    declared: Vec<Range<usize>>,
-    used: Vec<Range<usize>>,
+    /// The variables that it makes, and all in it, in small letters.
+    declared: Vec<String>,
+    used: Vec<String>,
 }
 
 /// One statement, or several if the first one makes variables for the others.
-pub(crate) fn cut(text: &str, start: usize) -> Cut {
-    let mut piece = read(text, start);
+///
+/// Each `DECLARE` looks at all that follows in its batch. `pieces` keeps what was read for that, by the places where
+/// it starts.
+pub(crate) fn cut(text: &str, start: usize, pieces: &mut HashMap<usize, Piece>) -> Cut {
+    let mut piece = pieces.remove(&start).unwrap_or_else(|| read(text, start));
     let declares = !piece.declared.is_empty();
     if declares {
-        let name = |range: &Range<usize>| text[range.clone()].to_lowercase();
-        let mut names: Vec<String> = piece.declared.iter().map(name).collect();
+        let mut names: HashSet<String> = piece.declared.iter().cloned().collect();
         let (mut ends_batch, mut place, mut is_open) = (piece.ends_batch, piece.end, piece.is_open);
         while !ends_batch && place < text.len() {
-            let next = read(text, place);
+            let next = pieces.entry(place).or_insert_with(|| read(text, place));
             (ends_batch, place, is_open) = (next.ends_batch, next.end, next.is_open);
-            if next.used.iter().any(|used| names.contains(&name(used))) {
-                names.extend(next.declared.iter().map(name));
+            if next.used.iter().any(|used| names.contains(used)) {
+                names.extend(next.declared.iter().cloned());
                 let first = piece.range.map_or(start, |range| range.start);
-                piece = Piece { range: next.range.clone().map(|range| first..range.end), ..next };
+                piece = Piece { range: next.range.clone().map(|range| first..range.end), ..next.clone() };
             }
         }
         // A use of them can still come.
@@ -380,8 +425,10 @@ enum Awaits {
     Set,
     /// What an `IF` or a `WHILE` runs.
     Body,
-    /// What an `ALTER` does.
-    Action,
+    /// What an `ALTER` does. It comes right behind the name of the object.
+    Action {
+        is_named: bool,
+    },
 }
 
 impl Awaits {
@@ -391,7 +438,7 @@ impl Awaits {
             "WITH" => Awaits::Main,
             "UPDATE" => Awaits::Set,
             "IF" | "WHILE" => Awaits::Body,
-            "ALTER" => Awaits::Action,
+            "ALTER" => Awaits::Action { is_named: false },
             _ => Awaits::Nothing,
         }
     }
@@ -403,7 +450,54 @@ impl Awaits {
             Awaits::Main => matches!(word, "SELECT" | "INSERT" | "UPDATE" | "DELETE" | "MERGE"),
             Awaits::Set => word == "SET",
             Awaits::Body => true,
-            Awaits::Action => matches!(word, "ALTER" | "DROP" | "SET"),
+            Awaits::Action { .. } => matches!(word, "ALTER" | "DROP" | "SET"),
+        }
+    }
+
+    /// What is left to wait for after the next word of an `ALTER`.
+    fn after_part(self, word: &str, before: &str) -> Self {
+        /// Those that stand before the name.
+        const KINDS: &[&str] = &[
+            "ALTER",
+            "APPLICATION",
+            "ASSEMBLY",
+            "AUDIT",
+            "CATALOG",
+            "COLLECTION",
+            "CONFIGURATION",
+            "CREDENTIAL",
+            "DATABASE",
+            "ENDPOINT",
+            "FULLTEXT",
+            "FUNCTION",
+            "GROUP",
+            "INDEX",
+            "LOGIN",
+            "ON",
+            "PARTITION",
+            "POLICY",
+            "QUEUE",
+            "RESOURCE",
+            "ROLE",
+            "SCHEMA",
+            "SCHEME",
+            "SCOPED",
+            "SECURITY",
+            "SEQUENCE",
+            "SERVER",
+            "SERVICE",
+            "SPECIFICATION",
+            "STOPLIST",
+            "TABLE",
+            "USER",
+            "WORKLOAD",
+            "XML",
+        ];
+        match self {
+            Awaits::Action { .. } if KINDS.contains(&word) => Awaits::Action { is_named: false },
+            Awaits::Action { is_named: false } => Awaits::Action { is_named: true },
+            Awaits::Action { is_named: true } if word != "." && before != "." => Awaits::Nothing,
+            other => other,
         }
     }
 }
@@ -470,7 +564,8 @@ fn read(text: &str, start: usize) -> Piece {
         }
         let is_with = is_first && word == "WITH" && routine == Routine::No && begins_query(text, place);
         let is_start = is_word && is_top && (is_with || STARTS.contains(&word.as_str()));
-        let goes_on = GOES_ON.contains(&before.as_str())
+        // `SET NOCOUNT ON` ends with it. Where it does not end, none of the words of `STARTS` can follow.
+        let goes_on = before != "ON" && GOES_ON.contains(&before.as_str())
             || before.ends_with([',', '(', '=', '<', '>', '+', '-', '*', '/', '%', '.'])
             || awaits.is_it(&word)
             || routine == Routine::WholeBatch;
@@ -480,7 +575,12 @@ fn read(text: &str, start: usize) -> Piece {
 
         piece.range.get_or_insert(token.range()).end = token.end;
         if is_start && awaits.is_it(&word) || before.is_empty() || matches!(&*before, "ELSE" | "BEGIN") {
-            awaits = Awaits::after(&word);
+            awaits = match awaits {
+                Awaits::Action { .. } if !before.is_empty() => Awaits::Nothing,
+                _ => Awaits::after(&word),
+            };
+        } else if is_top {
+            awaits = awaits.after_part(&word, &before);
         }
         match word.as_str() {
             "(" => parentheses += 1,
@@ -513,19 +613,15 @@ fn read(text: &str, start: usize) -> Piece {
             }
             // Now it has what it needs.
             "VALUES" if awaits == Awaits::Rows && is_top => awaits = Awaits::Nothing,
-            "ADD" | "CHECK" | "DISABLE" | "ENABLE" | "NOCHECK" | "REBUILD" | "SWITCH"
-                if awaits == Awaits::Action && is_top =>
-            {
-                awaits = Awaits::Nothing;
-            }
             "DECLARE" => declares = true,
             "IF" => has_condition = true,
             // The parameters of a routine are its own business.
             _ if token.kind == TokenKind::Param && is_variable(&word) && routine == Routine::No => {
-                piece.used.push(token.range());
+                let name = text[token.range()].to_lowercase();
                 if declares && (before == "DECLARE" || before == "," && parentheses == 0) {
-                    piece.declared.push(token.range());
+                    piece.declared.push(name.clone());
                 }
+                piece.used.push(name);
             }
             _ => {}
         }
@@ -606,9 +702,7 @@ pub fn change(sql: &str) -> Option<Range<usize>> {
         "DBCC",
         "DELETE",
         "DENY",
-        "DISABLE",
         "DROP",
-        "ENABLE",
         "GRANT",
         "INSERT",
         "KILL",
@@ -713,6 +807,7 @@ pub fn change(sql: &str) -> Option<Range<usize>> {
                 !READING.iter().any(|reading| reading.eq_ignore_ascii_case(&name))
             }
             // `SELECT … INTO` makes a table, but `FETCH … INTO` fills variables.
+            None if is(&["ENABLE", "DISABLE"]) => word(index + 1).eq_ignore_ascii_case("TRIGGER"),
             None => is(CHANGES) || is(&["INTO"]) && !word(index + 1).starts_with('@'),
         };
         if is_change {

@@ -1,4 +1,4 @@
-use std::{ops::Range, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use crate::{Dialect, Token, TokenKind, lexer, mongo, oracle, outline::Outline, redis, tokenize, tsql};
 
@@ -66,9 +66,12 @@ impl Splitter {
     /// Returns the statements, and where the rest starts that needs more text. With
     /// `is_end` no more text comes, so there is no rest.
     pub fn split(&mut self, text: &str, is_end: bool) -> (Vec<Statement>, usize) {
-        let (mut statements, mut rest) = (Vec::new(), 0);
+        let (mut statements, mut rest, mut pieces) = (Vec::new(), 0, HashMap::new());
         while rest < text.len() {
-            let cut = self.cut(text, rest);
+            let cut = match self.dialect {
+                Dialect::TSql => tsql::cut(text, rest, &mut pieces),
+                _ => self.cut(text, rest),
+            };
             if cut.is_open && !is_end {
                 break;
             }
@@ -81,7 +84,7 @@ impl Splitter {
     pub(crate) fn cut(&mut self, text: &str, start: usize) -> Cut {
         match self.dialect {
             Dialect::Redis => return redis::cut(text, start),
-            Dialect::TSql => return tsql::cut(text, start),
+            Dialect::TSql => return tsql::cut(text, start, &mut HashMap::new()),
             Dialect::Oracle => return oracle::cut(text, start),
             Dialect::Mongo => return mongo::cut(text, start),
             _ => {}

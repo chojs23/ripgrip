@@ -165,6 +165,22 @@ COMMIT";
 }
 
 #[test]
+fn a_change_of_sql_server_does_not_belong_to_the_line_above_it() {
+    for (above, below) in [
+        ("ALTER TABLE a ALTER COLUMN x int NOT NULL", "DROP TABLE b"),
+        ("ALTER SEQUENCE s RESTART WITH 1", "DROP TABLE b"),
+        ("IF NOT EXISTS (SELECT 1 FROM a) RAISERROR('nothing', 16, 1)", "DELETE FROM b"),
+        ("IF @@TRANCOUNT > 0 RETURN", "DELETE FROM b"),
+        ("SET NOCOUNT ON", "TRUNCATE TABLE b"),
+        ("SELECT * FROM a", "BULK INSERT b FROM 'x'"),
+    ] {
+        assert_eq!(statements(&format!("{above}\n{below}"), Dialect::TSql), [above, below]);
+    }
+    let whole = "ALTER TABLE dbo.a\nALTER COLUMN x int NOT NULL";
+    assert_eq!(statements(whole, Dialect::TSql), [whole]);
+}
+
+#[test]
 fn keeps_a_batch_of_sql_server_together_as_far_as_it_has_to() {
     let script = "DECLARE @from date = '2026-01-01';
 SELECT @from;
@@ -205,6 +221,11 @@ fn finds_what_changes_a_server_that_should_only_be_read() {
         ("EXEC clean_up", "EXEC"),
         ("dbo.clean_up 5", "dbo"),
         ("WITH a AS (SELECT 1 AS b) UPDATE t SET c = 1", "UPDATE"),
+        // The server takes all of these as the end of a word, a comment and a number.
+        ("SELECT 1 AS a\u{a0}DELETE\u{3000}t", "DELETE"),
+        ("SELECT 1 -- all\rDELETE t", "DELETE"),
+        ("SELECT 1eDELETE t", "DELETE"),
+        ("ENABLE TRIGGER a ON t", "ENABLE"),
     ] {
         assert_eq!(change(sql).as_deref(), Some(word), "{sql}");
     }

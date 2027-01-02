@@ -83,6 +83,11 @@ impl Lexer<'_> {
         let is_oracle = self.dialect == Dialect::Oracle;
 
         match byte {
+            _ if tsql && self.is_blank_of_tsql(pos) => {
+                let mut letters = self.text[pos..].char_indices().map(|(offset, _)| pos + offset);
+                let end = letters.find(|&at| !self.is_blank_of_tsql(at));
+                (Whitespace, end.unwrap_or(self.text.len()))
+            }
             b if b.is_ascii_whitespace() => (Whitespace, self.scan(pos, |c| c.is_ascii_whitespace())),
             // MySQL only reads `--` as a comment when whitespace follows it.
             b'-' if peek == b'-' && (!mysql || self.bytes.get(pos + 2).is_none_or(u8::is_ascii_whitespace)) => {
@@ -185,7 +190,26 @@ impl Lexer<'_> {
     }
 
     fn scan(&self, start: usize, accept: impl Fn(u8) -> bool) -> usize {
-        self.bytes[start..].iter().position(|&b| !accept(b)).map_or(self.text.len(), |n| start + n)
+        let has_blanks = self.dialect == Dialect::TSql;
+        let ends = |at: usize| {
+            let byte = self.bytes[at];
+            !accept(byte) || has_blanks && byte >= 0x80 && self.is_blank_of_tsql(at)
+        };
+        (start..self.bytes.len()).find(|&at| ends(at)).unwrap_or(self.text.len())
+    }
+
+    /// SQL Server takes more letters as a blank than the others, such as one that does not break a line. Texts from
+    /// web pages have many of these, and a `DELETE` behind one must not look like a part of a name.
+    fn is_blank_of_tsql(&self, pos: usize) -> bool {
+        let letter = self.text.get(pos..).and_then(|rest| rest.chars().next());
+        letter.is_some_and(|letter| {
+            letter <= ' '
+                || matches!(
+                    letter,
+                    '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200b}' | '\u{2028}' | '\u{2029}'
+                )
+                || matches!(letter, '\u{202f}' | '\u{205f}' | '\u{3000}')
+        })
     }
 
     /// Whether something stands right before this place.
@@ -193,8 +217,11 @@ impl Lexer<'_> {
         pos > 0 && (is_word_byte(self.bytes[pos - 1]) || matches!(self.bytes[pos - 1], b'\'' | b'"' | b'`'))
     }
 
+    /// Where a comment ends. For these, a carriage return alone is enough.
     fn line_end(&self, start: usize) -> usize {
-        self.scan(start, |b| b != b'\n')
+        let has_returns = self.dialect.is_postgres_like() || matches!(self.dialect, Dialect::TSql | Dialect::DuckDb);
+        let end = self.bytes[start..].iter().position(|&b| b == b'\n' || has_returns && b == b'\r');
+        end.map_or(self.text.len(), |length| start + length)
     }
 
     fn block_comment(&self, start: usize) -> usize {
@@ -307,7 +334,8 @@ impl Lexer<'_> {
         let mut end = self.scan(start, |b| b.is_ascii_digit() || b == b'.' || b == b'_' && has_groups);
         if matches!(self.bytes.get(end), Some(b'e' | b'E')) {
             let sign = usize::from(matches!(self.bytes.get(end + 1), Some(b'+' | b'-')));
-            if self.bytes.get(end + 1 + sign).is_some_and(u8::is_ascii_digit) {
+            // For SQL Server, `1eDELETE` is a number and then a word.
+            if self.bytes.get(end + 1 + sign).is_some_and(u8::is_ascii_digit) || self.dialect == Dialect::TSql {
                 end = self.scan(end + 1 + sign, |b| b.is_ascii_digit());
             }
         }
