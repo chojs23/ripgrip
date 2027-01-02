@@ -244,13 +244,18 @@ fn mysql(scope: &Scope<'_>, is_mariadb: bool) -> Vec<String> {
              FROM information_schema.CHECK_CONSTRAINTS WHERE LEVEL = 'Table' AND {}",
             scope.of_tables(&scope.is_loaded("CONSTRAINT_SCHEMA"), "TABLE_NAME")
         ),
+        // A join of the two views compares each constraint with each other one, which takes 11 seconds for 2,000.
         false => format!(
-            "SELECT t.TABLE_SCHEMA, 'CONSTRAINT', t.CONSTRAINT_NAME, t.TABLE_NAME, CONCAT('CHECK ', c.CHECK_CLAUSE),
-                    IF(t.ENFORCED = 'NO', 1, 0)
-             FROM information_schema.TABLE_CONSTRAINTS t JOIN information_schema.CHECK_CONSTRAINTS c
-                 ON c.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME = t.CONSTRAINT_NAME
-             WHERE t.CONSTRAINT_TYPE = 'CHECK' AND {}",
-            scope.of_tables(&scope.is_loaded("t.TABLE_SCHEMA"), "t.TABLE_NAME")
+            "SELECT own, 'CONSTRAINT', name, MAX(of_table), CONCAT('CHECK ', MAX(rule)), MAX(is_off)
+             FROM (SELECT CONSTRAINT_SCHEMA AS own, CONSTRAINT_NAME AS name, TABLE_NAME AS of_table, NULL AS rule,
+                          IF(ENFORCED = 'NO', 1, 0) AS is_off
+                   FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_TYPE = 'CHECK' AND {}
+                   UNION ALL
+                   SELECT CONSTRAINT_SCHEMA, CONSTRAINT_NAME, NULL, CHECK_CLAUSE, 0
+                   FROM information_schema.CHECK_CONSTRAINTS WHERE {}) x
+             GROUP BY own, name HAVING MAX(of_table) IS NOT NULL AND MAX(rule) IS NOT NULL",
+            scope.of_tables(&scope.is_loaded("TABLE_SCHEMA"), "TABLE_NAME"),
+            scope.is_loaded("CONSTRAINT_SCHEMA")
         ),
     });
     if is_mariadb {
