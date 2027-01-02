@@ -171,10 +171,12 @@ pub fn statement_kind(sql: &str, dialect: Dialect) -> StatementKind {
     if dialect == Dialect::Mongo {
         return mongo::kind(sql);
     }
-    let mut words = tokenize(sql, dialect)
-        .into_iter()
-        .filter(|t| t.kind == TokenKind::Keyword)
-        .map(|t| sql[t.range()].to_ascii_uppercase());
+    let tokens: Vec<Token> = tokenize(sql, dialect).into_iter().filter(|token| !token.is_trivia()).collect();
+    // Some commands start with a word that can be a name elsewhere, as in `REINDEX TABLE orders`.
+    if tokens.first().is_some_and(|first| first.kind == TokenKind::Ident) && dialect != Dialect::TSql {
+        return StatementKind::Other;
+    }
+    let mut words = tokens.iter().filter(|t| t.kind == TokenKind::Keyword).map(|t| sql[t.range()].to_ascii_uppercase());
     match words.next().as_deref() {
         Some("SELECT" | "VALUES" | "TABLE") => StatementKind::Query,
         // `FROM orders` is a whole query there, and these can stand in parentheses like one.
