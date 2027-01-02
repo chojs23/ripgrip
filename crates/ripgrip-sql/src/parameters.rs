@@ -163,9 +163,13 @@ pub fn parameters(sql: &str, dialect: Dialect, styles: &ParameterStyles) -> Vec<
 
 /// Those that the database itself knows.
 fn usual_parameters(sql: &str, dialect: Dialect, tokens: &[Token]) -> impl Iterator<Item = Token> {
-    let first = tokens.iter().find(|token| !token.is_trivia()).map(|token| &sql[token.range()]);
+    let mut words = tokens.iter().filter(|token| !token.is_trivia()).map(|token| &sql[token.range()]);
+    let is_any = |word: &str, all: &[&str]| all.iter().any(|other| other.eq_ignore_ascii_case(word));
+    let first = words.next().unwrap_or_default();
+    let modifiers = ["OR", "REPLACE", "GLOBAL", "LOCAL", "TEMP", "TEMPORARY", "UNLOGGED", "MATERIALIZED"];
+    let object = words.find(|word| !is_any(word, &modifiers)).unwrap_or_default();
     // The parameters in these get their value later, from whoever calls them.
-    let defines = ["CREATE", "PREPARE"].iter().any(|word| first.is_some_and(|first| first.eq_ignore_ascii_case(word)));
+    let defines = is_any(first, &["PREPARE"]) || is_any(first, &["CREATE"]) && !is_any(object, &["TABLE", "VIEW"]);
     let is_parameter = move |(index, token): &(usize, &Token)| {
         let name = &sql[token.range()];
         let before = index.checked_sub(1).map(|i| tokens[i]);
@@ -174,10 +178,13 @@ fn usual_parameters(sql: &str, dialect: Dialect, tokens: &[Token]) -> impl Itera
             && match name.as_bytes()[0] {
                 // A variable of the session in MySQL, and an operator in Postgres.
                 b'@' => dialect == Dialect::Sqlite,
-                // Postgres has ranges such as `list[1:2]` and `list[a:b]`.
+                // Postgres has ranges such as `list[1:2]`, `list[a:b]` and `list[(a + 1):b]`.
                 b':' if dialect.is_postgres_like() => {
                     !name.as_bytes()[1].is_ascii_digit()
-                        && before.is_none_or(|t| !matches!(t.kind, TokenKind::Ident | TokenKind::Number))
+                        && before.is_none_or(|t| {
+                            !matches!(t.kind, TokenKind::Ident | TokenKind::Number)
+                                && !matches!(&sql[t.range()], ")" | "]")
+                        })
                 }
                 _ => name != "$",
             }

@@ -346,6 +346,8 @@ fn finds_the_parameters_of_each_dialect() {
     let names = |sql, dialect| parameters(sql, dialect, &styles).into_iter().map(|p| p.name).collect::<Vec<_>>();
     let sql = "select list[1:2], a::text, '10:30', :from, $1 from t where b=:to";
     assert_eq!(names(sql, Dialect::Postgres), [":from", "$1", ":to"]);
+    let sql = "create temp table a as select list[(1):n] from b where c = :c";
+    assert_eq!(names(sql, Dialect::Postgres), [":c"]);
     assert_eq!(names("select @x, ? from t where a = :a and b = ?", Dialect::Mysql), ["?", ":a", "?"]);
     assert_eq!(names("select ?1, $b, @c, ?", Dialect::Sqlite), ["?1", "$b", "@c", "?"]);
 }
