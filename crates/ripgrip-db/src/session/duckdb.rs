@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, Mutex, Weak},
+    sync::{Arc, Condvar, LazyLock, Mutex, Weak},
 };
 
 use duckdb::{
@@ -50,11 +50,30 @@ impl Canceller {
 
 /// A database that is open in this program. All sessions are made from it.
 struct Open {
-    first: Mutex<duckdb::Connection>,
+    /// `None` once it is closed.
+    first: Mutex<Option<duckdb::Connection>>,
     is_read_only: bool,
+    /// What it is in [`OPEN`] under.
+    place: Option<Place>,
 }
 
-#[derive(PartialEq, Eq, Hash)]
+impl Open {
+    fn another(&self) -> duckdb::Result<duckdb::Connection> {
+        self.first.lock().unwrap().as_ref().expect("it is open").try_clone()
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let Some(place) = self.place.take() else { return };
+        // This still writes into the file, so others only find out afterwards that they can open it.
+        drop(self.first.get_mut().unwrap().take());
+        OPEN.lock().unwrap().remove(&place);
+        CLOSED.notify_all();
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum Place {
     File(PathBuf),
     /// In memory, for this data source.
@@ -62,8 +81,10 @@ enum Place {
 }
 
 /// DuckDB keeps other programs away from a file, but not this one. Two databases over the same file would write over
-/// each other, so all sessions share one.
+/// each other, so all sessions share one. An entry that nobody uses any more is about to be closed.
 static OPEN: LazyLock<Mutex<HashMap<Place, Weak<Open>>>> = LazyLock::new(Mutex::default);
+
+static CLOSED: Condvar = Condvar::new();
 
 /// What is in memory has to outlive its sessions, as they close when nobody uses them.
 static IN_MEMORY: Mutex<Vec<Arc<Open>>> = Mutex::new(Vec::new());
@@ -75,8 +96,15 @@ fn open(source: &DataSource) -> Result<Arc<Open>> {
         false => Place::File(full_path(Path::new(&source.database))),
     };
     let mut all = OPEN.lock().unwrap();
-    all.retain(|_, open| open.strong_count() > 0);
-    if let Some(open) = all.get(&place).and_then(Weak::upgrade) {
+    let known = loop {
+        match all.get(&place).map(Weak::upgrade) {
+            Some(None) => all = CLOSED.wait(all).unwrap(),
+            known => break known.flatten(),
+        }
+    };
+    if let Some(open) = known {
+        // To close it takes the lock too.
+        drop(all);
         if open.is_read_only && !source.read_only {
             let message = "A read-only data source has this file open. Disconnect it first.";
             return Err(DbError::new(ErrorKind::Connection, message));
@@ -96,7 +124,8 @@ fn open(source: &DataSource) -> Result<Arc<Open>> {
             duckdb::Connection::open_with_flags(path, config()?.access_mode(access).map_err(error)?)
         }
     };
-    let open = Arc::new(Open { first: Mutex::new(first.map_err(connection_error)?), is_read_only });
+    let first = Mutex::new(Some(first.map_err(connection_error)?));
+    let open = Arc::new(Open { first, is_read_only, place: Some(place.clone()) });
     if is_in_memory {
         IN_MEMORY.lock().unwrap().push(open.clone());
     }
@@ -136,11 +165,11 @@ impl Connection {
     pub fn apart() -> Result<Self> {
         let config = config()?.enable_external_access(false).map_err(error)?;
         let first = duckdb::Connection::open_in_memory_with_flags(config).map_err(connection_error)?;
-        Self::over(Arc::new(Open { first: Mutex::new(first), is_read_only: false }), false)
+        Self::over(Arc::new(Open { first: Mutex::new(Some(first)), is_read_only: false, place: None }), false)
     }
 
     fn over(open: Arc<Open>, read_only: bool) -> Result<Self> {
-        let conn = open.first.lock().unwrap().try_clone().map_err(connection_error)?;
+        let conn = open.another().map_err(connection_error)?;
         let interrupt = conn.interrupt_handle();
         Ok(Self { conn, interrupt, open, read_only, in_transaction: false })
     }
@@ -434,7 +463,7 @@ impl Session {
     pub(crate) fn macro_signatures(&self, wrong_call: &str) -> Vec<String> {
         let Driver::DuckDb(connection) = &self.driver else { return Vec::new() };
         // An error would end the transaction of this session.
-        let Ok(other) = connection.open.first.lock().unwrap().try_clone() else { return Vec::new() };
+        let Ok(other) = connection.open.another() else { return Vec::new() };
         let Err(Error::DuckDBFailure(_, Some(message))) = other.prepare(wrong_call).map(drop) else {
             return Vec::new();
         };
