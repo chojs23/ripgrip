@@ -604,7 +604,11 @@ impl Workspace {
         }
         self.sources_changed();
         cx.notify();
-        self.save_sources()?;
+        if let Err(error) = self.save_sources() {
+            // It works in this run, and the user is not asked again.
+            let _ = self.backend.set_passwords(&source, passwords);
+            return Err(error);
+        }
         // Otherwise, the next SSH server of this data source would get what was for the old one.
         let forgotten = self.backend.forget_passwords(&source, unused);
         if source.engine.is_file() {
