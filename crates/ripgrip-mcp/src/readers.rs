@@ -39,7 +39,7 @@ type Slot = tokio::sync::Mutex<State>;
 #[derive(Default)]
 struct State {
     opened: Option<Opened>,
-    catalog: Option<(Instant, Arc<Catalog>)>,
+    catalog: Option<(Instant, DataSource, Arc<Catalog>)>,
 }
 
 struct Opened {
@@ -119,7 +119,8 @@ impl<H: Host> Readers<H> {
     ) -> Result<Arc<Catalog>, String> {
         let slot = self.slot(source);
         let mut state = slot.lock().await;
-        if let Some((read, catalog)) = &state.catalog
+        if let Some((read, of, catalog)) = &state.catalog
+            && of.connects_like(source)
             && (read.elapsed() < FRESH || read.elapsed() < REST && has_all(catalog))
         {
             return Ok(catalog.clone());
@@ -127,7 +128,7 @@ impl<H: Host> Readers<H> {
         let mut opened = self.open(&mut state, source, asker).await?;
         let catalog = opened.reader.catalog(CATALOG_TIME).await;
         let catalog = Arc::new(state.give_back(opened, catalog)?);
-        state.catalog = Some((Instant::now(), catalog.clone()));
+        state.catalog = Some((Instant::now(), source.clone(), catalog.clone()));
         Ok(catalog)
     }
 
