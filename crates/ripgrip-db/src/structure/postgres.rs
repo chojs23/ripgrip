@@ -253,6 +253,51 @@ impl Session {
         }
         Ok(())
     }
+
+    /// Comments on everything that is not a table, a view or a column, with the table that the object belongs to. A
+    /// comparison does not look at them, so they are no parts.
+    pub(crate) async fn postgres_other_comments(&mut self, schema: &str) -> Result<Vec<(String, String)>> {
+        let schema = literal(Engine::Postgres, &Value::Text(schema.to_owned()));
+        let of = |class: &str, id: &str, namespace: &str| {
+            format!(
+                "d.classoid = '{class}'::regclass AND d.objoid = {id} AND d.objsubid = 0
+                     AND {namespace} = (SELECT oid FROM pg_namespace WHERE nspname = {schema})
+                     AND NOT EXISTS (SELECT 1 FROM pg_depend x
+                                     WHERE x.classid = d.classoid AND x.objid = d.objoid AND x.deptype IN ('e', 'i'))"
+            )
+        };
+        let comments = format!(
+            "SELECT '', format('COMMENT ON %s %I(%s) IS %L', CASE p.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END,
+                               p.proname, pg_get_function_identity_arguments(p.oid), d.description)
+             FROM pg_description d, pg_proc p WHERE p.prokind <> 'a' AND {}
+             UNION ALL
+             SELECT '', format('COMMENT ON %s %I IS %L', CASE t.typtype WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END, t.typname,
+                               d.description)
+             FROM pg_description d, pg_type t WHERE {}
+             UNION ALL
+             SELECT '', format('COMMENT ON SEQUENCE %I IS %L', c.relname, d.description)
+             FROM pg_description d, pg_class c WHERE c.relkind = 'S' AND {class}
+             UNION ALL
+             SELECT t.relname, format('COMMENT ON INDEX %I IS %L', c.relname, d.description)
+             FROM pg_description d, pg_class c JOIN pg_index i ON i.indexrelid = c.oid JOIN pg_class t ON t.oid = i.indrelid
+             WHERE {class} AND NOT EXISTS (SELECT 1 FROM pg_inherits h WHERE h.inhrelid = c.oid)
+             UNION ALL
+             SELECT COALESCE(t.relname, ''), format('COMMENT ON CONSTRAINT %I ON %s IS %L', k.conname,
+                    COALESCE(quote_ident(t.relname), 'DOMAIN ' || k.contypid::regtype), d.description)
+             FROM pg_description d, pg_constraint k LEFT JOIN pg_class t ON t.oid = k.conrelid
+             WHERE k.contype IN ('p', 'u', 'c', 'x', 'f') AND (k.contypid <> 0 OR k.conislocal) AND {}
+             UNION ALL
+             SELECT t.relname, format('COMMENT ON TRIGGER %I ON %I IS %L', g.tgname, t.relname, d.description)
+             FROM pg_description d, pg_trigger g JOIN pg_class t ON t.oid = g.tgrelid WHERE NOT g.tgisinternal AND {}
+             ORDER BY 1, 2",
+            of("pg_proc", "p.oid", "p.pronamespace"),
+            of("pg_type", "t.oid", "t.typnamespace"),
+            of("pg_constraint", "k.oid", "k.connamespace"),
+            of("pg_trigger", "g.oid", "t.relnamespace"),
+            class = of("pg_class", "c.oid", "c.relnamespace"),
+        );
+        Ok(self.rows(&comments).await?.iter().map(|row| (text(row, 0), text(row, 1))).collect())
+    }
 }
 
 fn table(row: &[Value], mut parts: Vec<Part>) -> Object {

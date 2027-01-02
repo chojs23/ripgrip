@@ -3430,6 +3430,55 @@ async fn identity_columns_of_postgres_count_like_others() {
     assert_eq!(Comparison::new(wanted, target.structure(&older.schema).await.unwrap()).differences, []);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_dump_of_postgres_has_the_comments_of_everything() {
+    let (shop, empty) = (Fixture::new(Server::Postgres).await, Fixture::new(Server::Postgres).await);
+    let mut session = shop.session().await;
+    for sql in [
+        "CREATE TYPE mood AS ENUM ('sad')",
+        "CREATE DOMAIN price AS numeric CONSTRAINT positive CHECK (VALUE > 0)",
+        "CREATE SEQUENCE numbers",
+        "CREATE TABLE goods (id int CONSTRAINT one PRIMARY KEY, cost price)",
+        "CREATE INDEX by_cost ON goods (cost)",
+        "CREATE FUNCTION f(a int, OUT b text) LANGUAGE sql AS $$ SELECT 'x' $$",
+        "CREATE FUNCTION t() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$",
+        "CREATE TRIGGER touched BEFORE UPDATE ON goods FOR EACH ROW EXECUTE FUNCTION t()",
+    ] {
+        run(&mut session, sql).await;
+    }
+    for what in [
+        "TYPE mood",
+        "DOMAIN price",
+        "CONSTRAINT positive ON DOMAIN price",
+        "SEQUENCE numbers",
+        "CONSTRAINT one ON goods",
+        "INDEX by_cost",
+        "FUNCTION f(int)",
+        "TRIGGER touched ON goods",
+    ] {
+        run(&mut session, &format!("COMMENT ON {what} IS 'it''s {}'", what.to_lowercase())).await;
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("shop.sql");
+    let schema = shop.schema.clone();
+    let dump = Dump { schema, tables: Vec::new(), with_structure: true, with_rows: true, path: path.clone() };
+    session.dump(&dump, |_| true).await.unwrap();
+    let mut restored = empty.session().await;
+    let script = Script { paths: vec![path], schema: Some(empty.schema.clone()), keep_going: false };
+    assert_eq!(restored.run_script(&script, |_| true).await.unwrap().warning, None);
+    let comments = "SELECT description FROM pg_description d WHERE classoid::regclass::text IN
+        ('pg_type', 'pg_class', 'pg_constraint', 'pg_proc', 'pg_trigger') AND description LIKE 'it''s %'
+        AND (SELECT count(*) FROM pg_depend p WHERE p.objid = d.objoid AND p.refobjid = current_schema()::regnamespace) +
+            (SELECT count(*) FROM pg_constraint c WHERE c.oid = d.objoid AND c.connamespace = current_schema()::regnamespace) +
+            (SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+             WHERE c.oid = d.objoid AND c.relnamespace = current_schema()::regnamespace) +
+            (SELECT count(*) FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid
+             WHERE g.oid = d.objoid AND c.relnamespace = current_schema()::regnamespace) > 0 ORDER BY 1";
+    let wanted = rows(&mut session, comments).await;
+    assert_eq!((wanted.len(), rows(&mut restored, comments).await), (8, wanted));
+}
+
 /// Teams and staff refer to each other, and staff also to itself.
 async fn fills_tables_with_made_up_rows(server: Server) {
     let engine = server.engine();

@@ -189,6 +189,16 @@ impl Session {
         if dump.with_rows {
             parts(PartKind::Counter)?;
         }
+        if dump.with_structure && engine == Engine::Postgres {
+            let is_written = |table: &String| {
+                dump.tables.is_empty() || objects.iter().any(|object| object.name == *table && !table.is_empty())
+            };
+            for (_, sql) in
+                self.postgres_other_comments(&dump.schema).await?.iter().filter(|(table, _)| is_written(table))
+            {
+                script.statement(sql, false)?;
+            }
+        }
         if dump.with_structure {
             for view in objects.iter().filter(|object| object.kind == Kind::MaterializedView) {
                 let name = identifier(engine, &view.name);
