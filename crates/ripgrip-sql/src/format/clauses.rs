@@ -132,6 +132,7 @@ fn close<'a>(clauses: &mut Vec<Clause<'a>>, nodes: &'a [Node], start: usize, end
 fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
     let is = |offset: usize, words: &[&str]| nodes.get(index + offset).is_some_and(|node| node.is_any(words));
     let before = |words: &[&str]| index.checked_sub(1).is_some_and(|i| nodes[i].is_any(words));
+    let is_filled = before(&["FILL"]) && index.checked_sub(2).is_some_and(|i| nodes[i].is_any(&["WITH"]));
     let Node::Leaf(Piece { kind: TokenKind::Keyword, text, .. }) = &nodes[index] else { return None };
     // The parts behind the columns of a new table of ClickHouse, which has an engine in any case.
     let is_engine =
@@ -151,7 +152,7 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
         }
         // `a IS DISTINCT FROM b`, and `DELETE FROM` has it in its head.
         // `WITH FILL FROM 1 TO 31` belongs to the order.
-        "FROM" if !before(&["DISTINCT", "FILL"]) => list(1),
+        "FROM" if !before(&["DISTINCT"]) && !is_filled => list(1),
         "GROUP" | "ORDER" if is(1, &["BY"]) => list(2),
         // `DO UPDATE SET` and `THEN UPDATE SET` read better on one line.
         "SET" if !before(&["UPDATE"]) => list(1),

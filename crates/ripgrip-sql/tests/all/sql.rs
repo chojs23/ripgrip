@@ -1028,6 +1028,8 @@ fn lays_out_queries_of_duckdb() {
         "FROM sales s\n    ASOF LEFT JOIN prices p ON s.at >= p.at\nSELECT s.tags[1:2], {'a': [1, 2]} AS kept\n\
          QUALIFY row_number() OVER (ORDER BY s.id) = 1"
     );
+    let shapes = format("select id, fill from shapes", 0..0, Dialect::DuckDb, Style::default()).unwrap().text;
+    assert_eq!(shapes, "SELECT id, fill\nFROM shapes");
 }
 
 #[test]
