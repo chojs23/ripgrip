@@ -1354,11 +1354,13 @@ impl Actor {
                 let result = self.count(&sql).await;
                 self.drop_broken(&result);
                 self.emit(Event::Counted(result));
+                self.emit_transaction(Ok(()));
             }
             Command::CountRows(sql) => {
                 let result = self.count_rows(&sql).await;
                 self.drop_broken(&result);
                 self.emit(Event::Counted(result));
+                self.emit_transaction(Ok(()));
             }
             Command::Browse { browse, window } => {
                 let result = match self.session().await {
@@ -1373,6 +1375,7 @@ impl Actor {
                 let result = self.export(&rows, table, format, &path).await.map(|outcome| (path, outcome));
                 self.drop_broken(&result);
                 self.emit(Event::Exported(result));
+                self.emit_transaction(Ok(()));
             }
             Command::CompareRows { comparison, model, stop } => {
                 let progress = self.progress(stop);
