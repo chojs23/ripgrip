@@ -160,6 +160,11 @@ impl GroupsView {
         cx.notify();
     }
 
+    /// Whether the entries and consumers in the grids are those of the selected group.
+    fn is_current(&self) -> bool {
+        !self.busy && self.error.is_none()
+    }
+
     fn group_name(&self) -> String {
         self.group.as_deref().map(|name| String::from_utf8_lossy(name).into_owned()).unwrap_or_default()
     }
@@ -298,7 +303,7 @@ impl Render for GroupsView {
         });
         let tabs = h_flex().id("group-lists").role(Role::TabList).gap(dp(4.)).children(tabs);
         let shown = if self.shows_consumers { &self.consumers } else { &self.pending };
-        let selected = shown.read(cx).grid.read(cx).current(cx).is_some();
+        let selected = self.is_current() && shown.read(cx).grid.read(cx).current(cx).is_some();
         let more = (self.has_more && !self.shows_consumers).then(|| {
             let count = self.pending.read(cx).data(cx).result.rows.len();
             small_text(tr!("Only the oldest {count}", count), colors.text_muted)
