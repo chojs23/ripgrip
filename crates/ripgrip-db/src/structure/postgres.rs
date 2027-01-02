@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::{Kind, Object, Part, PartKind, Place, Structure};
 use crate::{
     Engine, Result, Session, Value,
@@ -241,9 +243,12 @@ impl Session {
                      FROM pg_foreign_table f JOIN pg_foreign_server s ON s.oid = f.ftserver WHERE f.ftrelid = c.oid)
              FROM pg_class c WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {own} ORDER BY 1"
         );
+        let mut of_tables: HashMap<String, Vec<Part>> = HashMap::new();
+        for (table, part) in parts {
+            of_tables.entry(table).or_default().push(part);
+        }
         for row in self.rows(&tables).await? {
-            let own: Vec<Part> =
-                parts.extract_if(.., |(table, _)| *table == text(&row, 0)).map(|(_, part)| part).collect();
+            let own = of_tables.remove(&text(&row, 0)).unwrap_or_default();
             structure.objects.push(table(&row, own));
         }
         Ok(())
