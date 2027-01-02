@@ -100,6 +100,9 @@ fn dialog_of(element: &ElementSnapshot) -> Option<u64> {
     })
 }
 
+/// A server that has just started needs its time for the first answers.
+const PATIENCE: Duration = Duration::from_secs(30);
+
 struct Driver {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
@@ -287,7 +290,7 @@ impl Driver {
     /// Waits until a statement of the app has changed the shop.
     #[track_caller]
     fn until_scalar(&mut self, sql: &str, expected: &str) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + PATIENCE;
         while self.scalar(sql) != expected {
             if Instant::now() >= deadline {
                 self.screenshot("timeout scalar");
@@ -312,7 +315,7 @@ impl Driver {
     /// background, so their results arrive some frames later.
     #[track_caller]
     fn until<R>(&mut self, what: &str, mut find: impl FnMut(&Window) -> Option<R>) -> R {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + PATIENCE;
         loop {
             if let Some(found) = self.act(|window, _| find(window)) {
                 return found;
@@ -471,7 +474,7 @@ impl Driver {
     /// Selects a cell again and again until other rows with this text have arrived.
     #[track_caller]
     fn until_cell(&mut self, column: &str, row: usize, expected: &str) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + PATIENCE;
         loop {
             self.click_cell(column, row, 1);
             self.key("secondary-c");
