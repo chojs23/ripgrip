@@ -133,7 +133,7 @@ impl Worker {
         match self.conn.execute_batch(&rows.sql, &values[..]).map_err(problem) {
             Ok(_) => {
                 if commits {
-                    self.conn.commit().map_err(problem)?;
+                    self.end(true)?;
                 }
                 Ok(true)
             }
@@ -143,7 +143,12 @@ impl Worker {
                 log::debug!("rows at once: {}", error.message);
                 Ok(false)
             }
-            Err(error) => Err(error),
+            Err(error) => {
+                if commits {
+                    let _ = self.end(false);
+                }
+                Err(error)
+            }
         }
     }
 }

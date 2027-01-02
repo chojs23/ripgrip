@@ -1,8 +1,8 @@
 //! Values of Oracle as the app shows them.
 
 use oracledb::{
-    DbObject, DbObjectType, DbType, Error, ErrorKind, FromDbValue, JsonValue, Metadata, NestedTable, OracleIntervalDS,
-    OracleIntervalYM, OracleNumber, OracleTimestamp, Row, Varray, Vector, VectorData,
+    DbObject, DbObjectType, DbType, Error, ErrorKind, FromDbValue, JsonValue, Lob, Metadata, NestedTable,
+    OracleIntervalDS, OracleIntervalYM, OracleNumber, OracleTimestamp, Row, Varray, Vector, VectorData,
 };
 
 use crate::{Engine, Value, ValueKind, complete::identifier, edit, value::hex};
@@ -15,7 +15,12 @@ pub fn as_text(own: &DbType, name: &str) -> Option<String> {
     match own.name() {
         "DB_TYPE_XMLTYPE" => Some(format!("XMLSERIALIZE(CONTENT {name} AS CLOB NO INDENT)")),
         "DB_TYPE_JSON" => Some(format!("JSON_SERIALIZE({name} RETURNING CLOB)")),
-        "DB_TYPE_TIMESTAMP_TZ" => Some(format!("TO_CHAR({name}, '{TIME} TZR')")),
+        // In autumn, an hour comes twice. Without the name of summer time, the server takes the other one.
+        "DB_TYPE_TIMESTAMP_TZ" => Some(format!(
+            "TO_CHAR({name}, '{TIME} TZR')
+                || CASE WHEN FROM_TZ(CAST({name} AS TIMESTAMP(9)), TO_CHAR({name}, 'TZR')) <> {name}
+                        THEN TO_CHAR({name}, ' TZD') END"
+        )),
         // It is in the zone of the session.
         "DB_TYPE_TIMESTAMP_LTZ" => Some(format!("TO_CHAR(CAST({name} AS TIMESTAMP WITH TIME ZONE), '{TIME} TZH:TZM')")),
         _ => None,
@@ -119,7 +124,7 @@ fn plain(holder: &impl Holder, index: usize, own: &DbType) -> Result<Value, Erro
         "DB_TYPE_JSON" => text(holder.read::<JsonValue>(index)?.map(|json| written_json(&json))),
         "DB_TYPE_VECTOR" => text(holder.read::<Vector>(index)?.map(|own| vector(&own))),
         // The names of its directory and of its file are in a form that only the server reads.
-        "DB_TYPE_BFILE" => Value::Text("BFILE".into()),
+        "DB_TYPE_BFILE" => text(holder.read::<Lob>(index)?.map(|_| "BFILE".into())),
         "DB_TYPE_CURSOR" => Value::Text("CURSOR".into()),
         _ => text(holder.read::<String>(index)?),
     })

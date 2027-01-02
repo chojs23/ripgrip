@@ -56,6 +56,8 @@ pub struct Connection {
     /// Nothing is committed by itself while this is on.
     in_transaction: bool,
     only_reads: bool,
+    /// In a transaction of the user, [`Guard::Off`] lets functions change something.
+    is_unguarded: bool,
     notices: Vec<String>,
 }
 
@@ -199,6 +201,7 @@ impl Connection {
             version: OracleVersion(0, 0, 0, 0, 0),
             in_transaction: false,
             only_reads: false,
+            is_unguarded: false,
             notices: Vec::new(),
         };
         let (told, hears) = oneshot::channel();
@@ -400,44 +403,31 @@ impl Connection {
             self.in_transaction |= control == Some(Control::Begin);
             return Ok(Finish::Done);
         }
+        if of_user && self.only_reads && self.is_unguarded && control.is_none() {
+            Box::pin(self.refuse_functions(sql)).await?;
+        }
         let commits = !self.in_transaction && control.is_none();
         let (parts, mut coming) = later::channel(4);
         let text = sql.to_owned();
         let run = self.on_thread(move |worker| {
-            let known = if of_user { worker.origins(&text) } else { None };
             worker.call(|worker| match control {
                 Some(control) if worker.guard != Guard::Missing => {
                     let before = worker.guard;
                     worker.set_guard(Guard::Off)?;
-                    let done = worker.run(&text, of_user, commits, window, known, &parts);
+                    let done = worker.run(&text, of_user, commits, window, &parts);
                     let is_over = if done.is_ok() { control == Control::End } else { before == Guard::On };
                     if is_over {
                         worker.set_guard(Guard::On)?;
                     }
                     done
                 }
-                _ => worker.run(&text, of_user, commits, window, known, &parts),
+                _ => worker.run(&text, of_user, commits, window, &parts),
             })
         });
-        let take = async {
-            while let Some(part) = coming.recv().await {
-                match part {
-                    Part::Columns(columns) => sink.begin(columns)?,
-                    Part::Rows(rows) => {
-                        for row in rows {
-                            if sink.row(row)? == Flow::Stop {
-                                // The thread notices that nobody takes the rest.
-                                coming.close();
-                                return Ok(());
-                            }
-                        }
-                    }
-                }
-            }
-            Ok(())
-        };
         let (done, taken) = tokio::join!(run, async {
-            let taken: Result<()> = take.await;
+            let taken = pass_on(&mut coming, sink).await;
+            // The thread would wait for ever for somebody who takes the rest.
+            coming.close();
             taken
         });
         let outcome = match done {
@@ -460,14 +450,30 @@ impl Connection {
             }
         };
         match control {
-            Some(Control::Set) => self.in_transaction = true,
-            Some(_) => self.in_transaction = false,
+            Some(Control::Set) => (self.in_transaction, self.is_unguarded) = (true, true),
+            Some(_) => (self.in_transaction, self.is_unguarded) = (false, false),
             None => self.in_transaction &= !outcome.has_committed,
         }
         self.notices.extend(outcome.notices);
         taken?;
         Ok(outcome.finish)
     }
+}
+
+async fn pass_on(coming: &mut later::Receiver<Part>, sink: &mut dyn Sink) -> Result<()> {
+    while let Some(part) = coming.recv().await {
+        match part {
+            Part::Columns(columns) => sink.begin(columns)?,
+            Part::Rows(rows) => {
+                for row in rows {
+                    if sink.row(row)? == Flow::Stop {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn is_ddl(sql: &str) -> bool {
@@ -523,6 +529,16 @@ impl Worker {
         Ok(())
     }
 
+    /// Ends the transaction that the server has started for a single statement.
+    fn end(&mut self, keeps: bool) -> Result<()> {
+        let done = if keeps { self.conn.commit() } else { self.conn.rollback() };
+        if keeps && done.is_err() {
+            // The user may have stopped it at the last moment. The next statement would save the change after all.
+            let _ = self.conn.rollback();
+        }
+        done.map_err(problem)
+    }
+
     /// Whether there is something that a `COMMIT` would keep.
     fn has_changes(&mut self) -> bool {
         let id = self.conn.query_row("SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM DUAL", &[]);
@@ -535,13 +551,14 @@ impl Worker {
         of_user: bool,
         commits: bool,
         window: Window,
-        known: Option<Vec<Option<Origin>>>,
         parts: &later::Sender<Part>,
     ) -> Result<Outcome> {
+        let known = if of_user { self.origins(sql)? } else { None };
         let mut sent = Sent::new(sql);
         // The system views have no objects, and the app asks them many questions.
-        if of_user || !["all_", "ALL_", "v$", "V$"].iter().any(|view| sql.contains(view)) {
-            self.learn_types(&sent.text);
+        let asks_views = !of_user && ["all_", "ALL_", "v$", "V$"].iter().any(|view| sql.contains(view));
+        if !asks_views {
+            self.learn_types(&sent.text)?;
         }
         // The driver would not run a query with a large column that it has only looked at before. Apart from that, it
         // would not notice that a table has other columns by now. And it only tells the type of such a column to somebody
@@ -553,15 +570,20 @@ impl Worker {
         if statement.is_query() {
             statement.ensure_fully_parsed().map_err(|error| sent.problem(error))?;
             let columns = statement.out_metadata().to_vec();
-            self.read(&sent, &columns, window, known, parts)?;
+            // What the app reads from these views is short, also where it could be long.
+            let at_once = if asks_views { ROWS_AT_ONCE } else { rows_at_once(&columns) };
+            let read = self.read(&sent, &columns, at_once, window, known, parts);
             // Only these keep something open.
             if commits && locks_rows(sql) {
                 let guard = self.guard;
                 if guard == Guard::On {
                     self.set_guard(Guard::Off)?;
                 }
-                self.conn.commit().map_err(problem)?;
+                let ended = self.end(read.is_ok());
                 self.set_guard(guard)?;
+                read.and(ended)?;
+            } else {
+                read?;
             }
             return Ok(Outcome { finish: Finish::Rows, notices: Vec::new(), has_committed: false });
         }
@@ -581,14 +603,14 @@ impl Worker {
             Ok(done) => done,
             Err(error) => {
                 if commits {
-                    let _ = self.conn.rollback();
+                    let _ = self.end(false);
                 }
                 return Err(sent.problem(error));
             }
         };
         let finish = if is_dml { Finish::Affected(done.rows_affected()) } else { Finish::Done };
         if commits && !is_ddl {
-            self.conn.commit().map_err(problem)?;
+            self.end(true)?;
         }
         let notices = if of_user && (is_dml || is_plsql) { self.output() } else { Vec::new() };
         if is_ddl && let Some(error) = self.compile_error(sql) {
@@ -599,7 +621,7 @@ impl Worker {
 
     /// Lets the driver read the types of the objects in a query, if that also has a large column. The driver would
     /// panic otherwise, as it then needs such a type before it has read it.
-    fn learn_types(&mut self, sql: &str) {
+    fn learn_types(&mut self, sql: &str) -> Result<()> {
         const READ: &str = "DECLARE
                 own INTEGER := DBMS_SQL.OPEN_CURSOR;
                 count_of INTEGER;
@@ -627,18 +649,16 @@ impl Worker {
                 END IF;
             END;";
         if !matches!(&*first_word(sql, ENGINE), "SELECT" | "WITH" | "(") {
-            return;
+            return Ok(());
         }
         let read = self.conn.execute(READ, &[&sql, &oracledb::DB_TYPE_LONG]);
-        let types = read.and_then(|mut done| done.out_bind_data().take::<Option<String>>(0)).unwrap_or_else(|error| {
-            log::debug!("DBMS_SQL: {error}");
-            None
-        });
+        let types = if_possible(read.and_then(|mut done| done.out_bind_data().take::<Option<String>>(0)))?.flatten();
         for name in types.iter().flat_map(|types| types.lines()) {
-            if !self.types.contains(name) && self.conn.get_type(name).is_ok() {
+            if !self.types.contains(name) && if_possible(self.conn.get_type(name))?.is_some() {
                 self.types.insert(name.to_owned());
             }
         }
+        Ok(())
     }
 
     /// Passes the rows of a query on.
@@ -646,6 +666,7 @@ impl Worker {
         &mut self,
         sent: &Sent,
         columns: &[Metadata],
+        most: u32,
         window: Window,
         known: Option<Vec<Option<Origin>>>,
         parts: &later::Sender<Part>,
@@ -657,7 +678,6 @@ impl Worker {
         });
         let shown: Vec<Column> = shown.collect();
 
-        let most = if columns.iter().any(|own| is_large(own.db_type())) { LARGE_ROWS_AT_ONCE } else { ROWS_AT_ONCE };
         // One more than wanted tells whether there are more.
         let wanted = window.limit.map(|limit| window.offset.saturating_add(limit).saturating_add(1));
         let at_once = wanted.and_then(|wanted| u32::try_from(wanted).ok()).unwrap_or(u32::MAX).min(most);
@@ -665,7 +685,18 @@ impl Worker {
             let builder = self.conn.statement(sql)?.exclude_from_cache();
             builder.fetch_array_size(at_once).prefetch_rows(at_once).build()?.query(&[])
         };
-        let as_texts = in_texts(&sent.text, columns).and_then(|sql| query(&sql).ok());
+        let as_texts = match InTexts::new(&sent.text, columns) {
+            Some(InTexts { sql, locks }) => {
+                if locks {
+                    // The rows stay locked behind the end of this. It neither needs nor knows their values.
+                    const LOCK: &str = "DECLARE own SYS_REFCURSOR; BEGIN OPEN own FOR :1; CLOSE own; END;";
+                    self.conn.execute(LOCK, &[&sent.text]).map_err(|error| first_line(problem(error)))?;
+                }
+                // Not every query can be a part of another one.
+                if_possible(query(&sql))?
+            }
+            None => None,
+        };
         let is_changed = as_texts.is_some();
         let mut rows = Held::new(match as_texts {
             Some(rows) => rows,
@@ -769,16 +800,61 @@ fn locks_rows(sql: &str) -> bool {
     words.windows(2).any(is_locking) || words.contains(&"@")
 }
 
-/// The same query, with the columns as texts that the driver cannot read as they are. `None` if there are none.
-///
-/// Each column gets another name inside, as two of them can have the same one.
-fn in_texts(sql: &str, columns: &[Metadata]) -> Option<String> {
-    columns.iter().find_map(|own| as_text(own.db_type(), ""))?;
-    let names: Vec<String> = (1..=columns.len()).map(|index| format!("C{index}")).collect();
-    let shown =
-        names.iter().zip(columns).map(|(name, own)| as_text(own.db_type(), name).unwrap_or_else(|| name.clone()));
-    let shown: Vec<String> = shown.collect();
-    Some(format!("WITH ripgrip_rows ({}) AS ({sql}\n) SELECT {} FROM ripgrip_rows", names.join(", "), shown.join(", ")))
+/// A query with the columns as texts that the driver cannot read as they are.
+struct InTexts {
+    sql: String,
+    /// The query itself locks its rows, and this one does not, as it is a part of another one here.
+    locks: bool,
+}
+
+impl InTexts {
+    /// `None` if there are no such columns.
+    ///
+    /// Each column gets another name inside, as two of them can have the same one.
+    fn new(sql: &str, columns: &[Metadata]) -> Option<Self> {
+        columns.iter().find_map(|own| as_text(own.db_type(), ""))?;
+        let names: Vec<String> = (1..=columns.len()).map(|index| format!("C{index}")).collect();
+        let shown =
+            names.iter().zip(columns).map(|(name, own)| as_text(own.db_type(), name).unwrap_or_else(|| name.clone()));
+        let (names, shown) = (names.join(", "), shown.collect::<Vec<_>>().join(", "));
+        let lock = lock_of(sql);
+        // It would also read the rows that this leaves out.
+        let locks = lock.is_some_and(|lock| !sql[lock..].to_ascii_uppercase().contains("SKIP"));
+        let rows = lock.filter(|_| locks).map_or(sql, |lock| &sql[..lock]);
+        let sql = format!("WITH ripgrip_rows ({names}) AS ({rows}\n) SELECT {shown} FROM ripgrip_rows");
+        Some(Self { sql, locks })
+    }
+}
+
+/// Where the `FOR UPDATE` of a query starts.
+fn lock_of(sql: &str) -> Option<usize> {
+    let tokens: Vec<_> = tokenize(sql, Dialect::Oracle).into_iter().filter(|token| !token.is_trivia()).collect();
+    let is = |index: usize, word: &str| sql[tokens[index].range()].eq_ignore_ascii_case(word);
+    let start = (1..tokens.len()).rev().find(|index| is(index - 1, "FOR") && is(*index, "UPDATE"))?;
+    Some(tokens[start - 1].start)
+}
+
+fn rows_at_once(columns: &[Metadata]) -> u32 {
+    if columns.iter().any(|own| is_large(own.db_type())) { LARGE_ROWS_AT_ONCE } else { ROWS_AT_ONCE }
+}
+
+/// `None` for something that may fail. But if the user has stopped it, nothing goes on, and without a connection
+/// nothing can.
+fn if_possible<T>(done: std::result::Result<T, Failed>) -> Result<Option<T>> {
+    match done.map_err(problem) {
+        Ok(done) => Ok(Some(done)),
+        Err(error) if matches!(error.kind, ErrorKind::Cancelled | ErrorKind::Connection) => Err(error),
+        Err(error) => {
+            log::debug!("{}", error.message);
+            Ok(None)
+        }
+    }
+}
+
+/// Without the lines about the block of the app that a statement has run in.
+fn first_line(error: DbError) -> DbError {
+    let message = error.message.lines().next().unwrap_or_default().to_owned();
+    DbError { message, position: None, ..error }
 }
 
 /// A statement as the server gets it.
@@ -862,7 +938,7 @@ impl Large {
     /// The value that starts with the first token, and the number of its tokens.
     fn read(sql: &str, tokens: &[ripgrip_sql::Token]) -> Option<(Self, usize)> {
         /// What fits into a literal need not go another way.
-        const SMALL: usize = 4_002;
+        const SMALL: usize = 4_000;
         let of_call = |tokens: &[ripgrip_sql::Token], name: &str| {
             let [function, open, text, close, ..] = tokens else { return None };
             let fits = &sql[function.range()] == name && &sql[open.range()] == "(" && &sql[close.range()] == ")";

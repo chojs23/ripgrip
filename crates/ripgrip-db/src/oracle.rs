@@ -18,7 +18,7 @@ const ENGINE: Engine = Engine::Oracle;
 /// what the app writes.
 pub(crate) const FORMATS: &str = "ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS' \
     NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF' \
-    NLS_TIMESTAMP_TZ_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF TZR' \
+    NLS_TIMESTAMP_TZ_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF TZR TZD' \
     NLS_NUMERIC_CHARACTERS = '.,'";
 
 /// Every server has dozens of users of its own.

@@ -485,7 +485,10 @@ impl Pair<'_> {
             }
             Kind::Sequence if engine == Engine::Oracle => {
                 steps.detail(Change::Alter, None, "options");
-                steps.build.push(wanted.sql.replacen("CREATE", "ALTER", 1));
+                // Only what differs: the server refuses the limit that a new sequence already has.
+                let [now, options] = [now, wanted].map(|object| oracle_sequence(&object.sql));
+                let options: Vec<_> = options.into_iter().filter(|option| !now.contains(option)).collect();
+                steps.build.push(format!("ALTER SEQUENCE {name} {}", options.join(" ")));
             }
             Kind::Type if engine == Engine::Oracle => {
                 steps.detail(Change::Alter, None, "definition");
@@ -962,6 +965,22 @@ fn one_line(sql: &str) -> String {
 fn sequence(sql: &str) -> (&str, &str) {
     let (head, rest) = sql.split_once(" START WITH ").unwrap_or((sql, ""));
     (head, rest.split_once(' ').map_or("", |(_, options)| options))
+}
+
+/// The options of a sequence of Oracle, also those that its definition leaves out.
+fn oracle_sequence(sql: &str) -> Vec<String> {
+    let words: Vec<&str> = sql.split(' ').collect();
+    let with_value = |name: &str| {
+        let place = words.iter().position(|word| *word == name)?;
+        Some(format!("{name} {}", words.get(place + 1)?))
+    };
+    let either = |name: &str| if words.contains(&name) { name.to_owned() } else { format!("NO{name}") };
+    let values = ["INCREMENT", "MINVALUE", "MAXVALUE", "CACHE"].map(|name| match name {
+        "INCREMENT" => with_value("BY").map(|by| format!("INCREMENT {by}")),
+        "CACHE" => with_value("CACHE").or(Some("NOCACHE".into())),
+        _ => with_value(name),
+    });
+    values.into_iter().flatten().chain(["CYCLE", "ORDER"].map(either)).collect()
 }
 
 /// A function cannot change between giving one value and giving rows. There are two ways to give rows, and

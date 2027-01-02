@@ -197,6 +197,11 @@ impl<'a> Words<'a> {
         any.iter().any(|word| word.eq_ignore_ascii_case(self.word(index)))
     }
 
+    /// The same for a name, which can have quotes.
+    fn names(&self, index: usize, name: &str) -> bool {
+        self.word(index).trim_matches('"').eq_ignore_ascii_case(name)
+    }
+
     /// Where the statement itself starts, as in `SET STATEMENT max_statement_time = 1 FOR SELECT …` of MariaDB.
     fn start(&self) -> usize {
         let has_settings = self.engine == Engine::Mysql && self.is(0, &["SET"]) && self.is(1, &["STATEMENT"]);
@@ -251,6 +256,10 @@ impl<'a> Words<'a> {
     fn more_than_a_query(&self) -> Option<String> {
         let first = (0..self.tokens.len()).find(|index| !self.is(*index, &["("]))?;
         let word = self.word(first).to_ascii_uppercase();
+        // The server lets others write in any other transaction.
+        if word == "SET" && self.is(1, &["TRANSACTION"]) && !(self.is(2, &["READ"]) && self.is(3, &["ONLY"])) {
+            return Some("SET TRANSACTION".into());
+        }
         if first == 0 && (self.only_steer() || word == "EXPLAIN") {
             return None;
         }
@@ -259,7 +268,10 @@ impl<'a> Words<'a> {
         }
         let has_routine = self.is(first + 1, &["FUNCTION", "PROCEDURE"]).then(|| "WITH FUNCTION".to_owned());
         let locks = |index: usize| self.is(index, &["FOR"]) && self.is(index + 1, &["UPDATE"]);
-        has_routine.or_else(|| (0..self.tokens.len()).any(locks).then(|| "FOR UPDATE".to_owned()))
+        let counts = |index: usize| self.word(index) == "." && self.names(index + 1, "NEXTVAL");
+        has_routine
+            .or_else(|| (0..self.tokens.len()).any(locks).then(|| "FOR UPDATE".to_owned()))
+            .or_else(|| (0..self.tokens.len()).any(counts).then(|| "NEXTVAL".to_owned()))
     }
 
     fn is_next_value(&self, index: usize) -> bool {
@@ -275,7 +287,7 @@ impl<'a> Words<'a> {
             "BEGIN" if self.engine == Engine::Oracle => self.tokens.len() == 1,
             // The session itself is read-only, and stays so.
             "ALTER" => {
-                let is_about_reading = |index: usize| self.is(index, &["READ_ONLY"]);
+                let is_about_reading = |index: usize| self.names(index, "READ_ONLY");
                 let is_steering = self.engine == Engine::Oracle && self.is(1, &["SESSION"]);
                 is_steering && !(0..self.tokens.len()).any(is_about_reading)
             }

@@ -9,8 +9,9 @@ use std::{
 };
 
 use ripgrip_db::{
-    Collector, ColumnInfo, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, Language, ObjectKind, Reader,
-    ResultSet, RoutineKind, Session, Store, Table, TableKind, Tunnels, Value, VirtualKeys, Window,
+    Collector, Column, ColumnInfo, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, Flow,
+    Language, ObjectKind, Reader, ResultSet, RoutineKind, Session, Sink, Store, Table, TableKind, Tunnels, Value,
+    VirtualKeys, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check},
     comments,
@@ -110,7 +111,7 @@ const SHOP: [&str; 5] = [
 ];
 
 /// Types, values as SQL, and what a cell shows of them.
-const TYPES: [(&str, &str, &str); 23] = [
+const TYPES: [(&str, &str, &str); 24] = [
     ("NUMBER", "12345678901234567890123456789012345678", "12345678901234567890123456789012345678"),
     ("NUMBER(38,10)", "-1234567890123456789.0000000001", "-1234567890123456789.0000000001"),
     ("NUMBER", ".5", "0.5"),
@@ -125,6 +126,11 @@ const TYPES: [(&str, &str, &str); 23] = [
     ("TIMESTAMP(6)", "TIMESTAMP '2024-02-29 23:59:59.123456'", "2024-02-29 23:59:59.123456"),
     ("TIMESTAMP(9)", "TIMESTAMP '2024-02-29 23:59:59.123456789'", "2024-02-29 23:59:59.123456789"),
     ("TIMESTAMP(6) WITH TIME ZONE", "TIMESTAMP '2024-02-29 23:59:59.5 +05:30'", "2024-02-29 23:59:59.5 +05:30"),
+    (
+        "TIMESTAMP(0) WITH TIME ZONE",
+        "TIMESTAMP '2024-10-27 02:30:00 Europe/Berlin CEST'",
+        "2024-10-27 02:30:00 EUROPE/BERLIN CEST",
+    ),
     ("INTERVAL DAY(2) TO SECOND(6)", "INTERVAL '-1 02:03:04.5' DAY TO SECOND", "-1 02:03:04.5"),
     ("INTERVAL YEAR(2) TO MONTH", "INTERVAL '1-02' YEAR TO MONTH", "1-02"),
     ("RAW(20)", "HEXTORAW('00FF')", "0x00ff"),
@@ -245,6 +251,12 @@ async fn saves_grid_edits() {
     let now = result(&mut session, &sql).await;
     assert!(now.rows[0][1..] == [Value::Text(long), Value::Bytes(bytes)]);
     assert_eq!(now.rows[1][0], Value::Text("new".into()));
+    // One byte more than a literal takes.
+    let set = vec![("BYTES".into(), NewValue::Value(Value::Bytes(vec![7; 2001])))];
+    let new = RowKey::new(info.columns.iter().zip(&now.rows[1]));
+    let change = RowChange::Update { key: new, set }.to_sql(&target(&schema, "NOTES"));
+    apply(&mut session, &[change]).await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT LENGTHB(bytes) FROM notes WHERE name = 'new'").await, ["2001"]);
 
     // Nothing of a submit stays if one of its statements does not fit.
     let insert = RowChange::Insert { values: vec![("NAME".into(), text("lost"))], sets_identity: false };
@@ -306,7 +318,11 @@ async fn shows_what_a_statement_says() {
 #[ignore = "needs docker compose up"]
 async fn cancels_a_running_statement() {
     let (mut session, _) = with(&[]).await;
-    for slow in ["BEGIN LOOP NULL; END LOOP; END;", "SELECT COUNT(*) FROM all_objects, all_objects, all_objects"] {
+    for slow in [
+        "BEGIN LOOP NULL; END LOOP; END;",
+        "SELECT COUNT(*) FROM all_objects, all_objects, all_objects",
+        "SELECT SYSTIMESTAMP, COUNT(*) FROM all_objects, all_objects, all_objects",
+    ] {
         let canceller = session.canceller();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -319,6 +335,79 @@ async fn cancels_a_running_statement() {
         session.canceller().cancel().await.unwrap();
         assert_eq!(rows(&mut session, "SELECT 1 FROM dual").await, ["1"]);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_stopped_change_is_not_saved_by_the_next_one() {
+    let (mut session, schema) = with(&["CREATE TABLE stops (n NUMBER, other NUMBER)"]).await;
+    run(&mut session, "INSERT INTO stops VALUES (0, 0)").await;
+    let mut other = connect(&source(&schema)).await;
+    let mut stopped = 0;
+    // The signal arrives before, during and after the change, or together with its `COMMIT`.
+    for round in 1..=120 {
+        let canceller = session.canceller();
+        let stop = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_micros(round * 10)).await;
+            canceller.cancel().await
+        });
+        let done = session.query(&format!("UPDATE stops SET n = {round}"), Window::ALL).await;
+        stop.await.unwrap().unwrap();
+        let before = rows(&mut other, "SELECT n FROM stops").await;
+        run(&mut session, "UPDATE stops SET other = 1").await;
+        let after = rows(&mut other, "SELECT n FROM stops").await;
+        match done {
+            Ok(_) => assert_eq!(after, [round.to_string()]),
+            Err(_) => {
+                stopped += 1;
+                assert_eq!(after, before);
+            }
+        }
+    }
+    assert!(stopped > 0);
+}
+
+/// As an export to a full disk.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn goes_on_after_rows_that_nobody_could_take() {
+    struct Full;
+    impl Sink for Full {
+        fn begin(&mut self, _: Vec<Column>) -> ripgrip_db::Result<()> {
+            Ok(())
+        }
+        fn row(&mut self, _: Vec<Value>) -> ripgrip_db::Result<Flow> {
+            Err(DbError::query("the disk is full"))
+        }
+    }
+    let (mut session, _) = with(&[]).await;
+    let many = "SELECT LEVEL AS n FROM dual CONNECT BY LEVEL < 100000";
+    let mut full = Full;
+    let run = session.run(many, Window::ALL, &mut full);
+    let error = tokio::time::timeout(Duration::from_secs(20), run).await.expect("it ends").unwrap_err();
+    assert_eq!(error.message, "the disk is full");
+    assert_eq!(rows(&mut session, "SELECT 1 FROM dual").await, ["1"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn an_error_leaves_no_rows_locked() {
+    let (mut session, schema) = with(&SHOP).await;
+    let mut other = connect(&source(&schema)).await;
+    // The server finds out about the error when it has sent the first rows.
+    run(&mut session, "INSERT INTO customers (email) SELECT 'n' || LEVEL FROM dual CONNECT BY LEVEL <= 5000").await;
+    let failing = "SELECT 1 / (id - 4000) FROM customers FOR UPDATE";
+    session.query(failing, Window::ALL).await.unwrap_err();
+    run(&mut other, "SELECT id FROM customers FOR UPDATE NOWAIT").await;
+
+    // A `COMMIT` fails if a rule only counts at the end of a transaction. Nothing of it stays for the next one.
+    run(&mut session, "ALTER TABLE orders DROP CONSTRAINT orders_customer").await;
+    let rule =
+        "ALTER TABLE orders ADD FOREIGN KEY (customer_id) REFERENCES customers (id) DEFERRABLE INITIALLY DEFERRED";
+    run(&mut session, rule).await;
+    session.query("INSERT INTO orders (customer_id) VALUES (-1)", Window::ALL).await.unwrap_err();
+    run(&mut session, "INSERT INTO orders (customer_id) VALUES (1)").await;
+    assert_eq!(rows(&mut other, "SELECT customer_id FROM orders").await, ["1"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -428,6 +517,21 @@ async fn a_reader_reads_and_changes_nothing() {
     for sql in ["SELECT * FROM customers", "ROLLBACK", "SELECT * FROM customers", "COMMIT"] {
         session.query(sql, Window::ALL).await.unwrap_or_else(|error| panic!("{error}\n{sql}"));
     }
+    assert!(session.query("SELECT sneaky FROM dual", Window::ALL).await.is_err());
+    // Nothing of this makes it writable.
+    for sql in [
+        "ALTER SESSION SET \"READ_ONLY\" = FALSE",
+        "SET TRANSACTION NAME 'x'",
+        "SELECT numbers.NEXTVAL FROM dual",
+        "SELECT numbers.\"NEXTVAL\" FROM dual",
+    ] {
+        assert!(session.query(sql, Window::ALL).await.is_err(), "{sql}");
+    }
+    for sql in ["SET TRANSACTION READ ONLY", "SELECT 1 FROM dual"] {
+        session.query(sql, Window::ALL).await.unwrap_or_else(|error| panic!("{error}\n{sql}"));
+    }
+    assert!(session.query("SELECT sneaky FROM dual", Window::ALL).await.is_err());
+    run(&mut session, "COMMIT").await;
     assert!(session.query("SELECT sneaky FROM dual", Window::ALL).await.is_err());
     assert_eq!(rows(&mut own, "SELECT COUNT(*) FROM customers").await, ["2"]);
 }
@@ -673,10 +777,15 @@ async fn changes_objects_by_their_definition() {
 #[ignore = "needs docker compose up"]
 async fn makes_a_schema_like_another() {
     let ((mut model, newer), (mut old, older)) = (with(&SHOP).await, with(&SHOP).await);
-    for sql in ["ALTER TABLE customers ADD old NUMBER", "CREATE TABLE gone (id NUMBER PRIMARY KEY)"] {
+    for sql in [
+        "ALTER TABLE customers ADD old NUMBER",
+        "CREATE TABLE gone (id NUMBER PRIMARY KEY)",
+        "CREATE SEQUENCE tickets MAXVALUE 100 CYCLE ORDER",
+    ] {
         run(&mut old, sql).await;
     }
     for sql in [
+        "CREATE SEQUENCE tickets MAXVALUE 200",
         "ALTER TABLE customers ADD lev NUMBER DEFAULT 3",
         "ALTER TABLE orders MODIFY total NUMBER(14, 2)",
         "CREATE OR REPLACE VIEW big_orders AS SELECT * FROM orders WHERE total > 500",
@@ -980,6 +1089,12 @@ async fn exports_related_rows_and_puts_them_back() {
 async fn puts_back_what_an_edit_has_changed() {
     let (mut session, schema) = with(&SHOP).await;
     run(&mut session, "UPDATE customers SET notes = RPAD(TO_CLOB('x'), 50000, '한') WHERE id = 2").await;
+    // The driver cannot read these as they are.
+    run(&mut session, "ALTER TABLE customers ADD (at TIMESTAMP WITH TIME ZONE, page XMLTYPE, more JSON)").await;
+    let odd =
+        "UPDATE customers SET at = TIMESTAMP '2024-10-27 02:30:00 Europe/Berlin CEST', page = XMLTYPE('<a>1</a>'),
+               more = '{\"b\":1,\"a\":2}'";
+    run(&mut session, odd).await;
     let folder = tempfile::tempdir().unwrap();
     let store = Store::new(folder.path());
     let source = source(&schema);
@@ -987,13 +1102,14 @@ async fn puts_back_what_an_edit_has_changed() {
     let keeper = Keeper::new(store.clone(), source.clone(), Some(catalog.clone()));
     let all = "SELECT * FROM customers ORDER BY id";
     let before = rows(&mut session, all).await;
-    for (sql, count) in
-        [("UPDATE customers SET notes = 'changed', email = 'x' || id", 2), ("DELETE FROM customers WHERE id = 2", 1)]
-    {
+    for (sql, count) in [
+        ("UPDATE customers SET notes = 'changed', email = 'x' || id, at = NULL, page = NULL, more = NULL", 2),
+        ("DELETE FROM customers WHERE id = 2", 1),
+    ] {
         let kept = session.query_keeping(sql, Window::ALL, &keeper).await.unwrap().1;
         assert_eq!(kept, Some(Kept::Rows { count, missed: 0 }), "{sql}");
     }
-    assert_eq!(rows(&mut session, all).await, ["1 | x1 | changed"]);
+    assert_eq!(rows(&mut session, all).await, ["1 | x1 | changed | (null) | (null) | (null)"]);
     let customers = catalog.table(None, "customers").unwrap().1;
     for change in store.changes(source.id).unwrap() {
         let undo = session.find_undo(&store, &source, &change, customers, true).await.unwrap();
