@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use ripgrip_db::{
-    Credentials, DataSource, DbObject, Engine, ObjectKind, Session, TableKind, Tunnels,
+    Credentials, DataSource, DbObject, Engine, ForeignKey, ObjectKind, Session, TableKind, Tunnels,
     compare::Comparison,
     ddl_files::{changes, read},
     structure::Kind,
@@ -41,6 +41,42 @@ async fn migrations_build_on_each_other() {
     let spots = model.spots("public", Kind::Table, "customers", "");
     let names: Vec<_> = spots.iter().map(|spot| spot.file.file_name().unwrap().to_str().unwrap()).collect();
     assert_eq!(names, ["V1__start.sql", "V2__names.sql", "V2__names.sql", "V10__more.sql"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn migrations_with_a_way_back_only_go_forward() {
+    let goose = "-- +goose Up\nCREATE TABLE users (id int);\n\n-- +goose Down\nDROP TABLE users;\n";
+    let dbmate = "-- migrate:up\nALTER TABLE users ADD name text;\n-- migrate:down\nALTER TABLE users DROP name;\n";
+    for engine in [Engine::Postgres, Engine::Sqlite] {
+        let (_folder, source) = folder(&[("001_users.sql", goose), ("002_names.sql", dbmate)]);
+        let model = read(&DataSource { engine, ..source }).await.unwrap();
+        let (_, users) = model.catalog.table(None, "users").unwrap();
+        let columns: Vec<_> = users.columns.iter().map(|info| &*info.name).collect();
+        assert_eq!((columns, &model.problems), (vec!["id", "name"], &Vec::new()));
+    }
+}
+
+#[tokio::test]
+async fn foreign_keys_follow_the_columns_of_their_tables() {
+    let (_folder, source) = folder(&[(
+        "shop.sql",
+        "create table customers (id int primary key, code int, region_code int);
+         create table regions (code int primary key);
+         create table orders (id int primary key, customer_id int);
+         alter table orders add constraint orders_of foreign key (customer_id) references customers (id);
+         alter table customers add constraint region foreign key (region_code) references regions (code);
+         alter table orders rename column id to number;
+         alter table customers rename column id to customer_id;
+         alter table customers drop column code;",
+    )]);
+    let model = read(&source).await.unwrap();
+    let keys = |table: &str| {
+        let (_, table) = model.catalog.table(None, table).unwrap();
+        let key = |key: &ForeignKey| format!("{:?} {} {:?}", key.columns, key.target_table, key.target_columns);
+        table.foreign_keys.iter().map(key).collect::<Vec<_>>().join("\n")
+    };
+    assert_eq!(keys("orders"), r#"["customer_id"] customers ["customer_id"]"#);
+    assert_eq!(keys("customers"), r#"["region_code"] regions ["code"]"#);
 }
 
 #[tokio::test]

@@ -797,10 +797,10 @@ impl Reader {
                 let place = if words.take("FIRST") { Some(None) } else { words.take("AFTER").then(|| words.name()) };
                 let Some(Column { info, sql, .. }) = column(engine, clause) else { return };
                 let old = old.unwrap_or_else(|| info.name.clone());
-                let Some(entry) = self.touch(path) else { return };
                 if !old.eq_ignore_ascii_case(&info.name) {
-                    rename_column(engine, entry, &old, &info.name);
+                    self.rename_column(path, &old, &info.name);
                 }
+                let Some(entry) = self.touch(path) else { return };
                 set_column(entry, info, sql);
                 if let Some(after) = place {
                     move_column(entry, clause, engine, after.as_deref());
@@ -827,9 +827,8 @@ impl Reader {
                     words.take("COLUMN");
                     let (old, _, new) = (words.name(), words.take("TO"), words.name());
                     let (Some(old), Some(new)) = (old, new) else { return };
-                    if let Some(entry) = self.touch(path) {
-                        rename_column(engine, entry, &old, &new);
-                    }
+                    self.touch(path);
+                    self.rename_column(path, &old, &new);
                 }
             }
             "SET" if words.take("SCHEMA") => {
@@ -901,6 +900,25 @@ impl Reader {
             }
         }
         self.schemas.insert(new.0);
+    }
+
+    /// The foreign keys of other tables follow as well.
+    fn rename_column(&mut self, path: &Path, old: &str, new: &str) {
+        let Some(index) = self.position(path, |kind| kind == Kind::Table || kind.is_view()) else { return };
+        let engine = self.engine;
+        for (at, entry) in self.entries.iter_mut().enumerate() {
+            for part in entry.object.parts.iter_mut().filter(|part| part.kind == PartKind::ForeignKey) {
+                let Some(key) = KeyColumns::of(engine, &part.sql, &entry.schema) else { continue };
+                let refers = same_name(engine, &key.target.0, &path.0) && same_name(engine, &key.target.1, &path.1);
+                let KeyColumns { own, targets, .. } = key;
+                // From the end, so that the places in front of it stay the same.
+                for group in [targets.filter(|_| refers), (at == index).then_some(own)].into_iter().flatten() {
+                    let renamed = with_name(engine, &part.sql[group.clone()], old, new);
+                    part.sql.replace_range(group, &renamed);
+                }
+            }
+        }
+        rename_column(engine, &mut self.entries[index], old, new);
     }
 
     fn rename_other(&mut self, old: &Path, kind: Kind, new: Option<String>) {
@@ -1106,7 +1124,7 @@ fn move_column(entry: &mut Entry, clause: &str, engine: Engine, after: Option<&s
 }
 
 fn rename_column(engine: Engine, entry: &mut Entry, old: &str, new: &str) {
-    for part in &mut entry.object.parts {
+    for part in entry.object.parts.iter_mut().filter(|part| part.kind != PartKind::ForeignKey) {
         part.sql = with_name(engine, &part.sql, old, new);
         if matches!(part.kind, PartKind::Column | PartKind::Comment) && part.name == old {
             part.name = new.to_owned();
@@ -1144,7 +1162,13 @@ fn drop_from_table(engine: Engine, entry: &mut Entry, words: &mut Words) {
     }
     entry.table.iter_mut().for_each(|table| table.columns.retain(|info| !is(&info.name, &name)));
     // PostgreSQL also drops the keys and indexes that need the column.
+    let (schema, table) = (entry.schema.clone(), entry.object.name.clone());
     let uses = |part: &Part| {
+        if part.kind == PartKind::ForeignKey {
+            let Some((own, target, targets, _)) = foreign_key(engine, &part.sql, &schema) else { return false };
+            let is_own = is(&target.0, &schema) && is(&target.1, &table);
+            return own.iter().chain(targets.iter().filter(|_| is_own)).any(|column| is(column, &name));
+        }
         let words = Words::new(engine, &part.sql);
         let is_it = |at: usize| words.tokens[at].kind != TokenKind::String && is(&unquote(words.word(at)), &name);
         !matches!(part.kind, PartKind::Column | PartKind::Options) && (0..words.tokens.len()).any(is_it)
@@ -1223,6 +1247,29 @@ fn with_name(engine: Engine, sql: &str, old: &str, new: &str) -> String {
         }
     }
     sql
+}
+
+/// Where the lists of columns stand in the SQL of a foreign key.
+struct KeyColumns {
+    own: Range<usize>,
+    target: Path,
+    targets: Option<Range<usize>>,
+}
+
+impl KeyColumns {
+    fn of(engine: Engine, sql: &str, schema: &str) -> Option<Self> {
+        let group = |words: &mut Words| {
+            let start = words.tokens.get(words.at)?.start;
+            Some(start..start + words.take_group()?.len())
+        };
+        let mut words = Words::new(engine, sql);
+        words.take_until(&["("]);
+        let own = group(&mut words)?;
+        words.take("REFERENCES").then_some(())?;
+        let (target_schema, table) = words.path()?;
+        let target = (target_schema.unwrap_or_else(|| schema.to_owned()), table);
+        Some(Self { own, target, targets: group(&mut words) })
+    }
 }
 
 /// The columns, the table, its columns and the rest of a foreign key.

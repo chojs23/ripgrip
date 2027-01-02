@@ -17,6 +17,7 @@ mod write;
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
+    iter::repeat_n,
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -131,7 +132,7 @@ pub async fn read(source: &DataSource) -> Result<Model> {
     let mut texts = Vec::new();
     for path in sql_files(&source.files) {
         match read_text(&path) {
-            Ok((text, _)) => texts.push((path, text)),
+            Ok((text, _)) => texts.push((path, without_way_back(text))),
             Err(error) => problems.push(error.message),
         }
     }
@@ -149,6 +150,31 @@ pub async fn read(source: &DataSource) -> Result<Model> {
     };
     model.problems = problems;
     Ok(model)
+}
+
+/// goose, sql-migrate and dbmate keep in one file what a migration does and how to take it back. Only a comment tells
+/// where that starts. Blanks take its place, so that everything else stays where it is.
+fn without_way_back(text: String) -> String {
+    let marker = |line: &str| {
+        let words = line.trim().strip_prefix("--")?.trim_start().to_lowercase();
+        let is = |markers: [&str; 3]| markers.iter().any(|marker| words.starts_with(marker));
+        match is(["+goose down", "+migrate down", "migrate:down"]) {
+            true => Some(true),
+            false => is(["+goose up", "+migrate up", "migrate:up"]).then_some(false),
+        }
+    };
+    if !text.lines().any(|line| marker(line) == Some(true)) {
+        return text;
+    }
+    let (mut kept, mut is_back) = (String::with_capacity(text.len()), false);
+    for line in text.split_inclusive('\n') {
+        is_back = marker(line).unwrap_or(is_back);
+        match is_back {
+            true => kept.extend(line.chars().flat_map(|c| repeat_n(if c == '\n' { c } else { ' ' }, c.len_utf8()))),
+            false => kept += line,
+        }
+    }
+    kept
 }
 
 // ----------------------------------------------------------------------------
