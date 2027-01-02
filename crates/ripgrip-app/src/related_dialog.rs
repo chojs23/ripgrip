@@ -9,6 +9,7 @@ use gpui_kit::{
         Disableable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
+        dialog::DialogId,
         h_flex, v_flex,
     },
     div,
@@ -46,6 +47,7 @@ pub struct RelatedDialog {
     /// Its columns are on the right side.
     current: usize,
     is_writing: bool,
+    place: Option<DialogId>,
     error: Option<SharedString>,
 }
 
@@ -82,11 +84,12 @@ impl RelatedDialog {
                 listed: Vec::new(),
                 current: 0,
                 is_writing: false,
+                place: None,
                 error: None,
             }
         });
         let shown = dialog.clone();
-        window.open_dialog(cx, move |view, _, cx| {
+        let place = window.open_dialog(cx, move |view, _, cx| {
             let enter = dialog.clone();
             plain(view, dp(640.), cx)
                 .title(tr!("Export with Related Rows"))
@@ -97,6 +100,7 @@ impl RelatedDialog {
                 })
                 .footer(Self::footer(&dialog, cx))
         });
+        shown.update(cx, |dialog, _| dialog.place = Some(place));
         shown
     }
 
@@ -165,7 +169,10 @@ impl RelatedDialog {
                         let text = tr!("{what} written to {file}", what, file = name);
                         let status = Action::Status(Status { text, is_error: false });
                         dialog.workspace.update(cx, |_, cx| cx.emit(status));
-                        window.close_dialog(cx);
+                        // Another dialog can have opened above it meanwhile.
+                        if let Some(place) = dialog.place {
+                            window.close_dialog_by_id(place, cx);
+                        }
                     }
                     Err(error) => dialog.error = Some(format!("{name}: {}", error.message).into()),
                 }

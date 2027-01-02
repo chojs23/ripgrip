@@ -16,6 +16,7 @@ use gpui_kit::{
     component::{
         Disableable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
+        dialog::DialogId,
         h_flex, v_flex,
     },
     prelude::*,
@@ -83,6 +84,7 @@ pub struct WorkDialog<F: WorkForm> {
     stop: Arc<AtomicBool>,
     /// The dialog is closed, and the work goes on.
     in_background: bool,
+    place: Option<DialogId>,
     error: Option<SharedString>,
     on_done: OnDone,
     cancel: FocusHandle,
@@ -134,6 +136,7 @@ impl<F: WorkForm> WorkDialog<F> {
             running: None,
             stop: Arc::default(),
             in_background: false,
+            place: None,
             error: None,
             on_done: Rc::new(on_done),
             cancel: cx.focus_handle(),
@@ -142,7 +145,8 @@ impl<F: WorkForm> WorkDialog<F> {
         });
         let focus = focus.unwrap_or_else(|| dialog.read(cx).cancel.clone());
         window.defer(cx, move |window, cx| focus.focus(window, cx));
-        window.open_dialog(cx, move |view, _, cx| {
+        let this = dialog.clone();
+        let place = window.open_dialog(cx, move |view, _, cx| {
             let (enter, escape) = (dialog.clone(), dialog.clone());
             plain(view, width, cx)
                 .title(dialog.read(cx).title(cx))
@@ -154,6 +158,7 @@ impl<F: WorkForm> WorkDialog<F> {
                 .on_cancel(move |_, _, cx| escape.update(cx, |dialog, cx| dialog.may_close(cx)))
                 .footer(Self::footer(&dialog, cx))
         });
+        this.update(cx, |dialog, _| dialog.place = Some(place));
     }
 
     fn title(&self, cx: &App) -> String {
@@ -286,8 +291,9 @@ impl<F: WorkForm> WorkDialog<F> {
                 let undone = self.words.undone;
                 match result {
                     Ok(outcome) => {
-                        if !self.in_background {
-                            window.close_dialog(cx);
+                        // Another dialog can have opened above it meanwhile.
+                        if let Some(place) = self.place.filter(|_| !self.in_background) {
+                            window.close_dialog_by_id(place, cx);
                         }
                         let last = self.started.take().map(|(source, work)| Done { source, work, outcome });
                         self.done.extend(last);

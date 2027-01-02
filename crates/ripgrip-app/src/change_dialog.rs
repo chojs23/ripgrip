@@ -9,6 +9,7 @@ use gpui_kit::{
     component::{
         Disableable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
+        dialog::DialogId,
         h_flex, v_flex,
     },
     div,
@@ -78,6 +79,7 @@ pub struct ChangeDialog<F: ChangeForm> {
     workspace: Entity<Workspace>,
     session: SessionHandle,
     running: bool,
+    place: Option<DialogId>,
     error: Option<SharedString>,
     on_done: OnDone,
     cancel: FocusHandle,
@@ -116,6 +118,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 source,
                 workspace: workspace.clone(),
                 running: false,
+                place: None,
                 error: None,
                 on_done: Rc::new(on_done),
                 cancel: cx.focus_handle(),
@@ -128,7 +131,8 @@ impl<F: ChangeForm> ChangeDialog<F> {
         let this = dialog.read(cx);
         let focus = this.form.read(cx).first_field(cx).unwrap_or_else(|| this.cancel.clone());
         window.defer(cx, move |window, cx| focus.focus(window, cx));
-        window.open_dialog(cx, move |view, _, cx| {
+        let this = dialog.clone();
+        let place = window.open_dialog(cx, move |view, _, cx| {
             let (enter, escape) = (dialog.clone(), dialog.clone());
             plain(view, width, cx)
                 .title(title.clone())
@@ -141,6 +145,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 .on_cancel(move |_, window, cx| Self::may_close(&escape, window, cx))
                 .footer(Self::footer(&dialog, button, cx))
         });
+        this.update(cx, |dialog, _| dialog.place = Some(place));
     }
 
     fn footer(dialog: &Entity<Self>, button: &'static str, cx: &App) -> Div {
@@ -242,7 +247,10 @@ impl<F: ChangeForm> ChangeDialog<F> {
         self.running = false;
         match result {
             Ok(()) => {
-                window.close_dialog(cx);
+                // Another dialog can have opened above it meanwhile.
+                if let Some(place) = self.place {
+                    window.close_dialog_by_id(place, cx);
+                }
                 let on_done = self.on_done.clone();
                 window.defer(cx, move |window, cx| on_done(window, cx));
             }
