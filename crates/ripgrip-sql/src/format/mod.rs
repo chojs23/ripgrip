@@ -286,7 +286,12 @@ fn same_tokens(a: &str, b: &str, dialect: Dialect) -> bool {
         }
         texts
     };
-    texts(a) == texts(b)
+    // `<->` and `< ->` have the same characters.
+    let operators = |sql: &str| {
+        let pieces = pieces(sql, dialect).into_iter().filter(|piece| piece.kind == TokenKind::Operator);
+        pieces.map(|piece| piece.text).collect::<Vec<_>>()
+    };
+    texts(a) == texts(b) && operators(a) == operators(b)
 }
 
 /// The statements with a layout. The rest stays as it is.

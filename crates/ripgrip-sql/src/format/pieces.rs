@@ -1,7 +1,7 @@
 //! Reads the tokens, and decides about the case of the words.
 
 use crate::{
-    Dialect, TYPES, TokenKind, functions,
+    Dialect, TYPES, Token, TokenKind, functions,
     named::{Use, Words},
     tokenize,
 };
@@ -94,7 +94,9 @@ pub(super) fn pieces(sql: &str, dialect: Dialect) -> Vec<Piece> {
                     && last.kind == TokenKind::Operator
                     && !last.is_any(&["[", "]", "::"])
                     && !matches!(text, "[" | "]" | "::")
-                    && !(matches!(text, "-" | "+") && SPACED_OPERATORS.contains(&last.text.as_str())) =>
+                    && !(matches!(text, "-" | "+")
+                        && SPACED_OPERATORS.contains(&last.text.as_str())
+                        && !goes_on(sql, &tokens[index + 1..])) =>
             {
                 last.text.push_str(text);
             }
@@ -112,6 +114,13 @@ pub(super) fn pieces(sql: &str, dialect: Dialect) -> Vec<Piece> {
         }
     }
     pieces
+}
+
+/// Whether the operator does not end with this sign, as in `<->`.
+fn goes_on(sql: &str, rest: &[Token]) -> bool {
+    rest.first().is_some_and(|next| {
+        next.kind == TokenKind::Operator && !matches!(&sql[next.range()], "-" | "+" | "[" | "]" | "::")
+    })
 }
 
 /// Gives a statement the letters and the commas that the user likes. `names` are words that it uses as names, such as
