@@ -31,14 +31,14 @@ Rust with [GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
 
 The same table opened in DataGrip and in ripgrip, on the same Mac:
 
-|                                                      | DataGrip 2026.3.2 | ripgrip 0.1.0 |
+|                                                      | DataGrip 2026.3.2 | ripgrip 0.1.2 |
 | ---------------------------------------------------- | ----------------: | ------------: |
-| Download                                             |          1,283 MB |         41 MB |
-| Installed size                                       |            3.3 GB |         86 MB |
+| Download                                             |          1,283 MB |         63 MB |
+| Installed size                                       |            3.3 GB |        140 MB |
 | Initialize                                           |             2.0 s |        0.16 s |
-| Memory after the start                               |          1,169 MB |         79 MB |
-| Memory with a table open, 500 rows                   |          1,556 MB |         93 MB |
-| Memory with a table open, 100,000 rows               |          1,776 MB |        170 MB |
+| Memory after the start                               |          1,169 MB |         78 MB |
+| Memory with a table open, 500 rows                   |          1,556 MB |         92 MB |
+| Memory with a table open, 100,000 rows               |          1,776 MB |        168 MB |
 | CPU idle                                             |         about 2 % |   below 0.1 % |
 | Read 500 rows                                        |              1 ms |          1 ms |
 | Read 100,000 rows (8 MB), first time after the start |             1.1 s |        0.03 s |
