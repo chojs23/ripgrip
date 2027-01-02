@@ -232,7 +232,11 @@ impl MainWindow {
                     _ => letter.to_string(),
                 };
                 let name = |file: &PathBuf| {
-                    literal(Engine::DuckDb, &Value::Text(file.display().to_string().chars().map(letter).collect()))
+                    let path = file.display().to_string();
+                    // The long way to write a path of Windows starts like this, which is no pattern.
+                    let (start, rest) = path.split_at(if path.starts_with(r"\\?\") { 4 } else { 0 });
+                    let rest: String = rest.chars().map(letter).collect();
+                    literal(Engine::DuckDb, &Value::Text(format!("{start}{rest}")))
                 };
                 let queries: Vec<_> = files.iter().map(|file| format!("SELECT * FROM {};\n", name(file))).collect();
                 if self.new_query(source, &queries.join("\n"), window, cx) {
