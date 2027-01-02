@@ -176,7 +176,7 @@ impl Connection {
                 };
                 let login = Login { proof, server: &name, database: &source.database };
                 wire.send(Message::Login, &login.message()).await?;
-                let answer = read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await?;
+                let answer = read(&mut wire, &mut state, "", Vec::new(), &mut Collector::new(Window::ALL)).await?;
                 Ok((wire, answer))
             };
             let (mut wire, mut answer) = time.on(asking).await?;
@@ -187,7 +187,7 @@ impl Connection {
                 let token = tokens.get(account, &from, proxy).await?;
                 let showing = async {
                     wire.send(Message::Token, &wire::token(&token)).await?;
-                    read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await
+                    read(&mut wire, &mut state, "", Vec::new(), &mut Collector::new(Window::ALL)).await
                 };
                 answer = time.on(showing).await?;
                 if !answer.errors.is_empty() {
@@ -203,7 +203,7 @@ impl Connection {
                         // The answer to the login is a message of its own, for which the server waits for nobody.
                         None => wire.start_message(),
                     }
-                    let next = read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await?;
+                    let next = read(&mut wire, &mut state, "", Vec::new(), &mut Collector::new(Window::ALL)).await?;
                     Ok((login, Some(next)))
                 };
                 let (login, next) = time.on(proving).await?;
@@ -305,7 +305,7 @@ impl Connection {
         self.canceller.is_running.store(true, Ordering::Relaxed);
         let answer = async {
             wire.send(Message::Batch, &batch(sql, self.state.transaction)).await?;
-            read(&mut wire, &mut self.state, origins, sink).await
+            read(&mut wire, &mut self.state, sql, origins, sink).await
         };
         let answer = tokio::select! {
             answer = answer => answer,
@@ -398,10 +398,12 @@ async fn connect(
 async fn read(
     wire: &mut Wire,
     state: &mut State,
+    sql: &str,
     mut origins: Vec<Option<Origin>>,
     sink: &mut dyn Sink,
 ) -> Result<Answer> {
     let mut answer = Answer::default();
+    let mut is_full = false;
     loop {
         if wire.is_at_end().await? {
             if !wire.is_stopping {
@@ -432,17 +434,20 @@ async fn read(
                     origin: origins.next().flatten(),
                 });
                 let columns = columns.collect();
+                is_full = false;
                 if answer.failure.is_none() && !answer.has_enough {
                     answer.failure = sink.begin(columns).err();
                 }
             }
             kind @ (0xD1 | 0xD2) => {
                 let row = values::row(wire, &answer.fields, kind == 0xD2).await?;
-                if answer.failure.is_some() || answer.has_enough {
+                if answer.failure.is_some() || answer.has_enough || is_full {
                     continue;
                 }
                 match sink.row(row) {
                     Ok(Flow::Continue) => {}
+                    // A procedure or an `UPDATE` with `OUTPUT` would stop in the middle of its work.
+                    Ok(Flow::Stop) if ripgrip_sql::tsql::change(sql).is_some() => is_full = true,
                     Ok(Flow::Stop) => {
                         answer.has_enough = true;
                         wire.stop().await?;

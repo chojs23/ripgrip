@@ -4478,6 +4478,32 @@ async fn moments_stay_the_same_between_mysql_and_columns_with_a_zone() {
     }
 }
 
+/// The page only shows the first rows, but the procedure also does what comes after them. And it tells what fails.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn procedures_run_to_their_end() {
+    for server in [Server::Mysql, Server::Mariadb, Server::Mssql] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.session().await;
+        allow_deep_recursion(&mut session, server).await;
+        let (open, close, call) = match server {
+            Server::Mssql => ("report AS", "", "EXEC report"),
+            _ => ("report() BEGIN", " END", "CALL report()"),
+        };
+        run(&mut session, "CREATE TABLE numbers (id INT PRIMARY KEY)").await;
+        run(&mut session, &format!("INSERT INTO numbers SELECT i FROM ({NUMBERS}) n")).await;
+        run(&mut session, "CREATE TABLE done (id INT PRIMARY KEY)").await;
+        let body = "SELECT a.id FROM numbers a, numbers b WHERE b.id < 20; INSERT INTO done VALUES (1);";
+        run(&mut session, &format!("CREATE PROCEDURE {open} {body}{close}")).await;
+
+        let (results, _) = session.query(call, Window::first(500)).await.unwrap();
+        assert_eq!((results[0].rows.len(), results[0].has_more), (500, true), "{server:?}");
+        assert_eq!(rows(&mut session, "SELECT id FROM done").await, [[Some("1".into())]], "{server:?}");
+        let error = session.query(call, Window::first(500)).await.unwrap_err();
+        assert!(error.message.to_lowercase().contains("duplicate"), "{}", error.message);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
 async fn a_copy_tells_how_many_numbers_were_rounded() {

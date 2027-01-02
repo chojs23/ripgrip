@@ -17,12 +17,12 @@ use ripgrip_sql::{Dialect, StatementKind, Token, TokenKind, statement_kind, toke
 use tokio::{sync::Notify, time::timeout};
 
 use super::{
-    connection_error,
+    connection_error, first_word,
     patience::{self, ANSWER_TIME, SILENCE},
 };
 use crate::{
-    Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
-    tls::Tls,
+    Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind,
+    Window, tls::Tls,
 };
 
 const ER_ACCESS_DENIED: u16 = 1045;
@@ -285,6 +285,14 @@ impl Connection {
                     // A `LIMIT` in the statement counts more than ours, and `SHOW` and `CALL` have
                     // none. Then there are unread rows, which would still be sent before the next
                     // statement can run. If the query cannot be killed, they have to be.
+                    // Neither may be anything that can change rows, as it would stop in the middle: a procedure, or
+                    // a `DELETE` with `RETURNING`.
+                    let only_reads = statement_kind(sql, Dialect::Mysql) == StatementKind::Query
+                        || first_word(sql, Engine::Mysql) == "SHOW";
+                    if !only_reads {
+                        while result.next().await.map_err(error)?.is_some() {}
+                        break;
+                    }
                     if result.next().await.map_err(error)?.is_some() {
                         let _ = self.canceller.kill().await;
                     }
@@ -298,6 +306,8 @@ impl Connection {
                 break;
             }
         }
+        // An error after the first result waits here.
+        result.drop_result().await.map_err(error)?;
         self.temporary.extend(new_temporary_table(sql));
         Ok(finish.unwrap_or(Finish::Done))
     }
