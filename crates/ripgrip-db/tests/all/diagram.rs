@@ -117,7 +117,7 @@ fn becomes_a_text_that_mermaid_draws() {
         vec![table("customers", 0, &[]), table("carts", 0, &["customers"]), table("orders", 0, &["customers"])];
     let customers = &mut tables[0].columns;
     customers.push(ColumnInfo {
-        name: "e-mail 2".into(),
+        name: "größe m²".into(),
         type_name: "character varying(80)".into(),
         ..customers[0].clone()
     });
@@ -130,7 +130,7 @@ fn becomes_a_text_that_mermaid_draws() {
     let text = r#"erDiagram
     "customers" {
         bigint id PK
-        character_varying(80) e-mail_2 "e-mail 2"
+        character_varying(80) größe_m "größe m²"
     }
     "carts" {
         bigint id PK

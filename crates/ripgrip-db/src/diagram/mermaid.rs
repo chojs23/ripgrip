@@ -57,7 +57,9 @@ fn quoted(text: &str) -> String {
 
 /// Types and columns cannot be in quotes. They have to start with a letter, and not to look like a key.
 fn word(text: &str) -> String {
-    let is_allowed = |letter: char| letter.is_alphanumeric() || "_-()[]".contains(letter);
+    // Mermaid takes other letters only from `À` on, and so no `²`.
+    let is_letter = |letter: char| letter.is_ascii_alphanumeric() || letter >= '\u{C0}' && letter.is_alphanumeric();
+    let is_allowed = |letter: char| is_letter(letter) || "_-()[]".contains(letter);
     let parts = text.split(|letter: char| !is_allowed(letter)).filter(|part| !part.is_empty());
     let word = parts.collect::<Vec<_>>().join("_");
     // `pk-id` already looks like one.
