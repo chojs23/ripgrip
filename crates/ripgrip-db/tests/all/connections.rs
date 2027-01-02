@@ -85,6 +85,7 @@ fn connections_of_dbeaver_come_with_their_passwords_and_folders() {
                 "provider": "oracle", "driver": "oracle_thin", "name": "payroll",
                 "configuration": {
                     "host": "old", "port": "1522", "database": "XE", "url": "jdbc:oracle:thin:@old:1522:XE", "user": "sys",
+                    "password": " tiger ",
                     "provider-properties": {"@dbeaver-sid-service@": "SID", "@dbeaver-internal-logon@": "SYSDBA"}
                 }
             },
@@ -114,8 +115,9 @@ fn connections_of_dbeaver_come_with_their_passwords_and_folders() {
     assert_eq!(blog.credentials.ssh.as_deref(), Some("door"));
     let notes = take(&mut found, "notes");
     assert_eq!((notes.source.engine, notes.source.database.as_str()), (Engine::Sqlite, "/data/notes.db"));
-    let payroll = take(&mut found, "payroll").source;
-    assert_eq!((payroll.engine, place(&payroll)), (Engine::Oracle, "sys as sysdba@old:1522/XE".into()));
+    let payroll = take(&mut found, "payroll");
+    assert_eq!(place(&payroll.source), "sys as sysdba@old:1522/XE");
+    assert_eq!((payroll.source.engine, password(&payroll)), (Engine::Oracle, Some(" tiger ")));
     assert!(found.connections.is_empty());
     let unknown = Reason::Unknown("db2".into());
     assert_eq!(reasons(&found), [("orders", &Reason::JumpServer), ("archive", &unknown)]);
@@ -204,6 +206,10 @@ services:
     image: valkey/valkey
     env_file: cache.env
     ports: [6380:6379/tcp]
+  open:
+    image: redis
+    command: redis-server --requirepass "" --appendonly yes
+    ports: [7000-7002:6378-6380]
   events:
     image: mongo
     ports: ["27017"]
@@ -221,6 +227,8 @@ services:
     assert_eq!((place(&cache.source).as_str(), password(&cache)), ("@localhost:6379/", Some("open sesame")));
     let queue = take(&mut found, "store-queue");
     assert_eq!((place(&queue.source).as_str(), password(&queue)), ("@localhost:6380/", Some("6000x")));
+    let open = take(&mut found, "store-open");
+    assert_eq!((place(&open.source).as_str(), password(&open)), ("@localhost:7001/", None));
     assert!(found.connections.is_empty());
     assert_eq!(reasons(&found), [("store-events", &Reason::NoPort)]);
 }

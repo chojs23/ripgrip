@@ -113,7 +113,8 @@ fn source(engine: Engine, service: &Service) -> std::result::Result<(DataSource,
             source.database = setting(&["ORACLE_DATABASE", "ORACLE_PDB"]).unwrap_or(usual.into());
         }
         Engine::Redis => {
-            password = service.option("--requirepass").or_else(|| setting(&["REDIS_PASSWORD", "VALKEY_PASSWORD"]));
+            let given = service.option("--requirepass").and_then(some);
+            password = given.or_else(|| setting(&["REDIS_PASSWORD", "VALKEY_PASSWORD"]));
         }
         Engine::DynamoDb => {
             source.host = format!("http://{host}:{port}");
@@ -153,7 +154,10 @@ impl Service<'_> {
                     (parts.next().unwrap_or_default(), outer, target)
                 }
             };
-            let outer = (target.parse() == Ok(inner)).then(|| outer.parse().ok())??;
+            let ((first, last), (start, end)) = (port_range(&outer)?, port_range(&target)?);
+            // `5432-5433:5432-5433` are as many ports on both sides.
+            let fits = (start..=end).contains(&inner) && last.checked_sub(first) == Some(end - start);
+            let outer = fits.then(|| first + (inner - start))?;
             let host = match ip.trim_matches(['[', ']']) {
                 "" | "0.0.0.0" | "::" | "127.0.0.1" | "::1" => "localhost",
                 ip => ip,
@@ -213,18 +217,28 @@ impl Service<'_> {
 /// Splits at the spaces that are not in quotes.
 fn words(line: &str) -> Vec<String> {
     let mut words = Vec::new();
-    let mut word = String::new();
+    // An empty one counts if it has quotes.
+    let mut word: Option<String> = None;
     let mut quote = None;
     for letter in line.chars() {
         match quote {
             Some(open) if open == letter => quote = None,
-            None if matches!(letter, '"' | '\'') => quote = Some(letter),
-            None if letter.is_whitespace() => words.extend(some(std::mem::take(&mut word))),
-            _ => word.push(letter),
+            None if matches!(letter, '"' | '\'') => {
+                quote = Some(letter);
+                word.get_or_insert_default();
+            }
+            None if letter.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(letter),
         }
     }
-    words.extend(some(word));
+    words.extend(word);
     words
+}
+
+/// The first and the last port of `5432-5440`, which are the same for `5432`.
+fn port_range(text: &str) -> Option<(u16, u16)> {
+    let (first, last) = text.split_once('-').unwrap_or((text, text));
+    Some((first.parse().ok()?, last.parse().ok()?))
 }
 
 fn text_of(value: &Value, variables: &Variables) -> String {

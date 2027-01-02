@@ -148,7 +148,12 @@ impl ConnectionsDialog {
 
 /// Whether both lead to the same data.
 fn is_same(one: &DataSource, other: &DataSource) -> bool {
-    let place = |source: &DataSource| (source.engine, source.host.to_lowercase(), source.port);
+    // The same address behind another SSH server is another database.
+    let gate = |source: &DataSource| {
+        let (server, port) = source.ssh.as_ref()?.address();
+        Some((server.rsplit('@').next()?.to_lowercase(), port.unwrap_or("22").to_owned()))
+    };
+    let place = |source: &DataSource| (source.engine, source.host.to_lowercase(), source.port, gate(source));
     place(one) == place(other) && one.database == other.database && one.user == other.user
 }
 

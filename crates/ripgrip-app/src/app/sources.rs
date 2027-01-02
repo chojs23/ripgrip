@@ -110,18 +110,22 @@ impl MainWindow {
     ) {
         let level = self.explorer.read(cx).current_folder(cx);
         let mut ids = Vec::new();
+        // Without the keychain, all but the passwords is there.
+        let mut passwords = Ok(());
         let imported = connections.into_iter().try_for_each(|Connection { source, credentials, .. }| {
             let folder = folder_path(&format!("{level}/{}", source.folder));
             self.workspace.update(cx, |workspace, cx| {
                 let added = workspace.paste(vec![source], &folder, cx)?;
                 ids.extend(&added);
-                let mut added = added.iter().filter_map(|id| workspace.source(*id));
-                added.try_for_each(|source| workspace.backend.set_passwords(source, &credentials))
+                for source in added.iter().filter_map(|id| workspace.source(*id)) {
+                    let saved = workspace.backend.set_passwords(source, &credentials);
+                    passwords = std::mem::replace(&mut passwords, Ok(())).and(saved);
+                }
+                Ok(())
             })
         });
         self.show_added(&ids, window, cx);
-        // Without the keychain, all but the passwords is there.
-        self.show(imported, cx);
+        self.show(imported.and(passwords), cx);
     }
 
     pub(super) fn arrange_sources(&mut self, change: impl FnOnce(&mut Vec<Line>), cx: &mut Context<Self>) {

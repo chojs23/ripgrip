@@ -117,7 +117,8 @@ impl Reader<'_> {
         let login = &self.logins[self.id]["#connection"];
         let of_login = |key: &str| some(text(&login[key])).or_else(|| some(text(&configuration[key])));
         source.user = of_login("user").unwrap_or(source.user);
-        credentials.password = of_login("password").or(credentials.password);
+        let passwords = [&login["password"], &configuration["password"]];
+        credentials.password = passwords.into_iter().find_map(password).or(credentials.password);
         let role = text(&configuration["provider-properties"]["@dbeaver-internal-logon@"]);
         if source.engine == Engine::Oracle && !role.is_empty() && !role.eq_ignore_ascii_case("normal") {
             source.user += &format!(" as {}", role.to_lowercase());
@@ -131,7 +132,7 @@ impl Reader<'_> {
             let key_file = if way["authType"] == "PUBLIC_KEY" { text(&way["keyPath"]) } else { String::new() };
             let user = of_login("user").unwrap_or_default();
             source.ssh = Some(ssh(&user, &text(&way["host"]), number(&way["port"]), &key_file));
-            credentials.ssh = of_login("password");
+            credentials.ssh = [&tunnel["password"], &login["password"]].into_iter().find_map(password);
         }
 
         source.folder = folder_path(&text(&self.connection["folder"]));
@@ -211,6 +212,11 @@ fn text(value: &Value) -> String {
         Value::Bool(is_on) => is_on.to_string(),
         _ => String::new(),
     }
+}
+
+/// Spaces at its ends belong to it.
+fn password(value: &Value) -> Option<String> {
+    value.as_str().filter(|text| !text.is_empty()).map(str::to_owned)
 }
 
 fn number(value: &Value) -> Option<u16> {

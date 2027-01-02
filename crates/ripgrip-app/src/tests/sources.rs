@@ -672,8 +672,8 @@ fn a_copy_of_a_data_source_has_its_password() {
     app.until("the password of the copy", |_| secrets.get(copy, Secret::Password).unwrap());
 }
 
-#[test]
-fn connections_of_other_tools_become_data_sources() {
+/// The folder of an app that finds connections of DBeaver.
+fn folder_with_connections() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     let project = folder.path().join("home/Library/DBeaverData/workspace6/General/.dbeaver");
     std::fs::create_dir_all(&project).unwrap();
@@ -691,7 +691,12 @@ fn connections_of_other_tools_become_data_sources() {
         "3": {"provider": "db2", "driver": "db2", "name": "payroll", "configuration": {}},
     }});
     std::fs::write(project.join("data-sources.json"), file.to_string()).unwrap();
+    folder
+}
 
+#[test]
+fn connections_of_other_tools_become_data_sources() {
+    let folder = folder_with_connections();
     let secrets = SharedSecrets::default();
     let mut app = Driver::start_with(folder, secrets.clone());
     app.click("New Data Source");
@@ -711,4 +716,17 @@ fn connections_of_other_tools_become_data_sources() {
     app.click_role(Role::Button, "New Data Source or Folder");
     app.click_role(Role::MenuItem, "Import Connections…");
     app.until_label("Already here");
+}
+
+#[test]
+fn all_connections_are_imported_although_the_keychain_is_locked() {
+    let mut app = Driver::start_with(folder_with_connections(), LockedKeychain);
+    app.click("New Data Source");
+    app.click("Import Connections…");
+    app.click_role(Role::CheckBox, "orders");
+    app.click_role(Role::CheckBox, "billing");
+    app.click("Import");
+    app.until_label("locked");
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    assert_eq!(sources.len(), 2);
 }
