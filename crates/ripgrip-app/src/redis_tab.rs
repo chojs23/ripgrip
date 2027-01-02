@@ -796,7 +796,8 @@ impl Pane {
             .child(toolbar_separator(cx))
             .when(can_edit, |bar| bar.child(edit_buttons(&self.data, !self.busy, window, cx)))
             .when(self.data.read(cx).data(cx).has_keys(), |bar| bar.children(self.key_buttons(cx)))
-            .child(exports)
+            // They take turns. With both, the bar of a narrow pane gets a second row, and the buttons jump at each load.
+            .when(!self.busy, |bar| bar.child(exports))
             .when(self.busy, |bar| {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|pane, _, _, _| pane.session.cancel())))
             })
