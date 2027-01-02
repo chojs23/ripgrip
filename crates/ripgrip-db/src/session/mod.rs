@@ -1871,9 +1871,9 @@ impl Session {
         sink: &mut dyn Sink,
         of_user: bool,
     ) -> Result<Finish> {
-        if self.read_only
-            && let Some(error) = changing::refusal(sql, self.engine)
-        {
+        let refusal = if self.read_only { changing::refusal(sql, self.engine) } else { None };
+        let refusal = refusal.or_else(|| crate::script::refused_copy(sql).filter(|_| self.engine.is_postgres_like()));
+        if let Some(error) = refusal {
             if let Some(log) = &mut self.log {
                 log.add(sql, Instant::now(), Err(&error));
             }

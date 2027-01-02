@@ -5204,6 +5204,22 @@ async fn connects_through_a_socket() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
+async fn a_copy_without_a_file_leaves_the_transaction_open() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE notes (id int)").await;
+    run(&mut session, "BEGIN").await;
+    run(&mut session, "INSERT INTO notes VALUES (1)").await;
+    for sql in ["COPY notes FROM stdin", "COPY (SELECT 1) TO STDOUT"] {
+        let error = session.query(sql, Window::ALL).await.unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Query, "{error}");
+    }
+    run(&mut session, "COMMIT").await;
+    assert_eq!(rows(&mut session, "SELECT id FROM notes").await, [[Some("1".into())]]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
 async fn runs_a_file_of_pg_dump() {
     let fixture = Fixture::new(Server::Postgres).await;
     let mut session = fixture.session().await;

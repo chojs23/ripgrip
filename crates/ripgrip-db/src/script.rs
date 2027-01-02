@@ -164,7 +164,7 @@ impl Session {
         if sql.starts_with('\\') {
             return Err(DbError::query("Commands of psql, such as \\connect, cannot be run"));
         }
-        if self.engine().is_postgres_like() && reads_data(sql) {
+        if self.engine().is_postgres_like() && copies(sql, "from", "stdin") {
             let data = || match progress(reader.line) {
                 true => reader.data(),
                 false => Err(DbError::new(ErrorKind::Cancelled, "Stopped.")),
@@ -188,12 +188,24 @@ impl Sink for Ignore {
     }
 }
 
-/// How `pg_dump` writes rows: the lines behind the statement are its data.
-fn reads_data(sql: &str) -> bool {
+/// `COPY … FROM stdin` is how `pg_dump` writes rows: the lines behind the statement are its data.
+fn copies(sql: &str, direction: &str, place: &str) -> bool {
     let tokens = tokenize(sql, Dialect::Postgres).into_iter().filter(|token| !token.is_trivia());
-    let words: Vec<&str> = tokens.map(|token| &sql[token.range()]).collect();
-    words.first().is_some_and(|word| word.eq_ignore_ascii_case("copy"))
-        && words.windows(2).any(|pair| pair[0].eq_ignore_ascii_case("from") && pair[1].eq_ignore_ascii_case("stdin"))
+    let mut words = tokens.map(|token| &sql[token.range()]);
+    if !words.next().is_some_and(|word| word.eq_ignore_ascii_case("copy")) {
+        return false;
+    }
+    let words: Vec<&str> = words.collect();
+    words.windows(2).any(|pair| pair[0].eq_ignore_ascii_case(direction) && pair[1].eq_ignore_ascii_case(place))
+}
+
+/// Outside of a file, a `COPY` with the client has no data to read and no place to write to. The server would go on
+/// waiting for the other side, and the session would be lost with its transaction.
+pub(crate) fn refused_copy(sql: &str) -> Option<DbError> {
+    if copies(sql, "from", "stdin") {
+        return Some(DbError::query("COPY … FROM STDIN only works in a file. Use Import or Run SQL File"));
+    }
+    copies(sql, "to", "stdout").then(|| DbError::query("COPY … TO STDOUT cannot be run here. Use Export"))
 }
 
 fn line_breaks(text: &str) -> usize {
@@ -267,7 +279,7 @@ impl Reader {
                 self.line += line_breaks(&self.text[seen..range.start]);
                 seen = range.start;
                 let sql = self.text[range.clone()].to_owned();
-                let has_data = reads_data(&sql);
+                let has_data = copies(&sql, "from", "stdin");
                 self.ready.push_back((self.line, sql));
                 if has_data {
                     // What looked like statements behind it is data.

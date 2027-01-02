@@ -2123,6 +2123,8 @@
     "What the {count} statements before that did stays.": "L'effet des {count} instructions précédentes est conservé.",
     "GO cannot run a batch more than once here": "GO ne peut pas exécuter un lot plus d'une fois ici",
     "Commands of psql, such as \\connect, cannot be run": "Les commandes de psql, comme \\connect, ne peuvent pas être exécutées",
+    "COPY … FROM STDIN only works in a file. Use Import or Run SQL File": "COPY … FROM STDIN ne fonctionne que dans un fichier. Utilisez Importer ou Exécuter un fichier SQL",
+    "COPY … TO STDOUT cannot be run here. Use Export": "COPY … TO STDOUT ne peut pas être exécuté ici. Utilisez Exporter",
     "Line {line} is not UTF-8 text. `mysqldump` needs --hex-blob for binary columns.": "La ligne {line} n'est pas du texte UTF-8. `mysqldump` a besoin de --hex-blob pour les colonnes binaires.",
     "The password is only kept until the app closes, as this system has no keychain. On Linux, GNOME Keyring or KWallet provides one.": "Le mot de passe n'est gardé que jusqu'à la fermeture de l'application, car ce système n'a pas de trousseau. Sous Linux, GNOME Keyring ou KWallet en fournit un.",
     "Keychain: {error}": "Trousseau : {error}",

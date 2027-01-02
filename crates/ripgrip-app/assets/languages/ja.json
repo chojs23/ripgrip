@@ -2123,6 +2123,8 @@
     "What the {count} statements before that did stays.": "それより前の{count}件のSQL文の結果は残ります。",
     "GO cannot run a batch more than once here": "ここではGOでバッチを2回以上実行できません",
     "Commands of psql, such as \\connect, cannot be run": "\\connectなどのpsqlコマンドは実行できません",
+    "COPY … FROM STDIN only works in a file. Use Import or Run SQL File": "COPY … FROM STDIN はファイルの中でのみ使えます。「インポート」または「SQLファイルを実行」を使ってください",
+    "COPY … TO STDOUT cannot be run here. Use Export": "COPY … TO STDOUT はここでは実行できません。「エクスポート」を使ってください",
     "Line {line} is not UTF-8 text. `mysqldump` needs --hex-blob for binary columns.": "{line}行目はUTF-8のテキストではありません。バイナリ列がある場合、`mysqldump`に--hex-blobが必要です。",
     "The password is only kept until the app closes, as this system has no keychain. On Linux, GNOME Keyring or KWallet provides one.": "このシステムにはキーチェーンがないため、パスワードはアプリを閉じるまでしか保持されません。LinuxではGNOME KeyringまたはKWalletを利用できます。",
     "Keychain: {error}": "キーチェーン: {error}",

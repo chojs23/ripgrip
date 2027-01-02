@@ -2123,6 +2123,8 @@
     "What the {count} statements before that did stays.": "在此之前的 {count} 条语句的结果会保留。",
     "GO cannot run a batch more than once here": "在这里，GO 不能多次运行同一个批处理",
     "Commands of psql, such as \\connect, cannot be run": "无法运行 psql 的命令，例如 \\connect",
+    "COPY … FROM STDIN only works in a file. Use Import or Run SQL File": "COPY … FROM STDIN 只能在文件中使用。请使用“导入”或“运行 SQL 文件”",
+    "COPY … TO STDOUT cannot be run here. Use Export": "COPY … TO STDOUT 无法在此处运行。请使用“导出”",
     "Line {line} is not UTF-8 text. `mysqldump` needs --hex-blob for binary columns.": "第 {line} 行不是 UTF-8 文本。对于二进制列，`mysqldump` 需要 --hex-blob。",
     "The password is only kept until the app closes, as this system has no keychain. On Linux, GNOME Keyring or KWallet provides one.": "此系统没有钥匙串，因此密码只保留到应用关闭。在 Linux 上，可以使用 GNOME Keyring 或 KWallet。",
     "Keychain: {error}": "钥匙串：{error}",
