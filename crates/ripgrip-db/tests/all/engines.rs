@@ -5164,9 +5164,13 @@ async fn calls_routines() {
         "CREATE PROCEDURE add_up(a int, INOUT b int) LANGUAGE plpgsql AS 'BEGIN b := a + b; END'",
         "CREATE FUNCTION fifths(\"of, by\" int) RETURNS int LANGUAGE sql AS 'SELECT $1 / 5'",
     ];
+    // By default, a server of MySQL cuts a list of parameters that is as long as this one.
+    let parameters: Vec<String> = (1..=90).map(|number| format!("a_longer_name_{number} int")).collect();
+    let long = format!("CREATE FUNCTION many({}) RETURNS int DETERMINISTIC RETURN 7", parameters.join(", "));
     let mysql = vec![
         "CREATE FUNCTION half(n int) RETURNS int DETERMINISTIC RETURN n DIV 2",
         "CREATE PROCEDURE add_up(a int, INOUT b int) SET b = a + b",
+        &long,
     ];
     let mssql = vec![
         "CREATE FUNCTION half(@n int) RETURNS int AS BEGIN RETURN @n / 2 END",
@@ -5189,6 +5193,10 @@ async fn calls_routines() {
         let catalog = session.introspect().await.unwrap();
         for routine in &catalog.schema(&fixture.schema).unwrap().routines {
             let (name, expected) = match routine.name.as_str() {
+                "many" => {
+                    assert!(routine.arguments.contains(parameters.last().unwrap()), "{}", routine.arguments);
+                    continue;
+                }
                 "half" => ("half", "10"),
                 "thirds" => ("thirds", "6"),
                 "fifths" => ("fifths", "4"),

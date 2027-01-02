@@ -1064,16 +1064,21 @@ fn mysql(scope: &Scope<'_>) -> CatalogQueries {
              ORDER BY TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION"
         ),
         routines: Some(format!(
-            "SELECT r.ROUTINE_SCHEMA, r.ROUTINE_NAME,
-                    (SELECT GROUP_CONCAT(IF(PARAMETER_MODE = 'IN', '', CONCAT(PARAMETER_MODE, ' ')),
-                                         PARAMETER_NAME, ' ', DTD_IDENTIFIER
-                                         ORDER BY ORDINAL_POSITION SEPARATOR ', ')
-                     FROM information_schema.PARAMETERS p
-                     WHERE p.SPECIFIC_SCHEMA = r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME = r.SPECIFIC_NAME
-                       AND p.ROUTINE_TYPE = r.ROUTINE_TYPE AND p.ORDINAL_POSITION > 0),
-                    IF(r.ROUTINE_TYPE = 'PROCEDURE', 1, 0)
+            // In a subquery for each routine, MariaDB would read the parameters of all of them each time. Without the
+            // hint, MySQL cuts a list after 1024 letters.
+            "SELECT /*+ SET_VAR(group_concat_max_len = 1048576) */
+                    r.ROUTINE_SCHEMA, r.ROUTINE_NAME, p.list, IF(r.ROUTINE_TYPE = 'PROCEDURE', 1, 0)
              FROM information_schema.ROUTINES r
+             LEFT JOIN (SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_TYPE,
+                               GROUP_CONCAT(IF(PARAMETER_MODE = 'IN', '', CONCAT(PARAMETER_MODE, ' ')),
+                                            PARAMETER_NAME, ' ', DTD_IDENTIFIER
+                                            ORDER BY ORDINAL_POSITION SEPARATOR ', ') AS list
+                        FROM information_schema.PARAMETERS WHERE ORDINAL_POSITION > 0 AND {}
+                        GROUP BY SPECIFIC_SCHEMA, SPECIFIC_NAME, ROUTINE_TYPE) p
+                 ON p.SPECIFIC_SCHEMA = r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME = r.SPECIFIC_NAME
+                    AND p.ROUTINE_TYPE = r.ROUTINE_TYPE
              WHERE r.ROUTINE_TYPE IN ('FUNCTION', 'PROCEDURE') AND {} ORDER BY 1, 2",
+            scope.is_loaded("SPECIFIC_SCHEMA"),
             scope.is_loaded("r.ROUTINE_SCHEMA")
         )),
         databases: None,
