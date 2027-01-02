@@ -8,7 +8,7 @@ use std::{
 
 use ripgrip_sql::split;
 
-use super::{Model, Spot, adopt::sequence, column::column, read_text};
+use super::{Model, Spot, adopt::sequence, column::column, read, read_text};
 use crate::{
     DataSource, DbError, Engine, ErrorKind, Result,
     compare::{Change, Comparison, Difference},
@@ -108,8 +108,15 @@ pub fn changes(
     Ok(book.finish())
 }
 
-/// One file for each object of a schema, in the first folder of the data source.
-pub fn export(source: &DataSource, structure: &Structure) -> Result<Vec<FileChange>> {
+/// One file for each object of a schema, in the first folder of the data source. What files there create already
+/// changes in its place, and only if it is different.
+pub async fn export(source: &DataSource, structure: &Structure) -> Result<Vec<FileChange>> {
+    let files = read(source).await?;
+    if let Some(known) = files.structure(&structure.schema.name) {
+        let comparison = Comparison::new(structure.clone(), known.clone());
+        let is_wanted = |index: usize| comparison.differences[index].change != Change::Drop;
+        return changes(source, &files, &comparison, is_wanted);
+    }
     let serials = serials(source.engine, &structure.objects);
     let mut book = Book { source, serials: &serials, files: BTreeMap::new() };
     let is_told =

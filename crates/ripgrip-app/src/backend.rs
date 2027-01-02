@@ -349,7 +349,7 @@ impl Backend {
         let (schema, access) = (schema.to_owned(), self.access.clone());
         self.ask(async move {
             let structure = connect(&source, &access).await?.structure(&schema).await?;
-            ddl_files::export(&files, &structure)
+            ddl_files::export(&files, &structure).await
         })
     }
 

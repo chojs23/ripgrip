@@ -3335,9 +3335,10 @@ async fn sql_files_are_like_the_schema_they_create(server: Server) {
 
     // A whole schema becomes one file for each object.
     let exported = files(&directory.path().join("exported"));
-    for change in ddl_files::export(&exported, &on_server).unwrap() {
+    for change in ddl_files::export(&exported, &on_server).await.unwrap() {
         change.write().unwrap();
     }
+    assert!(ddl_files::export(&exported, &on_server).await.unwrap().is_empty());
     assert_eq!(differences(on_server, read(&exported).await).join("\n\n"), "");
 }
 

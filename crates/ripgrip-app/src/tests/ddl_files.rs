@@ -61,4 +61,13 @@ fn sql_files_follow_the_database_that_they_come_from() {
     app.click("Update");
     app.until_label("Both have the same structure");
     assert!(std::fs::read_to_string(&customers).unwrap().contains("phone"));
+
+    app.scalar("ALTER TABLE customers ADD COLUMN fax TEXT");
+    let (main, into) = (app.main.clone(), folder.clone());
+    app.act(|window, cx| main.update(cx, |main, cx| main.dump_to_files(id, "main".into(), into, window, cx)));
+    app.until_label(&format!("~ {}", customers.strip_prefix(&folder).unwrap().display()));
+    app.click("Update");
+    app.until_label("1 file updated");
+    let text = std::fs::read_to_string(&customers).unwrap();
+    assert!(text.contains("fax") && text.matches("CREATE TABLE customers").count() == 1, "{text}");
 }

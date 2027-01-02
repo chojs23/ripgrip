@@ -60,20 +60,7 @@ impl MainWindow {
             return self.say(Status { text: tr!("The files stay as they are").into(), is_error: false }, cx);
         }
         let folders = self.workspace.read(cx).source(source).map(|source| source.files.clone()).unwrap_or_default();
-        let line = |change: &FileChange| {
-            let sign = match (&change.before, &change.after) {
-                (None, _) => "+",
-                (_, None) => "−",
-                _ => "~",
-            };
-            format!("{sign} {}", short_path(&change.path, &folders))
-        };
-        let mut lines: Vec<String> = changes.iter().take(NAMED_FILES).map(line).collect();
-        if changes.len() > NAMED_FILES {
-            lines.push(tr!("and {count} more", count = changes.len() - NAMED_FILES));
-        }
-        let question = Question { title: tr!("Update Files?"), message: lines.join("\n"), button: tr!("Update") };
-        self.confirm(question, window, cx, move |app, window, cx| {
+        self.confirm(about_files(&changes, &folders), window, cx, move |app, window, cx| {
             let written = write_all(&changes, &app.workspace.read(cx).store);
             app.follow_files(window, cx);
             app.migrated(source, "", window, cx);
@@ -134,10 +121,32 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if is_known && changes.iter().any(|change| change.before.is_some()) {
-            return self.write_files(files.id, changes, window, cx);
+        if is_known {
+            let has_old_ones = changes.is_empty() || changes.iter().any(|change| change.before.is_some());
+            if has_old_ones {
+                return self.write_files(files.id, changes, window, cx);
+            }
+        } else if changes.iter().any(|change| change.before.is_some()) {
+            let question = about_files(&changes, &files.files);
+            self.confirm(question, window, cx, move |app, window, cx| {
+                app.write_dump(id, files.clone(), is_known, &changes, window, cx);
+                app.follow_files(window, cx);
+            });
+            return;
         }
-        if let Err(error) = write_all(&changes, &self.workspace.read(cx).store) {
+        self.write_dump(id, files, is_known, &changes, window, cx);
+    }
+
+    fn write_dump(
+        &mut self,
+        id: Uuid,
+        files: DataSource,
+        is_known: bool,
+        changes: &[FileChange],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(error) = write_all(changes, &self.workspace.read(cx).store) {
             return self.show(Err(error), cx);
         }
         let new = files.id;
@@ -150,6 +159,22 @@ impl MainWindow {
         self.workspace.update(cx, |workspace, cx| workspace.refresh(new, cx));
         self.say(files_written(changes.len()), cx);
     }
+}
+
+fn about_files(changes: &[FileChange], folders: &[PathBuf]) -> Question {
+    let line = |change: &FileChange| {
+        let sign = match (&change.before, &change.after) {
+            (None, _) => "+",
+            (_, None) => "−",
+            _ => "~",
+        };
+        format!("{sign} {}", short_path(&change.path, folders))
+    };
+    let mut lines: Vec<String> = changes.iter().take(NAMED_FILES).map(line).collect();
+    if changes.len() > NAMED_FILES {
+        lines.push(tr!("and {count} more", count = changes.len() - NAMED_FILES));
+    }
+    Question { title: tr!("Update Files?"), message: lines.join("\n"), button: tr!("Update") }
 }
 
 fn files_written(count: usize) -> Status {
