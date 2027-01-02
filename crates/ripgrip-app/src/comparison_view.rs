@@ -15,7 +15,7 @@ use crate::{
     compare_rows_tab::difference_parts,
     data_view::{DataEvent, DataView, notes, panel_toggles, totals, view_options},
     language::{counted, tr},
-    table_data::TableData,
+    table_data::{Arrangement, TableData},
     theme::{dp, palette},
     widgets::{bottom_bar, long_menu, opens_menu, small_text, toggle_button},
 };
@@ -98,20 +98,27 @@ impl ComparisonView {
         let names = |comparison: &ResultComparison| -> Vec<String> {
             comparison.columns().into_iter().map(|column| column.name).collect()
         };
+        let mut arrangement = self.data.read(cx).data(cx).arrangement().clone();
         if names(&self.comparison) != names(&comparison) {
             self.chosen_key = None;
+            arrangement = arrangement.without_columns();
         }
         self.comparison = comparison;
         if let Some(key) = &self.chosen_key {
             self.comparison.key = key.clone();
         }
-        self.compare(cx);
+        self.compare_as(arrangement, cx);
     }
 
     fn compare(&mut self, cx: &mut Context<Self>) {
+        let arrangement = self.data.read(cx).data(cx).arrangement().clone();
+        self.compare_as(arrangement, cx);
+    }
+
+    fn compare_as(&mut self, arrangement: Arrangement, cx: &mut Context<Self>) {
         let found = self.comparison.compare(self.shows_same);
         let mut data = TableData::of_differences(&found, self.comparison.columns(), None);
-        data.arrange(self.data.read(cx).data(cx).arrangement().clone());
+        data.arrange(arrangement);
         self.data.update(cx, |view, cx| view.replace(data, false, cx));
         self.found = RowDifferences { rows: Vec::new(), ..found };
         self.is_ambiguous = self.comparison.is_ambiguous();

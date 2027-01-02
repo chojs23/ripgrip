@@ -105,6 +105,28 @@ fn a_query_runs_again_and_shows_what_has_changed() {
 }
 
 #[test]
+fn a_query_shows_what_has_changed_after_a_column_is_gone() {
+    let mut app = Driver::open_editor("SELECT * FROM customers|");
+    app.key("secondary-enter");
+    app.until_label("1-6 of 6");
+    app.click("Run Again and Show Changes");
+    app.until_label("No changes in 6 rows");
+    app.sort_by("vip", Modifiers::none());
+    let shop = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    shop.execute_batch("UPDATE customers SET city = 'Delft' WHERE id = 4; ALTER TABLE customers DROP COLUMN vip")
+        .unwrap();
+    app.run_command("Run Again and Show Changes");
+    app.until_label("1 changed");
+    assert_eq!(app.copy_cell("city", 0), "Delft");
+
+    // Now both runs are without it.
+    shop.execute_batch("UPDATE customers SET city = 'Gouda' WHERE id > 4").unwrap();
+    app.run_command("Run Again and Show Changes");
+    app.until_label("2 changed");
+    assert_eq!(app.copy_cell("city", 0), "Gouda");
+}
+
+#[test]
 fn a_result_is_compared_with_one_of_another_data_source() {
     let mut app = Driver::open_files(&[("shop", SHOP), ("staging", SHOP)]);
     for (source, sql) in

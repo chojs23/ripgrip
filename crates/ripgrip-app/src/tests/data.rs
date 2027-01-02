@@ -14,7 +14,7 @@ impl Driver {
 
     /// Clicks on the header of a column while these keys are down, and waits for the rows.
     #[track_caller]
-    fn sort_by(&mut self, column: &str, keys: Modifiers) {
+    pub fn sort_by(&mut self, column: &str, keys: Modifiers) {
         let header = self.until_role(Role::ColumnHeader, column).path().last().expect("an ID").clone();
         self.act(|window, cx| window.click_with_modifiers(header, keys, cx));
         self.until("the rows", |window| window.find_all_by_label("Cancel").is_empty().then_some(()));
