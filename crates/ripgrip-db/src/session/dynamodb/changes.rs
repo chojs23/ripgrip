@@ -98,6 +98,10 @@ pub(super) fn with_parameters(sql: &str) -> Result<(String, Option<Vec<Attribute
         if !is_insert && !is_comparison {
             continue;
         }
+        // This is the name of another attribute, and not a text.
+        if sql[end..].trim_start().starts_with('"') {
+            continue;
+        }
         let Some((node, length)) = Node::parse_start(&sql[end..]) else { continue };
         end += length;
         out.push(' ');

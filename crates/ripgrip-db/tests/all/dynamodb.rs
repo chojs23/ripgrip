@@ -127,6 +127,10 @@ async fn shows_items_with_different_attributes() {
         ["sold string | Year number | by string", "none | 2001 | it's"]
     );
 
+    run(&mut session, "UPDATE \"music-shop\" SET \"copy\" = \"Artist\" WHERE Artist = 'Ada' AND \"Year\" = 1999").await;
+    let copied = "SELECT Artist FROM \"music-shop\" WHERE \"copy\" = 'Ada'";
+    assert_eq!(rows(&mut session, copied, Window::ALL).await.rows.len(), 1);
+
     let old = "DELETE FROM \"music-shop\" WHERE Artist = 'Ada' AND \"Year\" = 1999 RETURNING ALL OLD *";
     assert_eq!(rows(&mut session, old, Window::ALL).await.rows.len(), 1);
 }
