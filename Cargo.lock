@@ -7947,7 +7947,7 @@ dependencies = [
 
 [[package]]
 name = "ripgrip-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "futures-util",
  "gpui-kit",
@@ -7975,7 +7975,7 @@ dependencies = [
 
 [[package]]
 name = "ripgrip-db"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aes",
  "aws-config",
@@ -8043,7 +8043,7 @@ dependencies = [
 
 [[package]]
 name = "ripgrip-mcp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "http-body-util",
  "hyper",
@@ -8061,7 +8061,7 @@ dependencies = [
 
 [[package]]
 name = "ripgrip-sql"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "regex",
  "serde",
