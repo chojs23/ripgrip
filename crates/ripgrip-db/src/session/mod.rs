@@ -1704,6 +1704,11 @@ impl Session {
         let schemas = self.rows(&CatalogQueries::new(&scope, &[]).schemas).await?;
         let loaded = schemas.iter().filter(|row| catalog::flag(row, 1));
         let names: Vec<String> = loaded.map(|row| text(row, 0)).collect();
+        // Oracle finds the columns several times faster if it gets the names instead of a question for them. It takes
+        // no more than 1,000 in a list.
+        let by_name = (self.engine == Engine::Oracle && (1..=1000).contains(&names.len()))
+            .then(|| Wanted { only: Some(names.iter().cloned().collect()), ..wanted.clone() });
+        let scope = Scope { wanted: by_name.as_ref().unwrap_or(wanted), ..scope };
         let queries = CatalogQueries::new(&scope, &names);
         let default = self.rows(&queries.default_schema).await?;
         let default = default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty());
