@@ -94,9 +94,7 @@ impl Lexer<'_> {
             b'\'' => (String, self.quoted(pos, b'\'', has_escapes)),
             b'"' if mysql => (String, self.quoted(pos, b'"', true)),
             b'"' => (QuotedIdent, self.quoted(pos, b'"', is_clickhouse)),
-            b'`' if !postgres && !tsql && !is_duckdb && !is_oracle => {
-                (QuotedIdent, self.quoted(pos, b'`', is_clickhouse))
-            }
+            b'`' if !postgres && !tsql && !is_oracle => (QuotedIdent, self.quoted(pos, b'`', is_clickhouse)),
             b'[' if tsql || self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
             b'e' | b'E' if (postgres || is_duckdb) && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
             // `U&'\0061'` in PostgreSQL

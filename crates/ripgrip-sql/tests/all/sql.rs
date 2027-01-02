@@ -55,6 +55,11 @@ fn splits_a_script_around_literals_and_comments() {
 }
 
 #[test]
+fn a_name_of_duckdb_can_stand_in_backticks() {
+    assert_eq!(statements("select `a;b` from t; select 2", Dialect::DuckDb), ["select `a;b` from t", "select 2"]);
+}
+
+#[test]
 fn keeps_postgres_function_bodies_together() {
     let script = "create function f() returns int as $f$ begin return 1; end $f$ language plpgsql; select f();";
     assert_eq!(statements(script, Dialect::Postgres).len(), 2);
