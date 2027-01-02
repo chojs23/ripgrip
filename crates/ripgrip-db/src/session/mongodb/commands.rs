@@ -300,6 +300,7 @@ impl Connection {
                     options.insert(arguments.name.clone(), value);
                     continue;
                 }
+                "itcount" => doc! { "$count": "count" },
                 name => return Err(arguments.problem(format!("{name} cannot follow aggregate"))),
             };
             stages.push(stage.into());

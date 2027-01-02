@@ -274,9 +274,22 @@ pub fn insert_rows_of(head: &str, query: &str) -> String {
     format!("{with}{head} {main}")
 }
 
+/// Counts the rows of a query. `count` is what does it, such as `count_big(*)`.
+pub fn count_of(query: &str, count: &str) -> String {
+    let (with, main) = query.split_at(main_query(query));
+    format!("{with}SELECT {count} FROM (\n{main}\n{}) AS ripgrip_rows", limit_of_inner(main))
+}
+
 /// Reads only some columns of a query. `all` are new names for each of its columns.
 pub fn select_from(query: &str, all: &[String], used: &[&str]) -> String {
     let (with, main) = query.split_at(main_query(query));
+    let (used, all, limit) = (used.join(", "), all.join(", "), limit_of_inner(main));
+    // The query can end with a comment.
+    format!("{with}SELECT {used} FROM (\n{main}\n{limit}) AS copied ({all})")
+}
+
+/// What has to follow a query inside of another one. It may only have an order together with a limit.
+fn limit_of_inner(main: &str) -> &'static str {
     let (mut depth, mut has_order, mut has_limit) = (0, false, false);
     for token in tokenize(main, Dialect::TSql) {
         match main[token.range()].to_ascii_uppercase().as_str() {
@@ -287,10 +300,7 @@ pub fn select_from(query: &str, all: &[String], used: &[&str]) -> String {
             _ => {}
         }
     }
-    // A query inside of another one may only have an order together with a limit.
-    let limit = if has_order && !has_limit { " OFFSET 0 ROWS" } else { "" };
-    // The query can end with a comment.
-    format!("{with}SELECT {} FROM (\n{main}\n{limit}) AS copied ({})", used.join(", "), all.join(", "))
+    if has_order && !has_limit { " OFFSET 0 ROWS" } else { "" }
 }
 
 /// All keywords of this language.

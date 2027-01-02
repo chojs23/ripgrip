@@ -542,6 +542,14 @@ async fn counts_with_the_options_of_the_call() {
         let found = rows(&mut session, &format!("db.orders.{count}"), Window::ALL).await;
         assert_eq!(text(&found)[1..], [expected], "{count}");
     }
+    for (query, expected) in [
+        ("find({_id: {$gt: 1}}).sort({_id: -1}); // these", 2),
+        ("find().skip(1).limit(1)", 1),
+        ("aggregate([{$match: {_id: {$lt: 3}}}])", 2),
+        ("distinct('_id')", 3),
+    ] {
+        assert_eq!(session.count_rows(&format!("db.orders.{query}")).await.unwrap(), expected, "{query}");
+    }
 }
 
 #[tokio::test]

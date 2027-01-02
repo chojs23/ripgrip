@@ -33,7 +33,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ripgrip_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
+use ripgrip_sql::{StatementKind, TokenKind, split, statement_kind, tokenize, tsql};
 use tokio::{sync::oneshot, time::timeout};
 
 pub use changing::may_change;
@@ -66,6 +66,7 @@ use crate::{
     rebuild,
     records::Records,
     script::Ignore,
+    shell,
     sql_log::{Answer, LogStep, OnStep, SessionLog, SqlLog},
     stream_groups::StreamGroups,
     tls,
@@ -894,11 +895,13 @@ impl Session {
 
     /// The SQL that lets the server count the rows of a query.
     fn counting(&self, sql: &str) -> Option<String> {
+        if self.engine == Engine::MongoDb {
+            // Transactions do not have the command for this.
+            return shell::counting(sql).filter(|_| !self.in_transaction);
+        }
         let word = first_word(sql, self.engine);
-        // SQL Server only has `WITH` at the start of a statement.
         let can_nest = match &*word {
-            "WITH" => self.engine != Engine::SqlServer,
-            "SELECT" | "VALUES" | "TABLE" => true,
+            "WITH" | "VALUES" | "TABLE" => true,
             "FROM" => matches!(self.engine, Engine::ClickHouse | Engine::DuckDb),
             _ => false,
         };
@@ -909,7 +912,11 @@ impl Session {
         let last = tokens.iter().rfind(|token| !token.is_trivia() && &sql[token.range()] != ";")?;
         let count = edit::count_all(self.engine);
         let named = if self.engine == Engine::Oracle { "" } else { "AS " };
-        Some(format!("SELECT {count} FROM ({}) {named}ripgrip_rows", &sql[..last.end]))
+        let query = &sql[..last.end];
+        Some(match self.engine {
+            Engine::SqlServer => tsql::count_of(query, count),
+            _ => format!("SELECT {count} FROM ({query}) {named}ripgrip_rows"),
+        })
     }
 
     /// Whether an open transaction goes on after a statement that has failed.

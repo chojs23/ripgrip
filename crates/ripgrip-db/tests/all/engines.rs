@@ -428,7 +428,11 @@ async fn counts_the_rows_of_a_query(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     // Not every server can count these in a query around them.
-    for sql in ["SELECT id, id FROM customers ORDER BY 1;", "WITH a AS (SELECT 1 AS n) SELECT n FROM customers, a"] {
+    for sql in [
+        "SELECT id, id FROM customers ORDER BY 1;",
+        "SELECT id FROM customers ORDER BY id",
+        "WITH a AS (SELECT 1 AS n) SELECT n FROM customers, a",
+    ] {
         assert_eq!(
             session.count_rows(sql).await.unwrap(),
             session.query(sql, Window::ALL).await.unwrap().0[0].rows.len() as u64

@@ -214,6 +214,23 @@ pub(crate) fn document(text: &str) -> String {
     if text.is_empty() || has_brackets { text.to_owned() } else { format!("{{{text}\n}}") }
 }
 
+/// The same query, but it only tells how many documents it finds.
+pub(crate) fn counting(text: &str) -> Option<String> {
+    let Ok(Statement::Chain(chain)) = statement(text) else { return None };
+    let reads = |call: &Call| {
+        let is_output = |name: &String| name == "$out" || name == "$merge";
+        let writes = |stage: &Node| matches!(stage, Node::Map(parts) if parts.iter().any(|(name, _)| is_output(name)));
+        let of_list = |argument: &Node| matches!(argument, Node::List(stages) if stages.iter().any(writes));
+        matches!(&*call.name, "find" | "aggregate") && !call.arguments.iter().any(|one| writes(one) || of_list(one))
+    };
+    let others = ["explain", "count", "size", "itcount"];
+    let can_count =
+        chain.calls.first().is_some_and(reads) && chain.calls.iter().all(|call| !others.contains(&call.name.as_str()));
+    let tokens = tokenize(text, Dialect::Mongo);
+    let last = tokens.iter().rfind(|token| !token.is_trivia() && &text[token.range()] != ";")?;
+    can_count.then(|| format!("{}.itcount()", &text[..last.end]))
+}
+
 pub(crate) fn statement(text: &str) -> Result<Statement, DbError> {
     let mut parser = Parser::new(text);
     let word = parser.peek().unwrap_or_default();
