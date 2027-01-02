@@ -140,8 +140,10 @@ fn data_files_and_databases_of_duckdb_open() {
     let mut app = Driver::open();
     app.until_role(Role::TreeItem, "shop");
     let folder = app.folder.path().canonicalize().unwrap();
-    let [sales, people, shop] = ["sales '26.csv", "people.parquet", "crm.duckdb"].map(|name| folder.join(name));
+    let [sales, people, shop] = ["sales '26 [1].csv", "people.parquet", "crm.duckdb"].map(|name| folder.join(name));
     std::fs::write(&sales, "region,amount\nSeoul,120\nBusan,80\n").unwrap();
+    // This is what DuckDB would find for the name of the other one.
+    std::fs::write(folder.join("sales '26 1.csv"), "region,amount\nDaegu,10\n").unwrap();
     app.act({
         let (main, sales) = (app.main.clone(), sales.clone());
         move |window, cx| main.update(cx, |main, cx| main.query_files(&[sales], window, cx))

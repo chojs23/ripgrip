@@ -227,7 +227,14 @@ impl MainWindow {
         );
         match source {
             Ok(source) => {
-                let name = |file: &PathBuf| literal(Engine::DuckDb, &Value::Text(file.display().to_string()));
+                // DuckDB takes these letters for a pattern, which could find other files.
+                let letter = |letter| match letter {
+                    '[' | '*' | '?' => format!("[{letter}]"),
+                    _ => letter.to_string(),
+                };
+                let name = |file: &PathBuf| {
+                    literal(Engine::DuckDb, &Value::Text(file.display().to_string().chars().map(letter).collect()))
+                };
                 let queries: Vec<_> = files.iter().map(|file| format!("SELECT * FROM {};\n", name(file))).collect();
                 self.handle(&Action::NewQuery { source, sql: queries.join("\n") }, window, cx);
                 self.on_run(&Run, window, cx);
