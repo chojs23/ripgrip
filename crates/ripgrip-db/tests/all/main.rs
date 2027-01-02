@@ -10,6 +10,7 @@ mod connections;
 mod ddl_files;
 mod debugger;
 mod diagram;
+mod duckdb;
 mod dynamodb;
 mod engines;
 mod find;

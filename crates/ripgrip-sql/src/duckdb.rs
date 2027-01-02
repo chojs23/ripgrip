@@ -1,6 +1,10 @@
 //! What the SQL of DuckDB has besides that of PostgreSQL.
 
-use crate::functions::{Function, f};
+use crate::{
+    Dialect,
+    functions::{Function, f},
+    tokenize,
+};
 
 /// Words that never are names there, so that `FROM sales ASOF JOIN …` has no table with the alias `ASOF`.
 pub const KEYWORDS: &[&str] = &[
@@ -52,6 +56,14 @@ const RESERVED: &[&str] = &[
 
 pub(crate) fn is_keyword(word: &str) -> bool {
     crate::words::is_keyword(word) || KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(word))
+}
+
+/// Whether a named query writes a file: `WITH f AS (COPY orders TO 'orders.csv') …`
+pub(crate) fn has_named_copy(sql: &str) -> bool {
+    let tokens = tokenize(sql, Dialect::DuckDb).into_iter().filter(|token| !token.is_trivia());
+    let words: Vec<&str> = tokens.map(|token| &sql[token.range()]).collect();
+    let is = |word: &str, any: &[&str]| any.iter().any(|one| one.eq_ignore_ascii_case(word));
+    words.windows(3).any(|words| is(words[0], &["AS", "MATERIALIZED"]) && words[1] == "(" && is(words[2], &["COPY"]))
 }
 
 pub fn needs_quotes(name: &str) -> bool {

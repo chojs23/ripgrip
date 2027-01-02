@@ -184,7 +184,8 @@ pub fn statement_kind(sql: &str, dialect: Dialect) -> StatementKind {
         Some("FROM" | "DESCRIBE" | "DESC" | "SHOW") if dialect == Dialect::ClickHouse => StatementKind::Query,
         // A CTE can wrap a write: `WITH x AS (DELETE ... RETURNING *) SELECT ...`.
         Some("WITH") => {
-            if words.any(|w| matches!(w.as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE")) {
+            let writes = words.any(|w| matches!(w.as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE"));
+            if writes || dialect == Dialect::DuckDb && duckdb::has_named_copy(sql) {
                 StatementKind::Write
             } else {
                 StatementKind::Query

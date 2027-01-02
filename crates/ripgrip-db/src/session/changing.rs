@@ -68,8 +68,22 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         "XA START",
     ];
     // A read-only transaction only looks after the tables, and not after other files.
-    const DUCKDB: &[&str] =
-        &["ATTACH", "CALL", "CHECKPOINT", "EXPORT", "FORCE", "IMPORT", "INSTALL", "PRAGMA FORCE_CHECKPOINT", "VACUUM"];
+    const DUCKDB: &[&str] = &[
+        "ATTACH",
+        "CALL",
+        "CHECKPOINT",
+        "COPY",
+        "CREATE OR REPLACE PERSISTENT SECRET",
+        "CREATE PERSISTENT SECRET",
+        "DROP PERSISTENT SECRET",
+        "EXPORT",
+        "FORCE",
+        "IMPORT",
+        "INSTALL",
+        "PRAGMA FORCE_CHECKPOINT",
+        "UPDATE EXTENSIONS",
+        "VACUUM",
+    ];
     let refused = match engine {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => POSTGRES,
         Engine::DuckDb => DUCKDB,
@@ -81,13 +95,17 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
     // With another delimiter, several statements can come as one text.
     split(sql, engine.dialect()).into_iter().find_map(|statement| {
         let words = Words::new(&sql[statement.range.clone()], engine);
-        let start = words.start();
-        let starts_with =
-            |refused: &str| refused.split(' ').enumerate().all(|(index, word)| words.is(start + index, &[word]));
-        let what = match refused.iter().find(|refused| starts_with(refused)) {
-            Some(refused) => (*refused).to_owned(),
+        let starts = words.starts();
+        let refused_at = |start: usize| {
+            let is_word = |(index, word)| words.is(start + index, &[word]);
+            let found = refused.iter().find(|refused| refused.split(' ').enumerate().all(is_word))?;
+            Some((start, (*found).to_owned()))
+        };
+        let (start, found) = starts.iter().find_map(|start| refused_at(*start)).unzip();
+        let start = start.unwrap_or(starts[0]);
+        let what = match found {
+            Some(refused) => refused,
             None if engine == Engine::Mysql && words.set_for_everybody(start) => "SET GLOBAL".into(),
-            None if engine == Engine::DuckDb && words.is(start, &["COPY"]) => "COPY".into(),
             None if engine == Engine::Oracle => words.more_than_a_query()?,
             None => return None,
         };
@@ -181,6 +199,31 @@ impl<'a> Words<'a> {
         let has_settings = self.engine == Engine::Mysql && self.is(0, &["SET"]) && self.is(1, &["STATEMENT"]);
         let start = || (2..self.tokens.len()).find(|index| self.is(*index, &["FOR"]));
         has_settings.then(start).flatten().map_or(0, |index| index + 1)
+    }
+
+    /// Where the statement starts, and for DuckDB also those inside of it that run with it or are kept to run later: in
+    /// `EXPLAIN (ANALYZE) COPY …`, `PREPARE p AS COPY …` and `WITH f AS (COPY …) …`.
+    fn starts(&self) -> Vec<usize> {
+        let mut starts = vec![self.start()];
+        if self.engine != Engine::DuckDb {
+            return starts;
+        }
+        let find = |from: usize, word: &str| (from..self.tokens.len()).find(|index| self.is(*index, &[word]));
+        let mut at = 0;
+        while let Some(next) = match &*self.word(at).to_ascii_uppercase() {
+            "EXPLAIN" => {
+                let options = if self.is(at + 1, &["ANALYZE"]) { at + 2 } else { at + 1 };
+                if self.word(options) == "(" { find(options, ")").map(|end| end + 1) } else { Some(options) }
+            }
+            "PREPARE" => find(at, "AS").map(|index| index + 1),
+            _ => None,
+        } {
+            starts.push(next);
+            at = next;
+        }
+        let is_named_query = |index: &usize| self.is(index - 2, &["AS", "MATERIALIZED"]) && self.word(index - 1) == "(";
+        starts.extend((2..self.tokens.len()).filter(is_named_query));
+        starts
     }
 
     /// Whether this is a `SET` of MySQL that is not only about the session. It may read what is set for all.
@@ -293,8 +336,8 @@ impl<'a> Words<'a> {
     /// With `ANALYZE`, a statement runs to be explained. SQLite never does that.
     fn explained_changes(&self) -> bool {
         const STARTS: &[&str] = &[
-            "CREATE", "DELETE", "EXECUTE", "FROM", "INSERT", "MERGE", "REPLACE", "SELECT", "TABLE", "UPDATE", "UPSERT",
-            "VALUES", "WITH",
+            "COPY", "CREATE", "DELETE", "EXECUTE", "FROM", "INSERT", "MERGE", "REPLACE", "SELECT", "TABLE", "UPDATE",
+            "UPSERT", "VALUES", "WITH",
         ];
         let start = (1..self.tokens.len()).find(|index| self.is(*index, STARTS)).unwrap_or(self.tokens.len());
         let runs = (1..start).any(|index| self.is(index, &["ANALYZE", "ANALYSE"]));

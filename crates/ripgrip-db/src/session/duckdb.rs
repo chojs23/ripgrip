@@ -357,8 +357,6 @@ impl Connection {
 /// in a text.
 const HARMLESS: &[&str] = &[
     "generate_series",
-    "histogram",
-    "histogram_values",
     "json_each",
     "json_tree",
     "pg_timezone_names",
@@ -387,19 +385,30 @@ impl Connection {
         }
         let mut parts = Parts::default();
         parts.take(&parsed["statements"]);
+        if let Some(other) = parts.others.iter().next() {
+            return Err(DbError::query(format!("Only statements that read run here, and not a {other}")));
+        }
         let is_harmless =
             |name: &str| HARMLESS.contains(&name) || name.starts_with("duckdb_") && name != "duckdb_secrets";
         let own = "SELECT count(*)::VARCHAR FROM duckdb_functions() WHERE NOT internal AND lower(function_name) = ?";
+        // DuckDB takes `"/a/b".csv` for the file, unless a table has exactly this name.
         let known = "SELECT count(*)::VARCHAR FROM (
-                         SELECT view_name AS name FROM duckdb_views() UNION ALL SELECT table_name FROM duckdb_tables()
-                     ) WHERE lower(name) = ?";
+                         SELECT database_name AS db, schema_name AS own, view_name AS name FROM duckdb_views()
+                         UNION ALL SELECT database_name, schema_name, table_name FROM duckdb_tables()
+                     ), (SELECT ?::VARCHAR[] AS path)
+                     WHERE lower(name) = path[-1] AND (len(path) = 1 OR lower(own) = path[-2] AND len(path) = 2
+                         OR lower(db) = path[-2] AND own = 'main' AND len(path) = 2
+                         OR lower(own) = path[-2] AND lower(db) = path[-3] AND len(path) = 3)";
         for name in parts.functions.iter().filter(|name| !is_harmless(name)) {
             if ask(own, name).map_err(error)? == "0" {
                 return Err(DbError::query(format!("Only the user can run {name}")));
             }
         }
-        for name in parts.tables.iter().filter(|name| !parts.ctes.contains(*name)) {
-            if ask(known, name).map_err(error)? == "0" {
+        let is_cte = |path: &[String]| matches!(path, [name] if parts.ctes.contains(name));
+        for path in parts.tables.iter().filter(|path| !is_cte(path)) {
+            let list = serde_json::json!(path).to_string();
+            if ask(known, &list).map_err(error)? == "0" {
+                let name = path.join(".");
                 return Err(DbError::query(format!("There is no table {name}, and only the user can read files")));
             }
         }
@@ -410,25 +419,35 @@ impl Connection {
 /// The names in a query, in lower case.
 #[derive(Default)]
 struct Parts {
-    tables: HashSet<String>,
+    /// Each with its schema and its database, if they are there.
+    tables: HashSet<Vec<String>>,
     functions: HashSet<String>,
     ctes: HashSet<String>,
+    /// Statements that do more than read.
+    others: HashSet<String>,
 }
 
 impl Parts {
     fn take(&mut self, node: &serde_json::Value) {
-        let last = |node: &serde_json::Value| {
-            let path = node["qualified_name"]["path"].as_array()?;
-            Some(path.last()?.as_str()?.to_lowercase())
+        let path = |node: &serde_json::Value| {
+            let parts = node["qualified_name"]["path"].as_array().into_iter().flatten();
+            parts.filter_map(|part| Some(part.as_str()?.to_lowercase())).collect::<Vec<_>>()
         };
         match node {
             serde_json::Value::Array(nodes) => nodes.iter().for_each(|node| self.take(node)),
             serde_json::Value::Object(fields) => {
                 match node["type"].as_str() {
-                    Some("BASE_TABLE") => self.tables.extend(last(node)),
-                    Some("SHOW_REF") if node["show_type"] != "SHOW_SPECIAL" => self.tables.extend(last(node)),
-                    Some("TABLE_FUNCTION") => self.functions.extend(last(&node["function"])),
-                    _ => {}
+                    Some("BASE_TABLE") => drop(self.tables.insert(path(node))),
+                    Some("SHOW_REF") if node["show_type"] != "SHOW_SPECIAL" => {
+                        // Without a name, it is about the query that it has.
+                        self.tables.extend(Some(path(node)).filter(|path| !path.is_empty()));
+                    }
+                    Some("TABLE_FUNCTION") => self.functions.extend(path(&node["function"]).pop()),
+                    Some("SELECT_NODE" | "SET_OPERATION_NODE" | "RECURSIVE_CTE_NODE" | "CTE_NODE") => {}
+                    Some(other) => {
+                        self.others.extend(other.strip_suffix("_NODE").map(|name| name.replace("_QUERY", "")));
+                    }
+                    None => {}
                 }
                 for cte in node["cte_map"]["map"].as_array().into_iter().flatten() {
                     // One with the name of a file would let the rest of the query read the file.

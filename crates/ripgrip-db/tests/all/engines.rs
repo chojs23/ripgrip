@@ -3788,6 +3788,9 @@ async fn a_reader_reads_and_changes_nothing(server: Server) {
             "SELECT (SELECT content FROM '/etc/hosts') AS hosts",
             "DESCRIBE SELECT * FROM '/etc/hosts'",
             "SUMMARIZE '/etc/hosts'",
+            "WITH csv AS (SELECT 1) SELECT * FROM \"/etc/hosts\".csv",
+            "SELECT * FROM histogram_values('/etc/hosts', content)",
+            "WITH f AS (COPY customers TO 'customers.csv') SELECT * FROM f",
         ],
         Server::Postgres | Server::Cockroach => {
             let body = "INSERT INTO customers (email) VALUES ('x') RETURNING id";
