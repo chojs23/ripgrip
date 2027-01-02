@@ -311,7 +311,9 @@ impl TableTab {
     /// it starts with the first of them.
     fn page(&self, offset: usize, cx: &App) -> Page {
         let filter = self.filter.read(cx).text(cx);
-        let offset = if filter == self.requested.filter { offset } else { 0 };
+        // What was stopped has shown no rows, so its filter starts with the first page as well.
+        let shown = self.shown.as_ref().unwrap_or(&self.requested);
+        let offset = if filter == shown.filter { offset } else { 0 };
         Page { offset, filter, order: self.order.read(cx).text(cx) }
     }
 
