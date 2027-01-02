@@ -6,6 +6,7 @@
 mod numbers;
 mod origins;
 mod relay;
+mod rows;
 mod status;
 mod values;
 

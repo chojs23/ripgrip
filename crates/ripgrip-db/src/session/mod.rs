@@ -1372,6 +1372,11 @@ impl Session {
         if self.engine != Engine::Oracle {
             return self.exec(&format!("{head}{}", rows.join(", "))).await;
         }
+        if let Driver::Oracle(connection) = &mut self.driver
+            && connection.add_rows(head, rows).await?
+        {
+            return Ok(());
+        }
         // Older versions only take one row at a time, and newer ones want the same kind of value in each row. In a
         // block, they need not wait for each other. Only large values cannot be sent with one.
         for same in rows.chunk_by(|one, other| !has_large_value(one) && !has_large_value(other)) {
