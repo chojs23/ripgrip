@@ -11,7 +11,7 @@ use duckdb::{
     arrow::{array::Array, datatypes::DataType},
     core::LogicalTypeId,
 };
-use ripgrip_sql::{Dialect, StatementKind, statement_kind};
+use ripgrip_sql::{Dialect, StatementKind, statement_kind, tokenize};
 use uuid::Uuid;
 
 use super::{
@@ -55,7 +55,11 @@ struct Open {
     is_read_only: bool,
     /// What it is in [`OPEN`] under.
     place: Option<Place>,
+    /// The startup SQL that has run for all sessions.
+    started: Started,
 }
+
+pub type Started = Arc<tokio::sync::Mutex<HashSet<String>>>;
 
 impl Open {
     fn another(&self) -> duckdb::Result<duckdb::Connection> {
@@ -125,12 +129,24 @@ fn open(source: &DataSource) -> Result<Arc<Open>> {
         }
     };
     let first = Mutex::new(Some(first.map_err(connection_error)?));
-    let open = Arc::new(Open { first, is_read_only, place: Some(place.clone()) });
+    let open = Arc::new(Open { first, is_read_only, place: Some(place.clone()), started: Started::default() });
     if is_in_memory {
         IN_MEMORY.lock().unwrap().push(open.clone());
     }
     all.insert(place, Arc::downgrade(&open));
     Ok(open)
+}
+
+/// Whether this changes the open database itself, and so what all its sessions see. A second time, it would be an error:
+/// `ATTACH 'b.duckdb' AS b`, `CREATE SECRET s (…)`
+pub fn is_for_all(sql: &str) -> bool {
+    let words = tokenize(sql, Dialect::DuckDb).into_iter().filter(|token| !token.is_trivia()).take(5);
+    let words: Vec<String> = words.map(|token| sql[token.range()].to_ascii_uppercase()).collect();
+    match words.first().map(String::as_str) {
+        Some("ATTACH" | "INSTALL" | "LOAD") => true,
+        Some("CREATE") => words.iter().any(|word| word == "SECRET"),
+        _ => false,
+    }
 }
 
 fn config() -> Result<Config> {
@@ -165,7 +181,15 @@ impl Connection {
     pub fn apart() -> Result<Self> {
         let config = config()?.enable_external_access(false).map_err(error)?;
         let first = duckdb::Connection::open_in_memory_with_flags(config).map_err(connection_error)?;
-        Self::over(Arc::new(Open { first: Mutex::new(Some(first)), is_read_only: false, place: None }), false)
+        Self::over(
+            Arc::new(Open {
+                first: Mutex::new(Some(first)),
+                is_read_only: false,
+                place: None,
+                started: Started::default(),
+            }),
+            false,
+        )
     }
 
     fn over(open: Arc<Open>, read_only: bool) -> Result<Self> {
@@ -176,6 +200,20 @@ impl Connection {
 
     pub fn canceller(&self) -> Canceller {
         Canceller(self.interrupt.clone())
+    }
+
+    pub fn started(&self) -> Started {
+        self.open.started.clone()
+    }
+
+    /// Runs startup SQL that [is for all sessions](is_for_all), if no other one has. The user has written it for this
+    /// data source, so it also runs if that is read-only.
+    pub fn start_all(&self, sql: &str, done: &mut HashSet<String>) -> Result<()> {
+        if !done.contains(sql) {
+            tokio::task::block_in_place(|| self.conn.execute_batch(sql)).map_err(error)?;
+            done.insert(sql.to_owned());
+        }
+        Ok(())
     }
 
     pub fn in_transaction(&self) -> bool {
@@ -297,14 +335,23 @@ impl Connection {
         sink.begin(names.into_iter().enumerate().map(column).map(with_origin).collect())?;
 
         let mut skip = window.offset;
+        let mut is_enough = false;
         while let Some(batch) = statement.step().map_err(error)? {
+            if is_enough {
+                continue;
+            }
             let rows = batch.len();
             let start = skip.min(rows);
             skip -= start;
             for row in start..rows {
                 let values = types.iter().zip(batch.columns()).map(|(own, column)| own.value(column, row)).collect();
                 if sink.row(values)? == Flow::Stop {
-                    return Ok(Ran::Finished(Finish::Rows));
+                    if kind == StatementKind::Query {
+                        return Ok(Ran::Finished(Finish::Rows));
+                    }
+                    // DuckDB undoes a change whose rows are not read to their end.
+                    is_enough = true;
+                    break;
                 }
             }
         }

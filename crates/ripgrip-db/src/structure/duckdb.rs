@@ -150,7 +150,11 @@ impl Session {
         let sql = format!(
             "SELECT view_name, sql, comment FROM duckdb_views() WHERE {} ORDER BY view_name",
             // Those of the system are in a database of their own.
-            names.only("view_name", only).replacen("database_name = current_database()", "NOT temporary", 1)
+            names.only("view_name", only).replacen(
+                "database_name = current_database()",
+                "database_name IN (current_database(), 'system') AND NOT temporary",
+                1
+            )
         );
         let mut views = Vec::new();
         for row in self.rows(&sql).await? {

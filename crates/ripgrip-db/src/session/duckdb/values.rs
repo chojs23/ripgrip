@@ -80,6 +80,8 @@ impl Type {
             TimestampMs => "TIMESTAMP_MS".into(),
             TimestampNs => "TIMESTAMP_NS".into(),
             TimeNs => "TIME_NS".into(),
+            // The driver does not know this one yet.
+            Unsupported => "TIMESTAMPTZ_NS".into(),
             SqlNull => String::new(),
             id => format!("{id:?}").to_uppercase(),
         }
@@ -138,6 +140,7 @@ impl Type {
                 _ => time(whole::<Time64MicrosecondType>(array, row) * 1000),
             },
             Timestamp | TimestampS | TimestampMs | TimestampNs | TimestampTZ => moment(array, row),
+            Unsupported if matches!(array.data_type(), DataType::Timestamp(..)) => moment(array, row),
             Interval => {
                 let interval = array.as_primitive::<IntervalMonthDayNanoType>().value(row);
                 duration(interval.months, interval.days, interval.nanoseconds / 1000)

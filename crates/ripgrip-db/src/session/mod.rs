@@ -389,8 +389,21 @@ impl Session {
     /// Without this SQL a session could see or change something else than the user expects, so
     /// there is none if it fails.
     async fn start_with(&mut self, sql: &str) -> Result<()> {
+        let shared = match &self.driver {
+            Driver::DuckDb(connection) => Some(connection.started()),
+            _ => None,
+        };
+        let mut done = match &shared {
+            Some(shared) => Some(shared.lock().await),
+            None => None,
+        };
         for statement in split(sql, self.engine.dialect()) {
-            self.query(&sql[statement.range], Window::first(1)).await.map_err(|error| match error.kind {
+            let sql = &sql[statement.range];
+            let ran = match (&mut self.driver, &mut done) {
+                (Driver::DuckDb(connection), Some(done)) if duckdb::is_for_all(sql) => connection.start_all(sql, done),
+                _ => self.query(sql, Window::first(1)).await.map(|_| ()),
+            };
+            ran.map_err(|error| match error.kind {
                 ErrorKind::Connection => error,
                 _ => DbError::new(error.kind, format!("The startup SQL has failed: {}", error.message)),
             })?;

@@ -685,6 +685,7 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
         (Engine::Redshift, "geometry") => (format!("ST_AsHexEWKB({name})"), literal(engine, value)),
         (Engine::Oracle, _) => oracle::sides(&name, type_name, value),
         (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
+        (Engine::DuckDb, "FLOAT") => (name, format!("CAST({} AS FLOAT)", literal(engine, value))),
         // No number is equal to `nan`, not even itself. And not every server compares the others with a text.
         (Engine::ClickHouse, base) if is_equality && (is_nested(base) || is_nan(value)) => {
             (format!("toString({name})"), text())
