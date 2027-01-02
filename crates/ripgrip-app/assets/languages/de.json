@@ -2382,6 +2382,7 @@
     "{name} cannot follow aggregate": "{name} kann nicht auf aggregate folgen",
     "{name} cannot follow find": "{name} kann nicht auf find folgen",
     "The {count} before it are saved, and the ones after it are not.": "Die {count} davor sind gespeichert, die danach nicht.",
+    "Only the first {count} fields are shown": "Nur die ersten {count} Felder werden angezeigt",
     "The {count} others are saved.": "Die {count} anderen sind gespeichert.",
     "{name} has no plan to explain, so nothing was run": "{name} hat keinen Ausführungsplan, deshalb wurde nichts ausgeführt",
     "{name} needs the field {field}": "{name} braucht das Feld {field}",

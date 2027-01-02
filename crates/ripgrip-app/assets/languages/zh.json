@@ -2382,6 +2382,7 @@
     "{name} cannot follow aggregate": "aggregate 后面不能跟 {name}",
     "{name} cannot follow find": "find 后面不能跟 {name}",
     "The {count} before it are saved, and the ones after it are not.": "它之前的 {count} 处已保存，之后的未保存。",
+    "Only the first {count} fields are shown": "仅显示前 {count} 个字段",
     "The {count} others are saved.": "其他 {count} 处已保存。",
     "{name} has no plan to explain, so nothing was run": "{name} 没有可查看的执行计划，因此未运行任何内容",
     "{name} needs the field {field}": "{name} 需要字段 {field}",

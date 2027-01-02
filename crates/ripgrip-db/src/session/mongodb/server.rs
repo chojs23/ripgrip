@@ -14,7 +14,7 @@ use std::{
 };
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
-use bson::{Bson, Document, doc, spec::BinarySubtype};
+use bson::{Bson, Document, RawDocument, Utf8Lossy, doc, spec::BinarySubtype};
 use futures_util::{StreamExt as _, stream::FuturesUnordered};
 use md5::{Digest as _, Md5};
 use ring::{
@@ -608,7 +608,12 @@ impl Stream {
         }
         let mut body = vec![0; length - HEADER];
         self.wire.read_exact(&mut body).await.map_err(connection_error)?;
-        Document::from_reader(&body[5..]).map_err(connection_error)
+        let reply = &body[5..];
+        Document::from_reader(reply).or_else(|problem| {
+            // Old programs have written texts that are not UTF-8. The others around them can still be read.
+            let found = RawDocument::from_bytes(reply).and_then(Utf8Lossy::<Document>::try_from);
+            found.map(|reply| reply.0).map_err(|_| DbError::query(problem.to_string()))
+        })
     }
 }
 

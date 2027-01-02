@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use bson::{Bson, Document, doc};
 
 use super::{
-    super::items::{Items, MONGODB},
+    super::items::{Items, MONGODB, MOST_COLUMNS},
     Connection, Finish, Sink,
     types::cells,
 };
@@ -74,7 +74,7 @@ impl Connection {
     ) -> Result<Finish> {
         let mut cursor = Cursor::read(reply)?;
         // The columns are only known at the end, as every document can have others.
-        let mut items = if window.limit.is_some() { Items::in_memory(MONGODB) } else { Items::in_file(MONGODB)? };
+        let mut items = if window.limit.is_some() { Items::of_page(MONGODB) } else { Items::in_file(MONGODB)? };
         let (mut position, mut has_more) = (skipped, false);
         while let Some(document) = self.next(&mut cursor).await? {
             position += 1;
@@ -90,6 +90,9 @@ impl Connection {
         if cursor.id != 0 {
             let end = doc! { "killCursors": &cursor.collection, "cursors": [cursor.id] };
             self.command(&cursor.database.clone(), end).await?;
+        }
+        if items.has_left_out {
+            self.notices.push(format!("Only the first {MOST_COLUMNS} fields are shown"));
         }
         finish(items, has_more, sink)
     }

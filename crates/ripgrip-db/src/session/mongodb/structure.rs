@@ -1,11 +1,14 @@
 //! The databases, their collections, and what the documents in those look like.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
 use bson::{Bson, Document, doc};
 use futures_util::{StreamExt as _, stream};
 
-use super::{Connection, is_internal, types};
+use super::{super::items::MOST_COLUMNS, Connection, is_internal, types};
 use crate::{
     Catalog, ColumnInfo, DbError, Depth, Engine, Index, Result, Schema, Table, TableKind, Wanted,
     edit::collection_path, shell,
@@ -199,14 +202,23 @@ impl Connection {
             found => found?,
         };
         let mut columns: Vec<(String, &'static str)> = vec![("_id".into(), "null")];
+        let mut places = HashMap::from([("_id".to_owned(), 0)]);
         for document in &found {
             for field in document.get_array("fields").into_iter().flatten().filter_map(Bson::as_document) {
                 let (Ok(name), Ok(type_name)) = (field.get_str("k"), field.get_str("t")) else { continue };
                 let new = known_type(type_name);
-                match columns.iter_mut().find(|(known, _)| known == name) {
-                    Some((_, "")) => {}
-                    Some((_, known)) => *known = shell::common_type(known, new),
-                    None => columns.push((name.to_owned(), new)),
+                match places.get(name) {
+                    Some(&place) => {
+                        let (_, known) = &mut columns[place];
+                        if !known.is_empty() {
+                            *known = shell::common_type(known, new);
+                        }
+                    }
+                    None if columns.len() == MOST_COLUMNS => {}
+                    None => {
+                        places.insert(name.to_owned(), columns.len());
+                        columns.push((name.to_owned(), new));
+                    }
                 }
             }
         }

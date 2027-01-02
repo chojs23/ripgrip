@@ -522,7 +522,8 @@ async fn takes_1_for_true_in_options() {
         ("updateOne({}, {$set: {a: 2}}, {multi: 1})", 1),
         ("updateOne({_id: 9}, {$set: {a: 2}}, {q: {}})", 0),
         ("bulkWrite([{updateOne: {filter: {}, update: {$set: {a: 3}}, multi: 1}}])", 1),
-        ("deleteOne({_id: 9}, {limit: 0, q: {}})", 0),
+        ("updateOne({_id: 1}, {$set: {a: 4}}, {writeConcern: {w: 1}})", 1),
+        ("deleteOne({_id: 9}, {limit: 0, q: {}, writeConcern: {w: 1}})", 0),
         ("remove({}, {justOne: 1})", 1),
     ] {
         let (_, finish) = session.query(&format!("db.orders.{change}"), Window::ALL).await.unwrap();
@@ -563,8 +564,32 @@ async fn tells_which_documents_are_saved_if_one_is_refused() {
         let error = session.query(&format!("db.orders.insertMany({insert})"), Window::ALL).await.unwrap_err();
         assert!(error.message.starts_with("E11000 duplicate key") && error.message.ends_with(saved), "{error}");
     }
+    for (operations, saved) in [
+        ("[{insertOne: {document: {_id: 1}}}, {insertOne: {document: {_id: 6}}}]", "dup key: { _id: 1 }"),
+        (
+            "[{insertOne: {document: {_id: 1}}}, {insertOne: {document: {_id: 7}}}], {ordered: false}",
+            "The 1 others are saved.",
+        ),
+    ] {
+        let error = session.query(&format!("db.orders.bulkWrite({operations})"), Window::ALL).await.unwrap_err();
+        assert!(error.message.starts_with("E11000 duplicate key") && error.message.ends_with(saved), "{error}");
+    }
     let found = rows(&mut session, "db.orders.find().sort({_id: 1})", Window::ALL).await;
-    assert_eq!(text(&found), ["_id int", "1", "2", "4", "5"]);
+    assert_eq!(text(&found), ["_id int", "1", "2", "4", "5", "7"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn shows_only_as_many_fields_as_somebody_can_look_at() {
+    let mut session = with_documents("wide", "").await;
+    for user in 0..3 {
+        let fields: Vec<String> = (0..600).map(|field| format!("user_{}: 1", user * 600 + field)).collect();
+        run(&mut session, &format!("db.orders.insertOne({{_id: {user}, {}}})", fields.join(", "))).await;
+    }
+    let page = rows(&mut session, "db.orders.find()", Window::first(500)).await;
+    assert_eq!((page.columns.len(), page.rows.len()), (1000, 3));
+    assert_eq!(session.take_notices().last().unwrap(), "Only the first 1000 fields are shown");
+    assert_eq!(rows(&mut session, "db.orders.find()", Window::ALL).await.columns.len(), 1801);
 }
 
 #[tokio::test]

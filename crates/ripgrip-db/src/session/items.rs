@@ -1,7 +1,7 @@
 //! Items as rows. Each of them can have other attributes, and other types in the same one.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{BufRead as _, BufReader, BufWriter, Seek as _, Write as _},
 };
@@ -58,7 +58,14 @@ pub struct Items {
     /// Every name that some item has, in the order in which they came, with the type of its values.
     columns: Vec<(String, &'static str)>,
     places: HashMap<String, usize>,
+    most_columns: usize,
+    /// Some names came after there were too many of them.
+    pub has_left_out: bool,
 }
+
+/// More of them fit on no screen. Some documents have IDs as names, so that a page would have a column for each user
+/// and take gigabytes of memory.
+pub const MOST_COLUMNS: usize = 1000;
 
 enum Store {
     Memory(Vec<Vec<Cell>>),
@@ -69,14 +76,27 @@ enum Store {
 
 impl Items {
     pub fn in_memory(types: Types) -> Self {
-        Self { store: Store::Memory(Vec::new()), count: 0, types, columns: Vec::new(), places: HashMap::new() }
+        Self {
+            store: Store::Memory(Vec::new()),
+            count: 0,
+            types,
+            columns: Vec::new(),
+            places: HashMap::new(),
+            most_columns: usize::MAX,
+            has_left_out: false,
+        }
+    }
+
+    /// The same, but it leaves out names if there are too many of them to look at.
+    pub fn of_page(types: Types) -> Self {
+        Self { most_columns: MOST_COLUMNS, ..Self::in_memory(types) }
     }
 
     pub fn in_file(types: Types) -> Result<Self> {
         Ok(Self { store: Store::File(BufWriter::new(tempfile::tempfile()?)), ..Self::in_memory(types) })
     }
 
-    pub fn push(&mut self, item: Vec<Cell>) -> Result<()> {
+    pub fn push(&mut self, mut item: Vec<Cell>) -> Result<()> {
         for cell in &item {
             let new = (self.types.of)(&cell.node);
             match self.places.get(&cell.name) {
@@ -87,11 +107,15 @@ impl Items {
                         *known = (self.types.common)(known, new);
                     }
                 }
+                None if self.columns.len() == self.most_columns => self.has_left_out = true,
                 None => {
                     self.places.insert(cell.name.clone(), self.columns.len());
                     self.columns.push((cell.name.clone(), new));
                 }
             }
+        }
+        if self.has_left_out {
+            item.retain(|cell| self.places.contains_key(&cell.name));
         }
         self.count += 1;
         match &mut self.store {
@@ -108,13 +132,13 @@ impl Items {
     pub fn pass(self, first: &[String], sink: &mut dyn Sink) -> Result<()> {
         let is_empty = self.count == 0;
         let first = first.iter().filter(|name| is_empty || self.places.contains_key(*name));
-        let mut columns: Vec<(&str, &'static str)> = Vec::new();
+        let (mut columns, mut known): (Vec<(&str, &'static str)>, _) = (Vec::new(), HashSet::new());
         let mut names: Vec<&String> = self.columns.iter().map(|(name, _)| name).collect();
         if self.types.sorts {
             names.sort();
         }
         for name in first.chain(names) {
-            if columns.iter().all(|(known, _)| known != name) {
+            if known.insert(name) {
                 let type_name = self.places.get(name).map_or("", |place| self.columns[*place].1);
                 columns.push((name, type_name));
             }

@@ -2382,6 +2382,7 @@
     "{name} cannot follow aggregate": "aggregateの後に{name}は使えません",
     "{name} cannot follow find": "findの後に{name}は使えません",
     "The {count} before it are saved, and the ones after it are not.": "それより前の{count}件は保存され、後の変更は保存されていません。",
+    "Only the first {count} fields are shown": "最初の{count}個のフィールドだけを表示しています",
     "The {count} others are saved.": "ほかの{count}件は保存されました。",
     "{name} has no plan to explain, so nothing was run": "{name}には表示できる実行計画がないため、何も実行されていません",
     "{name} needs the field {field}": "{name}にはフィールド「{field}」が必要です",

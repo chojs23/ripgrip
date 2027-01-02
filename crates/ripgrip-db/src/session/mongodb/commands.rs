@@ -6,7 +6,7 @@ use bson::{Bson, Document, doc};
 
 use super::{Connection, Finish, Sink, server::accepted, types};
 use crate::{
-    DbError, Result, Window,
+    DbError, ErrorKind, Result, Window,
     document::Node,
     shell::{Call, Chain},
 };
@@ -450,15 +450,25 @@ impl Connection {
                 let Bson::Array(operations) = arguments.needed("a list of operations")? else {
                     return Err(arguments.problem("bulkWrite needs a list of operations".into()));
                 };
-                let mut count = 0;
-                for (index, operation) in operations.into_iter().enumerate() {
-                    let written = async {
-                        let command = operation_of_bulk(collection, &arguments, &operation)?;
-                        self.write(database, command).await
-                    };
-                    count += written.await.map_err(|error| after(index, error))?.count;
+                let options = arguments.document()?;
+                let in_order = options.get("ordered").is_none_or(is_on);
+                let concern = options.get("writeConcern");
+                let commands = operations.iter().map(|operation| {
+                    let mut command = operation_of_bulk(collection, &arguments, operation)?;
+                    command.extend(concern.map(|concern| ("writeConcern".to_owned(), concern.clone())));
+                    Ok(command)
+                });
+                // If one of them is written wrongly, none of them runs.
+                let commands = commands.collect::<Result<Vec<_>>>()?;
+                let (mut count, mut saved, mut problem) = (0, 0_usize, None);
+                for (index, command) in commands.into_iter().enumerate() {
+                    match self.write(database, command).await {
+                        Ok(written) => (count, saved) = (count + written.count, saved + 1),
+                        Err(error) if !in_order && error.kind == ErrorKind::Query => problem = problem.or(Some(error)),
+                        Err(error) => return Err(after(index, error)),
+                    }
                 }
-                Ok(Finish::Affected(count))
+                problem.map_or(Ok(Finish::Affected(count)), |error| Err(besides(saved, error)))
             }
             _ => {
                 let command = writing(collection, &mut arguments)?
@@ -488,8 +498,7 @@ impl Connection {
         let saved = reply.get("n").and_then(whole).filter(|_| reply.contains_key("writeErrors")).unwrap_or_default();
         let reply = accepted(reply).map_err(|error| match usize::try_from(saved).unwrap_or_default() {
             saved if in_order => after(saved, error),
-            0 => error,
-            saved => DbError { message: format!("{}\nThe {saved} others are saved.", error.message), ..error },
+            saved => besides(saved, error),
         })?;
         let number = |name: &str| reply.get(name).and_then(whole).and_then(|number| u64::try_from(number).ok());
         let upserted = reply.get_array("upserted").cloned().unwrap_or_default();
@@ -704,6 +713,14 @@ pub fn after(count: usize, error: DbError) -> DbError {
     }
 }
 
+/// The same if a problem does not stop the others.
+fn besides(saved: usize, error: DbError) -> DbError {
+    match saved {
+        0 => error,
+        _ => DbError { message: format!("{}\nThe {saved} others are saved.", error.message), ..error },
+    }
+}
+
 /// The command for a call that writes. `None` if it does not.
 fn writing(collection: &str, arguments: &mut Arguments) -> Result<Option<Document>> {
     Ok(Some(match arguments.name.as_str() {
@@ -770,14 +787,22 @@ fn insert(collection: &str, documents: Vec<Bson>, options: Document) -> Document
 }
 
 fn update(collection: &str, filter: Document, change: Bson, is_for_all: bool, options: Document) -> Document {
+    let (options, of_command) = split_options(options);
     let one = with_more(doc! { "q": filter, "u": change, "multi": is_for_all }, options);
-    doc! { "update": collection, "updates": [one] }
+    with_more(doc! { "update": collection, "updates": [one] }, of_command)
+}
+
+/// Takes out those options that are for the whole command, and not for one of its changes.
+fn split_options(options: Document) -> (Document, Document) {
+    const OF_COMMAND: [&str; 5] = ["bypassDocumentValidation", "comment", "let", "maxTimeMS", "writeConcern"];
+    options.into_iter().partition(|(name, _)| !OF_COMMAND.contains(&name.as_str()))
 }
 
 /// With a limit of 0 there is none.
 fn delete(collection: &str, filter: Document, limit: i32, options: Document) -> Document {
+    let (options, of_command) = split_options(options);
     let one = with_more(doc! { "q": filter, "limit": limit }, options);
-    doc! { "delete": collection, "deletes": [one] }
+    with_more(doc! { "delete": collection, "deletes": [one] }, of_command)
 }
 
 fn find_and_modify(collection: &str, arguments: &mut Arguments) -> Result<Document> {
