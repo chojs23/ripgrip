@@ -1160,6 +1160,14 @@ impl Session {
         if change::commits_each(self.engine, statements) && matches!(self.engine, Engine::Postgres | Engine::DuckDb) {
             return self.run_each(statements, false).await;
         }
+        // PostgreSQL only lets others use a new value of a type once it is committed.
+        let is_value = |sql: &&String| sql.starts_with("ALTER TYPE ") && sql.contains(" ADD VALUE ");
+        if self.engine == Engine::Postgres && !self.in_transaction && statements.iter().any(|sql| is_value(&sql)) {
+            let (values, others): (Vec<String>, Vec<String>) =
+                statements.iter().cloned().partition(|sql| is_value(&sql));
+            self.run_each(&values, false).await?;
+            return if others.is_empty() { Ok(()) } else { self.run_together(&others, false).await };
+        }
         self.run_together(statements, false).await
     }
 

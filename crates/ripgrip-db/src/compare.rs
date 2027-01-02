@@ -836,6 +836,20 @@ impl Pair<'_> {
             steps.problems.push(format!("The options of {} can only be set for a new table", self.wanted.name));
             return;
         }
+        // The new one only counts for new columns. Those without one of their own look the same before and after.
+        let letters = |options: &str| {
+            let words = options.split_whitespace().map(str::to_uppercase);
+            words.filter(|word| word.starts_with("CHARSET=") || word.starts_with("COLLATE=")).collect::<Vec<_>>()
+        };
+        if letters(&now) != letters(&wanted) {
+            let is_text = |part: &&Part| {
+                let info = self.infos(&part.name).map(|(wanted, _)| wanted.type_name.to_lowercase());
+                info.is_some_and(|name| ["char", "text", "enum", "set"].iter().any(|word| name.contains(word)))
+            };
+            let stays = |part: &&Part| self.find(part, self.now).is_some_and(|now| self.same(&part.sql, &now.sql));
+            let columns = self.wanted.parts(PartKind::Column).filter(is_text).filter(stays);
+            clauses.extend(columns.map(|part| format!("MODIFY COLUMN {}", part.sql)));
+        }
         let has = |text: &str, word: &str| text.to_uppercase().contains(word);
         // Partitions have to come last.
         let no_comment = has(&now, "COMMENT=") && !has(&wanted, "COMMENT=");

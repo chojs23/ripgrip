@@ -3112,6 +3112,45 @@ async fn a_computed_column_of_mysql_is_stored_like_in_another_schema() {
     }
 }
 
+/// Before, only new columns got it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_new_character_set_of_a_table_of_mysql_reaches_its_columns() {
+    for server in [Server::Mysql, Server::Mariadb] {
+        let (newer, older) = (Fixture::new(server).await, Fixture::new(server).await);
+        let (mut model, mut target) = (connect(&newer.source).await, connect(&older.source).await);
+        for (session, charset) in [(&mut model, "utf8mb4"), (&mut target, "latin1")] {
+            let columns = "id INT PRIMARY KEY, name VARCHAR(20), code CHAR(2) CHARACTER SET ascii, size ENUM('a', 'b')";
+            run(session, &format!("CREATE TABLE t ({columns}) DEFAULT CHARSET={charset}")).await;
+        }
+        let wanted = model.structure(&newer.schema).await.unwrap();
+        let comparison = Comparison::new(wanted.clone(), target.structure(&older.schema).await.unwrap());
+        target.execute(&comparison.migration(|_| true)).await.unwrap();
+        run(&mut target, "INSERT INTO t (id, name) VALUES (1, '한')").await;
+        let after = target.structure(&older.schema).await.unwrap();
+        assert_eq!(Comparison::new(wanted, after).differences, []);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_new_value_of_an_enum_can_be_the_default_at_once() {
+    let (newer, older) = (Fixture::new(Server::Postgres).await, Fixture::new(Server::Postgres).await);
+    let (mut model, mut target) = (newer.session().await, older.session().await);
+    for (session, schema, values, default) in
+        [(&mut model, &newer.schema, "'a', 'b', 'c'", "c"), (&mut target, &older.schema, "'a', 'b'", "a")]
+    {
+        run(session, &format!("CREATE TYPE {schema}.mood AS ENUM ({values})")).await;
+        let column = format!("feels {schema}.mood DEFAULT '{default}'");
+        run(session, &format!("CREATE TABLE {schema}.people (id INT, {column})")).await;
+    }
+    let wanted = model.structure(&newer.schema).await.unwrap();
+    let comparison = Comparison::new(wanted.clone(), target.structure(&older.schema).await.unwrap());
+    target.execute(&comparison.migration(|_| true)).await.unwrap();
+    let after = target.structure(&older.schema).await.unwrap();
+    assert_eq!(Comparison::new(wanted, after).differences, []);
+}
+
 /// Everything here has a name with its schema in it, constraints without a name, and columns that keys,
 /// indexes and other tables hold on to.
 #[tokio::test(flavor = "multi_thread")]
