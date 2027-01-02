@@ -24,6 +24,8 @@ pub struct Design {
     pub columns: Vec<DesignedColumn>,
     /// The name of the primary key, for engines where it has one.
     pub key_name: String,
+    /// The columns of the key as they follow each other in the database, which can be another order than in the table.
+    pub key_order: Vec<String>,
     /// Those of the primary key are left out, as its columns say enough. The columns
     /// can also be expressions.
     pub indexes: Vec<Index>,
@@ -79,6 +81,7 @@ impl Design {
             comment: table.comment.clone().unwrap_or_default(),
             columns: columns.collect(),
             key_name: primary.map(|index| index.name.clone()).unwrap_or_default(),
+            key_order: primary.map(|index| index.columns.clone()).unwrap_or_default(),
             indexes: table.indexes.iter().filter(|index| Some(*index) != primary).cloned().collect(),
             foreign_keys: table.foreign_keys.clone(),
             checks: table.checks.clone(),
@@ -121,7 +124,8 @@ impl Design {
     pub fn create(&self, engine: Engine) -> Result<Vec<String>, String> {
         self.check(engine)?;
         let infos = self.infos();
-        let key = primary_key(&infos);
+        let mut key = primary_key(&infos);
+        key.sort_by_key(|name| self.key_order.iter().position(|other| other == name).unwrap_or(usize::MAX));
         let table = path(engine, &self.schema, &self.name);
         if engine == Engine::ClickHouse {
             let columns: Vec<String> = infos.iter().map(clickhouse::definition).collect();

@@ -2568,6 +2568,23 @@ async fn sqlite_lets_go_of_a_foreign_key_that_rows_break() {
 }
 
 /// Goes to SQLite and back, so each database is both the old and the new place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copied_table_keeps_the_order_of_its_key() {
+    let (from, to) = (Fixture::new(Server::Sqlite).await, Fixture::new(Server::Sqlite).await);
+    let (mut session, mut there) = (from.session().await, to.session().await);
+    run(&mut session, "CREATE TABLE things (id INT, tenant INT, name TEXT, PRIMARY KEY (tenant, id))").await;
+    let things = session.introspect().await.unwrap().table(None, "things").unwrap().1.clone();
+    let target = |fixture: &Fixture| EditTarget {
+        engine: Engine::Sqlite,
+        schema: fixture.schema.clone(),
+        table: "things".into(),
+    };
+    let copy = TableCopy::into_new(target(&from), &things, target(&to), true).unwrap();
+    there.copy_table(&copy, Some(from.session().await), |_| true).await.unwrap();
+    let keys = rows(&mut there, "SELECT name FROM pragma_table_info('things') WHERE pk > 0 ORDER BY pk").await;
+    assert_eq!(keys, [[Some("tenant".into())], [Some("id".into())]]);
+}
+
 async fn copies_a_table_to_another_database(server: Server) {
     let engine = server.engine();
     let (fixture, file) = (Fixture::new(server).await, Fixture::new(Server::Sqlite).await);
