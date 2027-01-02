@@ -73,6 +73,18 @@ impl Decimal {
     }
 }
 
+/// Which of two numbers is larger. Large ids can be the same as floating point numbers and still be different.
+pub fn compare_numbers(a: &str, b: &str) -> Ordering {
+    let number = |text: &str| text.parse::<f64>().unwrap_or(f64::NAN);
+    let exactly = || {
+        let (a, b, _) = Decimal::parse(a)?.pair(Decimal::parse(b)?)?;
+        Some(a.cmp(&b))
+    };
+    number(a)
+        .total_cmp(&number(b))
+        .then_with(|| if a == b { Ordering::Equal } else { exactly().unwrap_or(Ordering::Equal) })
+}
+
 impl Totals {
     pub fn of<'a>(cells: impl Iterator<Item = &'a Value>) -> Self {
         let mut totals = Self { cells: 0, values: 0, numbers: None };
@@ -138,6 +150,13 @@ impl Numbers {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_numbers_are_compared_digit_by_digit() {
+        assert_eq!(compare_numbers("9007199254740993", "9007199254740992"), Ordering::Greater);
+        assert_eq!(compare_numbers("1.50", "1.5"), Ordering::Equal);
+        assert_eq!(compare_numbers("-2", "1e300"), Ordering::Less);
+    }
 
     #[test]
     fn adds_numbers_without_rounding() {

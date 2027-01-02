@@ -24,6 +24,7 @@ use ripgrip_db::{
     related::ChosenRows,
     shell::field,
     status::Stop,
+    totals::compare_numbers,
 };
 
 use uuid::Uuid;
@@ -983,15 +984,21 @@ impl TableData {
     }
 }
 
+/// Whether the text has this part in small letters somewhere, in letters of any size. This runs for each cell, so a
+/// usual search makes no copies.
+fn has_part(text: &str, part: &str) -> bool {
+    if !part.is_ascii() {
+        return text.to_lowercase().contains(part);
+    }
+    part.is_empty() || text.as_bytes().windows(part.len()).any(|place| place.eq_ignore_ascii_case(part.as_bytes()))
+}
+
 fn compare(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
         (Value::Null, Value::Null) => Ordering::Equal,
         (Value::Null, _) => Ordering::Less,
         (_, Value::Null) => Ordering::Greater,
-        (Value::Number(a), Value::Number(b)) => {
-            let number = |text: &str| text.parse::<f64>().unwrap_or(f64::NAN);
-            number(a).total_cmp(&number(b))
-        }
+        (Value::Number(a), Value::Number(b)) => compare_numbers(a, b),
         // A sort needs one order for all of them, and by their letters numbers have another one.
         (Value::Number(_), _) => Ordering::Less,
         (_, Value::Number(_)) => Ordering::Greater,
