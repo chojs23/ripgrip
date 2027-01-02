@@ -301,7 +301,7 @@ impl Writer<'_, '_> {
         let parts = self.joined_by("OR").filter(|parts| parts.len() > 1)?;
         let sides: Vec<_> = parts.iter().map(|part| self.comparison(part)).collect::<Option<_>>()?;
         let left = outline.slice(&sides[0].0);
-        if !sides.iter().all(|(own, sign, _)| *sign == "=" && outline.slice(own).eq_ignore_ascii_case(left)) {
+        if !sides.iter().all(|(own, sign, _)| *sign == "=" && self.is_same(own, &sides[0].0)) {
             return None;
         }
         let values: Vec<&str> = sides.iter().map(|(_, _, value)| outline.slice(value)).collect();
@@ -342,7 +342,7 @@ impl Writer<'_, '_> {
                 ("<=", ">=") => (a.0.clone(), b.2, a.2),
                 _ => continue,
             };
-            if !outline.slice(&a.0).eq_ignore_ascii_case(outline.slice(&b.0)) {
+            if !self.is_same(&a.0, &b.0) {
                 continue;
             }
             let (value, low, high) = (outline.slice(&value), outline.slice(&low), outline.slice(&high));

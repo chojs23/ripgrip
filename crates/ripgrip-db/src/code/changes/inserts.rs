@@ -3,9 +3,9 @@
 use std::ops::Range;
 
 use ripgrip_sql::{
-    Edit,
+    Edit, TokenKind,
     outline::{ClauseKind, Outline, Span},
-    split,
+    split, tokenize,
 };
 
 use super::{Change, Writer};
@@ -76,16 +76,28 @@ pub(super) fn merge_inserts(engine: Engine, writer: &Writer, statement: Range<us
     let parts = |outline: &Outline| {
         let own = outline.queries.first()?;
         let values = own.clauses.last().filter(|clause| clause.kind == ClauseKind::Values)?;
-        let head = (own.span.start..values.head.end).map(|index| outline.str(index).to_lowercase());
+        // On many servers, a name with other letters is another table.
+        let head = (own.span.start..values.head.end).map(|index| match outline.tokens[index].kind {
+            TokenKind::Keyword => outline.str(index).to_lowercase(),
+            _ => outline.str(index).to_owned(),
+        });
         outline.is(own.span.start, "INSERT").then(|| (head.collect::<Vec<_>>(), outline.range(&values.body)))
+    };
+    let has_comment = |range: Range<usize>| {
+        let mut tokens = tokenize(&text[range], engine.dialect()).into_iter();
+        tokens.any(|token| token.kind == TokenKind::Comment)
     };
     let (head, rows) = parts(writer.outline)?;
     let mut merged = text[rows.clone()].to_owned();
-    let mut end = statement.end;
+    let (mut end, mut end_of_rows) = (statement.end, rows.end);
     let mut count = 0;
     for next in split(text, engine.dialect()).into_iter().filter(|next| next.range.start >= statement.end) {
         let outline = Outline::new(text, next.range.clone(), engine.dialect());
         let Some((_, rows)) = outline.as_ref().and_then(parts).filter(|(other, _)| *other == head) else { break };
+        if has_comment(end_of_rows..rows.start) {
+            break;
+        }
+        end_of_rows = rows.end;
         merged.push_str(&format!(",\n{}", &text[rows]));
         end = next.range.end;
         count += 1;

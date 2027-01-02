@@ -847,6 +847,11 @@ fn writes_results_and_rows_in_another_way() {
         "insert into customers (name, city) values ('a', 'b');\ninsert into customers (name, city) values ('c', 'd')";
     assert_eq!(rewritten(&joined.replace("into", "into|"), "Split into 2 INSERTs"), apart);
     assert_eq!(rewritten(&apart.replacen("into", "into|", 1), "Join with the next INSERT"), joined);
+    for other in [";\n-- note\ninsert", ";\ninsert into \"Customers\" (name, city) values ('e', 'f');\ninsert"] {
+        let apart = apart.replace(";\ninsert", other);
+        let found = changes(Some(&shop()), Engine::Postgres, &apart, 11..11);
+        assert!(!found.iter().any(|change| change.title.starts_with("Join with")), "{apart}");
+    }
     assert_eq!(
         rewritten(&joined.replace("name,", "name|,"), "Remove name and its values"),
         "insert into customers (city) values ('b'),\n('d')"
