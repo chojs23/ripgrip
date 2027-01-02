@@ -99,12 +99,14 @@ fn writes_to_every_row(sql: &str, tokens: &[Token], dialect: Dialect) -> Vec<War
         while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword || is_modifier(name)) {
             name += 1;
         }
+        // `UPDATE ONLY (t) SET …`
+        name += usize::from(word(name) == "(" && word(name - 1) == "ONLY");
         let Some((table, next)) = relation(sql, tokens, name, dialect) else { continue };
 
         let (mut depth, mut picks_rows) = (0_usize, false);
         // A half typed UPDATE does nothing yet.
         let mut is_complete = verb == "Deletes";
-        for token in &tokens[next..] {
+        for token in &tokens[next + usize::from(word(next) == ")" && word(name - 1) == "(")..] {
             match upper(sql, token).as_str() {
                 "(" => depth += 1,
                 ")" if depth == 0 => break,

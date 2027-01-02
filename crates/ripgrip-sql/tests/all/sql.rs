@@ -446,6 +446,20 @@ FROM temp
 ORDER BY offset
 LIMIT 1";
     assert_eq!(formatted(sql, Dialect::Mysql), expected);
+    for (sql, expected) in [
+        ("update filter set a = 1", "UPDATE filter\nSET a = 1"),
+        ("select 1 from a, filter where a.id > 1", "SELECT 1\nFROM a, filter\nWHERE a.id > 1"),
+        ("create table b like filter", "CREATE TABLE b LIKE filter"),
+    ] {
+        assert_eq!(formatted(sql, Dialect::Mysql), expected);
+    }
+}
+
+#[test]
+fn formatting_keeps_an_operator_with_a_sign_in_one_piece() {
+    let sql = "select a<->b, a<-1, a=-1, a <#> b from t order by v <-> '[1,2]'";
+    let expected = "SELECT a<->b, a < -1, a = -1, a <#> b\nFROM t\nORDER BY v <-> '[1,2]'";
+    assert_eq!(formatted(sql, Dialect::Postgres), expected);
 }
 
 #[test]
@@ -504,6 +518,13 @@ fn warns_about_writes_to_every_row() {
         risky("UPDATE OR IGNORE a SET b = 1; UPDATE ignore SET b = 1", Dialect::Sqlite),
         ["UPDATE OR IGNORE a", "UPDATE ignore"]
     );
+    // The name of a table can be a keyword elsewhere.
+    for dialect in [Dialect::Postgres, Dialect::Mysql] {
+        let named = "UPDATE filter SET a = 1; UPDATE offset o SET a = 1; UPDATE offset SET a = 1 WHERE b = 2";
+        assert_eq!(risky(named, dialect), ["UPDATE filter", "UPDATE offset o"]);
+    }
+    let in_parentheses = "UPDATE ONLY (a) SET b = 1; UPDATE ONLY (a) SET b = 1 WHERE c = 2";
+    assert_eq!(risky(in_parentheses, Dialect::Postgres), ["UPDATE ONLY (a"]);
 }
 
 #[test]

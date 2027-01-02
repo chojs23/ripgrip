@@ -70,6 +70,41 @@ impl Words<'_> {
         (self.is_any(0, &["CREATE"]) && self.is_any(object, &["TABLE", "VIEW"])).then_some(object + 1)
     }
 
+    /// Whether a table has to stand there, besides the places where the word in front says so.
+    fn is_other_table(&self, index: usize) -> bool {
+        let Some(before) = index.checked_sub(1) else { return false };
+        let is_at = |index: usize, words: &[&str]| self.is_any(index, words);
+        if is_at(before, &["UPDATE"]) {
+            // Not in `FOR UPDATE SKIP LOCKED`, `ON UPDATE CASCADE` or `DO UPDATE SET`. The name can have an alias.
+            let starts = before == 0 || is_at(before - 1, &["(", ")", "ANALYZE"]);
+            let goes_on = is_at(index + 1, &["SET", "AS", ",", "JOIN"]) || is_at(index + 2, &["SET"]);
+            return starts && goes_on && !is_at(index, &["SET", "ONLY", "OR"]);
+        }
+        if is_at(before, &["REFERENCES"]) {
+            return true;
+        }
+        if is_at(before, &["LIKE"]) {
+            return self.creates() == before.checked_sub(1);
+        }
+        if !is_at(before, &[","]) || is_at(index, &["ONLY", "TABLE"]) {
+            return false;
+        }
+        // `FROM a, filter`, but not `SELECT a, filter`
+        let mut depth = 0;
+        for index in (0..before).rev() {
+            match self.0[index].1 {
+                ")" => depth += 1,
+                "(" if depth == 0 => return false,
+                "(" => depth -= 1,
+                _ if depth > 0 || self.0[index].0 != TokenKind::Keyword => {}
+                _ if is_at(index, &["FROM"]) => return true,
+                _ if is_at(index, &["AS"]) => {}
+                _ => return false,
+            }
+        }
+        false
+    }
+
     pub fn uses(&self, index: usize) -> Use {
         if self.0[index].0 != TokenKind::Keyword {
             return Use::Keyword;
@@ -91,10 +126,10 @@ impl Words<'_> {
             ["SELECT", "LATERAL", "IF", "NOT", "NULL", "TRUE", "FALSE", "CASE", "CAST", "INTERVAL", "CURRENT_USER"];
         let times = ["CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP"];
         // `EXTRACT(year FROM CURRENT_DATE)`
-        let is_table = follows(&["FROM", "JOIN", "INTO", "TABLE"])
+        let is_table = (follows(&["FROM", "JOIN", "INTO", "TABLE"]) || self.is_other_table(index))
             && !is(&values)
             && !is(&times)
-            && !(follows(&["FROM"]) && after(1, &["("]));
+            && !(follows(&["FROM", ","]) && after(1, &["("]));
         let is_key = is(&["KEY"]) && !follows(&["PRIMARY", "FOREIGN", "UNIQUE", "DUPLICATE", "NO", "FOR"]);
         let creates = ["CREATE", "ALTER", "REPLACE", "TEMP", "TEMPORARY", "MATERIALIZED", "RECURSIVE", "INTO"];
         let is_object = is(&["TEMP", "TEMPORARY", "VIEW"]) && !follows(&creates);
