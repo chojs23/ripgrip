@@ -16,6 +16,8 @@ enum Form {
     Fixed,
     /// A list or a map is already written as in SQL, where a `\` belongs to it.
     Literal,
+    /// Each value has a type of its own, and only looks tell which ones are lists.
+    Mixed,
 }
 
 impl Reader {
@@ -35,17 +37,24 @@ impl Reader {
         let form = match base {
             "Array" | "Map" | "Tuple" | "Nested" => Form::Literal,
             "FixedString" => Form::Fixed,
+            "Variant" | "Dynamic" => Form::Mixed,
             _ => Form::Escaped,
         };
         (Column { name: name.to_owned(), type_name: type_name.to_owned(), kind, origin: None }, Self { kind, form })
     }
 
+    /// Whether a value can have no letters at all.
+    pub fn can_be_empty(&self) -> bool {
+        !matches!(self.form, Form::Literal)
+            && !matches!(self.kind, ValueKind::Bool | ValueKind::DateTime | ValueKind::Json | ValueKind::Number)
+    }
+
     pub fn read(&self, field: &[u8]) -> Value {
-        if matches!(self.form, Form::Literal) {
-            return text_or_bytes(field.to_vec());
-        }
         if field == b"\\N" {
             return Value::Null;
+        }
+        if matches!(self.form, Form::Literal) || matches!(self.form, Form::Mixed) && looks_like_a_list(field) {
+            return text_or_bytes(field.to_vec());
         }
         let bytes = unescape(field);
         match (self.kind, &self.form) {
@@ -61,6 +70,13 @@ impl Reader {
             _ => text_or_bytes(bytes),
         }
     }
+}
+
+fn looks_like_a_list(field: &[u8]) -> bool {
+    matches!(
+        (field.first(), field.last()),
+        (Some(b'['), Some(b']')) | (Some(b'('), Some(b')')) | (Some(b'{'), Some(b'}'))
+    )
 }
 
 /// The type without what only tells how its values are kept.

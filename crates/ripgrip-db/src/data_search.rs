@@ -171,6 +171,10 @@ impl DataSearch {
             }
             Engine::Sqlite if self.match_case => format!("CAST({name} AS TEXT) GLOB {}", literal(to_glob(&parts))),
             Engine::Sqlite => format!("CAST({name} AS TEXT) {}", like("LIKE")),
+            // A cast of a value that may be missing fails there.
+            Engine::ClickHouse => {
+                format!("toString({name}) {}", like(if self.match_case { "LIKE" } else { "ILIKE" }))
+            }
             _ if self.match_case => format!("CAST({name} AS text) {}", like("LIKE")),
             _ => format!("CAST({name} AS text) {}", like("ILIKE")),
         }

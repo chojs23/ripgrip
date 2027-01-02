@@ -27,9 +27,13 @@ use self::answer::{Answer, problem};
 use super::{
     Finish, Sink, connection_error, first_word, mongodb, not_one_row,
     patience::{ANSWER_TIME, GiveUp, LOGIN_TIME, log_in, watch},
+    reader::more_than_reading,
     traces::leaves_traces,
 };
-use crate::{Collector, DataSource, DbError, Engine, ErrorKind, Result, TlsMode, Window, aws::reason, tls::Tls};
+use crate::{
+    Collector, DataSource, DbError, Engine, ErrorKind, Result, TlsMode, Window, aws::reason, clickhouse::text_of,
+    tls::Tls,
+};
 
 const ENGINE: Engine = Engine::ClickHouse;
 
@@ -104,7 +108,14 @@ impl Canceller {
         let running = self.running.lock().unwrap().clone();
         if let Some(Running { id, give_up }) = running {
             let is_over = || self.running.lock().unwrap().as_ref().is_none_or(|now| now.id != id);
-            give_up.unless(self.server.kill(&id, is_over)).await;
+            let stop = async {
+                // It may not have reached the server yet.
+                while !is_over() && !self.server.kill(&id).await? {
+                    sleep(Duration::from_millis(200)).await;
+                }
+                Ok::<(), DbError>(())
+            };
+            give_up.unless(stop).await;
         }
         Ok(())
     }
@@ -150,21 +161,14 @@ impl Server {
         request
     }
 
-    /// Stops a statement. It may not have reached the server yet.
-    async fn kill(&self, id: &str, is_over: impl Fn() -> bool) -> Result<()> {
-        while !is_over() {
-            let sql = format!("KILL QUERY WHERE query_id = '{id}' SYNC");
-            let mut link = self.link().await?;
-            let request = self.request(&[("default_format", FORMAT)], &sql);
-            let response = link.sender.send_request(request).await.map_err(lost)?;
-            let is_killed = response.status() == StatusCode::OK
-                && response.into_body().collect().await.is_ok_and(|body| !body.to_bytes().is_empty());
-            if is_killed {
-                return Ok(());
-            }
-            sleep(Duration::from_millis(200)).await;
-        }
-        Ok(())
+    /// Stops a statement. Returns `false` if the server does not run it.
+    async fn kill(&self, id: &str) -> Result<bool> {
+        let sql = format!("KILL QUERY WHERE query_id = '{id}' SYNC");
+        let mut link = self.link().await?;
+        let request = self.request(&[("default_format", FORMAT)], &sql);
+        let response = link.sender.send_request(request).await.map_err(lost)?;
+        Ok(response.status() == StatusCode::OK
+            && response.into_body().collect().await.is_ok_and(|body| !body.to_bytes().is_empty()))
     }
 }
 
@@ -352,11 +356,10 @@ impl Connection {
                 if let Some(data) = frame.data_ref()
                     && answer.take(data, sink)?
                 {
-                    // To close the connection ends the statement, but a session stays busy until the server sees that.
-                    if self.session.is_some() {
-                        let (server, id) = (self.server.clone(), id.to_owned());
-                        tokio::spawn(async move { server.kill(&id, || started.elapsed() > ANSWER_TIME).await });
-                    }
+                    // The server only sees that the connection is closed when it has more rows to send, which can be
+                    // much later. And a session is busy until then.
+                    let (server, id) = (self.server.clone(), id.to_owned());
+                    tokio::spawn(async move { server.kill(&id).await });
                     return Ok(Finish::Rows);
                 }
             }
@@ -460,6 +463,37 @@ fn chosen_database(sql: &str) -> Option<String> {
     is_use.then(|| name_of(&sql[last.range()], Dialect::ClickHouse))
 }
 
+/// Table functions that compute their rows, or take them from tables of this server and its copies.
+const OWN_PLACES: &str = "
+    cluster clusterallreplicas dictionary format fuzzjson fuzzquery generate_series generaterandom generateseries loop
+    merge null numbers numbers_mt primes sqlstandardvalues values view viewexplain viewifpermitted zeros zeros_mt
+";
+
+impl Connection {
+    /// Refuses a query that reads from elsewhere. A part of it goes there, and another server could write it down.
+    ///
+    /// Each version of the server has more of these functions, so it is the one to ask.
+    pub async fn refuse_other_places(&mut self, sql: &str) -> Result<()> {
+        let tokens: Vec<_> =
+            tokenize(sql, Dialect::ClickHouse).into_iter().filter(|token| !token.is_trivia()).collect();
+        let called = tokens.windows(2).filter(|pair| &sql[pair[1].range()] == "(");
+        let called = called.map(|pair| name_of(&sql[pair[0].range()], Dialect::ClickHouse).to_lowercase());
+        let is_own = |name: &String| {
+            OWN_PLACES.split_whitespace().any(|own| own == name)
+                || ["mergetree", "timeseries"].iter().any(|start| name.starts_with(start))
+        };
+        let names: Vec<String> = called.filter(|name| !is_own(name)).map(|name| text_of(&name)).collect();
+        if names.is_empty() {
+            return Ok(());
+        }
+        let question = format!("SELECT name FROM system.table_functions WHERE lower(name) IN ({})", names.join(", "));
+        let mut found = Collector::new(Window::ALL);
+        self.fetch(&question, Window::ALL, &mut found).await?;
+        let name = found.results.first().and_then(|result| result.rows.first()?.first()?.display());
+        name.map_or(Ok(()), |name| Err(DbError::query(more_than_reading(&name))))
+    }
+}
+
 // ============================================================================
 // Edits of a grid
 // ============================================================================
@@ -516,6 +550,12 @@ fn rows_of_change(sql: &str) -> Option<String> {
     let (condition, settings) = (last("WHERE")?, last("SETTINGS")?);
     let (table, condition) = (sql[table.end..change.start].trim(), sql[condition.end..settings.start].trim());
     Some(format!("SELECT count() FROM {table} WHERE {condition}"))
+}
+
+/// The text in a literal such as `'it\'s'`.
+pub(crate) fn unquoted(literal: &str) -> String {
+    let inner = literal.strip_prefix('\'').and_then(|rest| rest.strip_suffix('\'')).unwrap_or(literal);
+    String::from_utf8_lossy(&values::unescape(inner.as_bytes())).into_owned()
 }
 
 /// The type without what only tells how its values are kept.

@@ -130,6 +130,10 @@ impl Session {
                     Ok(()) => return Ok(sql),
                     Err(error) => error,
                 },
+                Driver::ClickHouse(connection) => match connection.refuse_other_places(sql).await {
+                    Ok(()) => return Ok(sql),
+                    Err(error) => error,
+                },
                 _ => return Ok(sql),
             },
             Err(reason) => DbError::query(reason),

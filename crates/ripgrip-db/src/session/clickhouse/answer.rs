@@ -82,7 +82,8 @@ impl Answer {
     fn is_failure(&self, line: &[u8]) -> bool {
         match self.has_marks {
             true => line == MARK && self.failure.is_none(),
-            false => place_of_error(line).is_some(),
+            // The same words can be a value of a row.
+            false => place_of_error(line) == Some(0),
         }
     }
 
@@ -105,8 +106,11 @@ impl Answer {
                 self.shape = Shape::Rows(readers);
                 return Ok(Flow::Continue);
             }
-            // The error of an older server has no columns.
+            // The error of an older server has no columns, and neither has the line before the totals of a query.
             Shape::Rows(readers) if fields().count() != readers.len() => return Ok(Flow::Continue),
+            Shape::Rows(readers) if line.is_empty() && !readers[0].can_be_empty() => return Ok(Flow::Continue),
+            // To read all pages before this one would take far longer than to pass over them.
+            Shape::Rows(_) if self.skip > 0 => Vec::new(),
             Shape::Rows(readers) => readers.iter().zip(fields()).map(|(reader, field)| reader.read(field)).collect(),
             Shape::Lines => vec![text_or_bytes(line.to_vec())],
         };
@@ -120,7 +124,7 @@ impl Answer {
     /// There is nothing more to come. `is_broken` tells that the connection has ended before the answer.
     pub fn end(mut self, is_broken: bool, sql: &str, sink: &mut dyn Sink) -> Result<Finish> {
         let mut failure = self.failure.take();
-        if !self.has_marks && place_of_error(&self.rest).is_some() {
+        if !self.has_marks && place_of_error(&self.rest) == Some(0) {
             failure = Some(std::mem::take(&mut self.rest));
         }
         if let Some(failure) = failure {

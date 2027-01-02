@@ -84,10 +84,13 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         "UPDATE EXTENSIONS",
         "VACUUM",
     ];
+    // Its mode for reading only looks after tables and settings.
+    const CLICKHOUSE: &[&str] = &["BACKUP", "KILL", "RESTORE"];
     let refused = match engine {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => POSTGRES,
         Engine::DuckDb => DUCKDB,
         Engine::Mysql => MYSQL,
+        Engine::ClickHouse => CLICKHOUSE,
         Engine::Oracle => &[],
         _ => return None,
     };

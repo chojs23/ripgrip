@@ -11,6 +11,7 @@ use crate::{
     data_search::DataSearch,
     edit::{EditTarget, first_rows, literal, qualified, quote},
     generate::{is_text, words_of},
+    session::clickhouse,
 };
 
 /// People search in more than this.
@@ -164,10 +165,10 @@ impl Session {
 /// The labels in a type such as `enum('small','large')`.
 pub(crate) fn labels_in(engine: Engine, type_name: &str) -> Vec<String> {
     let tokens = tokenize(type_name, engine.dialect()).into_iter().filter(|token| token.kind == TokenKind::String);
-    let texts = tokens.map(|token| type_name[token.range()].trim_matches('\''));
+    let texts = tokens.map(|token| &type_name[token.range()]);
     match engine {
-        Engine::ClickHouse => texts.map(|text| text.replace("\\'", "'").replace("\\\\", "\\")).collect(),
-        _ => texts.map(|text| text.replace("''", "'")).collect(),
+        Engine::ClickHouse => texts.map(clickhouse::unquoted).collect(),
+        _ => texts.map(|text| text.trim_matches('\'').replace("''", "'")).collect(),
     }
 }
 

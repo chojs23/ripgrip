@@ -23,10 +23,13 @@ FROM system.mutations WHERE NOT is_done ORDER BY create_time";
 /// The server writes each statement into this table. Those of the last hour are enough, and quick to read.
 const STATEMENTS: &str = "\
 SELECT count() AS calls, round(avg(query_duration_ms), 2) AS `mean ms`, sum(query_duration_ms) AS `total ms`,
-       any(normalizeQuery(query)) AS query, sum(read_rows) AS `rows read`, any(current_database) AS database
+       normalizeQuery(any(query)) AS query, sum(read_rows) AS `rows read`, any(current_database) AS database
 FROM system.query_log
 WHERE event_date >= toDate(now() - 3600) AND event_time > now() - 3600 AND type = 'QueryFinish' AND is_initial_query
 GROUP BY normalized_query_hash ORDER BY sum(query_duration_ms) DESC LIMIT 100";
+
+/// The name of the error if the query has ended meanwhile.
+const NOTHING_TO_STOP: &str = "(NOTHING_TO_KILL)";
 
 impl Session {
     pub(in crate::session) async fn clickhouse_sessions(&mut self) -> Result<ResultSet> {
@@ -54,7 +57,10 @@ impl Session {
 
     /// Returns `false` if the query has ended by itself.
     pub(in crate::session) async fn clickhouse_stop(&mut self, command: &str) -> Result<bool> {
-        let rows = self.rows(command).await?;
+        let rows = match self.rows(command).await {
+            Err(error) if error.message.ends_with(NOTHING_TO_STOP) => return Ok(false),
+            rows => rows?,
+        };
         if rows.iter().any(|row| text(row, 0) == "cant_cancel") {
             return Err(DbError::query("The server cannot stop this query"));
         }

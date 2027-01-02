@@ -538,6 +538,8 @@ async fn a_reader_reads_and_changes_nothing() {
         "SELECT 1 SETTINGS readonly = 0",
         "INSERT INTO FUNCTION file('x.tsv', 'TSV', 'a Int8') VALUES (1)",
         "SELECT * FROM url('http://127.0.0.1:8123/?query=DROP+TABLE+customers', 'TSV', 'a String')",
+        "SELECT * FROM eval('SELECT 1')",
+        "SELECT * FROM `arrowFlight`('127.0.0.1:1', 'a')",
         "SELECT 1; DROP TABLE customers",
         "SYSTEM FLUSH LOGS",
         "KILL QUERY WHERE 1",
@@ -551,6 +553,41 @@ async fn a_reader_reads_and_changes_nothing() {
     let mut session = connect(&DataSource { read_only: true, ..source(&database) }).await;
     let error = session.query("ALTER TABLE customers DELETE WHERE 1", Window::ALL).await.unwrap_err();
     assert!(error.message.to_lowercase().contains("readonly"), "{error}");
+    let error = session.query("BACKUP TABLE customers TO Null", Window::ALL).await.unwrap_err();
+    assert!(error.message.contains("BACKUP does not run"), "{error}");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn reads_lists_of_any_kind_and_the_totals_of_a_query() {
+    let (mut session, _) = with_tables(&[]).await;
+    let lists =
+        "SELECT arrayJoin([['it''s\\n']::Variant(Array(String), String), 'a\\tb'::Variant(Array(String), String)]),
+                 NULL::Nullable(Tuple(Int8, String)) SETTINGS allow_experimental_nullable_tuple_type = 1";
+    assert_eq!(rows(&mut session, lists).await, ["['it\\'s\\n'] | (null)", "a\tb | (null)"]);
+    let totals = "SELECT sum(number) FROM numbers(6) GROUP BY number % 2 WITH TOTALS ORDER BY 1";
+    assert_eq!(rows(&mut session, totals).await, ["6", "9", "15"]);
+}
+
+/// The next page needs only a part of a result, and the server should not go on with the rest.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn ends_a_query_behind_its_first_page() {
+    let (mut session, _) = with_tables(&[]).await;
+    let mark = Uuid::new_v4().simple().to_string();
+    // After the first rows, it takes very long until there is another one.
+    let sql = format!(
+        "SELECT number, '{mark}' FROM numbers(1000000000000) WHERE number < 1000 OR number % 999999999999 = 0
+                       SETTINGS max_block_size = 1000, output_format_parallel_formatting = 0"
+    );
+    let (results, _) = session.query(&sql, Window::first(500)).await.unwrap();
+    assert_eq!(results[0].rows.len(), 500);
+    let running = format!("SELECT count() FROM system.processes WHERE query LIKE '%{mark}%' AND query_id <> queryID()");
+    let started = Instant::now();
+    while rows(&mut session, &running).await != ["0"] {
+        assert!(started.elapsed() < Duration::from_secs(5), "it still runs");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 #[tokio::test]
@@ -622,6 +659,7 @@ async fn finds_a_value_in_every_type() {
     .await;
     let values: Vec<&str> = TYPES.iter().map(|(_, sql, _)| *sql).collect();
     run(&mut session, &format!("INSERT INTO things VALUES (1, {})", values.join(", "))).await;
+    run(&mut session, "INSERT INTO things (id) VALUES (2)").await;
     let things = table(&mut session, "things").await;
     let notes = table(&mut session, "notes").await;
     let mut find = async |table: &Table, how, text: &str, match_case| {
