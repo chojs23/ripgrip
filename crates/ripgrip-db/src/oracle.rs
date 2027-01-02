@@ -124,12 +124,17 @@ pub(crate) fn keys(types: &str) -> String {
     )
 }
 
-/// The indexes `i` that somebody has made, and that are not there for a constraint.
+/// The indexes `i` that somebody has made. Some are there for a constraint, see [`OF_CONSTRAINTS`].
 pub(crate) const INDEXES: &str = "\
 i.index_type <> 'LOB' AND i.index_name NOT LIKE 'I\\_SNAP$\\_%' ESCAPE '\\' AND i.index_name NOT LIKE 'SYS\\_%' ESCAPE '\\'
-AND i.table_name NOT LIKE 'BIN$%' AND NOT EXISTS (
-    SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner AND k.table_name = i.table_name
-        AND k.constraint_type IN ('P', 'U') AND k.index_name = i.index_name)";
+AND i.table_name NOT LIKE 'BIN$%'";
+
+/// Joins an index `i` with the constraint `k` that it is there for. With a `NOT EXISTS`, the server looks at the
+/// constraints once for each index, and takes half a minute for 2,500 tables.
+pub(crate) const OF_CONSTRAINTS: &str = "\
+LEFT JOIN (SELECT DISTINCT owner, table_name, index_name FROM all_constraints
+           WHERE constraint_type IN ('P', 'U') AND index_name IS NOT NULL) k
+    ON k.owner = i.table_owner AND k.table_name = i.table_name AND k.index_name = i.index_name";
 
 /// Lists and XML are in hidden columns, and the one that shows them counts as virtual, too. But it has no expression.
 pub(crate) const IS_COMPUTED: &str = "\
@@ -198,7 +203,8 @@ pub(crate) fn catalog(scope: &Scope<'_>) -> CatalogQueries {
                     CASE WHEN x.column_name NOT LIKE {HIDDEN_COLUMN} THEN x.column_name END, 0, 0, x.column_position
              FROM all_indexes i
              JOIN all_ind_columns x ON x.index_owner = i.owner AND x.index_name = i.index_name
-             WHERE {INDEXES} AND {}
+             {OF_CONSTRAINTS}
+             WHERE {INDEXES} AND k.index_name IS NULL AND {}
              ORDER BY 1, 2, 6 DESC, 3, 8",
             keys("'P', 'U'"),
             of_table("k.owner", "k.table_name"),

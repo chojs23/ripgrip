@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::{
     DbError, Result, Session,
-    oracle::{INDEXES, own},
+    oracle::{INDEXES, OF_CONSTRAINTS, own},
     session::{locks::waiting, status::Row},
     status::{Measure, ServerStatus, StatusList, Stop, fact, share},
 };
@@ -71,8 +71,6 @@ FROM v$sqlstats ORDER BY elapsed_time DESC FETCH FIRST 100 ROWS ONLY";
 /// Two expressions never share the hidden column that stands for them. An index that the optimizer may not use, or that
 /// is out of date, finds nothing.
 pub(in crate::session) fn indexes() -> String {
-    // Here the indexes of constraints count, too.
-    let not_of_constraint = INDEXES.split("AND NOT EXISTS").next().unwrap_or_default();
     format!(
         "SELECT i.table_owner, i.table_name, i.index_name,
                 CASE WHEN c.column_name NOT LIKE 'SYS\\_NC%$' ESCAPE '\\' THEN c.column_name END,
@@ -86,10 +84,8 @@ pub(in crate::session) fn indexes() -> String {
                 0
          FROM all_indexes i
          JOIN all_ind_columns c ON c.index_owner = i.owner AND c.index_name = i.index_name
-         LEFT JOIN (SELECT DISTINCT owner, table_name, index_name FROM all_constraints
-                    WHERE constraint_type IN ('P', 'U') AND index_name IS NOT NULL) k
-                ON k.owner = i.table_owner AND k.table_name = i.table_name AND k.index_name = i.index_name
-         WHERE {not_of_constraint} AND {}
+         {OF_CONSTRAINTS}
+         WHERE {INDEXES} AND {}
          ORDER BY 1, 2, 3, c.column_position",
         own("i.table_owner")
     )

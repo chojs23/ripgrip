@@ -13,7 +13,7 @@ use crate::{
     catalog::{Row, flag, optional, text},
     change::path,
     complete::identifier,
-    oracle::{self, CHECKS, INDEXES, IS_COMPUTED, SEQUENCES, TABLES, TYPES, text_of},
+    oracle::{self, CHECKS, INDEXES, IS_COMPUTED, OF_CONSTRAINTS, SEQUENCES, TABLES, TYPES, text_of},
 };
 
 const ENGINE: Engine = Engine::Oracle;
@@ -494,20 +494,16 @@ impl Session {
         names: Names<'_>,
         only: Option<&str>,
     ) -> Result<(Vec<(String, String, String)>, HashMap<String, String>)> {
-        let own = format!(
-            "SELECT i.owner, i.index_name FROM all_indexes i WHERE {INDEXES} AND {}",
-            names.only("i.table_owner", "i.table_name", only)
-        );
         let sql = format!(
             "SELECT i.table_name, i.owner, i.index_name, i.uniqueness, i.index_type, i.visibility, i.ityp_owner,
                     i.ityp_name, i.parameters, p.locality, x.column_name, x.descend,
-                    CASE WHEN w.index_name IS NULL THEN 0 ELSE 1 END, e.column_expression
+                    CASE WHEN {INDEXES} AND k.index_name IS NULL THEN 1 ELSE 0 END, e.column_expression
              FROM all_indexes i
              JOIN all_ind_columns x ON x.index_owner = i.owner AND x.index_name = i.index_name
              LEFT JOIN all_ind_expressions e ON e.index_owner = i.owner AND e.index_name = i.index_name
                  AND e.column_position = x.column_position
              LEFT JOIN all_part_indexes p ON p.owner = i.owner AND p.index_name = i.index_name
-             LEFT JOIN ({own}) w ON w.owner = i.owner AND w.index_name = i.index_name
+             {OF_CONSTRAINTS}
              WHERE {} AND i.index_type NOT IN ('LOB', 'IOT - TOP', 'CLUSTER') AND i.table_name NOT LIKE 'BIN$%'
              ORDER BY i.table_name, i.index_name, x.column_position",
             names.only("i.table_owner", "i.table_name", only)
