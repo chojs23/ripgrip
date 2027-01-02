@@ -1187,7 +1187,11 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
     let tokens: Vec<_> = tokenize(sql, from.dialect()).into_iter().filter(|token| !token.is_trivia()).collect();
     let words: Vec<&str> = tokens.iter().map(|token| &sql[token.range()]).collect();
     // As in 'new'::text
-    let cast = words.iter().position(|word| *word == "::" || *word == ":").unwrap_or(words.len());
+    let cast = words.iter().position(|word| matches!(*word, ":::" | "::" | ":")).unwrap_or(words.len());
+    // CockroachDB also writes one in the middle of a calculation.
+    if words[cast..].iter().any(|word| matches!(*word, "+" | "-" | "*" | "/" | "||")) {
+        return None;
+    }
     let (sign, words) = match &words[..cast] {
         ["-", rest @ ..] => ("-", rest),
         words => ("", words),
@@ -1200,7 +1204,16 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
         Engine::Oracle => matches!(first.as_str(), "sysdate" | "systimestamp" | "localtimestamp"),
         _ => first == "now",
     };
+    // `now() + '7 days'` is another time.
+    let is_alone = match &words[1..] {
+        [] => true,
+        ["(", inside @ .., ")"] => !inside.contains(&")"),
+        _ => false,
+    };
     if is_now || first == "current_timestamp" {
+        if !is_alone {
+            return None;
+        }
         return match (to, family) {
             (Engine::Mysql, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP(6)".into()),
             (Engine::SqlServer, Family::Moment) => Some("SYSDATETIMEOFFSET()".into()),
@@ -1266,6 +1279,17 @@ mod tests {
         assert_eq!(match_names(&columns, &fields, true), [4, 3, 1, 0, 2].map(Some));
         // Nothing of the other table is left for the second one.
         assert_eq!(match_names(&["a_b", "ab"], &["AB"], false), [None, Some(0)]);
+    }
+
+    #[test]
+    fn only_the_current_time_stays_the_default() {
+        let default = |from, sql| convert_default(from, Engine::Sqlite, sql, &Family::Timestamp);
+        let now = Some("CURRENT_TIMESTAMP".to_owned());
+        assert_eq!(default(Engine::SqlServer, "getdate()"), now);
+        assert_eq!(default(Engine::Mysql, "CURRENT_TIMESTAMP(6)"), now);
+        assert_eq!(default(Engine::Cockroach, "now():::TIMESTAMPTZ"), now);
+        assert_eq!(default(Engine::SqlServer, "getdate()+(7)"), None);
+        assert_eq!(default(Engine::Cockroach, "now():::TIMESTAMPTZ + '7 days':::INTERVAL"), None);
     }
 
     #[test]
