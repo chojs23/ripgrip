@@ -1657,6 +1657,8 @@ impl ConsoleTab {
         let mode = |manual| if manual { tr!("Tx: Manual") } else { tr!("Tx: Auto") };
         let (tab, session) = (cx.weak_entity(), self.session.read(cx));
         let (current, isolation, is_open) = (session.manual, session.isolation, session.in_transaction());
+        // What runs belongs to the console that has started it, and its events would come here.
+        let is_busy = session.is_busy;
         let levels = self.source.engine.isolations();
         let button = Button::new("transaction")
             .ghost()
@@ -1670,7 +1672,8 @@ impl ConsoleTab {
                 let choose = move |_: &_, _: &mut Window, cx: &mut App| {
                     let _ = tab.update(cx, |tab, cx| tab.set_manual(manual, cx));
                 };
-                menu.item(PopupMenuItem::new(mode(manual)).checked(manual == current).on_click(choose))
+                let item = PopupMenuItem::new(mode(manual)).checked(manual == current);
+                menu.item(item.disabled(is_busy).on_click(choose))
             });
             if levels.is_empty() {
                 return menu;
@@ -1683,20 +1686,21 @@ impl ConsoleTab {
                 };
                 let item = PopupMenuItem::new(isolation_label(level)).checked(level == isolation);
                 // It is for whole transactions.
-                menu.item(item.disabled(is_open).on_click(choose))
+                menu.item(item.disabled(is_open || is_busy).on_click(choose))
             })
         })
     }
 
     fn set_isolation(&mut self, isolation: Option<Isolation>, cx: &mut Context<Self>) {
-        if self.session.read(cx).isolation != isolation {
+        // The menu can be open since before something has started.
+        if self.session.read(cx).isolation != isolation && !self.session.read(cx).is_busy {
             self.session.update(cx, |session, _| session.isolation = isolation);
             self.tell(Command::SetIsolation(isolation), cx);
         }
     }
 
     fn set_manual(&mut self, manual: bool, cx: &mut Context<Self>) {
-        if self.session.read(cx).manual != manual {
+        if self.session.read(cx).manual != manual && !self.session.read(cx).is_busy {
             self.session.update(cx, |session, _| session.manual = manual);
             self.tell(Command::SetManual(manual), cx);
         }
