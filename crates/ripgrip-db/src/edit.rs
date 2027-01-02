@@ -705,6 +705,15 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
         (Engine::Redshift, "geometry") => (format!("ST_AsHexEWKB({name})"), literal(engine, value)),
         (Engine::Oracle, _) => oracle::sides(&name, type_name, value),
         (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
+        // For a text with an N, the server cannot use the index of such a column. It would read the whole table, and
+        // wait for rows that others have locked.
+        (Engine::SqlServer, "char" | "varchar") => {
+            let text = literal(engine, value);
+            match text.strip_prefix("N'").filter(|text| text.is_ascii()) {
+                Some(text) => (name, format!("'{text}")),
+                None => (name, text),
+            }
+        }
         (Engine::DuckDb, "FLOAT") => (name, format!("CAST({} AS FLOAT)", literal(engine, value))),
         // Its driver finds the type and names the time zone in it.
         (Engine::ClickHouse, _) if is_equality && holds_times(type_name) => {
