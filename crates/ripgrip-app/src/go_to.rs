@@ -1,7 +1,7 @@
 //! Goes to anything that has a name: tables, columns, consoles, files, data sources, commands,
 //! settings and the tabs that were open lately.
 
-use std::{cmp::Reverse, ops::Range, rc::Rc};
+use std::{cmp::Reverse, collections::HashMap, ops::Range, rc::Rc};
 
 use gpui_kit::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable as _, Hsla, ModifiersChangedEvent, Role, ScrollStrategy,
@@ -18,7 +18,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use ripgrip_db::{DbObject, Engine, ObjectKind, OtherKind, TableKind, find::Search};
+use ripgrip_db::{ColumnInfo, DbObject, Engine, ObjectKind, OtherKind, TableKind, find::Search};
 use uuid::Uuid;
 
 use crate::{
@@ -315,15 +315,29 @@ impl GoTo {
 
     fn collect_columns(&self, cx: &App) -> Vec<Column> {
         let workspace = self.workspace.read(cx);
-        let columns = self.things.iter().enumerate().flat_map(|(index, thing)| {
-            let table = match &thing.open {
-                Action::OpenTable { source, schema, table, .. } => workspace.table(*source, schema, table),
-                _ => None,
-            };
-            let columns = table.into_iter().flat_map(|table| &table.columns);
-            columns.map(move |column| Column { name: column.name.clone().into(), table: index })
-        });
-        columns.collect()
+        // There can be tens of thousands, so nothing may look for each table in a list.
+        let mut things: HashMap<Uuid, HashMap<(&str, &str), usize>> = HashMap::new();
+        for (index, thing) in self.things.iter().enumerate() {
+            if let Action::OpenTable { source, schema, table, .. } = &thing.open {
+                things.entry(*source).or_default().insert((schema, table), index);
+            }
+        }
+        let mut columns = Vec::new();
+        for (source, things) in &things {
+            let schemas = workspace.catalog(*source).into_iter().flat_map(|catalog| &catalog.schemas);
+            let tables = schemas.flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
+            for (schema, table) in tables {
+                let Some(index) = things.get(&(&*schema.name, &*table.name)) else { continue };
+                let name = |column: &ColumnInfo| Column { name: column.name.clone().into(), table: *index };
+                columns.extend(table.columns.iter().map(name));
+            }
+            // Only for somebody who looks for columns, it is worth to load those of a large schema.
+            if self.scope == Scope::Columns {
+                workspace.look_closer(*source, workspace.brief_tables(*source, |_, _| true));
+            }
+        }
+        columns.sort_by_key(|column| column.table);
+        columns
     }
 
     fn find(&mut self, cx: &mut Context<Self>) {
@@ -390,6 +404,9 @@ impl GoTo {
     fn show_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
         self.scope = scope;
         self.is_held = false;
+        if scope == Scope::Columns {
+            self.columns = None;
+        }
         self.find(cx);
     }
 
