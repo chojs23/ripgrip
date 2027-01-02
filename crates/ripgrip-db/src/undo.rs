@@ -16,8 +16,8 @@ use rusqlite::{Connection, params};
 use uuid::Uuid;
 
 use crate::{
-    Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Outcome, Result, Session, Store, Table, Value,
-    compare_rows::{RowChanges, RowDifference, RowDifferences, is_same},
+    Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Result, Session, Store, Table, Value,
+    compare_rows::{RowDifference, RowDifferences, is_same},
     edit::EditTarget,
     loggable,
     value::{pack, unpack},
@@ -68,7 +68,7 @@ pub struct Change {
     /// Of the kept rows.
     columns: Vec<String>,
     /// MySQL writes a `timestamp` in the time zone of the session, without naming it.
-    time_zone: Option<String>,
+    pub time_zone: Option<String>,
     pub changed: usize,
     pub deleted: usize,
     pub missed: u64,
@@ -376,20 +376,6 @@ impl Session {
             undo.found.rows.push(difference);
         }
         Ok(undo)
-    }
-}
-
-impl Session {
-    /// Writes what [`Self::find_undo`] has found, or a part of it. It is all of it or nothing, as with
-    /// [`Self::change_rows`].
-    pub async fn put_back(
-        &mut self,
-        change: &Change,
-        changes: &RowChanges,
-        progress: impl FnMut(usize) -> bool,
-    ) -> Result<Outcome> {
-        self.use_time_zone_of_rows(change.time_zone.as_deref()).await?;
-        self.change_rows(changes, progress).await
     }
 }
 

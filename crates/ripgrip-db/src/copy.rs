@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{
+    Timestamp,
+    tz::{Offset, TimeZone},
+};
 use ripgrip_sql::{TokenKind, tokenize};
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -105,6 +108,12 @@ impl TableCopy {
         format!("SELECT {} FROM {}", columns.join(", "), qualified(engine, &self.from.schema, &self.from.table))
     }
 
+    /// Whether the sessions of MySQL have to be in UTC, as in [`needs_utc`].
+    pub(crate) fn is_in_utc(&self) -> bool {
+        let (from, to) = (self.from.engine, self.to.engine);
+        self.columns.iter().any(|(old, new)| needs_utc((from, &old.type_name), (to, &new.type_name)))
+    }
+
     pub(crate) fn fits(&self) -> Vec<Fit> {
         let (from, to) = (self.from.engine, self.to.engine);
         let fit = |(old, new): &(ColumnInfo, ColumnInfo)| {
@@ -113,6 +122,15 @@ impl TableCopy {
         };
         self.columns.iter().map(fit).collect()
     }
+}
+
+/// Whether the values go from a `timestamp` of MySQL to a column that knows the zone of its times, or the other way
+/// round. MySQL returns and takes them as a time in the zone of the session, and [`Fit`] as one in UTC.
+pub(crate) fn needs_utc(from: (Engine, &str), to: (Engine, &str)) -> bool {
+    let follows_session =
+        |(engine, name): (Engine, &str)| engine == Engine::Mysql && name.to_ascii_lowercase().starts_with("timestamp");
+    let has_zone = |(engine, name): (Engine, &str)| Family::of(engine, name) == Family::Moment;
+    follows_session(from) && has_zone(to) || has_zone(from) && follows_session(to)
 }
 
 fn names<'a>(columns: impl IntoIterator<Item = &'a ColumnInfo>) -> Vec<&'a str> {
@@ -232,7 +250,10 @@ impl Session {
         self.take_numbers(&target(&copy.to), &copy.filled(), true).await?;
         let (count, rounded) = match reader {
             Some(mut reader) => {
-                reader.use_time_zone_of(self).await?;
+                match copy.is_in_utc() {
+                    true => self.use_utc_with(&mut reader).await?,
+                    false => reader.use_time_zone_of(self).await?,
+                }
                 let fits: Vec<_> = copy.fits().into_iter().map(Some).collect();
                 self.receive_rows(copy.select(), &head, &fits, reader, progress).await?
             }
@@ -333,6 +354,34 @@ impl Session {
         }
     }
 
+    /// Makes the one of both that is MySQL return and take a `timestamp` in UTC.
+    pub(crate) async fn use_utc_with(&mut self, other: &mut Session) -> Result<()> {
+        for session in [self, other] {
+            if session.engine() == Engine::Mysql {
+                session.use_time_zone(UTC).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The zone that MySQL returns a `timestamp` in.
+    pub(crate) async fn own_time_zone(&mut self) -> Result<TimeZone> {
+        let name = self.rows("SELECT @@session.time_zone").await?[0][0].display().unwrap_or_default();
+        if let Ok(zone) = TimeZone::get(&name) {
+            return Ok(zone);
+        }
+        let differences = self.rows(DIFFERENCES).await?;
+        let [winter, summer] = [0, 1].map(|column| differences[0][column].display().unwrap_or_default());
+        let minutes = |difference: &str| -> Option<i32> {
+            let (hours, minutes) = difference.trim_start_matches('-').split_once(':')?;
+            let minutes = hours.parse::<i32>().ok()? * 60 + minutes.parse::<i32>().ok()?;
+            Some(if difference.starts_with('-') { -minutes } else { minutes })
+        };
+        let offset = minutes(&winter).filter(|_| winter == summer);
+        let offset = offset.and_then(|minutes| Offset::from_seconds(minutes * 60).ok());
+        offset.map(TimeZone::fixed).ok_or_else(|| DbError::query(DIFFERENT_ZONES))
+    }
+
     /// Makes MySQL return a `timestamp`, and ClickHouse a `DateTime`, as the other session would, which can be on a
     /// server in another time zone. The other databases name the zone in the value.
     ///
@@ -340,10 +389,6 @@ impl Session {
     /// clocks change in summer: half of the times would be wrong by an hour.
     pub(crate) async fn use_time_zone_of(&mut self, other: &mut Session) -> Result<()> {
         const ZONE: &str = "SELECT @@session.time_zone, @@system_time_zone";
-        /// The differences on the first days of January and July 2026.
-        const DIFFERENCES: &str = "SELECT
-            TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1767225600), '2026-01-01 00:00:00'), '%H:%i'),
-            TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1782864000), '2026-07-01 00:00:00'), '%H:%i')";
         match (self.engine(), other.engine()) {
             (Engine::Mysql, Engine::Mysql) => {}
             (Engine::ClickHouse, Engine::ClickHouse) => {
@@ -376,15 +421,22 @@ impl Session {
             return Ok(());
         };
         if winter != summer {
-            return Err(DbError::new(
-                ErrorKind::Query,
-                "The servers are in different time zones. Choose the same one in the properties of both data sources",
-            ));
+            return Err(DbError::query(DIFFERENT_ZONES));
         }
         let sign = if winter.starts_with('-') { "" } else { "+" };
         self.exec(&format!("SET SESSION time_zone = '{sign}{winter}'")).await
     }
 }
+
+pub(crate) const UTC: &str = "+00:00";
+
+/// How far the zone of a session of MySQL is from UTC on the first days of January and July 2026.
+const DIFFERENCES: &str = "SELECT
+    TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1767225600), '2026-01-01 00:00:00'), '%H:%i'),
+    TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1782864000), '2026-07-01 00:00:00'), '%H:%i')";
+
+const DIFFERENT_ZONES: &str =
+    "The servers are in different time zones. Choose the same one in the properties of both data sources";
 
 const ONLY_ONE_ZONE: &str =
     "Times cannot be copied between two time zones with this version of ClickHouse. It takes 26.4 or newer";

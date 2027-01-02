@@ -1,10 +1,12 @@
 //! Copies the rows of a result into a table, which can be in another database.
 
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
+
+use jiff::{civil::DateTime, tz::TimeZone};
 
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Outcome, Result, ResultSet, Session, Table, Value, ValueKind,
-    copy::{Family, Fit, convert, insert_into, match_names, size, stopped, target, warnings},
+    copy::{Family, Fit, convert, insert_into, match_names, needs_utc, size, stopped, target, warnings},
     design::{Design, DesignedColumn},
     edit::EditTarget,
     import::batch,
@@ -30,6 +32,8 @@ pub struct ResultCopy {
     from: Engine,
     /// For each column of the result the one of the table that gets its values.
     columns: Vec<Option<ColumnInfo>>,
+    /// The places of those whose values are times that MySQL has to return, or to take, in UTC.
+    in_utc: Vec<usize>,
 }
 
 impl ResultCopy {
@@ -55,7 +59,8 @@ impl ResultCopy {
             ..Design::default()
         };
         let create = design.create(to.engine)?;
-        Ok(Self { columns: infos.into_iter().map(Some).collect(), rows, to, create, from })
+        let columns: Vec<_> = infos.into_iter().map(Some).collect();
+        Ok(Self { in_utc: in_utc(from, result, to.engine, &columns), columns, rows, to, create, from })
     }
 
     /// Adds the rows to a table that is there. Columns with the same name belong together.
@@ -74,7 +79,7 @@ impl ResultCopy {
         if columns.iter().all(Option::is_none) {
             return Err(format!("No column of {} has the name of one in the result", to.table));
         }
-        Ok(Self { columns, rows, to, create: Vec::new(), from })
+        Ok(Self { in_utc: in_utc(from, result, to.engine, &columns), columns, rows, to, create: Vec::new(), from })
     }
 
     /// The names of the columns that get values.
@@ -96,6 +101,21 @@ impl ResultCopy {
         }
         // The query can end with a comment.
         format!("WITH copied ({}) AS (\n{sql}\n) SELECT {} FROM copied", all.join(", "), used.join(", "))
+    }
+}
+
+fn in_utc(from: Engine, result: &ResultSet, to: Engine, columns: &[Option<ColumnInfo>]) -> Vec<usize> {
+    let pairs = result.columns.iter().zip(columns).enumerate();
+    let is_wanted = |old: &Column, new: &ColumnInfo| needs_utc((from, &old.type_name), (to, &new.type_name));
+    pairs.filter_map(|(place, (old, new))| is_wanted(old, new.as_ref()?).then_some(place)).collect()
+}
+
+/// A time that is written in this zone, in UTC.
+fn moved_to_utc(value: &mut Value, zone: &TimeZone) {
+    let Value::Text(text) = value else { return };
+    let moment = text.parse::<DateTime>().and_then(|time| time.to_zoned_datetime(zone.clone()));
+    if let Ok(moment) = moment {
+        *text = moment.with_time_zone(TimeZone::UTC).strftime("%Y-%m-%d %H:%M:%S%.f").to_string();
     }
 }
 
@@ -210,16 +230,29 @@ impl Session {
         let (count, rounded) = match (&copy.rows, reader) {
             (CopiedRows::OfQuery(sql), None) => (self.insert_query(&head, &copy.select(sql)).await?, 0),
             (CopiedRows::OfQuery(sql), Some(mut reader)) => {
-                reader.use_time_zone_of(self).await?;
+                match copy.in_utc.is_empty() {
+                    true => reader.use_time_zone_of(self).await?,
+                    false => self.use_utc_with(&mut reader).await?,
+                }
                 self.receive_rows(sql.clone(), &head, &fits, reader, progress).await?
             }
             (CopiedRows::Loaded(result), reader) => {
+                let mut rows = Cow::Borrowed(&result.rows);
                 // The times are already written in the zone of the other session.
                 if let Some(mut reader) = reader {
                     reader.check_zone_of_loaded_rows().await?;
                     self.use_time_zone_of(&mut reader).await?;
+                    if !copy.in_utc.is_empty() && copy.from == Engine::Mysql {
+                        let zone = reader.own_time_zone().await?;
+                        for row in rows.to_mut() {
+                            copy.in_utc.iter().for_each(|&place| moved_to_utc(&mut row[place], &zone));
+                        }
+                    }
+                    if !copy.in_utc.is_empty() {
+                        self.use_utc_with(&mut reader).await?;
+                    }
                 }
-                self.insert_loaded(&head, &fits, &result.rows, progress).await?
+                self.insert_loaded(&head, &fits, &rows, progress).await?
             }
         };
         let taken = self.pass_numbers(&target(&copy.to), &copy.filled()).await?;

@@ -282,7 +282,8 @@ impl CompareRowsTab {
     fn apply(&mut self, statements: Vec<String>, window: &Window, cx: &mut Context<Self>) {
         let (Some((comparison, _)), None) = (&self.shown, self.running) else { return };
         let columns = comparison.columns().into_iter().map(|column| column.name).collect();
-        let changes = RowChanges { statements, target: comparison.target().clone(), columns };
+        let (target, time_zone) = (comparison.target().clone(), comparison.time_zone());
+        let changes = RowChanges { statements, target, columns, time_zone };
         let stop = self.start(Running::Submitting, window, cx);
         self.send(Command::Work { work: Arc::new(Work::ChangeRows(changes)), stop }, cx);
     }

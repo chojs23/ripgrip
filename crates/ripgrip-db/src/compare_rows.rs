@@ -13,7 +13,7 @@ use std::{
 use crate::{
     Column, ColumnInfo, DbError, Engine, ErrorKind, Outcome, Result, Session, Table, Value,
     calendar::{date, days},
-    copy::{Family, Fit, PATIENCE, Reader, TableCopy},
+    copy::{Family, Fit, PATIENCE, Reader, TableCopy, UTC},
     edit::{EditTarget, push_clauses, qualified, quote},
     floats::{Floats, exactly},
     import::{BATCH_BYTES, BATCH_ROWS},
@@ -121,6 +121,11 @@ impl RowComparison {
         &self.copy.to
     }
 
+    /// The time zone that the values of the target are in, if it is not the one of its data source.
+    pub fn time_zone(&self) -> Option<String> {
+        (self.copy.to.engine == Engine::Mysql && self.copy.is_in_utc()).then(|| UTC.to_owned())
+    }
+
     fn queries(&self) -> [String; 2] {
         let TableCopy { from, to, columns, .. } = &self.copy;
         let target: Vec<String> = columns.iter().map(|(_, column)| exactly(to.engine, column)).collect();
@@ -144,7 +149,10 @@ pub async fn compare_rows(
     mut target: Session,
     mut progress: impl FnMut(usize) -> bool,
 ) -> Result<RowDifferences> {
-    model.use_time_zone_of(&mut target).await?;
+    match comparison.copy.is_in_utc() {
+        true => model.use_utc_with(&mut target).await?,
+        false => model.use_time_zone_of(&mut target).await?,
+    }
     let [from, to] = comparison.queries();
     let most = (BATCH_ROWS, BATCH_BYTES);
     let mut readers = [Some(Reader::start(model, from, most)), Some(Reader::start(target, to, most))];
@@ -211,6 +219,8 @@ pub struct RowChanges {
     pub target: EditTarget,
     /// Those that new rows get a value for.
     pub columns: Vec<String>,
+    /// As in [`RowComparison::time_zone`].
+    pub time_zone: Option<String>,
 }
 
 impl Session {
@@ -222,6 +232,7 @@ impl Session {
         mut progress: impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
         self.keep_values().await?;
+        self.use_time_zone_of_rows(changes.time_zone.as_deref()).await?;
         let [begin, accept, undo] = self.step().await?;
         self.exec(&begin).await?;
         match self.change_each(changes, &mut progress).await {

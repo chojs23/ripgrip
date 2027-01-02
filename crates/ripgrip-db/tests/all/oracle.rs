@@ -1114,7 +1114,7 @@ async fn puts_back_what_an_edit_has_changed() {
     for change in store.changes(source.id).unwrap() {
         let undo = session.find_undo(&store, &source, &change, customers, true).await.unwrap();
         let back = changes_for(&undo.found, &undo.columns, &undo.target);
-        session.put_back(&change, &back, |_| true).await.unwrap();
+        session.change_rows(&back, |_| true).await.unwrap();
     }
     assert_eq!(rows(&mut session, all).await, before);
 }

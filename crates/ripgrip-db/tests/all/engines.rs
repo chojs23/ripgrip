@@ -2706,6 +2706,7 @@ pub(crate) fn changes_for(found: &RowDifferences, columns: &[ColumnInfo], target
         statements: found.rows.iter().map(|found| change(found).to_sql(target)).collect(),
         target: target.clone(),
         columns: columns.iter().map(|column| column.name.clone()).collect(),
+        time_zone: None,
     }
 }
 
@@ -3956,7 +3957,8 @@ async fn puts_back_the_rows_that_statements_have_changed(server: Server) {
         let undo = find(change, true).await;
         assert_eq!(undo.found.columns.len(), undo.columns.len());
         let back = changes_for(&undo.found, &undo.columns, &undo.target);
-        fixture.session().await.put_back(change, &back, |_| true).await.unwrap();
+        let back = RowChanges { time_zone: change.time_zone.clone(), ..back };
+        fixture.session().await.change_rows(&back, |_| true).await.unwrap();
         assert_eq!(find(change, true).await.found.rows, []);
     }
     assert_eq!(rows(&mut session, all).await, before);
@@ -4431,6 +4433,49 @@ async fn a_copy_keeps_moments_in_another_time_zone() {
     new.copy_table(&copy, Some(from.session().await), |_| true).await.unwrap();
     let seconds = "SELECT UNIX_TIMESTAMP(made) + 0 FROM moments ORDER BY id";
     assert_eq!(rows(&mut new, seconds).await, rows(&mut old, seconds).await);
+}
+
+/// A `timestamp` of MySQL follows the time zone of the session, and the columns here know their own.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn moments_stay_the_same_between_mysql_and_columns_with_a_zone() {
+    for (server, with_zone) in [(Server::Postgres, "TIMESTAMPTZ"), (Server::Mssql, "DATETIMEOFFSET")] {
+        let (mut from, to) = (Fixture::new(Server::Mysql).await, Fixture::new(server).await);
+        from.source.time_zone = "+09:00".into();
+        let (mut old, mut new) = (from.session().await, to.session().await);
+        let target = |fixture: &Fixture, table: &str| EditTarget {
+            engine: fixture.source.engine,
+            schema: fixture.schema.clone(),
+            table: table.into(),
+        };
+        run(&mut old, "CREATE TABLE moments (id INT PRIMARY KEY, made TIMESTAMP NULL)").await;
+        run(&mut old, "CREATE TABLE results (id INT PRIMARY KEY, made TIMESTAMP NULL)").await;
+        run(&mut old, &format!("INSERT INTO moments VALUES (1, '{}'), (2, NULL)", MOMENTS[0])).await;
+        run(&mut new, &format!("CREATE TABLE moments (id INT PRIMARY KEY, made {with_zone})")).await;
+        run(&mut new, &format!("CREATE TABLE results (id INT PRIMARY KEY, made {with_zone})")).await;
+        let tables = [old.introspect().await.unwrap(), new.introspect().await.unwrap()];
+        let [there, here] = tables.map(|catalog| catalog.table(None, "moments").unwrap().1.clone());
+
+        let copy = TableCopy::into_existing(target(&from, "moments"), &there, target(&to, "moments"), &here).unwrap();
+        new.copy_table(&copy, Some(from.session().await), |_| true).await.unwrap();
+        let query = "SELECT * FROM moments";
+        let loaded = old.query(query, Window::ALL).await.unwrap().0.remove(0);
+        let rows_of = CopiedRows::Loaded(Arc::new(loaded.clone()));
+        let results = target(&to, "results");
+        let copy = ResultCopy::into_existing(Engine::Mysql, &loaded, rows_of, results, &here).unwrap();
+        new.copy_result(&copy, Some(from.session().await), |_| true).await.unwrap();
+        for table in ["moments", "results"] {
+            let comparison = RowComparison::new(target(&to, table), &here, target(&from, "results"), &there).unwrap();
+            let found = compare_rows(&comparison, to.session().await, from.session().await, |_| true).await.unwrap();
+            let changes = changes_for(&found, &comparison.columns(), comparison.target());
+            let changes = RowChanges { time_zone: comparison.time_zone(), ..changes };
+            from.session().await.change_rows(&changes, |_| true).await.unwrap();
+            let seconds = |table: &str| format!("SELECT UNIX_TIMESTAMP(made) + 0 FROM {table} ORDER BY id");
+            let expected = rows(&mut old, &seconds("moments")).await;
+            assert_eq!(rows(&mut old, &seconds("results")).await, expected, "{with_zone} {table}");
+            run(&mut old, "DELETE FROM results").await;
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

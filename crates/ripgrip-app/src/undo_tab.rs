@@ -173,8 +173,9 @@ impl UndoTab {
     fn apply(&mut self, statements: Vec<String>, window: &Window, cx: &mut Context<Self>) {
         let (Some(undo), None) = (&self.found, self.running) else { return };
         let columns = undo.columns.iter().map(|column| column.name.clone()).collect();
-        let changes = RowChanges { statements, target: undo.target.clone(), columns };
-        let work = Work::PutBack { change: Box::new(self.change.clone()), changes };
+        let time_zone = self.change.time_zone.clone();
+        let changes = RowChanges { statements, target: undo.target.clone(), columns, time_zone };
+        let work = Work::ChangeRows(changes);
         self.start(Running::Submitting(0), window, cx);
         self.send(Command::Work { work: Arc::new(work), stop: self.stop.clone() }, cx);
     }

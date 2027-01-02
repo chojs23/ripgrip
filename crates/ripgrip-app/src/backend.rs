@@ -909,10 +909,6 @@ pub enum Work {
     Tool(Box<ToolRun>),
     Script(Script),
     ChangeRows(RowChanges),
-    PutBack {
-        change: Box<Change>,
-        changes: RowChanges,
-    },
 }
 
 impl Work {
@@ -1619,6 +1615,8 @@ impl Actor {
                         }
                         Err(error) => Err(error),
                     };
+                    // It may have the time zone of the other data source now.
+                    self.forget_session();
                     let outcome = copied.map_err(|error| copy::stopped_at(copies, index, error))?;
                     count += outcome.count;
                     done.push(outcome);
@@ -1645,7 +1643,6 @@ impl Actor {
                 run.run(&self.source, &credentials, proxy.as_ref(), &self.access.tunnels, progress).await
             }
             Work::ChangeRows(changes) => self.session().await?.change_rows(changes, progress).await,
-            Work::PutBack { change, changes } => self.session().await?.put_back(change, changes, progress).await,
             Work::Script(script) => {
                 let run = self.session().await?.run_script(script, progress).await;
                 // The file can have changed any setting.
