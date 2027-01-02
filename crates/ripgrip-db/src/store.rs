@@ -340,6 +340,9 @@ fn replace(path: &Path, text: &str, finish: impl FnOnce(&fs::File) -> io::Result
 }
 
 fn write_beside(path: &Path, text: &str, finish: impl FnOnce(&fs::File) -> io::Result<()>) -> Result<Written> {
+    // Some keep their settings in another folder, and only a link to them here.
+    let real = if path.is_symlink() { fs::canonicalize(path).ok() } else { None };
+    let path = real.as_deref().unwrap_or(path);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
