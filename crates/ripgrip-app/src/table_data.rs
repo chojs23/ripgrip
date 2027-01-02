@@ -566,7 +566,10 @@ impl TableData {
     fn refresh(&mut self) {
         let Arrangement { sort, filter, columns } = &self.arrangement;
         let filter = filter.to_lowercase();
-        let matches = |value: &Value| value.display().is_some_and(|text| text.to_lowercase().contains(&filter));
+        let matches = |value: &Value| match value {
+            Value::Number(text) | Value::Text(text) | Value::Document(text) => has_part(text, &filter),
+            _ => value.display().is_some_and(|text| has_part(&text, &filter)),
+        };
         let is_wanted = |row: &EditRow| columns.iter().all(|(column, values)| values.contains(&row.values[*column]));
         let is_found = |row: &EditRow| filter.is_empty() || row.values.iter().any(matches);
         let shows = |row: &EditRow| row.is_new() || !row.is_gone() && is_found(row) && is_wanted(row);

@@ -111,7 +111,7 @@ impl CsvTab {
             cx.subscribe(&filter, |tab, filter, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     let filter = filter.read(cx).value().to_string();
-                    tab.data.update(cx, |data, cx| data.arrange(cx, |arrangement| arrangement.filter = filter));
+                    tab.data.update(cx, |data, cx| data.find(filter, cx));
                 }
             }),
         ];

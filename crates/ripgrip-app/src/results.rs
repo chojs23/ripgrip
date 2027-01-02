@@ -207,7 +207,7 @@ impl ResultView {
             cx.subscribe(&filter, |view, filter, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     let filter = filter.read(cx).value().to_string();
-                    view.data.update(cx, |data, cx| data.arrange(cx, |arrangement| arrangement.filter = filter));
+                    view.data.update(cx, |data, cx| data.find(filter, cx));
                 }
             }),
         ];

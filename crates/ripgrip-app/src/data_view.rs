@@ -102,6 +102,8 @@ pub struct DataView {
     /// Load them again and again, with this time in between.
     refresh: Option<Duration>,
     next_refresh: Option<Task<()>>,
+    /// Looks for the text of the filter once the user has typed it.
+    next_search: Option<Task<()>>,
     engine: Engine,
     /// Where the rows come from, if it can be asked for others or told about changes.
     source: Option<(Entity<Workspace>, Uuid)>,
@@ -217,6 +219,7 @@ impl DataView {
             can_refresh: false,
             refresh: None,
             next_refresh: None,
+            next_search: None,
             engine,
             source: None,
             colors: None,
@@ -558,6 +561,22 @@ impl DataView {
         };
         let of = Summarized { column: info, is_name, choose: Some(Rc::new(choose)) };
         SummaryDialog::of_rows(of, summary, is_page, window, cx);
+    }
+
+    /// Shows only the rows with this text. To look at many cells for each letter would hold up the typing.
+    pub fn find(&mut self, text: String, cx: &mut Context<Self>) {
+        const MANY_CELLS: usize = 100_000;
+        const PAUSE: Duration = Duration::from_millis(150);
+
+        let result = &self.data(cx).result;
+        if result.rows.len() * result.columns.len() <= MANY_CELLS {
+            self.next_search = None;
+            return self.arrange(cx, move |arrangement| arrangement.filter = text);
+        }
+        self.next_search = Some(cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(PAUSE).await;
+            let _ = view.update(cx, |view, cx| view.arrange(cx, move |arrangement| arrangement.filter = text));
+        }));
     }
 
     /// Shows only the rows with one of these values in the column, or all.
