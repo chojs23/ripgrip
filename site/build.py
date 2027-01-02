@@ -37,12 +37,12 @@ def title(link):
     return re.search(r"<h[12]>(.+?)</h[12]>", section(link))[1]
 
 
-def picture(name, loading=" loading=lazy"):
+def picture(name):
     bits = int.from_bytes((MANUAL / f"images/{name}.webp").read_bytes()[21:25], "little")
     width, height = (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
     return (
         f'<picture><source srcset="manual/images/{name}-dark.webp" media="(prefers-color-scheme: dark)">'
-        f'<img src="manual/images/{name}.webp" width="{width // 2}" height="{height // 2}" alt=""{loading}></picture>'
+        f'<img src="manual/images/{name}.webp" width="{width // 2}" height="{height // 2}" alt="" loading=lazy></picture>'
     )
 
 
@@ -54,7 +54,6 @@ def home():
     *most, last = DATABASES.values()
     parts = {
         "databases": f"{', '.join(most)} and {last}",
-        "overview": picture("overview", loading=""),
         "logos": "\n".join(
             f'<li><picture><source srcset="logos/{file}-dark.svg" media="(prefers-color-scheme: dark)">'
             f'<img src="logos/{file}.svg" width="36" height="36" alt=""></picture>{name}</li>' for file, name in DATABASES.items()),
@@ -73,6 +72,7 @@ def main(target):
     shutil.copytree(MANUAL, target / "manual")
     for name in ("home.css", "home.js"):
         shutil.copy(SITE / name, target)
+    shutil.copytree(SITE / "film", target / "film")
     # The app paints each logo in one colour, and in another one on a dark window. These are the same.
     (target / "logos").mkdir()
     shutil.copy(APP / "assets/logos/Devicon-LICENSE.txt", target / "logos")

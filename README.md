@@ -5,7 +5,7 @@ Rust with [GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
 
 [Download](https://ripgrip.dev) · [Manual](https://ripgrip.dev/manual/)
 
-![A query console with its result](.github/images/console.webp)
+![A query is completed and run, and its 100,000 rows are scrolled to the end](.github/images/film.webp)
 
 |                                                                                               |                                                                                   |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |

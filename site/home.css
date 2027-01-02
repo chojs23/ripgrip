@@ -40,9 +40,16 @@ h1 { font-size: 52px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em
 .file::after { content: "·"; margin: 0 .5em }
 
 picture { display: block }
-a picture img, .overview img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px }
-.overview { margin-top: 52px }
-.overview img { box-shadow: 0 18px 44px rgb(20 40 44 / .16) }
+a picture img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px }
+/* The film has room for the shadow of the window around it, so the window itself is as wide as the page. */
+.film {
+  position: relative; margin: 20px -3.7% -44px;
+  /* No browser shows the colours of a film exactly like those of the page, so its edges fade out. */
+  mask: linear-gradient(90deg, #0000, #000 1.5% 98.5%, #0000) intersect, linear-gradient(#0000, #000 1.5% 98.5%, #0000);
+}
+.film img, .film video { display: block; width: 100%; height: auto }
+.film video { position: absolute; inset: 0; opacity: 0 }
+.film video.runs { opacity: 1 }
 
 main > section { padding-block: 64px }
 main > section + section { border-top: 1px solid var(--line) }
@@ -76,7 +83,7 @@ footer a:hover { color: var(--link); text-decoration: underline }
   header > img { margin-top: 20px; width: 84px; height: 84px }
   h1 { font-size: 42px }
   .tagline { font-size: 20px }
-  .overview { margin-top: 36px }
+  .film { margin-block: 24px -24px }
   .features, .pictures { grid-template-columns: minmax(0, 1fr) }
   .features li, .downloads li { padding: 7px 0 }
   .downloads { gap: 20px 16px }

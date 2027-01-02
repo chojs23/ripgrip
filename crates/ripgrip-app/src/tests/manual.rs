@@ -1033,12 +1033,6 @@ mod readme {
     }
 
     scenes! {
-        console {
-            let mut app = shop();
-            best_customers(&mut app);
-            app.window_picture("console");
-        }
-
         edits {
             let mut app = shop();
             change_customers(&mut app);
