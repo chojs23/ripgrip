@@ -29,6 +29,8 @@ Up to 1,000 rows are returned for each query. Queries that take longer than 30 s
 
 Passwords are not passed to AI tools. The data returned by a query is sent to the provider of the AI tool.
 
+AI tools can also query the other databases on the server of a selected data source, as far as its database user has access to them.
+
 ## Allow changes #write
 
 By default, AI tools can only read data. To allow changes as well, select **Read and write** beside the data source.

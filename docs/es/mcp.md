@@ -29,6 +29,8 @@ Cada consulta devuelve un máximo de 1000 filas. Las consultas que tardan más d
 
 Las contraseñas no se transmiten a las herramientas de IA. Los datos que devuelve una consulta se envían al proveedor de la herramienta de IA.
 
+Las herramientas de IA también pueden consultar las demás bases de datos del servidor de un origen de datos marcado, siempre que su usuario de base de datos tenga acceso a ellas.
+
 ## Permitir cambios
 
 De forma predeterminada, las herramientas de IA solo pueden leer datos. Para permitir también cambios, seleccione **Lectura y escritura** junto al origen de datos.

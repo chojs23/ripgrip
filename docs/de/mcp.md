@@ -29,6 +29,8 @@ Pro Abfrage werden bis zu 1.000 Zeilen zurückgegeben. Abfragen, die länger als
 
 Passwörter werden nicht an KI-Tools weitergegeben. Die Daten, die eine Abfrage zurückgibt, werden an den Anbieter des KI-Tools gesendet.
 
+KI-Tools können auch die anderen Datenbanken auf dem Server einer ausgewählten Datenquelle abfragen, sofern deren Datenbankbenutzer Zugriff darauf hat.
+
 ## Änderungen zulassen
 
 Standardmäßig können KI-Tools Daten nur lesen. Um auch Änderungen zuzulassen, wählen Sie neben der Datenquelle **Lesen und schreiben** aus.

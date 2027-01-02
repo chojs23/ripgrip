@@ -29,6 +29,8 @@ Chaque requête renvoie 1 000 lignes au maximum. Les requêtes qui durent plus 
 
 Les mots de passe ne sont pas transmis aux outils d’IA. Les données renvoyées par une requête sont envoyées au fournisseur de l’outil d’IA.
 
+Les outils d’IA peuvent aussi interroger les autres bases de données du serveur d’une source de données cochée, si son utilisateur de base de données y a accès.
+
 ## Autoriser les modifications
 
 Par défaut, les outils d’IA peuvent uniquement lire les données. Pour autoriser aussi les modifications, sélectionnez **Lecture et écriture** à côté de la source de données.
