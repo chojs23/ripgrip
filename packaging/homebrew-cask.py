@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Writes how Homebrew installs the newest release. To renew it in the tap after a release:
+"""Writes how Homebrew installs a release. .github/workflows/homebrew.yml puts it into the tap:
 
-    curl -fsSL https://github.com/chojs23/ripgrip/releases/latest/download/update.json |
-        packaging/homebrew-cask.py >homebrew-tap/Casks/ripgrip.rb
+    packaging/homebrew-cask.py <update.json >homebrew-tap/Casks/ripgrip.rb
 """
 
 import json

@@ -1,0 +1,54 @@
+# Puts a release into the Homebrew tap as soon as it is published.
+#
+# HOMEBREW_TAP_KEY is the private half of a deploy key, which can write to the tap and to no other repository:
+#
+#   ssh-keygen -t ed25519 -N '' -C 'ripgrip releases' -f key
+#   gh repo deploy-key add key.pub -R chojs23/homebrew-tap --title 'ripgrip releases' --allow-write
+#   gh secret set HOMEBREW_TAP_KEY -R chojs23/ripgrip <key
+name: Homebrew
+on:
+  release:
+    types: [published]
+  # Takes the newest release once more.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homebrew
+  cancel-in-progress: false
+
+jobs:
+  cask:
+    name: Cask
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: chojs23/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
+          path: tap
+      - name: Write the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download ${TAG:+"$TAG"} --pattern update.json
+          # Homebrew installs what has these checksums, so they have to be the signed ones too.
+          packaging/check-feed.sh update.json
+          packaging/homebrew-cask.py <update.json >tap/Casks/ripgrip.rb
+      - name: Push it to the tap
+        working-directory: tap
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          version=$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/ripgrip.rb)
+          git diff --quiet || git commit --all --message "ripgrip $version"
+          # Also without a commit, as this tells whether the key still works.
+          git push origin HEAD:main
