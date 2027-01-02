@@ -3801,6 +3801,7 @@ async fn a_read_only_source_leaves_the_server_as_it_is(server: Server) {
             "REINDEX TABLE {}",
             "CHECKPOINT",
             "COMMIT PREPARED 'nobody'",
+            "COPY {} TO PROGRAM 'cat'",
         ],
         Server::Cockroach => &["SET CLUSTER SETTING sql.log.slow_query.latency_threshold = '1s'", "ANALYZE {}"],
         Server::Mysql | Server::Mariadb => &[
@@ -3811,6 +3812,7 @@ async fn a_read_only_source_leaves_the_server_as_it_is(server: Server) {
             "KILL 1",
             "STOP REPLICA",
             "XA COMMIT 'nobody'",
+            "SELECT 1 INTO OUTFILE '/var/lib/mysql/written_by_a_test'",
             // The server runs what is in such a comment.
             "/*!50000 FLUSH STATUS */",
             "SET /*!50000 GLOBAL */ max_connections = 160",

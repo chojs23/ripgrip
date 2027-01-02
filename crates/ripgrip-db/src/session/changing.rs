@@ -27,6 +27,8 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         "CHECKPOINT",
         "CLUSTER",
         "COMMIT PREPARED",
+        // It can write a file on the server, or start a program there.
+        "COPY",
         "CREATE SCHEDULE",
         "CREATE STATISTICS",
         "EXPORT",
@@ -109,6 +111,7 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         let what = match found {
             Some(refused) => refused,
             None if engine == Engine::Mysql && words.set_for_everybody(start) => "SET GLOBAL".into(),
+            None if engine == Engine::Mysql && words.write_a_file() => "INTO OUTFILE".into(),
             None if engine == Engine::Oracle => words.more_than_a_query()?,
             None => return None,
         };
@@ -249,6 +252,10 @@ impl<'a> Words<'a> {
                     && (self.is(index, &["GLOBAL", "PERSIST", "PERSIST_ONLY"])
                         || self.is(index, &["@"]) && self.is(index + 1, &["@GLOBAL", "@PERSIST", "@PERSIST_ONLY"]))
             })
+    }
+
+    fn write_a_file(&self) -> bool {
+        (1..self.tokens.len()).any(|index| self.is(index, &["OUTFILE", "DUMPFILE"]) && self.is(index - 1, &["INTO"]))
     }
 
     /// What a statement of Oracle does besides reading. Before version 23, nothing on the server makes a whole session
