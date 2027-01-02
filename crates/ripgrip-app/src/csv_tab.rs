@@ -24,7 +24,7 @@ use ripgrip_db::{
     Charset, CsvStyle, DataSource, DbError, Ended, ErrorKind, ResultSet, TabContent,
     csv::DELIMITERS,
     csv_table::{CsvRow, CsvTable},
-    export,
+    export, write_over,
 };
 
 use crate::{
@@ -268,7 +268,7 @@ impl CsvTab {
         let write = move || {
             let text = table.text_with(&rows)?;
             let bytes = table.encode(&text)?;
-            fs::write(&to, &bytes)?;
+            write_over(&to, &bytes)?;
             let kept = store.keep_before_edit(&to, table.text(), &text);
             Ok((modified(&to), CsvTable::read(&bytes, Some(table.style.clone())), kept))
         };

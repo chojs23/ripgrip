@@ -190,7 +190,7 @@ pub use table_notes::{
     ColumnLayout, RowColor, RowColors, TableNote, TableNotes, UsedFilters, VirtualKeys, rename_notes,
 };
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};
-pub use text_file::{Charset, LineBreak, TextFormat};
+pub use text_file::{Charset, LineBreak, TextFormat, write_over};
 pub use themes::{OwnTheme, ThemeId, ThemeMode, Themes};
 pub use tunnel::{Ssh, Tunnels};
 pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};

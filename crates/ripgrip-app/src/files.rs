@@ -7,7 +7,7 @@ use std::{
 };
 
 use gpui_kit::{Context, PathPromptOptions, Window};
-use ripgrip_db::{Charset, DbError, ErrorKind, Result, Store, TextFormat, text_search::natural_key};
+use ripgrip_db::{Charset, DbError, ErrorKind, Result, Store, TextFormat, text_search::natural_key, write_over};
 
 use crate::{
     language::{self, tr},
@@ -73,7 +73,7 @@ impl SqlFile {
     pub fn write(&mut self, text: &str) -> Result<()> {
         let bytes = self.format.encode(text);
         let bytes = bytes.map_err(|error| problem(&self.path, language::message(&error.message)))?;
-        fs::write(&self.path, bytes).map_err(|error| problem(&self.path, error))?;
+        write_over(&self.path, &bytes).map_err(|error| problem(&self.path, error))?;
         self.charset = self.charset.map(|_| self.format.charset);
         self.modified = modified(&self.path);
         Ok(())

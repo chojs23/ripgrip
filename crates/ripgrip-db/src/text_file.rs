@@ -1,10 +1,49 @@
 //! Reads and writes text files in the encoding and with the line breaks that they have.
 
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+    path::Path,
+};
+
 use encoding_rs::{EUC_KR, Encoding, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{DbError, ErrorKind, Result, csv::ENCODINGS};
+
+/// Writes into a file of the user, which keeps its rights, its owner and its links. A full disk or a crash in the middle
+/// would leave half of it, so the new content is also in a file beside it until that is over.
+pub fn write_over(path: &Path, content: &[u8]) -> io::Result<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let name: String = name.chars().take(60).collect();
+    let copy = path.with_file_name(format!(".{name}.{}.tmp", &Uuid::new_v4().simple().to_string()[..8]));
+    let mut file = match File::create_new(&copy) {
+        Ok(file) => file,
+        Err(error) if matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) => {
+            return Err(error);
+        }
+        // The user may only be allowed to change the file, and not its folder.
+        Err(_) => return fs::write(path, content),
+    };
+    if let Err(error) = file.write_all(content).and_then(|()| file.sync_all()) {
+        let _ = fs::remove_file(&copy);
+        return Err(error);
+    }
+    let mut file = File::create(path).inspect_err(|_| _ = fs::remove_file(&copy))?;
+    if let Err(error) = file.write_all(content).and_then(|()| file.sync_all()) {
+        // There was no room for both. The copy is complete, so it takes the place of the file.
+        let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        let rights = file.metadata().and_then(|about| fs::set_permissions(&copy, about.permissions()));
+        drop(file);
+        let replaced = rights.and_then(|()| fs::rename(&copy, real));
+        let problem = |_| io::Error::new(error.kind(), format!("{error}\nThe text is in {}", copy.display()));
+        return replaced.map_err(problem);
+    }
+    let _ = fs::remove_file(&copy);
+    Ok(())
+}
 
 /// In the settings, this has the name that the user sees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

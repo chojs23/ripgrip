@@ -15,7 +15,7 @@ use crate::{
     complete::identifier,
     ddl::as_script,
     structure::{Kind, Object, PartKind, Structure, enter, name_inside},
-    text_file::TextFormat,
+    text_file::{TextFormat, write_over},
     words::Words,
 };
 
@@ -49,7 +49,7 @@ impl FileChange {
             Some(format) => format.encode(after)?,
             None => TextFormat::default().encode(after)?,
         };
-        std::fs::write(&self.path, bytes).map_err(problem)
+        write_over(&self.path, &bytes).map_err(problem)
     }
 }
 
