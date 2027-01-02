@@ -6,7 +6,7 @@ use ripgrip_sql::{
 };
 
 use crate::{
-    Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind, VirtualColumn,
+    Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind, VirtualColumn, clickhouse,
     compare_rows::Reading,
     copy::Family,
     document::{Node, is_json_document, json_problem},
@@ -403,6 +403,17 @@ pub fn exact(engine: Engine, column: &Column, old: Option<&Value>, value: &Value
     }
 }
 
+/// What a cell writes into its column, see [`exact`].
+pub fn new_value(engine: Engine, column: &Column, old: Option<&Value>, value: &Value) -> NewValue {
+    let value = exact(engine, column, old, value);
+    match engine {
+        Engine::ClickHouse if holds_times(&column.type_name) && value != Value::Null => {
+            NewValue::Sql(format!("CAST({} AS {})", literal(engine, &value), column.type_name))
+        }
+        _ => NewValue::Value(value),
+    }
+}
+
 /// A type `SUPER` takes a text as it is, and not as the JSON that is in it.
 pub(crate) fn super_value(type_name: &str, value: Value) -> Value {
     match value {
@@ -487,7 +498,10 @@ fn broken_json(column: &Column, old: Option<&Value>, new: &Value) -> Option<Stri
 }
 
 /// Why a cell cannot be saved like this.
-pub fn misfit(column: &Column, old: Option<&Value>, new: &Value) -> Option<String> {
+pub fn misfit(engine: Engine, column: &Column, old: Option<&Value>, new: &Value) -> Option<String> {
+    if engine == Engine::ClickHouse {
+        return clickhouse::misfit(&column.name, &column.type_name, new);
+    }
     if let Some(problem) = broken_json(column, old, new) {
         return Some(format!("{} is no valid JSON any more: {problem}", column.name));
     }
@@ -499,10 +513,13 @@ pub fn misfit(column: &Column, old: Option<&Value>, new: &Value) -> Option<Strin
     if fits || *new == Value::Null {
         return None;
     }
-    let text = new.display().unwrap_or_default();
-    let is_long = text.chars().count() > 60;
-    let start: String = text.chars().take(60).collect();
-    Some(format!("{} is a {kept} here, so it cannot be: {start}{}", column.name, if is_long { "…" } else { "" }))
+    Some(no_room(&column.name, kept, &new.display().unwrap_or_default()))
+}
+
+pub(crate) fn no_room(name: &str, type_name: &str, value: &str) -> String {
+    let is_long = value.chars().count() > 60;
+    let start: String = value.chars().take(60).collect();
+    format!("{name} is a {type_name} here, so it cannot be: {start}{}", if is_long { "…" } else { "" })
 }
 
 pub(crate) fn insert<'a>(
@@ -686,6 +703,10 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
         (Engine::Oracle, _) => oracle::sides(&name, type_name, value),
         (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
         (Engine::DuckDb, "FLOAT") => (name, format!("CAST({} AS FLOAT)", literal(engine, value))),
+        // Its driver finds the type and names the time zone in it.
+        (Engine::ClickHouse, _) if is_equality && holds_times(type_name) => {
+            (format!("toString({})", cast(type_name)), text())
+        }
         // No number is equal to `nan`, not even itself. And not every server compares the others with a text.
         (Engine::ClickHouse, base) if is_equality && (is_nested(base) || is_nan(value)) => {
             (format!("toString({name})"), text())
@@ -712,6 +733,12 @@ pub(crate) fn sides_of_key(engine: Engine, name: &str, type_name: &str, value: &
 /// Types of ClickHouse that hold other values.
 fn is_nested(base: &str) -> bool {
     matches!(base, "Array" | "Map" | "Tuple" | "Nested" | "JSON" | "Object" | "Variant" | "Dynamic")
+}
+
+/// Whether there are times in a list or a map of ClickHouse that do not know their time zone.
+fn holds_times(type_name: &str) -> bool {
+    let base = type_name.split('(').next().unwrap_or_default();
+    matches!(base, "Array" | "Map" | "Tuple") && type_name.contains("DateTime")
 }
 
 fn is_nan(value: &Value) -> bool {

@@ -8,7 +8,7 @@ use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::{
     Canceller, Collector, Column, ColumnInfo, DbError, Engine, ErrorKind, Finish, Flow, Outcome, Result, Session, Sink,
-    Table, Value, Window,
+    Table, Value, Window, clickhouse,
     design::Design,
     edit::{self, EditTarget, literal, literal_of, overriding, qualified, quote},
     floats::{self, exactly, is_cut},
@@ -297,16 +297,23 @@ impl Session {
     pub(crate) async fn insert_rows(&mut self, head: &str, fits: &[Option<Fit>], rows: &[Vec<Value>]) -> Result<usize> {
         let engine = self.engine();
         let mut rounded = 0;
+        let mut misfit = None;
         let mut row = |row: &Vec<Value>| {
             let used = row.iter().zip(fits).filter_map(|(value, fit)| Some((value, fit.as_ref()?)));
             let used = used.map(|(value, fit)| {
                 let value = fit.apply(value.clone());
                 rounded += usize::from(fit.room.rounds(&value));
+                if engine == Engine::ClickHouse && misfit.is_none() {
+                    misfit = clickhouse::misfit(&fit.name, &fit.type_name, &value);
+                }
                 literal_of(engine, &fit.type_name, &value)
             });
             format!("({})", used.collect::<Vec<_>>().join(", "))
         };
         let rows: Vec<String> = rows.iter().map(&mut row).collect();
+        if let Some(problem) = misfit {
+            return Err(DbError::query(problem));
+        }
         self.add_rows(&format!("{head} VALUES "), &rows).await?;
         Ok(rounded)
     }
@@ -529,6 +536,7 @@ pub(crate) fn insert_into(to: &EditTarget, columns: &[&str]) -> String {
 pub(crate) struct Fit {
     from: Engine,
     to: Engine,
+    name: String,
     type_name: String,
     family: Family,
     is_flag: bool,
@@ -544,7 +552,8 @@ impl Fit {
         let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
         let is_datetime = is_datetime(&column.type_name);
         let (is_float, room) = (is_cut(to, column), Room::of(to, &family));
-        Self { from, to, type_name: column.type_name.clone(), family, is_flag, is_datetime, is_float, room }
+        let (name, type_name) = (column.name.clone(), column.type_name.clone());
+        Self { from, to, name, type_name, family, is_flag, is_datetime, is_float, room }
     }
 
     pub fn apply(&self, mut value: Value) -> Value {
@@ -601,7 +610,13 @@ impl Fit {
                     && self.family == Family::Timestamp =>
             {
                 let utc = |time: Timestamp| time.to_zoned_datetime(TimeZone::UTC).strftime("%Y-%m-%d %H:%M:%S%.f");
-                let text = text.parse().map_or(text, |time| utc(time).to_string());
+                let text = match text.parse::<Timestamp>() {
+                    Ok(time) if self.to == Engine::ClickHouse => {
+                        clickhouse::moment(&self.type_name, time).unwrap_or_else(|| utc(time).to_string())
+                    }
+                    Ok(time) => utc(time).to_string(),
+                    Err(_) => text,
+                };
                 Value::Text(if self.to == Engine::SqlServer { mssql_time(&text, self.is_datetime) } else { text })
             }
             Value::Text(text) if self.to == Engine::SqlServer && self.family.is_time() => {

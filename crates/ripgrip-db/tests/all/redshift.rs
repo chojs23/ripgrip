@@ -22,6 +22,7 @@ fn table(columns: Vec<ColumnInfo>) -> Table {
         foreign_keys: Vec::new(),
         checks: Vec::new(),
         virtual_keys: Vec::new(),
+        sorted_by: None,
         is_brief: false,
     }
 }

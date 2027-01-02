@@ -322,6 +322,7 @@ impl TableTab {
 
     fn query_with(&self, virtual_columns: &[VirtualColumn], page: &Page) -> String {
         let Page { filter, order, .. } = page;
+        let order = if order.trim().is_empty() { self.info.sorted_by.as_deref().unwrap_or_default() } else { order };
         edit::table_query_with(self.engine(), &self.schema, &self.table, virtual_columns, filter, order)
     }
 

@@ -5,6 +5,7 @@ mod status;
 mod values;
 
 use std::{
+    borrow::Cow,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -487,9 +488,7 @@ impl Connection {
             return Ok(());
         }
         let question = format!("SELECT name FROM system.table_functions WHERE lower(name) IN ({})", names.join(", "));
-        let mut found = Collector::new(Window::ALL);
-        self.fetch(&question, Window::ALL, &mut found).await?;
-        let name = found.results.first().and_then(|result| result.rows.first()?.first()?.display());
+        let name = self.first_cell(&question).await?;
         name.map_or(Ok(()), |name| Err(DbError::query(more_than_reading(&name))))
     }
 }
@@ -504,11 +503,12 @@ impl Connection {
     /// A key does not belong to one row only. So before a change, this counts the rows that it is for.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
         for (index, sql) in statements.iter().enumerate() {
+            let mark = Uuid::new_v4().simple().to_string();
+            let sql = &*self.with_time_zone(sql).await?;
+            let change = Change::read(sql);
             let applied = async {
-                if let Some(question) = rows_of_change(sql) {
-                    let mut found = Collector::new(Window::ALL);
-                    self.fetch(&question, Window::ALL, &mut found).await?;
-                    let count = found.results.first().and_then(|result| result.rows.first()?.first()?.display());
+                if let Some(change) = &change {
+                    let count = self.first_cell(&change.count_of_rows()).await?;
                     let count = count.and_then(|count| count.parse().ok()).unwrap_or_default();
                     if count != 1 {
                         return Err(match index {
@@ -517,39 +517,109 @@ impl Connection {
                         });
                     }
                 }
-                self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL)).await
+                let marked = change.as_ref().map(|change| change.marked(&mark));
+                self.fetch(marked.as_deref().unwrap_or(sql), Window::ALL, &mut Collector::new(Window::ALL)).await
             };
-            applied.await.map_err(|error| mongodb::after(index, error))?;
+            if let Err(error) = applied.await {
+                let is_made = change.is_some() && self.give_up_change(&mark).await;
+                return Err(mongodb::after(index + usize::from(is_made), error));
+            }
         }
         Ok(())
     }
+
+    /// Ends a change that has failed or was stopped. The server would go on with it, and make no other change of the
+    /// table as long as it fails. Returns whether it was made nevertheless.
+    async fn give_up_change(&mut self, mark: &str) -> bool {
+        let is_it = format!("position(command, '{mark}') > 0");
+        let _ = self.first_cell(&format!("KILL MUTATION WHERE NOT is_done AND {is_it} SYNC")).await;
+        let is_made =
+            format!("SELECT count() FROM system.mutations WHERE is_done AND latest_fail_reason = '' AND {is_it}");
+        matches!(self.first_cell(&is_made).await, Ok(Some(count)) if count != "0")
+    }
+
+    async fn first_cell(&mut self, sql: &str) -> Result<Option<String>> {
+        let mut found = Collector::new(Window::ALL);
+        self.fetch(sql, Window::ALL, &mut found).await?;
+        Ok(found.results.first().and_then(|result| result.rows.first()?.first()?.display()))
+    }
+
+    /// Names the time zone of this connection in types such as `Array(DateTime)`. The server itself only sees to
+    /// values that are a time. What is in a list or a map, a change would read in the time zone of the server.
+    async fn with_time_zone<'a>(&mut self, sql: &'a str) -> Result<Cow<'a, str>> {
+        let Some(zone) = &self.time_zone else { return Ok(sql.into()) };
+        let Some(named) = name_time_zone(sql, zone) else { return Ok(sql.into()) };
+        // Before 26.4, the times of a table stay in the zone of the server in any case.
+        let version = self.first_cell("SELECT version()").await?.unwrap_or_default();
+        let mut parts = version.split('.').map(|part| part.parse().unwrap_or(0));
+        Ok(if (parts.next(), parts.next()) >= (Some(26), Some(4)) { named.into() } else { sql.into() })
+    }
 }
 
-/// Counts the rows that a statement of [`RowChange`](crate::RowChange) changes: it is an
-/// `ALTER TABLE … UPDATE … WHERE … SETTINGS …`, or has a `DELETE` in place of the `UPDATE`.
-fn rows_of_change(sql: &str) -> Option<String> {
+/// `CAST(a AS Array(DateTime))` with the zone in the type. `None` if there is no such type.
+fn name_time_zone(sql: &str, zone: &str) -> Option<String> {
+    let zone = text_of(zone);
     let tokens: Vec<_> = tokenize(sql, Dialect::ClickHouse).into_iter().filter(|token| !token.is_trivia()).collect();
-    let mut depth = 0;
-    let mut top = Vec::new();
-    for token in &tokens {
-        match &sql[token.range()] {
-            "(" | "[" | "{" => depth += 1,
-            ")" | "]" | "}" => depth -= 1,
-            word if depth == 0 && matches!(token.kind, TokenKind::Keyword | TokenKind::Ident) => {
-                top.push((word, token))
-            }
+    let word = |index: usize| tokens.get(index).map_or("", |token| &sql[token.range()]);
+    let mut named = sql.to_owned();
+    for (index, token) in tokens.iter().enumerate().rev() {
+        match (word(index), word(index + 1), word(index + 3)) {
+            ("DateTime", next, _) if next != "(" => named.insert_str(token.end, &format!("({zone})")),
+            ("DateTime64", "(", ")") => named.insert_str(tokens[index + 2].end, &format!(", {zone}")),
             _ => {}
         }
     }
-    let find = |words: &[&str]| top.iter().find(|(word, _)| words.contains(word)).map(|(_, token)| *token);
-    let last = |word: &str| top.iter().rfind(|(other, _)| *other == word).map(|(_, token)| *token);
-    if top.first()?.0 != "ALTER" {
-        return None;
+    (named.len() > sql.len()).then_some(named)
+}
+
+/// What a statement of [`RowChange`](crate::RowChange) is made of: it is an `ALTER TABLE … UPDATE … WHERE … SETTINGS …`,
+/// or has a `DELETE` in place of the `UPDATE`.
+struct Change<'a> {
+    table: &'a str,
+    before: &'a str,
+    condition: &'a str,
+    settings: &'a str,
+}
+
+impl<'a> Change<'a> {
+    fn read(sql: &'a str) -> Option<Self> {
+        let tokens: Vec<_> =
+            tokenize(sql, Dialect::ClickHouse).into_iter().filter(|token| !token.is_trivia()).collect();
+        let mut depth = 0;
+        let mut top = Vec::new();
+        for token in &tokens {
+            match &sql[token.range()] {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth -= 1,
+                word if depth == 0 && matches!(token.kind, TokenKind::Keyword | TokenKind::Ident) => {
+                    top.push((word, token))
+                }
+                _ => {}
+            }
+        }
+        let find = |words: &[&str]| top.iter().find(|(word, _)| words.contains(word)).map(|(_, token)| *token);
+        let last = |word: &str| top.iter().rfind(|(other, _)| *other == word).map(|(_, token)| *token);
+        if top.first()?.0 != "ALTER" {
+            return None;
+        }
+        let (table, change) = (find(&["TABLE"])?, find(&["UPDATE", "DELETE"])?);
+        let (condition, settings) = (last("WHERE")?, last("SETTINGS")?);
+        Some(Self {
+            table: sql[table.end..change.start].trim(),
+            before: &sql[..condition.end],
+            condition: sql[condition.end..settings.start].trim(),
+            settings: &sql[settings.start..],
+        })
     }
-    let (table, change) = (find(&["TABLE"])?, find(&["UPDATE", "DELETE"])?);
-    let (condition, settings) = (last("WHERE")?, last("SETTINGS")?);
-    let (table, condition) = (sql[table.end..change.start].trim(), sql[condition.end..settings.start].trim());
-    Some(format!("SELECT count() FROM {table} WHERE {condition}"))
+
+    fn count_of_rows(&self) -> String {
+        format!("SELECT count() FROM {} WHERE {}", self.table, self.condition)
+    }
+
+    /// With a part that is always true, to find the change again in the list of the server.
+    fn marked(&self, mark: &str) -> String {
+        format!("{} ({}) AND '{mark}' <> '' {}", self.before, self.condition, self.settings)
+    }
 }
 
 /// The text in a literal such as `'it\'s'`.

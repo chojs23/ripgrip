@@ -30,6 +30,7 @@ fn table(name: &str, columns: usize, parents: &[&str]) -> Table {
         foreign_keys: foreign_keys.collect(),
         checks: Vec::new(),
         virtual_keys: Vec::new(),
+        sorted_by: None,
         is_brief: false,
         columns: [column("id".into(), true)].into_iter().chain(keys).chain(others).collect(),
         indexes: Vec::new(),

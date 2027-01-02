@@ -2,13 +2,15 @@
 //!
 //! What the others call a schema is a database there.
 
+use jiff::Timestamp;
 use ripgrip_sql::tokenize;
 
 use crate::{
     ColumnInfo, DbObject, Engine, ErrorKind, Result, Session, Value,
     catalog::{CatalogQueries, Scope, text},
     complete::identifier,
-    edit::{literal, qualified},
+    edit::{literal, no_room, qualified},
+    session::clickhouse::inner_type,
 };
 
 const ENGINE: Engine = Engine::ClickHouse;
@@ -28,7 +30,8 @@ pub(crate) fn catalog(scope: &Scope<'_>) -> CatalogQueries {
         default_schema: "SELECT currentDatabase()".into(),
         tables: format!(
             "SELECT t.database, t.name,
-                    multiIf(t.engine = 'View', 'view', t.engine = 'MaterializedView', 'matview', 'table'), t.comment
+                    multiIf(t.engine = 'View', 'view', t.engine = 'MaterializedView', 'matview', 'table'), t.comment,
+                    nullIf(t.sorting_key, '')
              FROM system.tables t WHERE {SHOWN} AND {visible} ORDER BY t.database, t.name"
         ),
         // Its keys only sort the rows, and many of them can have the same one. So no column counts as a key here.
@@ -81,6 +84,82 @@ pub(crate) fn changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<String> {
         clauses.push(format!("COMMENT COLUMN {name} {}", text_of(new)));
     }
     clauses
+}
+
+/// Why a column cannot hold this value. The server would not say so, and store another one in its place, such as 44 for
+/// 300 in a `UInt8`.
+pub(crate) fn misfit(name: &str, type_name: &str, value: &Value) -> Option<String> {
+    let (Value::Number(text) | Value::Text(text)) = value else { return None };
+    let base = inner_type(type_name).split('(').next().unwrap_or_default();
+    let is_within = |first: &str, last: &str| {
+        let day = text.get(..10).filter(|day| {
+            day.bytes()
+                .enumerate()
+                .all(|(place, byte)| if matches!(place, 4 | 7) { byte == b'-' } else { byte.is_ascii_digit() })
+        });
+        day.is_none_or(|day| (first..=last).contains(&day))
+    };
+    let fits = match base {
+        "Float32" => text.parse().is_ok_and(f32::is_finite) || !is_finite(text),
+        "Float64" => is_finite(text) || !text.contains(|letter: char| letter.is_ascii_digit()),
+        "Date" => is_within("1970-01-01", "2149-06-06"),
+        // In some time zones, the first moment is still in the year before.
+        "DateTime" => is_within("1969-12-31", "2106-02-07"),
+        // MySQL has such a day for a missing one.
+        "Date32" | "DateTime64" => !text.starts_with("0000-"),
+        _ => match base.split_once("Int") {
+            Some((sign @ ("" | "U"), bits)) => bits.parse().is_ok_and(|bits| is_in_range(text, sign.is_empty(), bits)),
+            _ => true,
+        },
+    };
+    (!fits).then(|| no_room(name, type_name, text))
+}
+
+/// A time in seconds since 1970, which is the same in every time zone. A column reads any other text in its own one.
+/// `None` for the first years, which would be too short to be read like this.
+pub(crate) fn moment(type_name: &str, time: Timestamp) -> Option<String> {
+    let seconds = time.as_second();
+    let has_fraction = inner_type(type_name).starts_with("DateTime64");
+    (seconds >= 100_000_000).then(|| match has_fraction {
+        true => format!("{seconds}.{:06}", time.subsec_microsecond()),
+        false => seconds.to_string(),
+    })
+}
+
+fn is_finite(number: &str) -> bool {
+    number.parse().is_ok_and(f64::is_finite)
+}
+
+/// Whether a whole number is in the range of an `Int16` or `UInt256`. What is no whole number is for the server to refuse.
+fn is_in_range(number: &str, is_signed: bool, bits: u32) -> bool {
+    const LARGEST: &str = "115792089237316195423570985008687907853269984665640564039457584007913129639935";
+    const LARGEST_SIGNED: &str = "57896044618658097711785492504343953926634992332820282019728792003956564819967";
+    let (is_negative, digits) = match number.strip_prefix('-') {
+        Some(digits) => (true, digits),
+        None => (false, number.strip_prefix('+').unwrap_or(number)),
+    };
+    if digits.is_empty() || !digits.bytes().all(|digit| digit.is_ascii_digit()) {
+        return true;
+    }
+    let digits = digits.trim_start_matches('0');
+    if is_negative && !is_signed {
+        return digits.is_empty();
+    }
+    let largest = match (bits, is_signed) {
+        (256, false) => LARGEST.to_owned(),
+        (256, true) => LARGEST_SIGNED.to_owned(),
+        (_, false) => (u128::MAX >> (128 - bits)).to_string(),
+        (_, true) => (i128::MAX >> (128 - bits)).to_string(),
+    };
+    // There is one more number below zero than above it. No such limit ends with a 9, so the next one only has another
+    // last digit.
+    let largest =
+        if is_negative { format!("{}{}", &largest[..largest.len() - 1], next_digit(&largest)) } else { largest };
+    (digits.len(), digits) <= (largest.len(), &largest)
+}
+
+fn next_digit(number: &str) -> char {
+    number.bytes().last().map_or('0', |digit| char::from(digit + 1))
 }
 
 /// What every table needs behind its columns. The rows are sorted by the key, and several can have the same one.

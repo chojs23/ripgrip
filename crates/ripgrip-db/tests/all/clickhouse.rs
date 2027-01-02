@@ -18,7 +18,10 @@ use ripgrip_db::{
     copy_result::{CopiedRows, ResultCopy},
     data_search::{DataSearch, Match, SearchedColumns},
     design::{Design, DesignedColumn},
-    edit::{EditTarget, Edits, LoadedCell, LoadedCells, LoadedRow, NewValue, RowChange, RowKey, exact, table_query},
+    edit::{
+        EditTarget, Edits, LoadedCell, LoadedCells, LoadedRow, NewValue, RowChange, RowKey, exact, misfit, new_value,
+        table_query,
+    },
     export::{Exporter, Format},
     generate::Generation,
     import::Import,
@@ -188,6 +191,8 @@ async fn describes_tables_and_views() {
         ]
     );
     assert_eq!(customers.columns[1].comment.as_deref(), Some("full name"));
+    // A page follows this order, as the server has none of its own.
+    assert_eq!(customers.sorted_by.as_deref(), Some("id"));
 
     // Their definitions make them again.
     for table in &schema.tables {
@@ -245,6 +250,71 @@ async fn saves_grid_edits() {
         rows(&mut session, "SELECT countIf(name = 'Bob'), countIf(name = 'Eve') FROM customers").await,
         ["2 | 1"]
     );
+}
+
+/// The server would try it again and again, and make no other change of the table.
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_change_that_fails_does_not_stay() {
+    let (mut session, database) =
+        with_tables(&[CUSTOMERS, "INSERT INTO customers (id, name) VALUES (1, 'Ada'), (2, '12')"]).await;
+    let customers = table(&mut session, "customers").await;
+    let sql = table_query(ENGINE, &database, "customers", "", "id");
+    let loaded = result(&mut session, &sql).await;
+    let change = |row: usize, name: &str, value: NewValue| {
+        let key = RowKey::new(customers.columns.iter().zip(&loaded.rows[row]));
+        RowChange::Update { key, set: vec![(name.into(), value)] }.to_sql(&target(&database, "customers"))
+    };
+    let number = NewValue::sql(ENGINE, "city", "toString(toUInt8(name))").unwrap();
+    let error = apply(&mut session, &[change(0, "city", number)]).await.unwrap_err();
+    assert!(error.message.contains("Cannot parse"), "{error}");
+    let city = NewValue::Value(Value::Text("Busan".into()));
+    apply(&mut session, &[change(1, "city", city)]).await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT id, city FROM customers ORDER BY id").await, ["1 | Seoul", "2 | Busan"]);
+}
+
+/// The server would store another value without a word.
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn refuses_values_beyond_their_type() {
+    let (mut session, database) =
+        with_tables(&["CREATE TABLE small (n Nullable(UInt8), wide Int128, day Date, at DateTime, rate Float32)
+         ENGINE = MergeTree ORDER BY tuple()"])
+        .await;
+    let small = table(&mut session, "small").await;
+    let result = result(&mut session, "SELECT * FROM small").await;
+    for (place, fits, beyond) in [
+        (0, &["255", "0", "-0"], "256"),
+        (1, &["-170141183460469231731687303715884105728", "5", "007"], "170141183460469231731687303715884105728"),
+        (2, &["2149-06-06", "1970-01-01", "2024-02-29"], "2150-01-01"),
+        (3, &["2106-02-07 06:28:15", "1970-01-01 00:00:00", "1704070800"], "0000-00-00 00:00:00"),
+        (4, &["3.4e38", "-inf", "nan"], "1e50"),
+    ] {
+        let check = |text: &str| misfit(ENGINE, &result.columns[place], None, &Value::Text(text.into()));
+        for text in fits {
+            assert_eq!(check(text), None);
+        }
+        assert!(check(beyond).unwrap().ends_with(&format!("so it cannot be: {beyond}")));
+    }
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("small.csv");
+    std::fs::write(&path, "n,day\n1,2024-01-01\n300,2024-01-01\n").unwrap();
+    let preview = Preview::read(&path, None).unwrap();
+    let import = Import {
+        path,
+        layout: preview.layout,
+        fields: preview.fields.clone(),
+        schema: database,
+        table: "small".into(),
+        create: Vec::new(),
+        columns: vec![(small.columns[0].clone(), 0), (small.columns[2].clone(), 1)],
+        empty_is_null: true,
+    };
+    let error = session.import(&import, |_| true).await.unwrap_err();
+    let expected = "Line 2 and after: Line 3: n is a Nullable(UInt8) here, so it cannot be: 300";
+    assert!(error.message.starts_with(expected), "{error}");
+    assert_eq!(rows(&mut session, "SELECT count() FROM small").await, ["0"]);
 }
 
 #[tokio::test]
@@ -405,6 +475,22 @@ async fn copies_a_table_to_another_database_and_back() {
     let things = table(&mut session, "things").await;
     let copy = TableCopy::into_new(target(&database, "things"), &things, target(&database, "third"), true).unwrap();
     assert_eq!(session.copy_table(&copy, None, |_| true).await.unwrap().count, 3000);
+
+    // A time that knows its zone stays the same moment.
+    let file = DataSource {
+        database: folder.path().join("times.duckdb").to_string_lossy().into_owned(),
+        ..DataSource::new(Engine::DuckDb)
+    };
+    let mut there = connect(&file).await;
+    run(&mut there, "CREATE TABLE times AS SELECT TIMESTAMPTZ '2024-01-01 00:00:00.5+00' AS a, a AS b").await;
+    let create = "CREATE TABLE times (a DateTime('Asia/Seoul'), b DateTime64(3)) ENGINE = MergeTree ORDER BY a";
+    run(&mut session, create).await;
+    let (times, own) = (table(&mut there, "times").await, table(&mut session, "times").await);
+    let from = EditTarget { engine: Engine::DuckDb, schema: "main".into(), table: "times".into() };
+    let copy = TableCopy::into_existing(from, &times, target(&database, "times"), &own).unwrap();
+    session.copy_table(&copy, Some(there), |_| true).await.unwrap();
+    let moments = "SELECT a, toUnixTimestamp64Milli(b) FROM times";
+    assert_eq!(rows(&mut session, moments).await, ["2024-01-01 09:00:00 | 1704067200500"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -418,6 +504,8 @@ async fn shows_the_rows_before_an_error_and_goes_on() {
     let error = session.run(sql, Window::ALL, &mut seen).await.unwrap_err();
     assert!(error.message.contains("too far"), "{error}");
     assert!(!seen.results[0].rows.is_empty());
+    let value = "SELECT number, 'Code: 1. DB::Exception: no error' FROM numbers(2)";
+    assert_eq!(rows(&mut session, value).await.len(), 2);
     let error = session.query("SELECT 1,\n  nothing FROM numbers(1)", Window::ALL).await.unwrap_err();
     assert!(error.message.contains("nothing"), "{error}");
     let error = session.query("SELECT 1,\n  2 WHERE )", Window::ALL).await.unwrap_err();
@@ -600,6 +688,27 @@ async fn times_are_in_the_time_zone_of_the_data_source() {
         let mut session = connect(&DataSource { time_zone: zone.into(), ..source(&database) }).await;
         assert_eq!(rows(&mut session, "SELECT at FROM moments").await, [shown]);
     }
+
+    // Also those in lists, which the server does not see to when it changes a row.
+    run(
+        &mut own,
+        "CREATE TABLE plans (id Int8, at Array(DateTime), ends Map(String, DateTime64(3)))
+                   ENGINE = MergeTree ORDER BY id",
+    )
+    .await;
+    run(&mut own, "INSERT INTO plans VALUES (1, ['2026-07-15 12:00:00'], map('a', '2026-07-15 12:00:00'))").await;
+    let mut session = connect(&DataSource { time_zone: "Asia/Seoul".into(), ..source(&database) }).await;
+    let plans = table(&mut session, "plans").await;
+    let loaded = result(&mut session, "SELECT * FROM plans").await;
+    let new = ["['2026-08-01 09:00:00']", "{'b':'2026-08-01 10:00:00.500'}"];
+    let set =
+        plans.columns.iter().zip(&loaded.columns).skip(1).zip(new).map(|((info, column), new)| {
+            (info.name.clone(), new_value(ENGINE, column, None, &Value::Text(new.into())))
+        });
+    let key = RowKey::new(plans.columns.iter().zip(&loaded.rows[0]));
+    let change = RowChange::Update { key, set: set.collect() }.to_sql(&target(&database, "plans"));
+    apply(&mut session, &[change]).await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT at, ends FROM plans").await, [new.join(" | ")]);
 }
 
 #[tokio::test]

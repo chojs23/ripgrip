@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    ColumnInfo, Engine, Table, Value,
+    ColumnInfo, Engine, Table, Value, clickhouse,
     copy::{Family, is_datetime, mssql_time},
     edit, oracle,
     records::{Layout, Record},
@@ -75,6 +75,14 @@ impl Import {
 
     pub(crate) fn table_name(&self, engine: Engine) -> String {
         edit::qualified(engine, &self.schema, &self.table)
+    }
+
+    /// Why a value of this row has no place in its column, if the server would not say so.
+    pub(crate) fn misfit(&self, engine: Engine, record: &Record) -> Option<String> {
+        self.columns.iter().filter(|_| engine == Engine::ClickHouse).find_map(|(column, field)| {
+            let value = Value::Text(record[*field].clone()?);
+            clickhouse::misfit(&column.name, &column.type_name, &value)
+        })
     }
 
     pub(crate) fn row(&self, engine: Engine, record: &Record) -> String {

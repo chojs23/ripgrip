@@ -836,10 +836,7 @@ impl TableData {
         if self.is_outdated && self.change_count() > 0 {
             return Err(tr!("These rows are out of date. Reload them first.").into());
         }
-        if !self.has_types()
-            && !self.is_of_file()
-            && let Some(problem) = self.misfit()
-        {
+        if let Some(problem) = self.misfit() {
             return Err(problem);
         }
         let target = match &self.target {
@@ -855,7 +852,7 @@ impl TableData {
                 let old = self.loaded_value(row, index);
                 let value = match edit {
                     Edit::None => return None,
-                    Edit::Value => NewValue::Value(edit::exact(target.engine, &self.result.columns[index], old, value)),
+                    Edit::Value => edit::new_value(target.engine, &self.result.columns[index], old, value),
                     Edit::Default => NewValue::Default(info.default.clone()),
                     Edit::Sql => {
                         let sql = NewValue::sql(target.engine, &info.name, &value.display().unwrap_or_default());
@@ -968,10 +965,20 @@ impl TableData {
     }
 
     fn misfit(&self) -> Option<String> {
+        let engine = match self.target.as_ref()? {
+            // It is the only server with types that stores something else in place of a value that does not fit.
+            Destination::Table(target) if target.engine == Engine::ClickHouse || !target.engine.is_relational() => {
+                target.engine
+            }
+            Destination::Key(..) => Engine::Redis,
+            Destination::Table(_) | Destination::File => return None,
+        };
         self.rows.iter().filter(|row| !row.deleted).find_map(|row| {
             let mut cells =
                 self.result.columns.iter().enumerate().filter(|(index, _)| row.edits[*index] == Edit::Value);
-            cells.find_map(|(index, column)| edit::misfit(column, self.loaded_value(row, index), &row.values[index]))
+            cells.find_map(|(index, column)| {
+                edit::misfit(engine, column, self.loaded_value(row, index), &row.values[index])
+            })
         })
     }
 }

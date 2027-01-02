@@ -1318,6 +1318,10 @@ impl Session {
                 && size < most_bytes
                 && let Some((line, record)) = reader.read()?
             {
+                if let Some(problem) = import.misfit(self.engine, &record) {
+                    let [first, place] = [lines.first().unwrap_or(&line), &line].map(|line| import.layout.place(*line));
+                    return Err(DbError::query(format!("{first} and after: {place}: {problem}")));
+                }
                 let row = import.row(self.engine, &record);
                 size += row.len();
                 rows.push(row);

@@ -69,6 +69,9 @@ pub struct Table {
     /// Those that only the user knows. The database does not have them, so nothing that writes or compares structure
     /// may use them. [`Self::relations`] is for everything that only reads.
     pub virtual_keys: Vec<ForeignKey>,
+    /// How ClickHouse keeps the rows, as SQL for an `ORDER BY`. Without one, it returns them in another order each time,
+    /// so that a row could be on two pages and another one on none.
+    pub sorted_by: Option<String>,
 }
 
 impl Table {
@@ -83,6 +86,7 @@ impl Table {
             is_brief: false,
             checks: Vec::new(),
             virtual_keys: Vec::new(),
+            sorted_by: None,
         }
     }
 
@@ -690,7 +694,11 @@ impl Assembler {
                 "foreign" => TableKind::ForeignTable,
                 _ => TableKind::Table,
             };
-            tables.push(Table { comment: optional(row, 3), ..Table::new(&text(row, 1), kind) });
+            tables.push(Table {
+                comment: optional(row, 3),
+                sorted_by: optional(row, 4),
+                ..Table::new(&text(row, 1), kind)
+            });
         }
     }
 
