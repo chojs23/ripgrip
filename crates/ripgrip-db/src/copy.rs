@@ -12,7 +12,7 @@ use crate::{
     design::Design,
     edit::{self, EditTarget, literal, literal_of, overriding, qualified, quote},
     floats::{self, exactly, is_cut},
-    import::{BATCH_BYTES, BATCH_ROWS, is_flag},
+    import::{batch, is_flag},
     rounding::{self, Room},
 };
 
@@ -265,7 +265,7 @@ impl Session {
         reader: Session,
         progress: &mut impl FnMut(usize) -> bool,
     ) -> Result<(usize, usize)> {
-        let mut reader = Reader::start(reader, query);
+        let mut reader = Reader::start(reader, query, batch(self.engine()));
         let (mut count, mut rounded) = (0, 0);
         let written = loop {
             match tokio::time::timeout(PATIENCE, reader.batches.recv()).await {
@@ -419,11 +419,12 @@ pub(crate) struct Reader {
 }
 
 impl Reader {
-    pub fn start(mut session: Session, sql: String) -> Self {
+    /// `most` is how many rows and bytes are in each batch.
+    pub fn start(mut session: Session, sql: String, most: (usize, usize)) -> Self {
         let (sender, batches) = mpsc::channel(4);
         let canceller = session.canceller();
         let task = tokio::spawn(async move {
-            let mut sink = Batches { sender, columns: Vec::new(), batch: Vec::new(), size: 0 };
+            let mut sink = Batches { sender, columns: Vec::new(), batch: Vec::new(), size: 0, most };
             session.run(&sql, Window::ALL, &mut sink).await?;
             sink.send();
             Ok(sink.columns)
@@ -450,6 +451,7 @@ struct Batches {
     columns: Vec<Column>,
     batch: Batch,
     size: usize,
+    most: (usize, usize),
 }
 
 impl Batches {
@@ -471,7 +473,7 @@ impl Sink for Batches {
     fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
         self.size += size(&row);
         self.batch.push(row);
-        let is_full = self.batch.len() >= BATCH_ROWS || self.size >= BATCH_BYTES;
+        let is_full = self.batch.len() >= self.most.0 || self.size >= self.most.1;
         Ok(if is_full { self.send() } else { Flow::Continue })
     }
 }

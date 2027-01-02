@@ -7,7 +7,7 @@ use crate::{
     copy::{Family, Fit, convert, insert_into, match_names, size, stopped, target, warnings},
     design::{Design, DesignedColumn},
     edit::EditTarget,
-    import::{BATCH_BYTES, BATCH_ROWS},
+    import::batch,
     rounding,
 };
 
@@ -234,10 +234,11 @@ impl Session {
         progress: &mut impl FnMut(usize) -> bool,
     ) -> Result<(usize, usize)> {
         let (mut done, mut rounded) = (0, 0);
+        let (most_rows, most_bytes) = batch(self.engine());
         while done < rows.len() {
             let mut bytes = 0;
-            let fitting = rows[done..].iter().take(BATCH_ROWS).take_while(|row| {
-                let has_room = bytes < BATCH_BYTES;
+            let fitting = rows[done..].iter().take(most_rows).take_while(|row| {
+                let has_room = bytes < most_bytes;
                 bytes += size(row);
                 has_room
             });

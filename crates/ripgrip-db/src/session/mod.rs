@@ -55,7 +55,7 @@ use crate::{
     design,
     documents::DocumentImport,
     edit::{self, Edits, OutdatedCell},
-    import::{self, BATCH_BYTES, BATCH_ROWS, Import},
+    import::{self, Import},
     joined::{self, Reach},
     key_edit::KeyEdit,
     key_folders::Folder,
@@ -1297,11 +1297,12 @@ impl Session {
     async fn import_all(&mut self, import: &Import, progress: &mut impl FnMut(usize) -> bool) -> Result<usize> {
         let mut reader = Records::open_again(&import.path, &import.layout, &import.fields)?;
         let head = import.head(self.engine);
+        let (most_rows, most_bytes) = import::batch(self.engine);
         let mut count = 0;
         loop {
             let (mut rows, mut lines, mut size) = (Vec::new(), Vec::new(), 0);
-            while rows.len() < BATCH_ROWS
-                && size < BATCH_BYTES
+            while rows.len() < most_rows
+                && size < most_bytes
                 && let Some((line, record)) = reader.read()?
             {
                 let row = import.row(self.engine, &record);

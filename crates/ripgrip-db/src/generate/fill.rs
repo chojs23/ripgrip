@@ -7,7 +7,7 @@ use crate::{
     DbError, Engine, ErrorKind, Outcome, Result, Session, Value,
     catalog::text,
     edit::{literal, qualified, quote},
-    import::{self, BATCH_ROWS},
+    import,
 };
 
 /// SQLite takes up to 500 queries in one.
@@ -31,8 +31,9 @@ impl Session {
             let head = format!("INSERT INTO {name} ({}) VALUES ", quoted.join(", "));
             session.take_numbers(&name, &columns, true).await?;
             let mut count = 0;
+            let (most_rows, _) = import::batch(model.engine);
             while count < generation.rows {
-                let batch = BATCH_ROWS.min(generation.rows - count);
+                let batch = most_rows.min(generation.rows - count);
                 let mut rows = (0..batch).map(|_| maker.row()).collect::<Result<Vec<_>>>()?;
                 if model.has_rows {
                     session.avoid_clashes(model, &name, &mut maker, &mut rows).await?;

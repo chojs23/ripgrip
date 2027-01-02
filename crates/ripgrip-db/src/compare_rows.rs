@@ -16,6 +16,7 @@ use crate::{
     copy::{Family, Fit, PATIENCE, Reader, TableCopy},
     edit::{EditTarget, push_clauses, qualified, quote},
     floats::{Floats, exactly},
+    import::{BATCH_BYTES, BATCH_ROWS},
     value::{pack, push, unpack},
 };
 
@@ -145,7 +146,8 @@ pub async fn compare_rows(
 ) -> Result<RowDifferences> {
     model.use_time_zone_of(&mut target).await?;
     let [from, to] = comparison.queries();
-    let mut readers = [Some(Reader::start(model, from)), Some(Reader::start(target, to))];
+    let most = (BATCH_ROWS, BATCH_BYTES);
+    let mut readers = [Some(Reader::start(model, from, most)), Some(Reader::start(target, to, most))];
     let result = read_both(comparison, &mut readers, &mut progress).await;
     for reader in readers.into_iter().flatten() {
         reader.stop().await;

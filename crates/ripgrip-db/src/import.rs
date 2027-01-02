@@ -15,6 +15,13 @@ use crate::{
 pub(crate) const BATCH_ROWS: usize = 500;
 pub(crate) const BATCH_BYTES: usize = 256 << 10;
 
+/// The same for a database that is filled, as rows and bytes.
+///
+/// Newer versions of ClickHouse wait 50 ms for more rows before they answer, however many they have got.
+pub(crate) fn batch(engine: Engine) -> (usize, usize) {
+    if engine == Engine::ClickHouse { (20_000, 4 << 20) } else { (BATCH_ROWS, BATCH_BYTES) }
+}
+
 /// How many rows of a table one `INSERT` can have. DuckDB looks for the row that another one refers to before any of the
 /// statement is there.
 pub(crate) fn rows_together(engine: Engine, schema: &str, table: &Table) -> usize {
