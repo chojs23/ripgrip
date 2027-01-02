@@ -2,7 +2,7 @@ use super::{Kind, Object, Part, PartKind, Place, Structure};
 use crate::{
     Engine, Result, Session, Value,
     catalog::{optional, text},
-    ddl::{postgres_column, postgres_columns, postgres_index},
+    ddl::{postgres_column, postgres_index},
     edit::literal,
 };
 
@@ -151,9 +151,7 @@ impl Session {
     async fn postgres_tables(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
         let mut parts: Vec<(String, Part)> = Vec::new();
         // A partition has the columns of its parent.
-        for row in
-            self.rows(&postgres_columns(&format!("a.attislocal AND c.relkind IN ('r', 'p', 'f') AND {own}"))).await?
-        {
+        for row in self.postgres_columns(&format!("a.attislocal AND c.relkind IN ('r', 'p', 'f') AND {own}")).await? {
             let part = Part::new(PartKind::Column, text(&row, 9), postgres_column(&row), Place::Inside);
             parts.push((text(&row, 8), part));
         }

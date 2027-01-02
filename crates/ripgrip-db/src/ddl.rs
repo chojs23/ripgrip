@@ -1,5 +1,7 @@
 //! The SQL that would create an object again.
 
+use std::collections::HashMap;
+
 use ripgrip_sql::{TokenKind, tokenize};
 use serde::{Deserialize, Serialize};
 
@@ -102,7 +104,7 @@ impl Session {
             .await?;
         let Some(properties) = properties.first() else { return Ok(Vec::new()) };
 
-        let columns = self.rows(&postgres_columns(&format!("a.attrelid = {table}"))).await?;
+        let columns = self.postgres_columns(&format!("a.attrelid = {table}")).await?;
         let (partition_key, bound, parents) = (text(properties, 1), text(properties, 2), text(properties, 3));
         let mut own_constraints = Vec::new();
         let definition = match kind {
@@ -334,9 +336,52 @@ pub(crate) fn postgres_index(definition: &str) -> String {
     )
 }
 
-/// The columns of tables. Names come last once more, those of the table and of the column
-/// without quotes.
-pub(crate) fn postgres_columns(condition: &str) -> String {
+impl Session {
+    /// The columns of tables. Names come last once more, those of the table and of the column
+    /// without quotes, and then how an identity column counts.
+    pub(crate) async fn postgres_columns(&mut self, condition: &str) -> Result<Vec<Vec<Value>>> {
+        let mut columns = self.rows(&postgres_columns(condition)).await?;
+        // Servers that are too old for these columns do not have the catalog for the second question.
+        if columns.iter().any(|row| !text(row, 5).is_empty()) {
+            let counting: HashMap<(String, String), Value> = self
+                .rows(&postgres_counting(condition))
+                .await?
+                .into_iter()
+                .map(|mut row| ((text(&row, 0), text(&row, 1)), row.swap_remove(2)))
+                .collect();
+            for row in &mut columns {
+                row.push(counting.get(&(text(row, 8), text(row, 9))).cloned().unwrap_or(Value::Null));
+            }
+        }
+        Ok(columns)
+    }
+}
+
+/// Only what is not as usual, as in `INCREMENT BY 10 START WITH 1000`.
+fn postgres_counting(condition: &str) -> String {
+    format!(
+        "SELECT c.relname, a.attname, concat_ws(' ',
+                CASE WHEN s.seqincrement <> 1 THEN 'INCREMENT BY ' || s.seqincrement END,
+                CASE WHEN s.seqmin <> CASE WHEN s.seqincrement > 0 THEN 1 ELSE -l.most - 1 END
+                     THEN 'MINVALUE ' || s.seqmin END,
+                CASE WHEN s.seqmax <> CASE WHEN s.seqincrement > 0 THEN l.most ELSE -1 END
+                     THEN 'MAXVALUE ' || s.seqmax END,
+                CASE WHEN s.seqstart <> CASE WHEN s.seqincrement > 0 THEN s.seqmin ELSE s.seqmax END
+                     THEN 'START WITH ' || s.seqstart END,
+                CASE WHEN s.seqcache <> 1 THEN 'CACHE ' || s.seqcache END,
+                CASE WHEN s.seqcycle THEN 'CYCLE' END)
+         FROM pg_sequence s
+         CROSS JOIN LATERAL (SELECT CASE s.seqtypid WHEN 'int2'::regtype THEN 32767 WHEN 'int4'::regtype THEN 2147483647
+                                         ELSE 9223372036854775807 END AS most) l
+         JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = s.seqrelid
+             AND d.refclassid = 'pg_class'::regclass AND d.deptype = 'i'
+         JOIN pg_class c ON c.oid = d.refobjid
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.refobjsubid
+         WHERE {condition}"
+    )
+}
+
+fn postgres_columns(condition: &str) -> String {
     format!(
         "SELECT quote_ident(a.attname), format_type(a.atttypid, a.atttypmod),
                 (SELECT format('%s.%I', l.collnamespace::regnamespace, l.collname)
@@ -353,7 +398,7 @@ pub(crate) fn postgres_columns(condition: &str) -> String {
     )
 }
 
-/// Columns of the row: name, type, collation, not null, default, identity, generated.
+/// A row of [`Session::postgres_columns`]: name, type, collation, not null, default, identity, generated.
 pub(crate) fn postgres_column(row: &Vec<Value>) -> String {
     let mut sql = format!("{} {}", text(row, 0), text(row, 1));
     if let Some(collation) = optional(row, 2) {
@@ -367,6 +412,9 @@ pub(crate) fn postgres_column(row: &Vec<Value>) -> String {
         (_, "v") => sql.push_str(&format!(" GENERATED ALWAYS AS ({expression}) VIRTUAL")),
         _ if !expression.is_empty() => sql.push_str(&format!(" DEFAULT {expression}")),
         _ => {}
+    }
+    if let Some(counting) = optional(row, 10).filter(|counting| !counting.is_empty()) {
+        sql.push_str(&format!(" ({counting})"));
     }
     if text(row, 3) == "1" {
         sql.push_str(" NOT NULL");

@@ -3351,6 +3351,11 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
             let function = "CREATE FUNCTION log_it() RETURNS trigger LANGUAGE plpgsql AS
                             $$ BEGIN INSERT INTO logs VALUES ((NEW).id, 'new;'); RETURN NEW; END $$";
             run(&mut session, function).await;
+            run(
+                &mut session,
+                "CREATE TABLE tens (id INT GENERATED ALWAYS AS IDENTITY (START WITH 100 INCREMENT BY 10))",
+            )
+            .await;
             "CREATE TRIGGER logged AFTER INSERT ON customers FOR EACH ROW EXECUTE FUNCTION log_it()"
         }
         Engine::DuckDb => {
@@ -3398,6 +3403,31 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
     }
     let logs = "SELECT * FROM logs ORDER BY id";
     assert_eq!(rows(&mut restored, logs).await, rows(&mut session, logs).await);
+    if engine.is_postgres_like() {
+        run(&mut restored, "INSERT INTO tens DEFAULT VALUES").await;
+        run(&mut restored, "INSERT INTO tens DEFAULT VALUES").await;
+        let tens = rows(&mut restored, "SELECT id FROM tens ORDER BY id").await;
+        assert_eq!(tens, [[Some("100".into())], [Some("110".into())]]);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn identity_columns_of_postgres_count_like_others() {
+    let (newer, older) = (Fixture::new(Server::Postgres).await, Fixture::new(Server::Postgres).await);
+    let (mut model, mut target) = (newer.session().await, older.session().await);
+    let create = async |session: &mut Session, a: &str, b: &str, c: &str| {
+        run(session, &format!("CREATE TABLE tens (a int NOT NULL {a}, b int {b}, c smallint {c})")).await;
+    };
+    let identity = |options: &str| format!("GENERATED ALWAYS AS IDENTITY {options}");
+    let (by_tens, cycle) = (identity("(START WITH 100 INCREMENT BY 10)"), identity("(MAXVALUE 9 CACHE 3 CYCLE)"));
+    create(&mut model, &by_tens, &by_tens, &identity("")).await;
+    create(&mut target, "", &identity("(START WITH 7)"), &cycle).await;
+    let wanted = model.structure(&newer.schema).await.unwrap();
+    let comparison = Comparison::new(wanted.clone(), target.structure(&older.schema).await.unwrap());
+    let statements = comparison.migration(|_| true);
+    target.execute(&statements).await.unwrap_or_else(|error| panic!("{error}\n{statements:#?}"));
+    assert_eq!(Comparison::new(wanted, target.structure(&older.schema).await.unwrap()).differences, []);
 }
 
 /// Teams and staff refer to each other, and staff also to itself.
