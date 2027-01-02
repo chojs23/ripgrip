@@ -2,6 +2,8 @@
 //!
 //! A session has no schema to go into there, so these names are written with it.
 
+use std::collections::HashMap;
+
 use ripgrip_sql::{Dialect, tsql, unquote};
 
 use super::{Kind, Object, Part, PartKind, Place, Structure, words};
@@ -114,6 +116,7 @@ impl Session {
              LEFT JOIN sys.sql_modules m ON m.object_id = o.object_id
              WHERE o.{of_schema} AND o.is_ms_shipped = 0 AND o.type IN ('V', 'P', 'FN', 'IF', 'TF') ORDER BY o.name"
         );
+        let mut parts = self.mssql_parts_of(&schema, None).await?;
         for row in self.rows(&modules).await? {
             let (name, kind) = (text(&row, 0), text(&row, 1));
             let kind = match kind.as_str() {
@@ -130,7 +133,7 @@ impl Session {
             let sql = tsql::with_name(sql.trim(), &path(ENGINE, &schema, &name), None);
             let mut object = Object::new(kind, name, sql);
             if kind == Kind::View {
-                object.parts = self.mssql_parts(&schema, &object.name).await?;
+                object.parts = parts.remove(&object.name).unwrap_or_default();
             }
             structure.objects.push(object);
         }
@@ -286,8 +289,9 @@ impl Session {
             let object = objects.last_mut().expect("just pushed");
             object.parts.push(Part::new(PartKind::Column, text(&row, 1), column(&row, mask), Place::Inside));
         }
+        let mut parts = self.mssql_parts_of(schema, table).await?;
         for object in &mut objects {
-            object.parts.extend(self.mssql_parts(schema, &object.name).await?);
+            object.parts.extend(parts.remove(&object.name).unwrap_or_default());
             let inside = object.parts.iter().filter(|part| part.place == Place::Inside);
             let lines: Vec<String> = inside.map(|part| format!("    {}", part.sql)).collect();
             object.sql = format!("CREATE TABLE {} (\n{}\n)", path(ENGINE, schema, &object.name), lines.join(",\n"));
@@ -297,30 +301,39 @@ impl Session {
 
     /// What belongs to a table or a view besides its columns.
     pub(crate) async fn mssql_parts(&mut self, schema: &str, table: &str) -> Result<Vec<Part>> {
-        let path = path(ENGINE, schema, table);
-        let object = format!("OBJECT_ID({})", quoted(&path));
-        let mut parts: Vec<Part> = Vec::new();
+        Ok(self.mssql_parts_of(schema, Some(table)).await?.into_values().flatten().collect())
+    }
+
+    /// The same for all tables and views of a schema, by their names. One question for each of them would
+    /// take a minute for 1,500 tables.
+    async fn mssql_parts_of(&mut self, schema: &str, table: Option<&str>) -> Result<HashMap<String, Vec<Part>>> {
+        let wanted = match table {
+            Some(table) => format!("= OBJECT_ID({})", quoted(&path(ENGINE, schema, table))),
+            None => format!("IN (SELECT object_id FROM sys.objects WHERE {})", own("objects", schema, None)),
+        };
+        let mut parts: HashMap<String, Vec<Part>> = HashMap::new();
+        let mut add = |table: String, part: Part| parts.entry(table).or_default().push(part);
 
         let indexes = format!(
             "SELECT i.name, i.is_primary_key, i.is_unique_constraint, i.is_unique, i.type_desc, i.filter_definition,
-                    {keys}, {included}, k.is_system_named
+                    {keys}, {included}, k.is_system_named, OBJECT_NAME(i.object_id)
              FROM sys.indexes i
              LEFT JOIN sys.key_constraints k ON k.parent_object_id = i.object_id AND k.unique_index_id = i.index_id
-             WHERE i.object_id = {object} AND i.name IS NOT NULL AND i.is_hypothetical = 0
+             WHERE i.object_id {wanted} AND i.name IS NOT NULL AND i.is_hypothetical = 0
              ORDER BY i.is_primary_key DESC, i.name",
             keys = names_of("x.is_included_column = 0", "x.key_ordinal", true),
             included = names_of("x.is_included_column = 1", "x.index_column_id", false),
         );
         for row in self.rows(&indexes).await? {
-            let (name, kind) = (text(&row, 0), text(&row, 4));
-            let quoted_name = identifier(ENGINE, &name);
+            let (name, kind, table) = (text(&row, 0), text(&row, 4), text(&row, 9));
+            let (quoted_name, path) = (identifier(ENGINE, &name), path(ENGINE, schema, &table));
             let (keys, included) = (text(&row, 6), text(&row, 7));
             if is(&row, 1) || is(&row, 2) {
                 let (what, place) = match is(&row, 1) {
                     true => ("PRIMARY KEY", Place::Inside),
                     false => ("UNIQUE", Place::Added),
                 };
-                parts.push(constraint(PartKind::Key, &row, is(&row, 8), format!("{what} {kind} ({keys})"), place));
+                add(table, constraint(PartKind::Key, &row, is(&row, 8), format!("{what} {kind} ({keys})"), place));
                 continue;
             }
             let is_columnstore = kind.contains("COLUMNSTORE");
@@ -340,28 +353,30 @@ impl Session {
             if let Some(filter) = optional(&row, 5) {
                 sql += &format!(" WHERE {filter}");
             }
-            parts.push(Part::new(PartKind::Index, name, sql, Place::Apart));
+            add(table, Part::new(PartKind::Index, name, sql, Place::Apart));
         }
 
         // An empty table takes the number itself for its first row, and others the one after it.
         let counter = format!(
-            "SELECT CAST(i.last_value AS decimal(38, 0)) + CASE WHEN p.rows > 0 THEN 0 ELSE CAST(i.increment_value AS int) END
+            "SELECT CAST(i.last_value AS decimal(38, 0)) + CASE WHEN p.rows > 0 THEN 0 ELSE CAST(i.increment_value AS int) END,
+                    OBJECT_NAME(i.object_id)
              FROM sys.identity_columns i
              CROSS APPLY (SELECT SUM(rows) FROM sys.partitions WHERE object_id = i.object_id AND index_id < 2) p (rows)
-             WHERE i.object_id = {object} AND i.last_value IS NOT NULL"
+             WHERE i.object_id {wanted} AND i.last_value IS NOT NULL"
         );
         for row in self.rows(&counter).await? {
-            let sql = format!("DBCC CHECKIDENT ({}, RESEED, {})", quoted(&path), text(&row, 0));
-            parts.push(Part::new(PartKind::Counter, "", sql, Place::Apart));
+            let table = text(&row, 1);
+            let sql = format!("DBCC CHECKIDENT ({}, RESEED, {})", quoted(&path(ENGINE, schema, &table)), text(&row, 0));
+            add(table, Part::new(PartKind::Counter, "", sql, Place::Apart));
         }
 
         let checks = format!(
-            "SELECT name, definition, is_system_named FROM sys.check_constraints
-             WHERE parent_object_id = {object} ORDER BY name"
+            "SELECT name, definition, is_system_named, OBJECT_NAME(parent_object_id) FROM sys.check_constraints
+             WHERE parent_object_id {wanted} ORDER BY name"
         );
         for row in self.rows(&checks).await? {
             let rule = format!("CHECK {}", text(&row, 1));
-            parts.push(constraint(PartKind::Check, &row, is(&row, 2), rule, Place::Added));
+            add(text(&row, 3), constraint(PartKind::Check, &row, is(&row, 2), rule, Place::Added));
         }
 
         let columns = |id: &str, on: &str| {
@@ -374,8 +389,9 @@ impl Session {
         };
         let keys = format!(
             "SELECT f.name, {}, OBJECT_SCHEMA_NAME(f.referenced_object_id), OBJECT_NAME(f.referenced_object_id), {},
-                    f.delete_referential_action_desc, f.update_referential_action_desc, f.is_system_named
-             FROM sys.foreign_keys f WHERE f.parent_object_id = {object} ORDER BY f.name",
+                    f.delete_referential_action_desc, f.update_referential_action_desc, f.is_system_named,
+                    OBJECT_NAME(f.parent_object_id)
+             FROM sys.foreign_keys f WHERE f.parent_object_id {wanted} ORDER BY f.name",
             columns("f.object_id", "parent"),
             columns("f.object_id", "referenced")
         );
@@ -387,36 +403,40 @@ impl Session {
             let rule = format!(
                 "FOREIGN KEY ({}) REFERENCES {} ({}){}{}",
                 text(&row, 1),
-                crate::change::path(ENGINE, &text(&row, 2), &text(&row, 3)),
+                path(ENGINE, &text(&row, 2), &text(&row, 3)),
                 text(&row, 4),
                 action(5, "DELETE"),
                 action(6, "UPDATE")
             );
-            parts.push(constraint(PartKind::ForeignKey, &row, is(&row, 7), rule, Place::Added));
+            add(text(&row, 8), constraint(PartKind::ForeignKey, &row, is(&row, 7), rule, Place::Added));
         }
 
         let triggers = format!(
-            "SELECT t.name, m.definition FROM sys.triggers t JOIN sys.sql_modules m ON m.object_id = t.object_id
-             WHERE t.parent_id = {object} AND m.definition IS NOT NULL ORDER BY t.name"
+            "SELECT t.name, m.definition, OBJECT_NAME(t.parent_id)
+             FROM sys.triggers t JOIN sys.sql_modules m ON m.object_id = t.object_id
+             WHERE t.parent_id {wanted} AND m.definition IS NOT NULL ORDER BY t.name"
         );
         for row in self.rows(&triggers).await? {
-            let name = text(&row, 0);
-            let sql = tsql::with_name(text(&row, 1).trim(), &crate::change::path(ENGINE, schema, &name), Some(&path));
-            parts.push(Part::new(PartKind::Trigger, name, sql, Place::Apart));
+            let (name, table) = (text(&row, 0), text(&row, 2));
+            let on = path(ENGINE, schema, &table);
+            let sql = tsql::with_name(text(&row, 1).trim(), &path(ENGINE, schema, &name), Some(&on));
+            add(table, Part::new(PartKind::Trigger, name, sql, Place::Apart));
         }
 
         let comments = format!(
-            "SELECT c.name, CAST(e.value AS nvarchar(3750)), o.type FROM sys.extended_properties e
+            "SELECT c.name, CAST(e.value AS nvarchar(3750)), o.type, o.name FROM sys.extended_properties e
              JOIN sys.objects o ON o.object_id = e.major_id
              LEFT JOIN sys.columns c ON c.object_id = e.major_id AND c.column_id = e.minor_id
-             WHERE e.class = 1 AND e.name = 'MS_Description' AND e.major_id = {object}
+             WHERE e.class = 1 AND e.name = 'MS_Description' AND e.major_id {wanted}
                    AND (e.minor_id = 0 OR c.name IS NOT NULL)
              ORDER BY e.minor_id"
         );
         for row in self.rows(&comments).await? {
-            let (column, kind) = (optional(&row, 0), if text(&row, 2).trim() == "V" { "VIEW" } else { "TABLE" });
-            let sql = mssql_comment(schema, (kind, table), column.as_deref(), "", &text(&row, 1));
-            parts.extend(sql.map(|sql| Part::new(PartKind::Comment, column.unwrap_or_default(), sql, Place::Apart)));
+            let (column, table) = (optional(&row, 0), text(&row, 3));
+            let kind = if text(&row, 2).trim() == "V" { "VIEW" } else { "TABLE" };
+            if let Some(sql) = mssql_comment(schema, (kind, &table), column.as_deref(), "", &text(&row, 1)) {
+                add(table, Part::new(PartKind::Comment, column.unwrap_or_default(), sql, Place::Apart));
+            }
         }
         Ok(parts)
     }
