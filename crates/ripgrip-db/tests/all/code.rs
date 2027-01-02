@@ -542,6 +542,14 @@ fn finds_parts_that_do_nothing() {
         "name | city"
     );
     assert_eq!(hints("with a as (select id, name from customers) select * from a"), "");
+    assert_eq!(
+        fixed(Engine::Postgres, "select coalesce(id + 1, null) * 2, coalesce(id + 1, null) from customers"),
+        "select (id + 1) * 2, coalesce(id + 1, null) from customers"
+    );
+    // Without these columns, the subqueries would give other rows.
+    for column in ["unnest(array[1, 2]) as n", "count(*) as n"] {
+        assert_eq!(hints(&format!("select s.one from (select 1 as one, {column} from customers) s")), "");
+    }
 }
 
 #[test]

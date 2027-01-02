@@ -1,11 +1,12 @@
 //! Parts of a statement that do nothing, or that nothing uses.
 
 use ripgrip_sql::{
-    Edit, TokenKind,
+    Edit, TokenKind, functions,
     outline::{ClauseKind, Item, Origin, Role, Span},
 };
 
 use super::{Change, Check, Checker};
+use crate::Engine;
 
 impl Checker<'_, '_> {
     /// Names that say again what is there already, as in `id AS id`.
@@ -102,9 +103,18 @@ impl Checker<'_, '_> {
             return;
         }
         let call = index..close + 1;
+        // `coalesce(a + b, NULL) * 2` is not `a + b * 2`.
+        let stands_alone = outline.is_any(index.wrapping_sub(1), &["SELECT", "(", ","])
+            && (close + 1 == outline.tokens.len() || outline.is_any(close + 1, &[")", ",", "FROM", "AS", ";"]));
+        let is_one = |value: &Span| {
+            let end = (value.start..value.end).find(|index| !outline.is_name(*index) && !outline.is(*index, "."));
+            let is_call = |open: usize| outline.is(open, "(") && outline.close(open) + 1 == value.end;
+            value.len() == 1 || end.is_none_or(is_call)
+        };
         // What is left of a call with a single value is that value.
         let without = |removed: &Span, left: &[Span]| match left {
-            [only] => self.replace(&call, outline.slice(only)),
+            [only] if stands_alone || is_one(only) => self.replace(&call, outline.slice(only)),
+            [only] => self.replace(&call, format!("({})", outline.slice(only))),
             _ if removed.start == index + 2 => {
                 let range = outline.tokens[removed.start].start..outline.tokens[removed.end + 1].start;
                 vec![Edit { range, text: String::new() }]
@@ -181,7 +191,24 @@ impl Checker<'_, '_> {
             let has_positions = sorts
                 .flat_map(|clause| outline.list(clause.body.clone()))
                 .any(|part| outline.tokens[part.start].kind == TokenKind::Number);
-            for (position, item) in own.items.iter().enumerate().filter(|(position, _)| !used[*position]) {
+            // The only aggregate makes one row out of all, and a function can give several rows.
+            let has_group = own.clauses.iter().any(|clause| clause.kind == ClauseKind::Group);
+            let calls = |item: &Item| {
+                let value = item.value.clone();
+                value.filter(|index| outline.is_name(*index) && outline.is(index + 1, "(")).collect::<Vec<_>>()
+            };
+            let aggregates = |item: &Item| calls(item).into_iter().any(|index| self.is_aggregate(index));
+            let has_other_aggregate = |position: usize| {
+                let mut others = own.items.iter().enumerate();
+                others.any(|(other, item)| other != position && used[other] && aggregates(item))
+            };
+            let changes_rows = |position: usize, item: &Item| {
+                !has_group && aggregates(item) && !has_other_aggregate(position)
+                    || calls(item).into_iter().any(|index| self.can_give_rows(index))
+            };
+            let unused = own.items.iter().enumerate().filter(|(position, _)| !used[*position]);
+            for (position, item) in unused.filter(|(position, item)| !changes_rows(*position, item)).collect::<Vec<_>>()
+            {
                 let span = item.value.start..item.alias.map_or(item.value.end, |alias| alias + 1);
                 let edits = match position {
                     0 => {
@@ -196,6 +223,35 @@ impl Checker<'_, '_> {
                 self.hint(Check::UnusedColumn, &span, format!("Nothing uses {name}."), fix.into_iter().collect());
             }
         }
+    }
+
+    /// Whether a function in the place of a column can make several rows out of one. That of a user can.
+    fn can_give_rows(&self, call: usize) -> bool {
+        const ROWS: &[&str] = &[
+            "arrayjoin",
+            "generate_series",
+            "generate_subscripts",
+            "json_array_elements",
+            "json_array_elements_text",
+            "json_each",
+            "json_object_keys",
+            "jsonb_array_elements",
+            "jsonb_array_elements_text",
+            "jsonb_each",
+            "jsonb_object_keys",
+            "jsonb_path_query",
+            "range",
+            "regexp_matches",
+            "regexp_split_to_table",
+            "string_to_table",
+            "unnest",
+        ];
+        if !self.engine.is_postgres_like() && !matches!(self.engine, Engine::DuckDb | Engine::ClickHouse) {
+            return false;
+        }
+        let name = self.outline.name(call);
+        let is_known = || functions(self.engine.dialect()).any(|known| known.name.eq_ignore_ascii_case(&name));
+        ROWS.iter().any(|row| name.eq_ignore_ascii_case(row)) || !self.is_aggregate(call) && !is_known()
     }
 
     /// The sources that read a query, each with its own query, and the place of the query itself.
