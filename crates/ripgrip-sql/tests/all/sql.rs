@@ -69,6 +69,9 @@ fn keeps_postgres_function_bodies_together() {
 fn keeps_sqlite_trigger_bodies_together() {
     let script = "create trigger t after insert on a begin update b set x = case when 1 then 2 end; delete from c; end; select 1;";
     assert_eq!(statements(script, Dialect::Sqlite).len(), 2);
+    let script =
+        "create trigger t after insert on a begin insert into b values (new.end); delete from c; end; select 1;";
+    assert_eq!(statements(script, Dialect::Sqlite).len(), 2);
 }
 
 #[test]

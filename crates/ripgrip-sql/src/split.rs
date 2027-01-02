@@ -230,6 +230,9 @@ struct Builder {
     before_kind: bool,
     /// The statement says for whom it runs. Only a few kinds of objects have that.
     definer: bool,
+    /// The word can only be a name, as in `NEW.end` or `CREATE FUNCTION f(begin int)`.
+    before_name: bool,
+    parentheses: usize,
 }
 
 impl Builder {
@@ -241,6 +244,12 @@ impl Builder {
             return;
         }
         let word = text[token.range()].to_ascii_uppercase();
+        let is_name = std::mem::replace(&mut self.before_name, word == ".");
+        match word.as_str() {
+            "(" => self.parentheses += 1,
+            ")" => self.parentheses = self.parentheses.saturating_sub(1),
+            _ => {}
+        }
         let before_kind = std::mem::replace(&mut self.before_kind, matches!(word.as_str(), "CREATE" | "REPLACE"));
         match word.as_str() {
             "DEFINER" if !self.routine => self.definer = true,
@@ -261,11 +270,12 @@ impl Builder {
             return;
         }
         match word.as_str() {
+            _ if is_name => {}
             "CREATE" if first => self.creates = true,
             // Their columns can have the names `event` and `begin`.
             "TABLE" | "VIEW" | "INDEX" if !self.routine => self.creates = false,
             "TRIGGER" | "PROCEDURE" | "FUNCTION" | "EVENT" if self.creates => self.routine = true,
-            "BEGIN" if self.routine => self.depth += 1,
+            "BEGIN" if self.routine && self.parentheses == 0 => self.depth += 1,
             // `END IF`, `END LOOP`... close blocks that were never counted.
             "IF" | "LOOP" | "WHILE" | "REPEAT" if after_end => self.depth += 1,
             // In `END CASE` the keyword closes the block that `END` already closed.
