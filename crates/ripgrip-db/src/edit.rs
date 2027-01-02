@@ -445,6 +445,8 @@ pub fn read_typed_cell(engine: Engine, text: &str, column: &Column, old: Option<
     let kind = match old {
         Some(Value::Number(_)) if engine == Engine::Sqlite => ValueKind::Number,
         Some(Value::Bytes(_)) if engine == Engine::Sqlite => ValueKind::Binary,
+        // Its columns without a known type take every text, also an empty one.
+        _ if engine == Engine::Sqlite && column.kind == ValueKind::Other => ValueKind::Text,
         _ => column.kind,
     };
     if engine == Engine::Sqlite && kind == ValueKind::Number && matches!(text, "inf" | "-inf") {
