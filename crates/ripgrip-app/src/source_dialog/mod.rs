@@ -50,6 +50,8 @@ const HEIGHT: f32 = 520.;
 pub struct Confirmed {
     pub source: DataSource,
     pub passwords: Credentials,
+    /// The user was only asked for a password. Everything else can have changed since then.
+    pub is_password: bool,
 }
 
 /// Receives the settings. This is not an event, because the dialog is gone before an

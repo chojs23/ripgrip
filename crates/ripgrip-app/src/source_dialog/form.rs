@@ -274,7 +274,7 @@ impl SourceForm {
     }
 
     pub fn confirmed(&self, cx: &App) -> Confirmed {
-        Confirmed { source: self.settings(cx), passwords: self.passwords(cx) }
+        Confirmed { source: self.settings(cx), passwords: self.passwords(cx), is_password: false }
     }
 
     /// The data source as it is in the form now.

@@ -1619,8 +1619,15 @@ impl MainWindow {
 
     /// What the dialogs do with their settings.
     fn on_confirm(&self, cx: &mut Context<Self>) -> OnConfirm {
-        Rc::new(cx.listener(|app, Confirmed { source, passwords }: &Confirmed, window, cx| {
+        Rc::new(cx.listener(|app, Confirmed { source, passwords, is_password }: &Confirmed, window, cx| {
             let (id, workspace) = (source.id, app.workspace.read(cx));
+            let current = workspace.source(id).filter(|_| *is_password);
+            let current = current.map(|now| DataSource { save_password: source.save_password, ..now.clone() });
+            // The data source can be gone by now.
+            if *is_password && current.is_none() {
+                return;
+            }
+            let source = current.as_ref().unwrap_or(source);
             let has_password = passwords.password.is_some() || passwords.ssh.is_some();
             let is_new = workspace.source(id).is_none();
             let connects_anew = workspace.connects_anew(source);

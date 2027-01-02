@@ -77,7 +77,8 @@ impl PasswordPrompt {
         let this = prompt.read(cx);
         let mut passwords = Credentials::default();
         passwords.set(this.secret, Some(this.password.read(cx).value().to_string()));
-        let (confirmed, on_confirm) = (Confirmed { source: this.source.clone(), passwords }, this.on_confirm.clone());
+        let confirmed = Confirmed { source: this.source.clone(), passwords, is_password: true };
+        let on_confirm = this.on_confirm.clone();
         on_confirm(&confirmed, window, cx);
     }
 }
