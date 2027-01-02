@@ -228,7 +228,8 @@ impl Tunnels {
         for option in [
             "ExitOnForwardFailure=yes",
             &format!("ConnectTimeout={}", time.as_secs()),
-            "ServerAliveInterval=30",
+            // Three missed answers end it, as after the computer has slept. Until then, new sessions would wait in vain.
+            "ServerAliveInterval=15",
             // A shared connection would not end with this process.
             "ControlMaster=no",
             "ControlPath=none",
