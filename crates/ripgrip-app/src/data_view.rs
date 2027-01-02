@@ -526,9 +526,15 @@ impl DataView {
         let choice = |(value, count)| Choice { text: grid.describe(&value, column, cx), value, count };
         let choices = data.values_of(column).into_iter().map(choice).collect();
         let shown = data.arrangement().columns.get(&column).cloned();
-        let (name, view) = (data.result.columns[column].name.clone(), cx.weak_entity());
+        let (info, view) = (data.result.columns[column].clone(), cx.weak_entity());
+        let name = info.name.clone();
         let on_chosen = move |shown, _: &mut Window, cx: &mut App| {
-            let _ = view.update(cx, |view, cx| view.filter_column(column, shown, cx));
+            let _ = view.update(cx, |view, cx| {
+                // The rows can be others by now.
+                if view.data(cx).columns().get(column) == Some(&info) {
+                    view.filter_column(column, shown, cx);
+                }
+            });
         };
         FilterDialog::open(&name, choices, shown.as_ref(), on_chosen, window, cx);
     }
