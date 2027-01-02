@@ -505,6 +505,9 @@ impl TableData {
         for origin in origins.filter(|origin| (&*origin.schema, &*origin.table) == old) {
             (origin.schema, origin.table) = (schema.to_owned(), table.to_owned());
         }
+        if let Some(home) = self.home.as_mut().filter(|home| (&*home.schema, &*home.table) == old) {
+            (home.schema, home.table) = (schema.to_owned(), table.to_owned());
+        }
     }
 
     /// The different values in a column of the loaded rows, sorted, and how many rows have each.
