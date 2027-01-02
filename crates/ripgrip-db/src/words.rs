@@ -165,6 +165,13 @@ impl<'a> Words<'a> {
         Some(self.text(start..self.at))
     }
 
+    /// What is in the brackets here. The closing one can be missing, as long as the user still writes.
+    pub fn take_inside(&mut self) -> Option<&'a str> {
+        let group = self.take_group()?;
+        let inside = group.strip_prefix('(').unwrap_or(group);
+        Some(inside.strip_suffix(')').unwrap_or(inside))
+    }
+
     /// The schema, if there is one, and the name.
     pub fn path(&mut self) -> Option<(Option<String>, String)> {
         let mut path = self.table()?.0;

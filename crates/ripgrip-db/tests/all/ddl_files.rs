@@ -159,7 +159,7 @@ async fn reads_what_oracle_exports() {
 /
 alter session set current_schema = shop;
 alter table orders modify (state varchar2(20), placed not null);
-"#;
+alter table orders drop ("#;
     let (_folder, source) = folder(&[("export.sql", export)]);
     let source = DataSource { engine: Engine::Oracle, database: "SHOP".into(), ..source };
     let structure = session(&source).await.structure("SHOP").await.unwrap();

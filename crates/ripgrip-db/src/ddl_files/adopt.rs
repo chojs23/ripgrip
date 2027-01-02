@@ -39,10 +39,15 @@ pub(crate) fn adopt(written: &mut Structure, server: &Structure) {
                     .map(|table| table.columns.iter().map(|info| info.name.clone()).collect::<Vec<_>>());
                 let (mine, theirs) = (view(engine, &object.sql), view(engine, &other.sql));
                 // CockroachDB always writes the names of the columns, even if they are those of the query.
-                // Oracle does so for a view, and never for a materialized one.
+                // Oracle does so for a view. For a materialized one, it is silent about them, as PostgreSQL is.
+                let has_columns = |names: &[String]| {
+                    let view = server.schema.tables.iter().find(|table| table.name == other.name);
+                    view.is_some_and(|view| view.columns.iter().map(|info| &info.name).eq(names))
+                };
+                let is_silent = theirs.0.is_empty() && other.kind == Kind::MaterializedView;
                 let is_told = mine.0 == theirs.0
                     || mine.0.is_empty() && columns.as_ref() == Some(&theirs.0)
-                    || theirs.0.is_empty() && other.kind == Kind::MaterializedView;
+                    || is_silent && has_columns(&mine.0);
                 object.kind == other.kind && is_told && same_query(engine, mine.1, theirs.1)
             }
             Kind::Function | Kind::Procedure => {

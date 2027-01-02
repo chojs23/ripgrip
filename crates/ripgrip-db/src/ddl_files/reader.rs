@@ -765,9 +765,9 @@ impl Reader {
             "DROP" => {
                 let Some(entry) = self.touch(path) else { return };
                 // `DROP (a, b)` of Oracle
-                match words.take_group() {
-                    Some(group) => {
-                        for mut name in Words::new(engine, &group[1..group.len() - 1]).parts() {
+                match words.take_inside() {
+                    Some(names) => {
+                        for mut name in Words::new(engine, names).parts() {
                             drop_from_table(engine, entry, &mut name);
                         }
                     }
@@ -775,8 +775,8 @@ impl Reader {
                 }
             }
             "MODIFY" if engine == Engine::Oracle => {
-                let group = words.take_group().map(|group| &group[1..group.len() - 1]);
-                let clauses = Words::new(engine, group.unwrap_or(words.rest())).parts();
+                let clauses = words.take_inside().unwrap_or(words.rest());
+                let clauses = Words::new(engine, clauses).parts();
                 let Some(entry) = self.touch(path) else { return };
                 let rules: Vec<String> = clauses.iter().flat_map(|clause| modify_column(entry, clause)).collect();
                 let Some(index) = self.position(path, |kind| kind == Kind::Table) else { return };
@@ -861,9 +861,9 @@ impl Reader {
         let mut entry = self.entries.remove(index);
         entry.spots.push(self.spot.clone());
         // `ADD (a int, b int)` of MySQL.
-        let clauses: Vec<String> = match words.take_group() {
-            Some(group) => {
-                let mut inner = Words::new(self.engine, &group[1..group.len() - 1]);
+        let clauses: Vec<String> = match words.take_inside() {
+            Some(clauses) => {
+                let mut inner = Words::new(self.engine, clauses);
                 inner.at = 0;
                 inner.parts().iter().map(|part| part.rest().to_owned()).collect()
             }
