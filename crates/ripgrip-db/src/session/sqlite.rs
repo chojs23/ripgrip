@@ -56,27 +56,20 @@ impl Connection {
             return Ok(Finish::Affected(changed as u64));
         }
 
-        let columns: Vec<Column> = statement
-            .columns()
-            .zip(statement.columns_with_metadata())
-            .map(|(column, metadata)| {
-                let type_name = column.decl_type().unwrap_or_default().to_owned();
-                let names = (metadata.database_name(), metadata.table_name(), metadata.origin_name());
-                let origin = match names {
-                    (Some(schema), Some(table), Some(column)) => {
-                        Some(Origin { schema: schema.into(), table: table.into(), column: column.into() })
-                    }
-                    _ => None,
-                };
-                Column { name: column.name().to_owned(), kind: value_kind(&type_name), type_name, origin }
-            })
-            .collect();
-        let count = columns.len();
-        sink.begin(columns)?;
-
         let mut rows = statement.query([]).map_err(error)?;
         let mut skip = window.offset;
+        let mut count = None;
         while let Some(row) = rows.next().map_err(error)? {
+            // Only the first row tells for sure which columns there are, as others may have changed the table since.
+            let count = match count {
+                Some(count) => count,
+                None => {
+                    let columns = columns(row.as_ref());
+                    let found = *count.insert(columns.len());
+                    sink.begin(columns)?;
+                    found
+                }
+            };
             if skip > 0 {
                 skip -= 1;
                 continue;
@@ -86,8 +79,28 @@ impl Connection {
                 break;
             }
         }
+        drop(rows);
+        if count.is_none() {
+            sink.begin(columns(&statement))?;
+        }
         Ok(Finish::Rows)
     }
+}
+
+fn columns(statement: &rusqlite::Statement<'_>) -> Vec<Column> {
+    let columns = statement.columns().zip(statement.columns_with_metadata());
+    let column = |(column, metadata): (rusqlite::Column<'_>, rusqlite::ColumnMetadata<'_>)| {
+        let type_name = column.decl_type().unwrap_or_default().to_owned();
+        let names = (metadata.database_name(), metadata.table_name(), metadata.origin_name());
+        let origin = match names {
+            (Some(schema), Some(table), Some(column)) => {
+                Some(Origin { schema: schema.into(), table: table.into(), column: column.into() })
+            }
+            _ => None,
+        };
+        Column { name: column.name().to_owned(), kind: value_kind(&type_name), type_name, origin }
+    };
+    columns.map(column).collect()
 }
 
 /// In SQLite each value has its own type, whatever the column declares.
