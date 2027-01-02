@@ -878,7 +878,12 @@ impl Session {
             let name = quote(Engine::Mysql, role);
             // The answer also has what the role gets from others.
             let end = format!(" ON *.* TO {name}");
-            for row in self.rows(&format!("SHOW GRANTS FOR {name}")).await? {
+            let rows = match self.rows(&format!("SHOW GRANTS FOR {name}")).await {
+                // Somebody has dropped the role since the list of them was read.
+                Err(error) if error.message.contains("[1141]") => continue,
+                rows => rows?,
+            };
+            for row in rows {
                 let grant = text(&row, 0);
                 let (grant, can_pass_on) = match grant.strip_suffix(" WITH GRANT OPTION") {
                     Some(grant) => (grant, true),
