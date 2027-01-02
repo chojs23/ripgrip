@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ripgrip_sql::{Dialect, Token, TokenKind, split, tokenize, unquote};
 
@@ -43,6 +43,7 @@ impl Session {
             column.default = column.default.as_ref().map(|sql| inside.plain(sql));
         }
 
+        let mut triggers = self.triggers(&own("c.relnamespace")).await?;
         let relations = structure.schema.tables.iter().map(|table| (table.name.clone(), table.kind));
         for (name, kind) in relations.collect::<Vec<_>>() {
             let path = qualified(ENGINE, &inside.schema, &name);
@@ -54,8 +55,10 @@ impl Session {
                 TableKind::MaterializedView => Object::new(Kind::MaterializedView, name, without_hidden_name(&sql)),
                 TableKind::Table | TableKind::ForeignTable => table(name, &sql),
             };
-            for (name, sql) in self.triggers(&path).await? {
-                object.parts.push(Part::new(PartKind::Trigger, name, inside.plain(&sql), Place::Apart));
+            for trigger in triggers.remove(&object.name).unwrap_or_default() {
+                if let Some(sql) = self.created_trigger(&trigger, &path).await? {
+                    object.parts.push(Part::new(PartKind::Trigger, trigger, inside.plain(&sql), Place::Apart));
+                }
             }
             structure.objects.push(object);
         }
@@ -91,7 +94,10 @@ impl Session {
             TableKind::MaterializedView => vec![without_hidden_name(&sql)],
             _ => split(&sql, DIALECT).into_iter().map(|statement| sql[statement.range].to_owned()).collect(),
         };
-        statements.extend(self.triggers(&path).await?.into_iter().map(|(_, sql)| sql));
+        let of_table = format!("c.oid = {}::regclass", literal(ENGINE, &Value::Text(path.clone())));
+        for trigger in self.triggers(&of_table).await?.into_values().flatten() {
+            statements.extend(self.created_trigger(&trigger, &path).await?);
+        }
         Ok(statements)
     }
 
@@ -99,19 +105,22 @@ impl Session {
         Ok(self.rows(&format!("SHOW CREATE {what}")).await?.first().map(|row| text(row, 1)))
     }
 
-    /// The names and the SQL of them.
-    async fn triggers(&mut self, table: &str) -> Result<Vec<(String, String)>> {
+    /// The names of the triggers by the names of their tables.
+    async fn triggers(&mut self, of_table: &str) -> Result<HashMap<String, Vec<String>>> {
         let names = format!(
-            "SELECT tgname FROM pg_trigger WHERE tgrelid = {}::regclass AND NOT tgisinternal ORDER BY 1",
-            literal(ENGINE, &Value::Text(table.to_owned()))
+            "SELECT c.relname, t.tgname FROM pg_trigger t INNER HASH JOIN pg_class c ON c.oid = t.tgrelid
+             WHERE NOT t.tgisinternal AND {of_table} ORDER BY 1, 2"
         );
-        let mut triggers = Vec::new();
+        let mut triggers: HashMap<String, Vec<String>> = HashMap::new();
         for row in self.rows(&names).await? {
-            let name = text(&row, 0);
-            let sql = self.created(&format!("TRIGGER {} ON {table}", identifier(ENGINE, &name))).await?;
-            triggers.extend(sql.map(|sql| (name, sql.trim_end_matches(';').to_owned())));
+            triggers.entry(text(&row, 0)).or_default().push(text(&row, 1));
         }
         Ok(triggers)
+    }
+
+    async fn created_trigger(&mut self, name: &str, table: &str) -> Result<Option<String>> {
+        let sql = self.created(&format!("TRIGGER {} ON {table}", identifier(ENGINE, name))).await?;
+        Ok(sql.map(|sql| sql.trim_end_matches(';').to_owned()))
     }
 
     /// Where the columns that number themselves go on.

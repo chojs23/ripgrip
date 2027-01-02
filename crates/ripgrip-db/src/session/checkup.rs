@@ -51,6 +51,32 @@ LEFT JOIN pg_attribute a
 WHERE t.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'crdb_internal')
 ORDER BY 1, 2, 3, k.position";
 
+/// The server computes these tables for each query, so it has to join them as a whole. It also takes 15 ms for each
+/// `pg_get_indexdef`, which only an index on an expression needs.
+const COCKROACH_INDEXES: &str = "\
+SELECT n.nspname, t.relname, c.relname, a.attname,
+       concat_ws(' ', am.amname,
+                 CASE WHEN a.attname LIKE 'crdb_internal_%' THEN pg_get_indexdef(i.indexrelid, k.position, true)
+                      ELSE quote_ident(a.attname) END,
+                 i.indoption[k.position - 1]::text, i.indclass[k.position - 1]::text, i.indcollation[k.position - 1]::text),
+       i.indisunique::int, (p.conindid IS NOT NULL)::int, (i.indpred IS NOT NULL OR NOT i.indisvalid)::int,
+       (am.amname = 'prefix' AND i.indisvalid
+        AND (i.indpred IS NULL OR trim(both '()' FROM pg_get_expr(i.indpred, i.indrelid))
+                                  = quote_ident(a.attname) || ' IS NOT NULL'))::int,
+       (i.indnatts > i.indnkeyatts)::int
+FROM pg_index i
+INNER HASH JOIN pg_class c ON c.oid = i.indexrelid
+INNER HASH JOIN pg_class t ON t.oid = i.indrelid
+INNER HASH JOIN pg_namespace n ON n.oid = t.relnamespace
+INNER HASH JOIN pg_am am ON am.oid = c.relam
+CROSS JOIN LATERAL generate_series(1, i.indnkeyatts::int) AS k (position)
+LEFT HASH JOIN pg_attribute a
+       ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k.position - 1] AND a.attnum > 0
+LEFT HASH JOIN (SELECT DISTINCT conindid FROM pg_constraint WHERE contype IN ('p', 'u', 'x')) p
+       ON p.conindid = i.indexrelid
+WHERE t.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'crdb_internal')
+ORDER BY 1, 2, 3, k.position";
+
 const POSTGRES_USES: &str = "\
 SELECT schemaname, relname, indexrelname, idx_scan FROM pg_stat_user_indexes";
 
@@ -182,7 +208,7 @@ impl Session {
                 since: Some(POSTGRES_SINCE),
             },
             Engine::Cockroach => Questions {
-                indexes: POSTGRES_INDEXES.into(),
+                indexes: COCKROACH_INDEXES.into(),
                 uses: Some(COCKROACH_USES),
                 bytes: None,
                 tables: Some(COCKROACH_TABLES),
