@@ -928,7 +928,7 @@ fn postgres(scope: &Scope<'_>) -> CatalogQueries {
              JOIN pg_namespace n ON n.oid = c.relnamespace
              CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k (attnum, position)
              LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum AND k.attnum > 0
-             WHERE {visible}{shown}
+             WHERE {visible}{shown} AND k.position <= {KEY_COLUMNS}
              ORDER BY 1, 2, 3, k.position"
         ),
         foreign_keys: format!(
@@ -963,6 +963,10 @@ fn postgres(scope: &Scope<'_>) -> CatalogQueries {
     }
 }
 
+/// How many columns the key of an index `i` has. Those of `INCLUDE` come behind them, which servers before version 11 do
+/// not have.
+const KEY_COLUMNS: &str = "COALESCE((to_jsonb(i) ->> 'indnkeyatts')::int, i.indnatts)";
+
 /// This runs for every column. A join in the subquery for the collation would read all
 /// schemas each time, which takes seconds where every customer has a schema.
 fn postgres_columns(visible: &str) -> String {
@@ -970,7 +974,8 @@ fn postgres_columns(visible: &str) -> String {
         "SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
                 a.attnotnull::int,
                 EXISTS (SELECT 1 FROM pg_index i
-                        WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey))::int,
+                        WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey)
+                            AND a.attnum = ANY ((i.indkey::int2[])[0:{KEY_COLUMNS} - 1]))::int,
                 (to_jsonb(a) ->> 'attgenerated' <> '')::int,
                 pg_get_expr(d.adbin, d.adrelid), col_description(c.oid, a.attnum),
                 (to_jsonb(a) ->> 'attidentity' <> '')::int,

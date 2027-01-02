@@ -5259,6 +5259,20 @@ COMMENT ON COLUMN SCHEMA.parts.price IS 'without "tax"';
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn columns_that_an_index_only_carries_are_not_in_its_key() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE goods (id int, name text, cost int, PRIMARY KEY (id) INCLUDE (name))").await;
+    run(&mut session, "CREATE INDEX by_cost ON goods (cost) INCLUDE (name)").await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, goods) = catalog.table(Some(&fixture.schema), "goods").unwrap();
+    let key: Vec<_> = goods.columns.iter().filter(|column| column.primary_key).map(|column| &*column.name).collect();
+    let indexes: Vec<_> = goods.indexes.iter().map(|index| (&*index.name, index.columns.join(", "))).collect();
+    assert_eq!((key, indexes), (vec!["id"], vec![("by_cost", "cost".into()), ("goods_pkey", "id".into())]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sqlite_shows_what_is_left_beside_a_broken_view() {
     let folder = tempfile::tempdir().unwrap();
     let mut source = DataSource::new(Engine::Sqlite);
