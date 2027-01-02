@@ -22,6 +22,7 @@ use ripgrip_db::{
     design::{Design, DesignedColumn, key_type},
     structure::{Details, Object},
     template::split_list,
+    types::common_types,
 };
 
 use self::parts::{CheckRow, IndexRow, KeyRow};
@@ -363,7 +364,10 @@ impl TableForm {
             true => |info, on| info.primary_key = on,
             false => |info, on| (info.primary_key, info.not_null) = (on, info.not_null || on),
         };
-        let types = free.then(|| choices(("types", id), tr!("Types"), common_types(self.engine), &row.type_name.input));
+        let types = free.then(|| {
+            let options = common_types(self.engine).iter().map(|name| SharedString::from(*name)).collect();
+            choices(("types", id), tr!("Types"), options, &row.type_name.input)
+        });
         h_flex()
             .gap(dp(6.))
             .child(row.name.view(tr!("Name {number}", number), true))
@@ -434,133 +438,6 @@ pub fn choices(
             }))
         })
     })
-}
-
-fn common_types(engine: Engine) -> Vec<SharedString> {
-    let types: &[&str] = match engine {
-        Engine::Postgres => &[
-            "integer",
-            "bigint",
-            "text",
-            "varchar(255)",
-            "boolean",
-            "numeric(10,2)",
-            "double precision",
-            "date",
-            "timestamp with time zone",
-            "timestamp without time zone",
-            "uuid",
-            "jsonb",
-            "bytea",
-        ],
-        Engine::Cockroach => &[
-            "bigint",
-            "integer",
-            "text",
-            "varchar(255)",
-            "boolean",
-            "numeric(10,2)",
-            "double precision",
-            "date",
-            "timestamp with time zone",
-            "timestamp without time zone",
-            "uuid",
-            "jsonb",
-            "bytea",
-        ],
-        Engine::Redshift => &[
-            "bigint",
-            "integer",
-            "varchar(255)",
-            "varchar(max)",
-            "boolean",
-            "numeric(10,2)",
-            "double precision",
-            "date",
-            "timestamp",
-            "timestamptz",
-            "super",
-            "varbyte(1024)",
-        ],
-        Engine::Mysql => &[
-            "int",
-            "bigint",
-            "varchar(255)",
-            "text",
-            "tinyint(1)",
-            "decimal(10,2)",
-            "double",
-            "date",
-            "datetime",
-            "timestamp",
-            "json",
-            "char(36)",
-            "blob",
-        ],
-        Engine::Sqlite => &["INTEGER", "TEXT", "REAL", "NUMERIC", "BLOB"],
-        Engine::DuckDb => &[
-            "INTEGER",
-            "BIGINT",
-            "VARCHAR",
-            "BOOLEAN",
-            "DECIMAL(10,2)",
-            "DOUBLE",
-            "DATE",
-            "TIMESTAMP",
-            "TIMESTAMP WITH TIME ZONE",
-            "UUID",
-            "JSON",
-            "VARCHAR[]",
-            "BLOB",
-        ],
-        Engine::SqlServer => &[
-            "int",
-            "bigint",
-            "nvarchar(255)",
-            "nvarchar(max)",
-            "bit",
-            "decimal(10,2)",
-            "float",
-            "date",
-            "datetime2",
-            "datetimeoffset",
-            "uniqueidentifier",
-            "varbinary(max)",
-        ],
-        Engine::Oracle => &[
-            "NUMBER",
-            "NUMBER(10)",
-            "NUMBER(10,2)",
-            "VARCHAR2(255)",
-            "NVARCHAR2(255)",
-            "CHAR(1)",
-            "CLOB",
-            "DATE",
-            "TIMESTAMP(6)",
-            "TIMESTAMP(6) WITH TIME ZONE",
-            "BINARY_DOUBLE",
-            "RAW(16)",
-            "BLOB",
-        ],
-        Engine::ClickHouse => &[
-            "UInt64",
-            "Int32",
-            "String",
-            "LowCardinality(String)",
-            "Bool",
-            "Decimal(10, 2)",
-            "Float64",
-            "Date",
-            "DateTime",
-            "DateTime64(3)",
-            "UUID",
-            "JSON",
-            "Array(String)",
-            "Map(String, String)",
-        ],
-        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
-    };
-    types.iter().map(|name| SharedString::from(*name)).collect()
 }
 
 impl ChangeForm for TableForm {

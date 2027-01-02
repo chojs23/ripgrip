@@ -1130,6 +1130,77 @@ fn offers_the_columns_of_every_source() {
     assert_eq!(sorted[..3], ["nr", "name", "abort"]);
 }
 
+/// The first candidate for another database than PostgreSQL.
+fn first(engine: Engine, text: &str) -> String {
+    offered_with(Completing::default(), &shop(), engine, text)
+}
+
+#[test]
+fn completes_every_part_of_a_merge() {
+    let merge = |end: &str| {
+        let start = "MERGE INTO customers c USING (SELECT customer_id, placed FROM orders) o ON";
+        offered(&format!("{start} {end}")).remove(0)
+    };
+    assert_eq!(merge("|"), "o.customer_id = c.id");
+    assert_eq!(merge("c.id = o.cu|"), "customer_id");
+    assert_eq!(merge("c.id = o.customer_id WHEN |"), "MATCHED");
+    assert_eq!(merge("c.id = o.customer_id WHEN MATCHED THEN |"), "UPDATE SET");
+    assert_eq!(merge("c.id = o.customer_id WHEN MATCHED THEN UPDATE SET na| = 'x'"), "name");
+    assert_eq!(merge("c.id = o.customer_id WHEN NOT MATCHED THEN INSERT (name) VALUES (pla|)"), "placed");
+    let text =
+        "MERGE customers WITH (HOLDLOCK) AS c USING orders AS o ON c.id = o.id WHEN MATCHED THEN UPDATE SET c.na| = 1";
+    assert_eq!(first(Engine::SqlServer, text), "name");
+}
+
+#[test]
+fn completes_the_rows_that_a_change_sees() {
+    let insert = "INSERT INTO customers (id, name) VALUES (1, 'a') ON CONFLICT";
+    assert_eq!(offered(&format!("{insert} (na|) DO NOTHING"))[0], "name");
+    assert_eq!(offered(&format!("{insert} (id) DO UPDATE SET name = exc|"))[0], "excluded");
+    assert_eq!(first(Engine::SqlServer, "DELETE FROM orders OUTPUT del|"), "deleted");
+    assert_eq!(first(Engine::SqlServer, "INSERT INTO customers (name) OUTPUT inserted.na| VALUES ('a')"), "name");
+    let update = "UPDATE orders o JOIN customers c ON c.id = o.customer_id SET";
+    assert_eq!(first(Engine::Mysql, &format!("{update} c.na| = 'a'")), "name");
+}
+
+#[test]
+fn completes_columns_that_only_the_statement_names() {
+    assert_eq!(offered("SELECT g.| FROM generate_series(1, 3) AS g(day)")[0], "day");
+    assert_eq!(offered("SELECT v.t| FROM (VALUES (1, 'a')) AS v(number, title)")[0], "title");
+    assert_eq!(offered("WITH a AS (SELECT count(*) FROM orders) SELECT | FROM a")[0], "count");
+    let join = "WITH a AS (SELECT id AS customer FROM customers) SELECT * FROM a JOIN orders o ON |";
+    assert_eq!(offered(join)[0], "o.customer_id = a.customer");
+}
+
+#[test]
+fn completes_types_where_one_has_to_come() {
+    for text in [
+        "SELECT placed::te| FROM orders",
+        "SELECT CAST(placed AS te|) FROM orders",
+        "CREATE TABLE notes (id int, body te|)",
+        "ALTER TABLE orders ADD COLUMN body te|",
+        "ALTER TABLE orders ALTER COLUMN placed TYPE te|",
+    ] {
+        assert_eq!(offered(text)[0], "text", "{text}");
+    }
+    assert_eq!(first(Engine::Mysql, "SELECT CAST(id AS |) FROM orders"), "signed");
+}
+
+#[test]
+fn completes_statements_about_a_table() {
+    assert_eq!(offered("CREATE INDEX ON ord|")[0], "orders");
+    assert_eq!(offered("CREATE INDEX ON orders USING btree (pla|)")[0], "placed");
+    assert_eq!(offered("GRANT SELECT ON cus| TO somebody")[0], "customers");
+}
+
+#[test]
+fn offers_what_follows_in_parentheses() {
+    assert_eq!(offered("SELECT count(*) OVER (|) FROM orders")[0], "PARTITION BY");
+    assert_eq!(offered("SELECT count(*) OVER (PARTITION BY id |) FROM orders")[0], "ORDER BY");
+    assert_eq!(offered("SELECT * FROM orders ORDER BY (placed i|)")[0], "IS NULL");
+    assert_eq!(offered("SELECT * FROM orders ORDER BY placed NULLS |"), ["FIRST", "LAST"]);
+}
+
 #[test]
 fn replaces_the_quotes_around_the_caret() {
     let written = |engine: Engine, text: &str| {

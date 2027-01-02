@@ -27,6 +27,8 @@ pub enum Expected {
     Member(String),
     /// What a session can go into, after `USE`.
     Database,
+    /// The type of a column or of a value, after `::` or `CAST(a AS`.
+    Type,
     /// Columns, functions and keywords.
     Expression,
     /// The start of a statement.
@@ -74,7 +76,17 @@ pub fn completion_context(text: &str, offset: usize, dialect: Dialect) -> Comple
     let expected = match preceding.last() {
         _ if in_literal => Expected::Nothing,
         Some(last) if is_use(last) => Expected::Database,
-        _ => expected(before, &preceding),
+        _ => {
+            let own = preceding.partition_point(|token| token.start < statement.start);
+            let own = &preceding[own..];
+            match () {
+                () if names_type(before, own, dialect) => Expected::Type,
+                () if own.len().checked_sub(1).is_some_and(|last| on_of_table(before, own) == Some(last)) => {
+                    Expected::Relation
+                }
+                () => expected(before, &preceding),
+            }
+        }
     };
     CompletionContext {
         prefix,
@@ -147,6 +159,63 @@ fn introduces_relation(word: &str) -> bool {
     matches!(word, "FROM" | "JOIN" | "INTO" | "UPDATE" | "TABLE" | "TRUNCATE" | "REFERENCES" | "DESCRIBE" | "VIEW")
 }
 
+/// The `ON` of `CREATE INDEX … ON orders` and `GRANT SELECT ON orders`, which names a table. In a query it starts
+/// the condition of a join.
+fn on_of_table(text: &str, tokens: &[Token]) -> Option<usize> {
+    let is_any = |index: usize, words: &[&str]| {
+        let word = tokens.get(index).map(|token| &text[token.range()]);
+        word.is_some_and(|word| words.iter().any(|own| own.eq_ignore_ascii_case(word)))
+    };
+    let has_kind = || (1..5).any(|index| is_any(index, &["INDEX", "TRIGGER", "POLICY", "STATISTICS"]));
+    let names_table =
+        is_any(0, &["GRANT", "REVOKE", "DENY"]) || is_any(0, &["CREATE", "ALTER", "DROP", "COMMENT"]) && has_kind();
+    // A trigger or a policy can have queries behind it.
+    (1..tokens.len()).find(|index| is_any(*index, &["ON"])).filter(|_| names_table)
+}
+
+/// Whether the word behind these tokens of a statement is a type: in `total::int`, in `CAST(total AS int)`, and
+/// behind the name of a new column.
+fn names_type(text: &str, tokens: &[Token], dialect: Dialect) -> bool {
+    let is = |index: usize, word: &str| {
+        tokens.get(index).is_some_and(|token| text[token.range()].eq_ignore_ascii_case(word))
+    };
+    let is_any = |index: usize, words: &[&str]| words.iter().any(|word| is(index, word));
+    let is_name = |index: usize| tokens.get(index).is_some_and(is_name);
+    let Some(last) = tokens.len().checked_sub(1).filter(|_| dialect.is_sql()) else { return false };
+    if is_any(last, &["::", ":::"]) {
+        return true;
+    }
+    let mut depth = 0_usize;
+    let open = (0..tokens.len()).rev().find(|index| {
+        depth += usize::from(is(*index, ")"));
+        let is_open = is(*index, "(") && depth == 0;
+        depth -= usize::from(is(*index, "(") && depth > 0);
+        is_open
+    });
+    if is(last, "AS") {
+        let call = open.and_then(|open| open.checked_sub(1));
+        return call.is_some_and(|call| is_any(call, &["CAST", "TRY_CAST", "SAFE_CAST"]));
+    }
+    // `CREATE TEMPORARY TABLE IF NOT EXISTS`
+    let Some(table) = (1..tokens.len().min(5)).find(|index| is(*index, "TABLE")) else { return false };
+    let before = last.wrapping_sub(1);
+    if is(0, "CREATE") {
+        let is_list = |open: usize| (table..open).all(|index| !is_any(index, &["(", "AS"]));
+        return open.is_some_and(is_list) && is_name(last) && is_any(before, &["(", ","]);
+    }
+    let changes_column = || (table..last).any(|index| is_any(index, &["ALTER", "MODIFY"]));
+    is(0, "ALTER")
+        && open.is_none()
+        && match () {
+            () if is(last, "TYPE") => changes_column(),
+            () if !is_name(last) => false,
+            () if is_any(before, &["ADD", "MODIFY"]) => true,
+            // SQL Server needs no word between the column and its type.
+            () if is(before, "COLUMN") => is_any(last.wrapping_sub(2), &["ADD", "MODIFY"]) || dialect == Dialect::TSql,
+            () => is(before, "EXISTS") && is(last.wrapping_sub(2), "NOT"),
+        }
+}
+
 fn expected(text: &str, preceding: &[Token]) -> Expected {
     let word = |t: &Token| text[t.range()].to_ascii_uppercase();
     let Some(last) = preceding.last() else {
@@ -188,11 +257,12 @@ fn relations(text: &str, tokens: &[Token], dialect: Dialect) -> Vec<Relation> {
 pub(crate) fn relation_places(text: &str, tokens: &[Token], dialect: Dialect) -> Vec<(Relation, Range<usize>)> {
     let mut found = Vec::new();
     let mut index = 0;
+    let on = on_of_table(text, tokens);
     while index < tokens.len() {
         let token = &tokens[index];
         index += 1;
         let word = text[token.range()].to_ascii_uppercase();
-        if token.kind != TokenKind::Keyword || !introduces_relation(&word) {
+        if on != Some(index - 1) && (token.kind != TokenKind::Keyword || !introduces_relation(&word)) {
             continue;
         }
         // Only FROM takes a comma separated list. `INSERT INTO t (a, b)` does not.

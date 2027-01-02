@@ -14,6 +14,7 @@ In addition to table names, column names and keywords, the following items can b
 - After `INSERT INTO customers`: all values of a row
 - After `SELECT` or `GROUP BY`: all columns at once
 - After `USE`: database names
+- After `::` and for new columns: data types
 
 You can change the completion in **Settings** > **SQL Editor**, for example to add an alias to table names or to suggest only names from the current schema.
 

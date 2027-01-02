@@ -485,13 +485,17 @@ impl<'a> Names<'a> {
 
     /// The column in a list of names, as in `generate_series(1, 3) AS g(day)` and `WITH t(n) AS (…)`.
     fn listed(&self, query: usize, source: usize, name: &str) -> Option<usize> {
-        let own = &self.outline.queries[query].sources[source];
-        let columns = match self.cte(own) {
-            Some(cte) if own.columns.is_empty() => &self.outline.ctes[cte].columns,
-            _ => &own.columns,
-        };
+        let columns = self.list_of(query, source);
         let names = columns.iter().map(|column| (!self.is_key(*column)).then(|| self.outline.name(*column)));
         Some(columns[position(names, name)?])
+    }
+
+    fn list_of(&self, query: usize, source: usize) -> &'a [usize] {
+        let own = &self.outline.queries[query].sources[source];
+        match self.cte(own) {
+            Some(cte) if own.columns.is_empty() => &self.outline.ctes[cte].columns,
+            _ => &own.columns,
+        }
     }
 
     /// Whether the name of a column chooses what it has, as in `json_to_recordset('…') AS x(id int)`.
@@ -513,6 +517,10 @@ impl<'a> Names<'a> {
             },
             Some(fields) => match field(&fields, name) {
                 Some(field) => Found::Field(field.clone()),
+                // PostgreSQL makes up names that can be used like any other.
+                None if self.engine.is_postgres_like() && fields.iter().any(|field| field.name.is_none()) => {
+                    Found::Unclear
+                }
                 None => Found::Missing,
             },
         }
@@ -535,9 +543,11 @@ impl<'a> Names<'a> {
             if let Some(source) = find(own) {
                 return Some((query, source));
             }
-            // The row that an `INSERT` could not add.
-            if label.eq_ignore_ascii_case("excluded")
-                && let Some(target) = own.target
+            // The row that an `INSERT` could not add, and those before and after a change of SQL Server.
+            if let Some(target) = own.target
+                && (label.eq_ignore_ascii_case("excluded")
+                    || self.is_output(query, index)
+                        && ["inserted", "deleted"].iter().any(|row| label.eq_ignore_ascii_case(row)))
             {
                 return Some((query, target));
             }
@@ -549,6 +559,12 @@ impl<'a> Names<'a> {
             next = own.parent;
         }
         None
+    }
+
+    /// Whether a token is in the `OUTPUT` of SQL Server.
+    pub fn is_output(&self, query: usize, index: usize) -> bool {
+        let clause = self.outline.clause_at(query, index);
+        self.engine == Engine::SqlServer && clause.is_some_and(|clause| self.outline.is(clause.head.start, "OUTPUT"))
     }
 
     pub fn table(&self, source: &Source) -> Option<(&'a Schema, &'a Table)> {
@@ -657,6 +673,19 @@ impl<'a> Names<'a> {
         })
     }
 
+    /// The same, or only the columns with a name in the statement, as in `generate_series(1, 3) AS g(day)`.
+    pub fn named_fields(&self, query: usize, source: usize) -> Option<Fields<'a>> {
+        self.fields(query, source).or_else(|| {
+            let listed = self.list_of(query, source);
+            let named = |column: &usize| Field {
+                name: Some(self.outline.name(*column)),
+                thing: Some(Thing::Named(*column)),
+                info: None,
+            };
+            (!listed.is_empty()).then(|| Rc::new(listed.iter().map(named).collect()))
+        })
+    }
+
     /// The columns of the result of a query, or `None` if they are not known.
     pub fn result(&self, query: usize) -> Option<Fields<'a>> {
         self.remember(Place::Query(query), || {
@@ -684,7 +713,7 @@ impl<'a> Names<'a> {
                     _ => Field { name: None, thing: None, info: None },
                 };
                 fields.push(Field {
-                    name: name.map(|name| outline.name(name)),
+                    name: name.map(|name| outline.name(name)).or_else(|| self.made_up(&item.value)),
                     thing: item.alias.map(Thing::Named).or(field.thing),
                     info: field.info,
                 });
@@ -692,6 +721,28 @@ impl<'a> Names<'a> {
             // Without `SELECT` there are values, and their columns have no names here.
             (!fields.is_empty()).then(|| Rc::new(fields))
         })
+    }
+
+    /// The name that PostgreSQL gives to a column without one, which is that of the function or of what a cast changes.
+    fn made_up(&self, value: &ripgrip_sql::outline::Span) -> Option<String> {
+        let outline = self.outline;
+        if !self.engine.is_postgres_like() {
+            return None;
+        }
+        let cast = outline.top_level(value.clone()).find(|index| outline.is(*index, "::"));
+        let end = cast.unwrap_or(value.end);
+        let is_type = |index: usize| outline.is(index, "::") || outline.tokens[index].kind != TokenKind::Operator;
+        let name = (value.start..end).take_while(|index| match (index - value.start) % 2 {
+            0 => outline.is_name(*index),
+            _ => outline.is(*index, "."),
+        });
+        let name = name.last().filter(|name| outline.is_name(*name) && (end..value.end).all(is_type))?;
+        let is_call = || {
+            let close = outline.close(name + 1);
+            outline.is(name + 1, "(")
+                && (close + 1 == end || outline.is_any(close + 1, &["OVER", "FILTER", "WITHIN"]) && cast.is_none())
+        };
+        (name + 1 == end || is_call()).then(|| lower_unless_quoted(outline, name))
     }
 
     /// What `EXCLUDE (id)`, `REPLACE (upper(name) AS name)` and `RENAME (id AS number)` leave of these columns.
@@ -823,4 +874,10 @@ pub(crate) fn is_aggregate(outline: &Outline, index: usize) -> bool {
     // With two values these are the smaller and the larger one of them in SQLite.
     let is_scalar = outline.is_any(index, &["min", "max"]) && outline.list(index + 2..close).len() > 1;
     is_known && !is_scalar && !outline.is(close + 1, "OVER")
+}
+
+/// How PostgreSQL stores a name.
+fn lower_unless_quoted(outline: &Outline, index: usize) -> String {
+    let is_quoted = outline.tokens[index].kind == TokenKind::QuotedIdent;
+    if is_quoted { outline.name(index) } else { outline.name(index).to_lowercase() }
 }

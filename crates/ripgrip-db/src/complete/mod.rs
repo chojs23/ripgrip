@@ -18,11 +18,12 @@ use ripgrip_sql::{
 pub use templates::Template;
 
 use crate::{
-    Catalog, Engine, RoutineKind, Schema, Table,
+    Catalog, Engine, OtherKind, RoutineKind, Schema, Table,
     code::about,
     edit::{collection_name, collection_path, quote, table_query},
     find::{rank, rank_in_case},
     settings::{Completing, Qualify},
+    types::{MYSQL_CASTS, common_types, more_types},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,12 +244,13 @@ fn complete_with(
     let prefix = typed.to_lowercase();
     let case = Case::of(text, &context.prefix, engine);
 
-    let is_apart = matches!(context.expected, Expected::Nothing | Expected::Statement | Expected::Database);
+    let is_apart =
+        matches!(context.expected, Expected::Nothing | Expected::Statement | Expected::Database | Expected::Type);
     let in_query = (engine != Engine::DynamoDb && !is_apart)
         .then(|| query::candidates(catalog, wishes, engine, text, &context, case))
         .flatten();
     let (mut found, letters) = in_query.unwrap_or_else(|| {
-        let letters = usize::from(context.expected != Expected::Database);
+        let letters = usize::from(!matches!(context.expected, Expected::Database | Expected::Type));
         (by_context(catalog, wishes, engine, text, &context, case), letters)
     });
     // Inside of a statement they only come when somebody types them. The names there matter more.
@@ -297,7 +299,12 @@ fn by_context(
     match context.expected {
         Expected::Relation => {
             found.extend(context.ctes.iter().map(|name| named(engine, name, CandidateKind::View, "CTE")));
+            // `GRANT USAGE ON SCHEMA shop`
+            if follows(engine, &text[..context.prefix.start], &["ON"]) {
+                found.extend(keywords(engine, case));
+            }
         }
+        Expected::Type => found.extend(type_names(catalog, engine, &text[..context.prefix.end], &context.prefix)),
         Expected::Expression if engine == Engine::DynamoDb => {
             let function = |name: &&str| Candidate::new(*name, format!("{name}("), CandidateKind::Function);
             found.extend(partiql::FUNCTIONS.iter().map(function));
@@ -540,7 +547,7 @@ fn from_catalog(
                 names.into_iter().filter(|_| has_use).map(|name| named(engine, name, CandidateKind::Schema, "")),
             );
         }
-        Expected::Statement | Expected::Nothing => {}
+        Expected::Statement | Expected::Type | Expected::Nothing => {}
     }
 }
 
@@ -601,12 +608,42 @@ fn named(engine: Engine, name: &str, kind: CandidateKind, detail: &str) -> Candi
     Candidate::new(name, identifier(engine, name), kind).detail(detail)
 }
 
+/// The types of the engine and those of the user. `text` ends at the caret.
+fn type_names(catalog: Option<&Catalog>, engine: Engine, text: &str, typed: &Range<usize>) -> Vec<Candidate> {
+    let is_cast = engine == Engine::Mysql && follows(engine, &text[..typed.start], &["AS"]);
+    let common = if is_cast { &[] } else { common_types(engine) };
+    let more = if is_cast { MYSQL_CASTS } else { more_types(engine) };
+    let more = more.split_whitespace().filter(|name| !common.contains(name));
+    let last = text[typed.clone()].chars().last().filter(|_| engine != Engine::ClickHouse);
+    let named_type = |name: &str| {
+        // As it is typed, and without that as the engine writes it itself.
+        let insert = match last {
+            Some(last) if last.is_uppercase() => name.to_uppercase(),
+            Some(last) if last.is_lowercase() => name.to_lowercase(),
+            _ => name.to_owned(),
+        };
+        Candidate::new(name, insert, CandidateKind::Keyword)
+    };
+    let schemas = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
+    let own = schemas.flat_map(|schema| {
+        let types = schema.others.iter().filter(|other| other.kind == OtherKind::Type);
+        types.map(|own| Candidate {
+            insert: object_name(catalog, engine, &schema.name, &own.name),
+            ..named(engine, &own.name, CandidateKind::Keyword, &schema.name)
+        })
+    });
+    common.iter().copied().chain(more).map(named_type).chain(own).collect()
+}
+
 /// Whether a procedure comes next.
 fn is_call(engine: Engine, before: &str) -> bool {
-    let last = tokenize(before, engine.dialect()).into_iter().rfind(|token| !token.is_trivia());
-    last.is_some_and(|token| {
-        ["CALL", "EXEC", "EXECUTE"].iter().any(|word| before[token.range()].eq_ignore_ascii_case(word))
-    })
+    follows(engine, before, &["CALL", "EXEC", "EXECUTE"])
+}
+
+/// Whether the text ends with one of these words.
+fn follows(engine: Engine, text: &str, words: &[&str]) -> bool {
+    let last = tokenize(text, engine.dialect()).into_iter().rfind(|token| !token.is_trivia());
+    last.is_some_and(|token| words.iter().any(|word| text[token.range()].eq_ignore_ascii_case(word)))
 }
 
 /// The functions or the procedures of the catalog.

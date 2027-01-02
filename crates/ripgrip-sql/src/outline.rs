@@ -71,6 +71,8 @@ pub enum ClauseKind {
     Values,
     /// What an `INSERT` does with a row that is already there.
     Conflict,
+    /// The rows that the next part of a `MERGE` is about.
+    When,
     Returning,
     Other,
 }
@@ -329,7 +331,7 @@ impl<'a> Outline<'a> {
     }
 
     /// The parenthesis that is open at a token.
-    fn opening(&self, index: usize) -> Option<usize> {
+    pub fn opening(&self, index: usize) -> Option<usize> {
         let mut depth = 0_usize;
         (0..index).rev().find(|index| {
             match self.str(*index) {
@@ -538,7 +540,21 @@ impl<'a> Outline<'a> {
                 // `FROM orders` is a whole query, and `SELECT` can come after it.
                 || matches!(self.dialect, Dialect::DuckDb | Dialect::ClickHouse) && self.is(first, "FROM")
                 || self.is(first, "REPLACE") && self.is(first + 1, "INTO")
-                || self.is(first, "VALUES") && self.is(first + 1, "("))
+                || self.is(first, "VALUES") && self.is(first + 1, "(")
+                || self.starts_merge(first))
+    }
+
+    fn starts_merge(&self, index: usize) -> bool {
+        let has_merge = self.dialect.is_postgres_like()
+            || matches!(self.dialect, Dialect::TSql | Dialect::Oracle | Dialect::DuckDb);
+        // Only SQL Server can leave out `INTO`. `MERGE JOIN` is a way to join there.
+        let is_short = self.dialect == Dialect::TSql && (self.is_name(index + 1) || self.is(index + 1, "TOP"));
+        has_merge && self.is(index, "MERGE") && (self.is(index + 1, "INTO") || is_short)
+    }
+
+    /// Whether it has a `MERGE`. In each part of one, other rows can be seen.
+    pub fn merges(&self) -> bool {
+        self.queries.iter().any(|query| self.is(query.span.start, "MERGE"))
     }
 
     /// Reads a query with its `WITH` and all sides of a `UNION`. Returns the first side.
@@ -560,6 +576,9 @@ impl<'a> Outline<'a> {
         }
         if self.is_any(start, &["INSERT", "REPLACE", "UPDATE", "DELETE"]) {
             return Some(self.read_side(start..span.end, parent, None));
+        }
+        if self.starts_merge(start) {
+            return Some(self.read_merge(start..span.end, parent));
         }
         let mut sides = Vec::new();
         for index in self.top_level(start..span.end).collect::<Vec<_>>() {
@@ -803,6 +822,110 @@ impl<'a> Outline<'a> {
         query
     }
 
+    /// Reads `MERGE INTO a USING b ON … WHEN MATCHED THEN UPDATE SET … WHEN NOT MATCHED THEN INSERT …`.
+    fn read_merge(&mut self, span: Span, parent: Option<usize>) -> usize {
+        let query = self.queries.len();
+        self.queries.push(Query { parent, span: span.clone(), ..Query::default() });
+        let mut clauses: Vec<Clause> = Vec::new();
+        let mut index = span.start;
+        while index < span.end {
+            let current = clauses.last().map(|clause| clause.kind);
+            if let Some((kind, length)) = self.clause_of_merge(index, span.start, current) {
+                let head = index..(index + length).min(span.end);
+                if let Some(last) = clauses.last_mut() {
+                    last.body.end = index;
+                }
+                index = head.end;
+                clauses.push(Clause { kind, body: head.end..span.end, head });
+                continue;
+            }
+            // `CASE` has a `WHEN` of its own.
+            index = match self.str(index) {
+                "(" => self.close(index) + 1,
+                word if word.eq_ignore_ascii_case("CASE") => self.end_of_case(index) + 1,
+                _ => index + 1,
+            };
+        }
+        for Clause { kind, head, body } in clauses.clone() {
+            match kind {
+                ClauseKind::Target if head.start == span.start => {
+                    self.read_sources(body, query);
+                    self.queries[query].target = (!self.queries[query].sources.is_empty()).then_some(0);
+                }
+                ClauseKind::Target => {
+                    if self.is(body.start, "(") {
+                        for index in body.start + 1..self.close(body.start).min(body.end) {
+                            if self.is_name(index) {
+                                self.roles[index] = Role::TargetColumn(query);
+                            }
+                        }
+                    }
+                }
+                ClauseKind::From => {
+                    let number = self.queries[query].sources.len();
+                    self.read_sources(body.clone(), query);
+                    let on = self.top_level(body.clone()).filter(|index| self.is(*index, "ON")).last();
+                    if let Some(source) = self.queries[query].sources.get_mut(number) {
+                        let on = on.map(|on| on + 1..body.end);
+                        source.join = Some(Join { head, on, ..Join::default() });
+                    }
+                }
+                ClauseKind::When => {
+                    // `NOT MATCHED BY SOURCE`
+                    for index in body.clone().take(4).take_while(|index| !self.is(*index, "AND")).collect::<Vec<_>>() {
+                        self.roles[index] = Role::Hidden;
+                    }
+                    self.read_groups(body, query);
+                }
+                ClauseKind::Set => self.read_assignments(body, query),
+                ClauseKind::Returning => self.read_items(body, query),
+                _ => self.read_groups(body, query),
+            }
+        }
+        self.queries[query].clauses = clauses;
+        query
+    }
+
+    /// The same as [`Self::clause`] for a `MERGE`.
+    fn clause_of_merge(&self, index: usize, start: usize, current: Option<ClauseKind>) -> Option<(ClauseKind, usize)> {
+        use ClauseKind::*;
+        let is = |word: &str| self.is(index, word);
+        match () {
+            () if index == start => {
+                let mut name = if self.is(index + 1, "TOP") { self.top_end(index + 1) } else { index + 1 };
+                name += usize::from(self.is(name, "INTO"));
+                Some((Target, name + usize::from(self.is(name, "ONLY")) - index))
+            }
+            () if is("USING") && current == Some(Target) => Some((From, 1)),
+            () if is("WHEN") => Some((When, 1)),
+            () if is("THEN") => Some(match () {
+                () if self.is(index + 1, "UPDATE") => (Set, 2 + usize::from(self.is(index + 2, "SET"))),
+                () if self.is(index + 1, "INSERT") => (Target, 2),
+                () if self.is(index + 1, "DO") => (Other, 3),
+                () => (Other, 1 + usize::from(self.is(index + 1, "DELETE"))),
+            }),
+            () if is("VALUES") => Some((Values, 1)),
+            // Oracle can write both behind what it sets.
+            () if is("WHERE") => Some((Where, 1)),
+            () if is("DELETE") && self.is(index + 1, "WHERE") => Some((Where, 2)),
+            () if is("RETURNING") => Some((Returning, 1)),
+            () if self.dialect == Dialect::TSql && (is("OUTPUT") || is("OPTION")) => Some((Other, 1)),
+            () => None,
+        }
+    }
+
+    /// The `END` that belongs to a `CASE`.
+    fn end_of_case(&self, case: usize) -> usize {
+        let mut depth = 0_usize;
+        let mut words = self.top_level(case..self.tokens.len());
+        let end = words.find(|index| {
+            depth += usize::from(self.is(*index, "CASE"));
+            depth -= usize::from(self.is(*index, "END"));
+            depth == 0
+        });
+        end.unwrap_or(self.tokens.len())
+    }
+
     /// Reads the name of the new row behind its values, and returns where those end.
     fn read_new_row(&mut self, values: Span, query: usize) -> usize {
         let is_as = |index: &usize| self.is(*index, "AS") && self.is_name(index + 1);
@@ -815,9 +938,11 @@ impl<'a> Outline<'a> {
         start
     }
 
-    /// Whether the rows of an `INSERT` can come next. In ClickHouse, `SETTINGS` can stand in front of them.
+    /// Whether the rows of an `INSERT` can come next. In ClickHouse, `SETTINGS` can stand in front of them, and
+    /// `OUTPUT` in SQL Server.
     fn is_before_rows(&self, current: Option<ClauseKind>) -> bool {
-        current == Some(ClauseKind::Target) || self.dialect == Dialect::ClickHouse && current == Some(ClauseKind::Other)
+        current == Some(ClauseKind::Target)
+            || matches!(self.dialect, Dialect::ClickHouse | Dialect::TSql) && current == Some(ClauseKind::Other)
     }
 
     fn is_conflict(&self, index: usize) -> bool {
@@ -1257,6 +1382,13 @@ impl<'a> Outline<'a> {
         let has_types = self.dialect == Dialect::TSql && matches!(source.origin, Origin::Function);
         if has_types && self.is(index, "WITH") && self.is(index + 1, "(") {
             index = (self.close(index + 1) + 1).min(end);
+        }
+        // `MERGE INTO orders WITH (HOLDLOCK) AS o`
+        if self.dialect == Dialect::TSql && self.is(index, "WITH") && self.is(index + 1, "(") {
+            let next = self.close(index + 1) + 1;
+            if next < end && (self.is(next, "AS") || self.is_name(next)) {
+                index = next;
+            }
         }
         let at = index + usize::from(self.is(index, "AS"));
         // These come after a table, and are no names for it.

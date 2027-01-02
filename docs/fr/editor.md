@@ -14,6 +14,7 @@ Outre les noms de tables, les noms de colonnes et les mots-clés, la complétion
 - Après `INSERT INTO customers` : toutes les valeurs d’une ligne
 - Après `SELECT` ou `GROUP BY` : toutes les colonnes à la fois
 - Après `USE` : les noms des bases de données
+- Après `::` et pour les nouvelles colonnes : les types de données
 
 Vous pouvez adapter la complétion dans **Réglages** > **Éditeur SQL**, par exemple pour ajouter un alias aux noms de tables ou pour ne proposer que les noms du schéma actuel.
 

@@ -14,6 +14,7 @@ Además de nombres de tablas, nombres de columnas y palabras clave, se sugieren 
 - Después de `INSERT INTO customers`: todos los valores de una fila
 - Después de `SELECT` o `GROUP BY`: todas las columnas a la vez
 - Después de `USE`: nombres de bases de datos
+- Después de `::` y en columnas nuevas: tipos de datos
 
 Puede cambiar las sugerencias en **Configuración** > **Editor SQL**, por ejemplo para agregar un alias a los nombres de las tablas o para sugerir solo nombres del esquema actual.
 

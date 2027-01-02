@@ -14,6 +14,7 @@ Neben Tabellennamen, Spaltennamen und Schlüsselwörtern werden auch folgende El
 - Nach `INSERT INTO customers`: alle Werte einer Zeile
 - Nach `SELECT` oder `GROUP BY`: alle Spalten auf einmal
 - Nach `USE`: Datenbanknamen
+- Nach `::` und bei neuen Spalten: Datentypen
 
 Die Vervollständigung können Sie unter **Einstellungen** > **SQL-Editor** anpassen. Sie können zum Beispiel Tabellennamen einen Alias hinzufügen oder nur Namen aus dem aktuellen Schema vorschlagen lassen.
 

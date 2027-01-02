@@ -182,11 +182,11 @@ pub(super) fn for_table(
     ];
 
     // Below their own names, as somebody who types `join` can mean any of them.
-    let own = Side { schema, table, label: table.name.clone() };
+    let own = Side::of_table(schema, table, table.name.clone());
     let others = related(catalog, &own).into_iter().filter(|(_, other)| other.name != table.name);
     all.extend(others.take(JOINS).filter_map(|(schema, other)| {
         let relation_of_other = relation_name(catalog, qualify, engine, schema, other);
-        let condition = conditions(engine, &Side { schema, table: other, label: other.name.clone() }, &own);
+        let condition = conditions(engine, &Side::of_table(schema, other, other.name.clone()), &own);
         let condition = condition.into_iter().next()?;
         let joined = format!("{select} * {from} {relation} {join} {relation_of_other} {on} {condition}");
         Some((format!("join {}", other.name), joined))

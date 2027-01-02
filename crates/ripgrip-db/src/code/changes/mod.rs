@@ -27,7 +27,8 @@ pub fn changes(catalog: Option<&Catalog>, engine: Engine, text: &str, selection:
     let statement = statement.range;
     let changed = changed_tables(text, engine);
     let mut found = Vec::new();
-    if let Some(unit) = unit_at(text, selection.start, engine) {
+    // The parts of a `MERGE` follow rules of their own.
+    if let Some(unit) = unit_at(text, selection.start, engine).filter(|unit| !unit.outline.merges()) {
         let outline = &unit.outline;
         let names = unit.names(engine, catalog).without(&changed);
         let before = outline.tokens.iter().rposition(|token| token.end <= selection.start);

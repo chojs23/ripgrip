@@ -138,6 +138,7 @@ mod themes;
 mod tls;
 pub mod totals;
 mod tunnel;
+pub mod types;
 pub mod undo;
 mod unfinished;
 pub mod update;

@@ -152,7 +152,8 @@ fn check_names(
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
     let (units, routine) = units(text, statement, engine);
-    for unit in &units {
+    // In each part of a `MERGE` other rows are there, and the checks know nothing of that.
+    for unit in units.iter().filter(|unit| !unit.outline.merges()) {
         let names = unit.names(engine, catalog).without(changed);
         Checker { names: &names, outline: &unit.outline, engine, problems: &mut problems }.run();
     }
