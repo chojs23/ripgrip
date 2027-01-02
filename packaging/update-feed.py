@@ -19,9 +19,9 @@ import re
 import subprocess
 import sys
 
-# The names have no version, so that the links on the website always lead to the newest release. The .deb is not
-# among them, as only the package manager can replace what it has installed.
-PACKAGE = re.compile(r"ripgrip-(macos|linux|windows)-(\w+?)(?:\.dmg|\.AppImage|-setup\.exe|\.(zip))")
+# The names have no version, so that the links on the website always lead to the newest release. No app installs the
+# .deb by itself, as only the package manager can replace what it has installed. aur.py takes its checksum from here.
+PACKAGE = re.compile(r"ripgrip-(macos|linux|windows)-(\w+?)(?:\.dmg|\.AppImage|-setup\.exe|\.(zip|deb))")
 # As Rust calls them.
 PROCESSORS = {"arm64": "aarch64", "aarch64": "aarch64", "x64": "x86_64", "x86_64": "x86_64"}
 
@@ -31,7 +31,7 @@ def main(version: str, folder: pathlib.Path, key: pathlib.Path) -> None:
     for path in sorted(folder.iterdir()):
         if package := PACKAGE.fullmatch(path.name):
             system, processor, archive = package.groups()
-            # Windows has two packages, and each only replaces its own kind.
+            # Windows and Linux have two packages, and each only replaces its own kind.
             files["-".join(filter(None, [system, PROCESSORS[processor], archive]))] = {
                 "name": path.name,
                 "size": path.stat().st_size,
