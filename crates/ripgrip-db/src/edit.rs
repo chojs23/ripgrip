@@ -670,8 +670,11 @@ fn text_literal(engine: Engine, value: &Value) -> String {
         Engine::Mysql | Engine::Redshift | Engine::ClickHouse => format!("'{}'", text.replace('\\', "\\\\")),
         // Without the E, `standard_conforming_strings` would decide what a `\` means.
         Engine::Postgres if text.contains('\\') => format!("E'{}'", text.replace('\\', "\\\\")),
-        // Without the N, letters that the code page of the server does not have get lost.
-        Engine::SqlServer => format!("N'{text}'"),
+        // Without the N, letters that the code page of the server does not have get lost. A `\` at the end of a
+        // line joins it with the next one, and only one before another line break stays.
+        Engine::SqlServer => {
+            format!("N'{}'", text.replace("\\\r\n", "\\\\\r\n\r\n").replace("\\\n", "\\\\\n\n"))
+        }
         _ => format!("'{text}'"),
     }
 }

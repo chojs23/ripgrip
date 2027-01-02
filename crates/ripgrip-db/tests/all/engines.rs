@@ -4564,6 +4564,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
         Server::Mssql => &[
             ("XML", "'<a b=\"1\"/>'"),
             ("REAL", "123456.79"),
+            ("NVARCHAR(20)", r"CONCAT(N'a\', CHAR(10), N'b\', CHAR(13), CHAR(10), N'c')"),
             ("IMAGE", "0x00FF41"),
             ("NTEXT COLLATE Latin1_General_CI_AS", "N'한'"),
             ("GEOMETRY", "geometry::Point(1, 2, 0)"),
