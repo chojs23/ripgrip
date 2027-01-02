@@ -19,7 +19,6 @@ use ripgrip_sql::Dialect;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
-    action::Action,
     app::{
         MainWindow, Opened,
         bookmarks::Bookmarks,
@@ -236,8 +235,9 @@ impl MainWindow {
                     literal(Engine::DuckDb, &Value::Text(file.display().to_string().chars().map(letter).collect()))
                 };
                 let queries: Vec<_> = files.iter().map(|file| format!("SELECT * FROM {};\n", name(file))).collect();
-                self.handle(&Action::NewQuery { source, sql: queries.join("\n") }, window, cx);
-                self.on_run(&Run, window, cx);
+                if self.new_query(source, &queries.join("\n"), window, cx) {
+                    self.on_run(&Run, window, cx);
+                }
             }
             Err(error) => self.show(Err(error), cx),
         }

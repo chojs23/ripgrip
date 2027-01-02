@@ -688,18 +688,7 @@ impl MainWindow {
                     Err(error) => self.show(Err(error), cx),
                 }
             }
-            Action::NewQuery { source: id, sql } => {
-                let Some(source) = source(id) else { return };
-                let console = self.workspace.update(cx, |workspace, cx| {
-                    let console = workspace.new_console(&source, cx)?;
-                    workspace.store.save_console(&console, sql)?;
-                    Ok(console)
-                });
-                match console {
-                    Ok(console) => self.handle(&Action::OpenConsole(console), window, cx),
-                    Err(error) => self.show(Err(error), cx),
-                }
-            }
+            Action::NewQuery { source, sql } => _ = self.new_query(*source, sql, window, cx),
             Action::RenameConsole(console) => self.rename_console(console, window, cx),
             Action::DeleteConsoles(consoles) => {
                 let (title, message) = match &consoles[..] {
@@ -2077,6 +2066,26 @@ impl MainWindow {
     fn change_export(&mut self, options: ExportOptions, cx: &mut Context<Self>) {
         if let Err(error) = settings::change(&self.workspace.clone(), cx, |settings| settings.export = options) {
             self.say(Status { text: error.message, is_error: true }, cx);
+        }
+    }
+
+    /// Opens a new console with this text. `false` if that has failed, which the user then already knows.
+    fn new_query(&mut self, source: Uuid, sql: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(source) = self.workspace.read(cx).source(source).cloned() else { return false };
+        let console = self.workspace.update(cx, |workspace, cx| {
+            let console = workspace.new_console(&source, cx)?;
+            workspace.store.save_console(&console, sql)?;
+            Ok(console)
+        });
+        match console {
+            Ok(console) => {
+                self.handle(&Action::OpenConsole(console), window, cx);
+                true
+            }
+            Err(error) => {
+                self.show(Err(error), cx);
+                false
+            }
         }
     }
 
