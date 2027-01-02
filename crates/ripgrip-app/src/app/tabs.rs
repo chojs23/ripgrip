@@ -396,6 +396,11 @@ impl MainWindow {
         let consoles = tabs.iter().filter(|tab| !self.stays_open(tab, &tabs, cx)).filter_map(|tab| tab.console(cx));
         let changing = consoles.filter(|console| console.read(cx).is_changing());
         lost.extend(changing.map(|console| tr!("{name} is still running.", name = console.read(cx).name())));
+        let exporting = tabs.iter().filter(|tab| matches!(tab, Tab::Table(tab) if tab.read(cx).is_exporting()));
+        lost.extend(exporting.map(|tab| {
+            let [name, ..] = tab.names(cx);
+            tr!("{name} is still running.", name)
+        }));
         if lost.is_empty() {
             return self.close(&tabs, window, cx);
         }

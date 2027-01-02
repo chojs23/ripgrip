@@ -317,6 +317,24 @@ fn consoles_share_a_session_and_its_transaction() {
 }
 
 #[test]
+fn a_closed_console_stops_its_query_so_that_others_can_use_the_session() {
+    let endless = "WITH RECURSIVE n (x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n|";
+    let mut app = Driver::open_editor(endless);
+    app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
+    app.type_text("SELECT 42 AS answer");
+    app.click("Own Session");
+    app.click_role(Role::MenuItem, "Session of console");
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-enter");
+    app.until_ready("Cancel Running Statement");
+    app.key("secondary-w");
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.until_ready("Execute");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "answer");
+}
+
+#[test]
 #[ignore = "needs the servers of compose.yaml"]
 fn a_console_chooses_how_much_its_transactions_see() {
     let mut app = Driver::open_postgres();

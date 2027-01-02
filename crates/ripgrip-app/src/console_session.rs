@@ -127,6 +127,17 @@ impl ConsoleSession {
     }
 
     pub fn enter(&mut self, user: User, cx: &mut Context<Self>) {
+        // What a closed console has started would run for nobody, and the others would have to wait for it.
+        if let Some(console) = user.console.upgrade() {
+            let id = console.entity_id();
+            let stop = move |session: &mut Self, _: &mut ConsoleTab, _: &mut Context<Self>| {
+                let is_asker = session.asker.as_ref().is_some_and(|asker| asker.console.entity_id() == id);
+                if session.is_busy && is_asker {
+                    session.cancel();
+                }
+            };
+            cx.observe_release(&console, stop).detach();
+        }
         self.users.push(user);
         cx.notify();
     }
@@ -302,7 +313,12 @@ impl ConsoleSession {
             // Its console is closed, so nobody else would tell that the work is over.
             if matches!(
                 event,
-                Event::RunDone | Event::Applied(_) | Event::Outdated(_) | Event::Exported(_) | Event::Weighed(_)
+                Event::RunDone
+                    | Event::Applied(_)
+                    | Event::Outdated(_)
+                    | Event::Exported(_)
+                    | Event::Weighed(_)
+                    | Event::Counted(_)
             ) {
                 self.finish(cx);
             }

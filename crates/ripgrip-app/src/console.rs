@@ -438,11 +438,12 @@ impl ConsoleTab {
         self.session.read(cx).users()
     }
 
-    /// Whether closing this tab would stop something that changes data. A query that only reads can run again.
+    /// Whether closing this tab would stop something that changes data or writes a file. A query that only reads can
+    /// run again.
     pub fn is_changing(&self) -> bool {
         match self.run.as_ref().map(|run| &run.kind) {
             Some(RunKind::Script(steps)) => steps.iter().any(|step| may_change(&step.part.sql, self.source.engine)),
-            Some(RunKind::Submit(_)) => true,
+            Some(RunKind::Submit(_) | RunKind::Export) => true,
             _ => false,
         }
     }

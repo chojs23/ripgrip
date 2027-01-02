@@ -67,6 +67,8 @@ pub struct TableTab {
     pages: Pages,
     /// What the session works on.
     task: Option<Entity<LongTask>>,
+    /// Whether that writes a file, which would be incomplete.
+    exports: bool,
     error: Option<String>,
     _subscriptions: [Subscription; 5],
 }
@@ -198,6 +200,7 @@ impl TableTab {
             sort: Vec::new(),
             pages: Pages::default(),
             task: None,
+            exports: false,
             error: None,
             _subscriptions: subscriptions,
         };
@@ -415,6 +418,7 @@ impl TableTab {
         let title = format!("{} [{}]", self.table, self.source.title());
         self.task = Some(LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx));
         self.error = None;
+        self.exports = matches!(command, Command::Export { .. });
         if matches!(command, Command::Run { .. } | Command::Apply { .. }) {
             self.data.update(cx, |view, cx| view.lock(true, cx));
         }
@@ -422,8 +426,12 @@ impl TableTab {
         cx.notify();
     }
 
-    fn is_busy(&self) -> bool {
+    pub fn is_busy(&self) -> bool {
         self.task.is_some()
+    }
+
+    pub fn is_exporting(&self) -> bool {
+        self.is_busy() && self.exports
     }
 
     fn end_task(&mut self, error: Option<String>, cx: &mut Context<Self>) {
@@ -696,6 +704,9 @@ impl TableTab {
                     let virtual_columns = if format.is_insert() { &[][..] } else { &tab.virtual_columns };
                     let (sql, format) = (tab.query_with(virtual_columns, &tab.requested), format.clone());
                     tab.agree(sql.clone(), window, cx, move |tab, _, cx| {
+                        if tab.is_busy() {
+                            return cx.emit(Action::info(tr!("{name} is still running.", name = tab.table)));
+                        }
                         let columns = tab.data(cx).columns_for(format.is_insert());
                         let table = tab.data(cx).exported(&tab.table, &columns, settings(cx).export);
                         let rows = Rows::OfQuery(sql.clone());

@@ -171,6 +171,7 @@ impl Tab {
     pub fn is_busy(&self, cx: &App) -> bool {
         match self {
             Tab::Console(tab) => tab.read(cx).console.read(cx).is_running(),
+            Tab::Table(tab) => tab.read(cx).is_busy(),
             Tab::Result(tab) => tab.read(cx).is_busy(),
             Tab::Debug(tab) => tab.read(cx).is_running(),
             _ => false,

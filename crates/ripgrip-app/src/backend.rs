@@ -1041,6 +1041,18 @@ pub struct SessionHandle {
     _events: Task<()>,
 }
 
+impl Drop for SessionHandle {
+    /// Nobody hears any more what comes of the work, so the server should not go on with it.
+    fn drop(&mut self) {
+        let running = self.stopper.running.lock().unwrap();
+        let can_stop = running.is_busy && !running.is_ending;
+        drop(running);
+        if can_stop {
+            self.stopper.cancel();
+        }
+    }
+}
+
 impl SessionHandle {
     pub fn send(&self, command: Command) {
         // The actor runs until this handle is dropped, so sending cannot fail.
@@ -1071,6 +1083,8 @@ struct Running {
     is_busy: bool,
     /// The user would miss what runs now.
     is_at_work: bool,
+    /// The transaction ends right now, as the user wants.
+    is_ending: bool,
     /// When the user wanted to stop what runs now.
     stopped: Option<Instant>,
 }
@@ -1128,6 +1142,7 @@ impl Stopper {
         let mut running = self.running.lock().unwrap();
         (running.is_busy, running.stopped) = (command.is_some(), None);
         running.is_at_work = command.is_some_and(Command::is_work);
+        running.is_ending = matches!(command, Some(Command::Commit | Command::Rollback));
     }
 }
 
@@ -1666,6 +1681,10 @@ impl Actor {
         let times = self.source.times;
         for (index, sql) in statements.into_iter().enumerate().skip(self.reached) {
             self.reached = index;
+            // Nobody receives the events if the tab is closed.
+            if self.events.is_closed() {
+                return;
+            }
             let started = Instant::now();
             // The one before can end right when somebody wants to stop it.
             let is_stopped = self.stopper.is_stopped();
